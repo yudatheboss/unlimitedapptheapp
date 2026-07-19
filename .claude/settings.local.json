@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//Users/yehuda/Desktop/**)",
+      "Bash(npx -y create-next-app@latest unlimitedapptheapp --ts --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm --skip-install)",
+      "Bash(mv /Users/yehuda/Desktop/unlimitedapptheapp/ARCHITECTURE.md /private/tmp/claude-501/-Users-yehuda-Desktop-unlimitedapptheapp/47663632-b5cf-446a-8e58-234d1eba1361/scratchpad/)",
+      "Bash(npx -y create-next-app@latest unlimitedapptheapp --ts --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm --skip-install --no-turbopack)"
+    ]
+  }
+}
