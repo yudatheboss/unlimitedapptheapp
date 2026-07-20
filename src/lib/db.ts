@@ -104,6 +104,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       buyer_id INTEGER NOT NULL REFERENCES buyers(id),
       model_number TEXT NOT NULL,
       quantity INTEGER NOT NULL,
+      sale_price DOUBLE PRECISION NOT NULL DEFAULT 0,
       performed_by INTEGER NOT NULL REFERENCES employees(id),
       performed_at TEXT NOT NULL`),
     t("expenses", `
@@ -134,6 +135,12 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE catalog RENAME COLUMN avg_net_profit TO avg_price");
   } catch {
     // column already renamed (or fresh install) — nothing to do
+  }
+  // v3: per-client sale price captured on each bulk move to a client.
+  try {
+    await c.run("ALTER TABLE bulk_moves ADD COLUMN sale_price DOUBLE PRECISION NOT NULL DEFAULT 0");
+  } catch {
+    // column already exists — nothing to do
   }
 }
 

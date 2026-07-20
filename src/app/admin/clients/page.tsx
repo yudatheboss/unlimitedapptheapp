@@ -1,9 +1,10 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { clientTotals } from "@/lib/metrics";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, money2 } from "@/lib/format";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
-import { bulkMoveAction, createClientAction } from "./actions";
+import { createClientAction } from "./actions";
+import ClientMoveForm from "./ClientMoveForm";
 
 export const dynamic = "force-dynamic";
 
@@ -16,17 +17,17 @@ export default async function ClientsPage({
   const { error, moved, requested } = await searchParams;
   const conn = await db();
   const totals = await clientTotals();
-  const cleanedByModel = await conn.all<{ model_number: string; item_name: string | null; n: number }>(
-    `SELECT u.model_number, c.item_name, COUNT(*) AS n
+  const cleanedByModel = await conn.all<{ model_number: string; item_name: string | null; avg_price: number; n: number }>(
+    `SELECT u.model_number, c.item_name, COALESCE(c.avg_price, 0) AS avg_price, COUNT(*) AS n
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
      WHERE u.state = 'CLEANED' AND u.track = 'main'
-     GROUP BY u.model_number, c.item_name ORDER BY n DESC`
+     GROUP BY u.model_number, c.item_name, c.avg_price ORDER BY n DESC`
   );
   const moves = await conn.all<{
     id: number; client_name: string; item_name: string | null; model_number: string;
-    quantity: number; admin_name: string; performed_at: string;
+    quantity: number; sale_price: number; admin_name: string; performed_at: string;
   }>(
-    `SELECT m.id, m.model_number, m.quantity, m.performed_at,
+    `SELECT m.id, m.model_number, m.quantity, m.sale_price, m.performed_at,
             b.name AS client_name, c.item_name, e.name AS admin_name
      FROM bulk_moves m
      JOIN buyers b ON b.id = m.buyer_id
@@ -63,18 +64,22 @@ export default async function ClientsPage({
             <thead>
               <tr className="border-b border-slate-200">
                 <th className={thCls}>Client</th>
-                <th className={thCls}>Units total</th>
+                <th className={thCls}>Units</th>
+                <th className={thCls}>Revenue</th>
                 <th className={thCls}>Last move</th>
               </tr>
             </thead>
             <tbody>
               {totals.length === 0 && (
-                <tr><td colSpan={3} className={tdCls}>No clients yet.</td></tr>
+                <tr><td colSpan={4} className={tdCls}>No clients yet.</td></tr>
               )}
               {totals.map((b) => (
                 <tr key={b.id} className="border-b border-slate-100">
                   <td className={`${tdCls} font-medium`}>{b.name}</td>
                   <td className={`${tdCls} font-bold`}>{b.units}</td>
+                  <td className={`${tdCls} font-semibold text-emerald-700`}>
+                    {Number(b.revenue) > 0 ? money2(Number(b.revenue)) : "—"}
+                  </td>
                   <td className={`${tdCls} text-xs`}>{b.last_move ? fmtDateTime(b.last_move) : "—"}</td>
                 </tr>
               ))}
@@ -88,26 +93,15 @@ export default async function ClientsPage({
         </Card>
 
         <Card title="Bulk move: Cleaned → client">
-          <form action={bulkMoveAction} className="flex flex-col gap-3">
-            <select name="client_id" required className={inputCls} defaultValue="">
-              <option value="" disabled>Client…</option>
-              {totals.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-            <select name="model" required className={inputCls} defaultValue="">
-              <option value="" disabled>Model (cleaned available)…</option>
-              {cleanedByModel.map((m) => (
-                <option key={m.model_number} value={m.model_number}>
-                  {m.item_name ?? m.model_number} — {m.n} cleaned
-                </option>
-              ))}
-            </select>
-            <input name="quantity" type="number" min="1" placeholder="Quantity" required className={inputCls} />
-            <div>
-              <button className={btnCls}>Move units</button>
-            </div>
-          </form>
+          <ClientMoveForm
+            clients={totals.map((b) => ({ id: b.id, name: b.name }))}
+            models={cleanedByModel.map((m) => ({
+              model_number: m.model_number,
+              item_name: m.item_name,
+              avg_price: Number(m.avg_price),
+              cleaned: Number(m.n),
+            }))}
+          />
         </Card>
       </div>
 
@@ -119,11 +113,13 @@ export default async function ClientsPage({
               <th className={thCls}>Client</th>
               <th className={thCls}>Item</th>
               <th className={thCls}>Qty</th>
+              <th className={thCls}>Price / unit</th>
+              <th className={thCls}>Total</th>
               <th className={thCls}>By</th>
             </tr>
           </thead>
           <tbody>
-            {moves.length === 0 && <tr><td colSpan={5} className={tdCls}>No bulk moves yet.</td></tr>}
+            {moves.length === 0 && <tr><td colSpan={7} className={tdCls}>No bulk moves yet.</td></tr>}
             {moves.map((m) => (
               <tr key={m.id} className="border-b border-slate-100">
                 <td className={`${tdCls} text-xs`}>{fmtDateTime(m.performed_at)}</td>
@@ -133,6 +129,10 @@ export default async function ClientsPage({
                   <span className="font-mono text-xs text-slate-400">{m.model_number}</span>
                 </td>
                 <td className={`${tdCls} font-bold`}>{m.quantity}</td>
+                <td className={tdCls}>{Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}</td>
+                <td className={`${tdCls} font-semibold`}>
+                  {Number(m.sale_price) > 0 ? money2(Number(m.sale_price) * m.quantity) : "—"}
+                </td>
                 <td className={tdCls}>{m.admin_name}</td>
               </tr>
             ))}

@@ -170,13 +170,16 @@ export async function lossPerSource() {
   return perSource;
 }
 
-/** Client totals: units moved to each client profile, running totals. */
+/** Client totals: units + revenue moved to each client profile, running totals. */
 export async function clientTotals() {
   const conn = await db();
-  return conn.all<{ id: number; name: string; units: number; last_move: string | null }>(
-    `SELECT b.id, b.name, COALESCE(SUM(m.quantity), 0) AS units, MAX(m.performed_at) AS last_move
+  return conn.all<{ id: number; name: string; units: number; revenue: number; last_move: string | null }>(
+    `SELECT b.id, b.name,
+            COALESCE(SUM(m.quantity), 0) AS units,
+            COALESCE(SUM(m.quantity * m.sale_price), 0) AS revenue,
+            MAX(m.performed_at) AS last_move
      FROM buyers b LEFT JOIN bulk_moves m ON m.buyer_id = b.id
-     GROUP BY b.id, b.name ORDER BY units DESC`
+     GROUP BY b.id, b.name ORDER BY revenue DESC, units DESC`
   );
 }
 

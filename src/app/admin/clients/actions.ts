@@ -22,10 +22,17 @@ export async function bulkMoveAction(formData: FormData) {
   const clientId = Number(formData.get("client_id"));
   const model = String(formData.get("model") ?? "");
   const qty = Number(formData.get("quantity"));
+  const price = Number(formData.get("sale_price"));
   if (!clientId || !model || !Number.isFinite(qty) || qty <= 0) {
     redirect("/admin/clients?error=move");
   }
-  const { moved } = await bulkMoveToBuyer(clientId, model, Math.floor(qty), admin);
+  const { moved } = await bulkMoveToBuyer(
+    clientId,
+    model,
+    Math.floor(qty),
+    admin,
+    Number.isFinite(price) && price > 0 ? price : 0
+  );
   revalidatePath("/admin/clients");
   redirect(`/admin/clients?moved=${moved}&requested=${Math.floor(qty)}`);
 }

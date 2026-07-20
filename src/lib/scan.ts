@@ -263,12 +263,13 @@ export async function addSourceToUntested(sourceId: number): Promise<number> {
   return res.changes;
 }
 
-/** Admin bulk move: N cleaned units of a model -> a buyer profile. */
+/** Admin bulk move: N cleaned units of a model -> a client, at a per-move sale price. */
 export async function bulkMoveToBuyer(
   buyerId: number,
   modelNumber: string,
   quantity: number,
-  admin: Employee
+  admin: Employee,
+  salePrice = 0
 ): Promise<{ moved: number }> {
   const conn = await db();
   let moved = 0;
@@ -285,8 +286,9 @@ export async function bulkMoveToBuyer(
     }
     if (moved > 0) {
       await c.run(
-        `INSERT INTO bulk_moves (buyer_id, model_number, quantity, performed_by, performed_at) VALUES (?, ?, ?, ?, ?)`,
-        [buyerId, modelNumber, moved, admin.id, nowIso()]
+        `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, performed_by, performed_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, admin.id, nowIso()]
       );
     }
   });
