@@ -5,6 +5,7 @@ import type { CatalogModel } from "@/lib/types";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
+import StartStagePicker from "@/components/StartStagePicker";
 import { createShipmentAction } from "./actions";
 import { fmtDateTime } from "@/lib/format";
 
@@ -22,11 +23,10 @@ export default async function IntakePage({
   const catalog = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
   const shipments = await conn.all<{
     id: number; name: string; track: string;
-    created_at: string; total: number; labeled: number;
+    created_at: string; total: number;
   }>(
     `SELECT src.id, src.name, src.track, src.created_at,
-            COUNT(u.serial) AS total,
-            COALESCE(SUM(CASE WHEN u.state = 'LABELED' THEN 1 ELSE 0 END), 0) AS labeled
+            COUNT(u.serial) AS total
      FROM sources src LEFT JOIN units u ON u.source_id = src.id
      GROUP BY src.id, src.name, src.track, src.created_at
      ORDER BY src.id DESC`
@@ -73,6 +73,7 @@ export default async function IntakePage({
                 </div>
                 <ModelQuantityGrid catalog={catalog} />
               </div>
+              <StartStagePicker />
               <div>
                 <button className={btnCls}>Create shipment &amp; print stickers</button>
               </div>
@@ -93,7 +94,6 @@ export default async function IntakePage({
                 <th className={thCls}>Shipment</th>
                 <th className={thCls}>Type</th>
                 <th className={thCls}>Machines</th>
-                <th className={thCls}>Awaiting stickers</th>
                 <th className={thCls}>Logged</th>
               </tr>
             </thead>
@@ -107,9 +107,6 @@ export default async function IntakePage({
                   </td>
                   <td className={tdCls}>{s.track === "returns" ? "Returns batch" : "Shipment"}</td>
                   <td className={tdCls}>{s.total}</td>
-                  <td className={tdCls}>
-                    {s.labeled > 0 ? <span className="font-semibold text-amber-700">{s.labeled}</span> : "—"}
-                  </td>
                   <td className={`${tdCls} text-xs`}>{fmtDateTime(s.created_at)}</td>
                 </tr>
               ))}

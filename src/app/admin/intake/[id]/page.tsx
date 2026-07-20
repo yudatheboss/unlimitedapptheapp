@@ -4,8 +4,9 @@ import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel, Source } from "@/lib/types";
 import { Card, StateBadge, btnCls, btnSecondary, tdCls, thCls } from "@/components/ui";
-import { addToUntestedAction, addUnitsAction } from "../actions";
+import { addUnitsAction } from "../actions";
 import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
+import StartStagePicker from "@/components/StartStagePicker";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,6 @@ export default async function SourceDetailPage({
     m.counts[r.state] = Number(r.n);
     m.total += Number(r.n);
   }
-  const labeledCount = perModel.filter((r) => r.state === "LABELED").reduce((a, b) => a + Number(b.n), 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -75,26 +75,13 @@ export default async function SourceDetailPage({
             <input type="hidden" name="source_id" value={source!.id} />
             <ModelQuantityGrid catalog={catalog} />
             <div className="mt-4">
+              <StartStagePicker />
+            </div>
+            <div className="mt-4">
               <button className={btnCls}>Add machines &amp; print stickers</button>
             </div>
           </form>
         )}
-      </Card>
-      )}
-
-      {writable && (
-      <Card title="Sticker them, then add to Untested">
-        <div className="flex items-center justify-between gap-4">
-          <p className="text-sm text-slate-500">
-            <span className="font-semibold text-slate-700">{labeledCount}</span> machines stickered and waiting.
-          </p>
-          <form action={addToUntestedAction}>
-            <input type="hidden" name="source_id" value={source!.id} />
-            <button className={btnCls} disabled={labeledCount === 0}>
-              Add {labeledCount} machines to Untested
-            </button>
-          </form>
-        </div>
       </Card>
       )}
 

@@ -19,22 +19,23 @@ export default async function PrintPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ all?: string }>;
+  searchParams: Promise<{ all?: string; since?: string }>;
 }) {
   await requireView();
   const { id } = await params;
-  const { all } = await searchParams;
+  const { all, since } = await searchParams;
   const conn = await db();
   const source = await conn.get<Source>("SELECT * FROM sources WHERE id = ?", [Number(id)]);
   if (!source) notFound();
 
-  // Default: only unprinted (LABELED) units. ?all=1 reprints everything.
+  // ?since=<iso> prints just the batch that was created. Otherwise: every
+  // machine in the shipment (reprints).
   const units = await conn.all<{ serial: string; model_number: string; item_name: string | null }>(
     `SELECT u.serial, u.model_number, c.item_name
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-     WHERE u.source_id = ? ${all ? "" : "AND u.state = 'LABELED'"}
+     WHERE u.source_id = ? ${since && !all ? "AND u.created_at >= ?" : ""}
      ORDER BY u.model_number, u.serial`,
-    [source!.id]
+    since && !all ? [source!.id, since] : [source!.id]
   );
 
   const packs = new Map<string, { itemName: string; stickers: { serial: string; qr: string }[] }>();
@@ -52,13 +53,13 @@ export default async function PrintPage({
         <Link href={`/admin/intake/${source.id}`} className={btnSecondary}>← Back</Link>
         <PrintButton className={btnCls} />
         <span className="text-sm text-slate-600">
-          {units.length} stickers in {packs.size} pack(s) — {all ? "reprinting ALL units" : "unprinted (labeled) units only"}
+          {units.length} stickers in {packs.size} pack(s) — {since && !all ? "the batch you just added" : "every machine in this shipment"}
         </span>
         <Link
-          href={all ? `/admin/intake/${source.id}/print` : `/admin/intake/${source.id}/print?all=1`}
+          href={`/admin/intake/${source.id}/print${since && !all ? "?all=1" : ""}`}
           className="text-sm text-sky-700 underline"
         >
-          {all ? "Show only labeled" : "Reprint all units"}
+          {since && !all ? "Print every machine instead" : "Reprint all"}
         </Link>
       </div>
 

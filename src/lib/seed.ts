@@ -199,12 +199,12 @@ export async function seedDemoData() {
           else journey = "labeled";
 
           if (journey === "labeled") {
-            await insUnit(serial, m.model, src.id, "main", "LABELED", null, iso(untestedAt));
+            await insUnit(serial, m.model, src.id, "main", "UNPROCESSED", null, iso(untestedAt));
             continue;
           }
 
           const skip = m.skip === 1;
-          let state = "UNTESTED";
+          let state = "UNPROCESSED";
           const events: { emp: number; from: string; to: string; day: number; reason?: number }[] = [];
           const d1 = Math.max(0, untestedDay - 1 - Math.floor(Math.random() * 2)); // test day
           const d2 = Math.max(0, d1 - 1); // clean day
@@ -212,24 +212,24 @@ export async function seedDemoData() {
 
           if (journey === "trash") {
             events.push({
-              emp: workerIds["tester"], from: "UNTESTED", to: "TRASH", day: d1,
+              emp: workerIds["tester"], from: "UNPROCESSED", to: "TRASH", day: d1,
               reason: reasons[Math.floor(Math.random() * reasons.length)].id,
             });
             state = "TRASH";
           } else if (journey !== "untested") {
             if (!skip) {
-              events.push({ emp: workerIds["tester"], from: "UNTESTED", to: "REPAIRED", day: d1 });
+              events.push({ emp: workerIds["tester"], from: "UNPROCESSED", to: "REPAIRED", day: d1 });
               state = "REPAIRED";
             }
             if (journey === "cleaned" || journey === "full") {
-              events.push({ emp: workerIds["cleaner"], from: skip ? "UNTESTED" : "REPAIRED", to: "CLEANED", day: d2 });
+              events.push({ emp: workerIds["cleaner"], from: skip ? "UNPROCESSED" : "REPAIRED", to: "CLEANED", day: d2 });
               state = "CLEANED";
             }
             if (journey === "full") {
               events.push({ emp: workerIds["fulfiller"], from: "CLEANED", to: "FULFILLED", day: d3 });
               state = "FULFILLED";
             }
-            if (journey === "repaired" && skip) state = "UNTESTED"; // skip-models have no repair stage
+            if (journey === "repaired" && skip) state = "UNPROCESSED"; // skip-models have no repair stage
           }
 
           await insUnit(serial, m.model, src.id, "main", state, iso(untestedAt), iso(untestedAt));
@@ -266,11 +266,11 @@ export async function seedDemoData() {
       untestedAt.setHours(9, 0, 0, 0);
       const stagesDone = i % 4; // 0 untested, 1 repaired, 2 cleaned, 3 fulfilled
       const skip = m.skip === 1;
-      let state = "UNTESTED";
+      let state = "UNPROCESSED";
       const events: { from: string; to: string; day: number }[] = [];
       const day = Math.max(0, 5 - (i % 5));
-      if (stagesDone >= 1 && !skip) { events.push({ from: "UNTESTED", to: "REPAIRED", day }); state = "REPAIRED"; }
-      if (stagesDone >= 2) { events.push({ from: skip ? "UNTESTED" : "REPAIRED", to: "CLEANED", day: Math.max(0, day - 1) }); state = "CLEANED"; }
+      if (stagesDone >= 1 && !skip) { events.push({ from: "UNPROCESSED", to: "REPAIRED", day }); state = "REPAIRED"; }
+      if (stagesDone >= 2) { events.push({ from: skip ? "UNPROCESSED" : "REPAIRED", to: "CLEANED", day: Math.max(0, day - 1) }); state = "CLEANED"; }
       if (stagesDone >= 3) { events.push({ from: "CLEANED", to: "FULFILLED", day: Math.max(0, day - 2) }); state = "FULFILLED"; }
       await insUnit(serial, m.model, returnsSrcId, "returns", state, iso(untestedAt), iso(untestedAt));
       for (const ev of events) {

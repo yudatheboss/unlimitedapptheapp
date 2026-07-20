@@ -26,8 +26,6 @@ function localize(dict: Dict, r: ScanResult): string {
   switch (r.code) {
     case "UNKNOWN_CODE":
       return dict.r_UNKNOWN_CODE;
-    case "NOT_ADDED":
-      return dict.r_NOT_ADDED;
     case "NEEDS_TESTING":
       return dict.r_NEEDS_TESTING;
     case "TRASH_REASON_REQUIRED":

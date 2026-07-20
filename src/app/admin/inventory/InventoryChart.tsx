@@ -12,8 +12,7 @@ export interface ModelRow {
 
 /** Pipeline order, left → right. Colors are validated categorical slots. */
 const STATE_SERIES = [
-  { key: "LABELED", label: "Labeled", color: "#898781" },
-  { key: "UNTESTED", label: "Untested", color: "#eda100" },
+  { key: "UNPROCESSED", label: "Unprocessed", color: "#eda100" },
   { key: "REPAIRED", label: "Repaired", color: "#2a78d6" },
   { key: "CLEANED", label: "Cleaned", color: "#1baf7a" },
   { key: "FULFILLED", label: "Fulfilled", color: "#4a3aa7" },

@@ -50,7 +50,7 @@ export default async function TestLabPage({
   const samples = await conn.all<{ serial: string; state: string; track: string; item_name: string | null }>(
     `SELECT u.serial, u.state, u.track, c.item_name
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-     WHERE u.state IN ('LABELED','UNTESTED','REPAIRED','CLEANED')
+     WHERE u.state IN ('UNPROCESSED','REPAIRED','CLEANED')
      ORDER BY u.state, u.track, u.serial
      LIMIT 400`
   );

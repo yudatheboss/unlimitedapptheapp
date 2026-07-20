@@ -83,8 +83,8 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       model_number TEXT NOT NULL REFERENCES catalog(model_number),
       source_id INTEGER NOT NULL REFERENCES sources(id),
       track TEXT NOT NULL DEFAULT 'main' CHECK (track IN ('main','returns')),
-      state TEXT NOT NULL DEFAULT 'LABELED'
-        CHECK (state IN ('LABELED','UNTESTED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER')),
+      state TEXT NOT NULL DEFAULT 'UNPROCESSED'
+        CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER')),
       buyer_id INTEGER REFERENCES buyers(id),
       untested_at TEXT,
       created_at TEXT NOT NULL`),
@@ -143,6 +143,25 @@ async function migrate(c: Conn) {
   } catch {
     // column already exists — nothing to do
   }
+  // v6: LABELED and UNTESTED collapse into one state, UNPROCESSED.
+  try {
+    await c.run("UPDATE units SET state = 'UNPROCESSED' WHERE state IN ('LABELED','UNTESTED')");
+    await c.run("UPDATE scans SET from_state = 'UNPROCESSED' WHERE from_state IN ('LABELED','UNTESTED')");
+    await c.run("UPDATE scans SET to_state = 'UNPROCESSED' WHERE to_state IN ('LABELED','UNTESTED')");
+  } catch {
+    // nothing to migrate
+  }
+  try {
+    await c.run("ALTER TABLE units DROP CONSTRAINT units_state_check");
+    await c.run(
+      `ALTER TABLE units ADD CONSTRAINT units_state_check
+       CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER'))`
+    );
+    await c.run("ALTER TABLE units ALTER COLUMN state SET DEFAULT 'UNPROCESSED'");
+  } catch {
+    // SQLite (can't alter CHECK) or already migrated
+  }
+
   // v5: expenses get a category so the finance tab can break spending down.
   try {
     await c.run("ALTER TABLE expenses ADD COLUMN category TEXT NOT NULL DEFAULT 'Other'");

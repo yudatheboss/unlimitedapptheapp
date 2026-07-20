@@ -10,18 +10,17 @@ import type {
 
 /**
  * The one-way flowchart. Every scan is validated here, inside a transaction.
- * UNTESTED -> REPAIRED   (tester)
- * UNTESTED -> CLEANED    (cleaner, only for models flagged skip_testing)
+ * UNPROCESSED -> REPAIRED   (tester)
+ * UNPROCESSED -> CLEANED    (cleaner, only for models flagged skip_testing)
  * REPAIRED -> CLEANED    (cleaner)
  * CLEANED  -> FULFILLED  (fulfiller)
- * UNTESTED/REPAIRED -> TRASH (tester or returns staff, reason required)
+ * UNPROCESSED/REPAIRED -> TRASH (tester or returns staff, reason required)
  * CLEANED  -> BUYER      (admin bulk move only — not via scanner)
  * Returns units run the identical chart, worked only by the returns station.
  */
 
 const STATE_ORDER: Record<UnitState, number> = {
-  LABELED: 0,
-  UNTESTED: 1,
+  UNPROCESSED: 1,
   REPAIRED: 2,
   CLEANED: 3,
   TRASH: 4,
@@ -104,16 +103,12 @@ export async function processScan(
       return reject("WRONG_TRACK", `This unit is in the MAIN flow, not returns. (${itemName})`);
     }
 
-    if (unit.state === "LABELED") {
-      return reject("NOT_ADDED", `${itemName} is labeled but not yet added to Untested Inventory.`);
-    }
-
     // Trash: reason mandatory, only from repair-side states, before cleaning.
     if (opts.trashMode) {
       if (station !== "tester" && station !== "returns") {
         return reject("TRASH_NOT_ALLOWED", "Only repair / returns staff can trash units.");
       }
-      if (unit.state !== "UNTESTED" && unit.state !== "REPAIRED") {
+      if (unit.state !== "UNPROCESSED" && unit.state !== "REPAIRED") {
         return reject(
           "ALREADY_PAST",
           `This item is already ${unit.state}. It cannot be trashed from there.`
@@ -141,10 +136,10 @@ export async function processScan(
     // Determine this station's target transition.
     let target: UnitState | null = null;
     if (station === "tester") {
-      if (unit.state === "UNTESTED") target = "REPAIRED";
+      if (unit.state === "UNPROCESSED") target = "REPAIRED";
     } else if (station === "cleaner") {
       if (unit.state === "REPAIRED") target = "CLEANED";
-      else if (unit.state === "UNTESTED") {
+      else if (unit.state === "UNPROCESSED") {
         if (model?.skip_testing) target = "CLEANED";
         else {
           return reject(
@@ -156,7 +151,7 @@ export async function processScan(
     } else if (station === "fulfiller") {
       if (unit.state === "CLEANED") target = "FULFILLED";
     } else if (station === "returns") {
-      if (unit.state === "UNTESTED") target = model?.skip_testing ? "CLEANED" : "REPAIRED";
+      if (unit.state === "UNPROCESSED") target = model?.skip_testing ? "CLEANED" : "REPAIRED";
       else if (unit.state === "REPAIRED") target = "CLEANED";
       else if (unit.state === "CLEANED") target = "FULFILLED";
     }
@@ -215,11 +210,16 @@ function randomSuffix(len = 4): string {
   return s;
 }
 
-/** Create N labeled units for a model under a source. Returns the serials. */
+/**
+ * Create N units for a model under a shipment, entering at `startStage`.
+ * Fresh trucks use UNPROCESSED; the other stages exist for stock that was
+ * already tested or cleaned before this system was in place.
+ */
 export async function createUnits(
   sourceId: number,
   modelNumber: string,
-  quantity: number
+  quantity: number,
+  startStage: UnitState = "UNPROCESSED"
 ): Promise<string[]> {
   const conn = await db();
   const source = await conn.get<{ id: number; track: string }>(
@@ -243,24 +243,17 @@ export async function createUnits(
         const exists = await c.get("SELECT 1 AS x FROM units WHERE serial = ?", [serial]);
         if (!exists) break;
       }
+      // Units are in inventory the moment they're created — no separate
+      // "add to inventory" step. untested_at anchors the time-to-ship clock.
       await c.run(
-        `INSERT INTO units (serial, model_number, source_id, track, state, created_at) VALUES (?, ?, ?, ?, 'LABELED', ?)`,
-        [serial, modelNumber, sourceId, source.track, nowIso()]
+        `INSERT INTO units (serial, model_number, source_id, track, state, untested_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [serial, modelNumber, sourceId, source.track, startStage, nowIso(), nowIso()]
       );
       serials.push(serial);
     }
   });
   return serials;
-}
-
-/** "Add to Untested Inventory" — flips every LABELED unit of a source in at once. */
-export async function addSourceToUntested(sourceId: number): Promise<number> {
-  const conn = await db();
-  const res = await conn.run(
-    `UPDATE units SET state = 'UNTESTED', untested_at = ? WHERE source_id = ? AND state = 'LABELED'`,
-    [nowIso(), sourceId]
-  );
-  return res.changes;
 }
 
 /** Admin bulk move: N cleaned units of a model -> a client, at a per-move sale price. */
@@ -311,10 +304,10 @@ export async function intakeReturn(rawSerial: string, admin: Employee): Promise<
   const from = unit.state;
   await conn.tx(async (c) => {
     await c.run(
-      `UPDATE units SET track = 'returns', state = 'UNTESTED', untested_at = ?, buyer_id = NULL WHERE serial = ?`,
+      `UPDATE units SET track = 'returns', state = 'UNPROCESSED', untested_at = ?, buyer_id = NULL WHERE serial = ?`,
       [nowIso(), serial]
     );
-    await logScan(c, serial, unit.model_number, admin.id, from, "UNTESTED", true, `Return intake: ${itemName}`);
+    await logScan(c, serial, unit.model_number, admin.id, from, "UNPROCESSED", true, `Return intake: ${itemName}`);
   });
   return {
     accepted: true,
@@ -323,7 +316,7 @@ export async function intakeReturn(rawSerial: string, admin: Employee): Promise<
     itemName,
     modelNumber: unit.model_number,
     fromState: from,
-    toState: "UNTESTED",
-    message: `${itemName} added to Returns → Untested.`,
+    toState: "UNPROCESSED",
+    message: `${itemName} added to Returns → Unprocessed.`,
   };
 }

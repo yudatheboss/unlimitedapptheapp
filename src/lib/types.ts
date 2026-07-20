@@ -4,15 +4,25 @@ export type Station = "tester" | "cleaner" | "fulfiller" | "returns";
 export type Track = "main" | "returns";
 export type Language = "en" | "es";
 
-/** Every position a unit can be in. LABELED = stickered but not yet added to Untested. */
+/** Every position a unit can be in. UNPROCESSED = in the building, no work done yet. */
 export type UnitState =
-  | "LABELED"
-  | "UNTESTED"
+  | "UNPROCESSED"
   | "REPAIRED"
   | "CLEANED"
   | "TRASH"
   | "FULFILLED"
   | "BUYER";
+
+/**
+ * Where a batch of machines enters the flow. Fresh trucks start UNPROCESSED;
+ * the others exist for stock that was already worked before the system existed.
+ */
+export const START_STAGES = [
+  { value: "UNPROCESSED", label: "Unprocessed — nothing done yet", hint: "Normal. Use this for every new truck." },
+  { value: "REPAIRED", label: "Already tested", hint: "Skips testing. Goes straight to the cleaners." },
+  { value: "CLEANED", label: "Already cleaned", hint: "Skips testing and cleaning. Ready to sell." },
+] as const;
+export type StartStage = (typeof START_STAGES)[number]["value"];
 
 export interface Employee {
   id: number;
@@ -120,7 +130,6 @@ export type ScanResultCode =
   | "MOVED"
   | "TRASHED"
   | "UNKNOWN_CODE"
-  | "NOT_ADDED"
   | "ALREADY_PAST"
   | "NEEDS_TESTING"
   | "NOT_READY"

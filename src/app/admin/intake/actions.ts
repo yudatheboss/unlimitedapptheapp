@@ -4,7 +4,14 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
-import { addSourceToUntested, createUnits } from "@/lib/scan";
+import { createUnits } from "@/lib/scan";
+import { START_STAGES, type UnitState } from "@/lib/types";
+
+/** Only the three declared entry points are accepted. */
+function startStage(formData: FormData): UnitState {
+  const raw = String(formData.get("start_stage") ?? "UNPROCESSED");
+  return (START_STAGES.some((s) => s.value === raw) ? raw : "UNPROCESSED") as UnitState;
+}
 
 /** Pull qty_<model> fields off the form. */
 function quantities(formData: FormData): { model: string; qty: number }[] {
@@ -44,10 +51,12 @@ export async function createShipmentAction(formData: FormData) {
     redirect("/admin/intake?error=" + encodeURIComponent(`"${name}" already exists — pick another name.`));
   }
 
-  for (const { model, qty } of picked) await createUnits(id!, model, qty);
+  const stage = startStage(formData);
+  const since = nowIso();
+  for (const { model, qty } of picked) await createUnits(id!, model, qty, stage);
 
   revalidatePath("/admin/intake");
-  redirect(`/admin/intake/${id!}/print`);
+  redirect(`/admin/intake/${id!}/print?since=${encodeURIComponent(since)}`);
 }
 
 /** Add more machines to a shipment that already exists. */
@@ -58,15 +67,9 @@ export async function addUnitsAction(formData: FormData) {
   if (picked.length === 0) {
     redirect(`/admin/intake/${sourceId}?error=${encodeURIComponent("Enter a quantity for at least one model.")}`);
   }
-  for (const { model, qty } of picked) await createUnits(sourceId, model, qty);
+  const stage = startStage(formData);
+  const since = nowIso();
+  for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage);
   revalidatePath(`/admin/intake/${sourceId}`);
-  redirect(`/admin/intake/${sourceId}/print`);
-}
-
-export async function addToUntestedAction(formData: FormData) {
-  await requireAdmin();
-  const sourceId = Number(formData.get("source_id"));
-  const n = await addSourceToUntested(sourceId);
-  revalidatePath(`/admin/intake/${sourceId}`);
-  redirect(`/admin/intake/${sourceId}?msg=${encodeURIComponent(`${n} machines added to Untested.`)}`);
+  redirect(`/admin/intake/${sourceId}/print?since=${encodeURIComponent(since)}`);
 }
