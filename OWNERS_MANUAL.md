@@ -74,14 +74,19 @@ the Supabase SQL Editor (ask any developer to hash a new password with bcrypt an
   It shows what's in the backup, asks you to type `restore`, then replaces the database contents
   inside a single transaction (if anything fails, nothing changes). Everyone logs in again after.
 
-## 5. Deploying to the internet (Vercel)
+## 5. Hosting (Vercel) — already deployed
 
-1. Push this folder to a **private** GitHub repository.
-2. vercel.com → Add New Project → import the repo (Next.js is auto-detected).
-3. In the project's Environment Variables, add the four values from `.env.local`.
-4. Deploy. Add the domain (unlimitedappliances.com) under Settings → Domains and follow the DNS
-   instructions. HTTPS is automatic — required for phone cameras.
-5. The nightly backup cron activates automatically with the deploy.
+- **Vercel account:** judalapidus (team "judalapidus-gmailcom's projects"), project
+  **unlimited-appliances**: https://vercel.com/judalapidus-gmailcoms-projects/unlimited-appliances
+- **Domain:** unlimitedapp.net (registered at Dynadot) is attached to the project. DNS at Dynadot
+  must point to Vercel — either set the domain's nameservers to `ns1.vercel-dns.com` and
+  `ns2.vercel-dns.com`, or add an A record `@ → 76.76.21.21` and CNAME `www → cname.vercel-dns.com`.
+- The four env vars from `.env.local` are set in the project (Production). The nightly backup cron
+  is active. The auto-generated `*.vercel.app` URLs are locked behind the Vercel login
+  (deployment protection) — the public site is the custom domain only.
+- **To redeploy after code changes:** `npx vercel deploy --prod --token <VERCEL_TOKEN from .env.local>`
+  (token expires 2026-08-18 — make a new one at vercel.com/account/settings/tokens), or connect the
+  GitHub repo in the Vercel project settings so every push deploys automatically.
 
 ## 6. Running it locally
 
