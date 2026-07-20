@@ -1,140 +1,328 @@
 # Owner's Manual — Unlimited Appliances Inventory System
 
-Everything you (or the next developer) need to run, access, back up, restore, and deploy this
-system with zero prior context. If something here disagrees with the code, the code wins.
+Everything needed to run, access, back up, restore, deploy, and understand this
+system with zero prior context. **If anything here disagrees with the code, the
+code wins.** Written so that a stranger — or you in a year — can pick it up cold.
+
+Live site: **https://unlimitedapp.net**
 
 ---
 
-## 1. What this is
+## 1. What this is, in one paragraph
 
-A web app that tracks every appliance from truck to customer. Admin uploads an Excel file per
-shipment, the system generates a unique QR sticker per unit, and from then on each machine's life
-is scans: **Untested → Repaired → Cleaned → Fulfilled** (or → Trash, reason required; returns run
-the same track separately). The scans table drives everything: inventory counts, the leaderboard,
-hours worked, employee profit, sales, and losses.
+A web app that tracks every appliance from the truck to the customer. Admin logs
+a shipment and enters how many of each model arrived; the system generates a
+unique QR sticker per machine. From then on each machine's life is scans:
+**Unprocessed → Repaired → Cleaned → Fulfilled** (or → Trash, reason required).
+Workers scan on their phones; the scan is the only thing that moves a machine.
+The scans table drives everything else — inventory counts, the leaderboard, hours
+worked, employee profit, sales, and losses. Nothing is double-entered.
+
+---
 
 ## 2. Your data — where it lives and why it's safe
 
-- **Database:** Supabase (hosted Postgres) — project **unlimited-appliances**, org
-  **yudatheboss's Org**, region us-east-1.
+- **Database:** Supabase (hosted Postgres). Project **unlimited-appliances**,
+  org **yudatheboss's Org**, region **us-east-1**.
   Dashboard: https://supabase.com/dashboard/project/aptndtjesdiaezxzeync
-  (log in at supabase.com with the account that created it — judalapidus@gmail.com)
-- **Every scan is permanent.** Each scan — accepted *and* rejected — inserts one row with the
-  unit serial, model, employee id, millisecond UTC timestamp, from-state → to-state, and trash
-  reason. **No code path ever updates or deletes scan rows.** The single exception is the
-  "Purge all demo data" button in Settings → Test Lab, which only removes rows flagged as demo.
-- **Browsing the data by hand:** Supabase Dashboard → Table Editor (spreadsheet view of every
-  table) or SQL Editor (type queries). The tables: `employees`, `catalog`, `sources`, `units`,
-  `scans`, `trash_reasons`, `buyers` (this is the Clients table — the internal name stayed
-  `buyers`), `bulk_moves`, `expenses`, `settings`.
-- **Capacity:** free plan includes 500 MB. A scan row is ~150 bytes — that's room for literally
-  millions of scans. When revenue justifies it, Supabase Pro ($25/mo) adds point-in-time database
-  recovery on top of our own backups.
+  (log in at supabase.com as judalapidus@gmail.com)
+- **Every scan is permanent.** Each scan — accepted *and* rejected — writes one
+  row with unit serial, model, employee id, millisecond UTC timestamp,
+  from-state → to-state, and trash reason. **No code path updates or deletes
+  scan rows.** The only deletion path is the demo-data purge, which is hard
+  disabled on production (§9).
+- **Browse the raw data by hand:** Supabase Dashboard → Table Editor
+  (spreadsheet view) or SQL Editor.
+- **Capacity:** the free plan includes 500 MB. A scan row is ~150 bytes — room
+  for millions of scans. Supabase Pro ($25/mo) adds point-in-time database
+  recovery on top of our own backups; worth it once real money depends on it.
+
+### Tables
+
+| Table | What it holds |
+|---|---|
+| `employees` | name, email, phone, username, password hash, role, station, language, hourly_wage, active |
+| `catalog` | model_number (PK), item_name, avg_price |
+| `sources` | shipments and returns batches — name, track, created_at |
+| `units` | one row per physical machine: serial (PK), model_number, source_id, track, state, buyer_id, untested_at |
+| `scans` | **the heart of the system** — one row per scan, never mutated |
+| `trash_reasons` | the editable reason list |
+| `buyers` | **this is the Clients table** — the internal name stayed `buyers` |
+| `bulk_moves` | client sales: buyer_id, model, quantity, sale_price, performed_at |
+| `expenses` | description, category, amount, date, entered_by |
+| `sessions` | login sessions |
+| `settings` | key/value (demo seed flag) |
+
+---
 
 ## 3. Credentials — where they are
 
-All secrets live in **`.env.local`** in the project folder (never committed to git — verify
-`.gitignore` has `.env*` before ever changing that). It contains:
+All secrets live in **`.env.local`** in the project folder. It is git-ignored
+(`.gitignore` contains `.env*` — verify before ever changing that).
 
 | Variable | What it is |
 |---|---|
-| `DATABASE_URL` | Full Postgres connection string (includes the database password) |
-| `SUPABASE_URL` | The project's API base URL |
+| `DATABASE_URL` | Postgres connection string (contains the DB password) |
+| `SUPABASE_URL` | Project API base URL |
 | `SUPABASE_SECRET_KEY` | Server-side key used to write backups to Storage |
 | `CRON_SECRET` | Shared secret so only Vercel Cron can trigger the nightly backup |
+| `VERCEL_TOKEN` | Deploy token (**expires 2026-08-18** — see §6) |
 
-**Lost `.env.local`?** Everything is recoverable from the Supabase dashboard:
-- Database password: Project Settings → Database → *Reset database password* (then rebuild
-  `DATABASE_URL` in the shape
+**Lost `.env.local`?** Everything is recoverable:
+- DB password: Supabase → Project Settings → Database → *Reset database
+  password*, then rebuild the URL as
   `postgresql://postgres.aptndtjesdiaezxzeync:<PASSWORD>@aws-0-us-east-1.pooler.supabase.com:6543/postgres`
-  — always the **Transaction pooler**, port 6543).
-- Secret key: Project Settings → API Keys → Secret keys.
-- `CRON_SECRET` is just a random string — generate a new one and update it in both `.env.local`
-  and Vercel.
+  — always the **Transaction pooler, port 6543** (required for serverless).
+- Secret key: Supabase → Project Settings → API Keys → Secret keys.
+- `CRON_SECRET`: any random string; update it in `.env.local` *and* Vercel.
+- `VERCEL_TOKEN`: vercel.com → Account Settings → Tokens → create new.
 
-**App admin login:** created automatically as `admin` / `admin123` on first boot —
-**change this under Employees before real use.** If you ever lock yourself out, reset it from
-the Supabase SQL Editor (ask any developer to hash a new password with bcrypt and
-`UPDATE employees SET password_hash='...' WHERE username='admin'`).
+**App admin login:** created automatically as `admin` / `admin123` on first boot.
+The live account has been renamed **Yehuda67**. If you are ever locked out, have
+a developer bcrypt-hash a new password and run
+`UPDATE employees SET password_hash='...' WHERE username='admin'` in the
+Supabase SQL Editor.
 
-## 4. Backups — automatic, plus how to restore
+---
 
-- **Automatic:** once deployed on Vercel, `/api/backup` runs **every night at 07:00 UTC**
-  (Vercel Cron, configured in `vercel.json`). It dumps every table to a JSON file in the
-  **private `backups` bucket** in Supabase Storage. View them: Dashboard → Storage → backups.
-- **Manual backup any time:** log in as admin and open `https://<your-domain>/api/backup`.
-- **List / download backups from a terminal:**
+## 4. Roles — who sees what
+
+| Role | Sees | Can change |
+|---|---|---|
+| **Admin** | Everything | Everything |
+| **Partner** | Everything an admin sees — dashboard, money, inventory, clients, employee performance | **Nothing.** View only |
+| **Worker** | **Only the scanner.** No money, no dashboard, no other employees | Only their own scans |
+
+**How worker lockout is enforced (verified):** logging in as a worker redirects
+to `/scan`. Typing `/admin` manually redirects back to `/scan` — every admin page
+calls `requireView()`, which only admits admins and partners. Their screen shows:
+their name, their station, the camera, a type-in box, trash mode (testers and
+returns only), recent scans, and Log out. Nothing else exists for them.
+
+**How partner read-only is enforced:** every one of the ~17 server actions that
+writes data calls `requireAdmin()`. A partner cannot mutate anything even by
+crafting a request by hand — the buttons being hidden is cosmetic; the server
+guard is the real protection. Partners also can't reach the scanner.
+
+**Stations** (tester / cleaner / fulfiller / returns) apply **only to workers**.
+The station picker disappears when you choose Admin or Partner.
+
+**Safety net:** the system refuses to demote or deactivate the **last active
+admin**, so nobody can lock everyone out.
+
+---
+
+## 5. Backups — automatic, plus how to restore
+
+- **Automatic:** once deployed, `/api/backup` runs **nightly at 07:00 UTC**
+  (Vercel Cron, see `vercel.json`), dumping every table to a JSON file in the
+  **private `backups` bucket** in Supabase Storage. View: Supabase → Storage → backups.
+- **Manual backup:** log in as admin and open `https://unlimitedapp.net/api/backup`.
+- **List / download:**
   ```bash
   node scripts/download-backup.js                 # list
   node scripts/download-backup.js <filename>      # download
   ```
-- **Restore (tested and working):**
+- **Restore** (tested end to end):
   ```bash
   node scripts/restore-backup.js <backup-file.json>
   ```
-  It shows what's in the backup, asks you to type `restore`, then replaces the database contents
-  inside a single transaction (if anything fails, nothing changes). Everyone logs in again after.
+  Shows what's in the backup, asks you to type `restore`, then replaces the
+  database contents **inside one transaction** — if anything fails, nothing
+  changes. Everyone must log in again afterward.
 
-## 5. Hosting (Vercel) — already deployed
+---
 
-- **Vercel account:** judalapidus (team "judalapidus-gmailcom's projects"), project
-  **unlimited-appliances**: https://vercel.com/judalapidus-gmailcoms-projects/unlimited-appliances
-- **Domain:** unlimitedapp.net (registered at Dynadot) is attached to the project. DNS at Dynadot
-  must point to Vercel — either set the domain's nameservers to `ns1.vercel-dns.com` and
-  `ns2.vercel-dns.com`, or add an A record `@ → 76.76.21.21` and CNAME `www → cname.vercel-dns.com`.
-- The four env vars from `.env.local` are set in the project (Production). The nightly backup cron
-  is active. The auto-generated `*.vercel.app` URLs are locked behind the Vercel login
-  (deployment protection) — the public site is the custom domain only.
-- **To redeploy after code changes:** `npx vercel deploy --prod --token <VERCEL_TOKEN from .env.local>`
-  (token expires 2026-08-18 — make a new one at vercel.com/account/settings/tokens), or connect the
-  GitHub repo in the Vercel project settings so every push deploys automatically.
+## 6. Hosting and deployment
 
-## 6. Running it locally
+- **Vercel account:** judalapidus (team `judalapidus-gmailcoms-projects`),
+  project **unlimited-appliances**.
+  https://vercel.com/judalapidus-gmailcoms-projects/unlimited-appliances
+- **Domain:** unlimitedapp.net, registered at **Dynadot**, nameservers pointed to
+  `ns1.vercel-dns.com` / `ns2.vercel-dns.com`. HTTPS is automatic (required for
+  phone cameras).
+- The four env vars are set in the Vercel project (Production).
+- The auto-generated `*.vercel.app` URLs sit behind Vercel's login — the public
+  entrance is the custom domain only.
+
+**Redeploy after code changes:**
+```bash
+npx vercel deploy --prod --token <VERCEL_TOKEN from .env.local>
+```
+The token expires **2026-08-18**. Better long-term: push the repo to private
+GitHub and connect it in Vercel project settings — then every push deploys
+itself and no token is ever needed.
+
+**Database migrations run automatically** on first boot after a deploy
+(`migrate()` in `src/lib/db.ts`). They are all idempotent and wrapped in
+try/catch, so re-running is safe.
+
+---
+
+## 7. Running it locally
 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
 ```
-With `DATABASE_URL` set in `.env.local` this talks to the **production** Supabase database.
-To experiment safely, comment out `DATABASE_URL` — the app falls back to a throwaway local
-SQLite file at `data/app.db`. Settings → Test Lab can seed/purge fake data for practice.
 
-## 7. Day-to-day operations
+With `DATABASE_URL` set in `.env.local`, **localhost talks to the live production
+database** — be careful. To work safely, comment out `DATABASE_URL`; the app
+falls back to a throwaway local SQLite file at `data/app.db` where the Test Lab
+is available for practice.
 
-- **Hire:** Employees → + Add employee (role Worker, pick their station, wage, language).
-  **Fire:** open the employee, untick Active — their login stops working immediately.
-- **Catalog first (one time):** Settings → Catalog → upload the standardized sheet (columns:
-  model number, item name, avg sale price). Re-upload any time to update prices / add models.
-- **Truck arrives:** Intake → Create source → type how many of each model came in → *Generate
-  stickers → print* → workers sticker the machines → *Add to Untested*.
-- **A model with no sale price** shows a warning in Catalog — its sales won't count dollars
-  until the price is set.
-- **Bulk sale / consignment:** Clients → pick client, model, quantity — moves cleaned units in one action.
-- **Return arrives:** Inventory → Returns → scan/type the serial.
-- **Watch the business:** Dashboard. Click any number to drill in. Click any employee's name
-  for their scan-by-scan day.
+---
 
-## 8. How the code is organized
+## 8. The flow, in detail
+
+### States a machine can be in
+
+| State | Meaning |
+|---|---|
+| **UNPROCESSED** | In the building, no work done yet |
+| **REPAIRED** | Tested, ready to clean |
+| **CLEANED** | Ready to sell |
+| **FULFILLED** | Packed and shipped to a customer |
+| **BUYER** (shown as **CLIENT**) | Sold in bulk to a client |
+| **TRASH** | Written off, with a mandatory reason |
+
+The one-way rule: scans only move a machine forward. Scanning out of order is
+**rejected with an explicit message** ("This item is already CLEANED. Move it to
+the clean section.") and the rejected attempt is **still logged** with who tried
+it and when.
+
+### Who moves what
+
+| Station | Takes a machine from → to |
+|---|---|
+| Tester | Unprocessed → Repaired (or → Trash, reason required) |
+| Cleaner | Repaired → Cleaned |
+| Fulfiller | Cleaned → Fulfilled |
+| Returns | Runs the identical chart on the returns track only |
+
+### Starting stage (for stock already worked)
+
+On the intake screen, **"Where do these machines start?"**:
+- **Unprocessed — nothing done yet** ← default, every new truck
+- **Already tested** → enters at Repaired, skips testing
+- **Already cleaned** → enters at Cleaned, ready to sell
+
+Picking a non-default turns the card amber with a warning. **This is the only
+way to skip a step** — there is deliberately no per-model "skips testing"
+setting, because that changed scanner behavior invisibly. Anything sitting in
+Unprocessed genuinely needs a tester.
+
+Use "Already cleaned" for capsules and new-in-box Aeroccinos. Note that machines
+entered this way generate no scans for the skipped steps, so **no worker gets
+leaderboard credit for them** — which is correct, but worth knowing before
+backfilling hundreds of units.
+
+---
+
+## 9. The money model — important
+
+There are **two different prices**, and this trips people up:
+
+1. **Customer price** — `catalog.avg_price`. Used when a machine is scanned
+   **Fulfilled** (shipped to an end customer).
+2. **Client price** — `bulk_moves.sale_price`. Set **per move** on the Clients
+   page. Wholesale/consignment clients pay different amounts, so this overrides
+   the catalog price for those units.
+
+**Revenue = customer fulfilments (catalog price) + client moves (client price).**
+This is what the Dashboard hero, the sales chart, and the Finance tab all show.
+The Finance tab additionally splits it into "Shipped to customers" vs "Sold to
+clients" so you can see the two streams separately.
+
+When you move units to a client you set: **client, model, quantity, price per
+unit, and the date**. The price pre-fills from the catalog average and is
+editable. The date defaults to today and can be **backdated** to log deals that
+already happened — backdated revenue lands in the correct period on the charts.
+
+**Expenses** are categorized (Rent, Utilities, Supplies, Payroll, Shipping,
+Equipment, Other). Finance shows revenue vs expenses over time, a category
+breakdown, and clicking a category filters the expense list.
+**Net = revenue − expenses.**
+
+**Hours worked** = first scan of the day → last scan of the day. There is no
+separate time clock; the scans *are* the timesheet. ⚠️ **Anyone who never scans
+(e.g. an office/account manager) will show zero hours** — an open item, see §12.
+
+**Employee profit** = (units scanned × that model's price) − (hourly wage × hours).
+
+---
+
+## 10. Day-to-day operations
+
+- **Hire:** Team → + Add employee. Pick Worker (then a station), Partner (view
+  only), or Admin. **Fire:** open them, untick Active — their login dies immediately.
+- **Truck arrives:** Inventory → Intake → name the shipment, enter how many of
+  each model, pick the starting stage → **Create shipment & print stickers**.
+  One screen, then the sticker sheet.
+- **Add to an existing shipment:** open it, enter more quantities; the print page
+  shows **only the new batch** (`?since=`), not everything again.
+- **New model?** Settings → Catalog. Upload a sheet
+  (`model number · item name · avg sale price`) or add one by hand. Models
+  without a price are flagged amber — **their sales won't count until priced**.
+- **Sell in bulk:** Clients → pick client, model, quantity, price per unit, date.
+- **Return arrives:** Inventory → Returns → scan or type the serial.
+- **Watch the business:** Dashboard. Click any number to drill in; click any
+  employee for their scan-by-scan day.
+
+---
+
+## 11. Code map
 
 ```
-src/lib/db.ts        one data layer, two backends: Supabase Postgres (DATABASE_URL set) or SQLite
-src/lib/scan.ts      THE state machine — every scan validated + logged here, in a transaction
+src/lib/db.ts        one data layer, two backends (Supabase Postgres or local SQLite)
+                     + migrate(): all schema migrations, idempotent
+src/lib/scan.ts      THE state machine — every scan validated + logged in a transaction
+                     also createUnits(), bulkMoveToBuyer(), intakeReturn()
 src/lib/metrics.ts   every dashboard number, computed from the scans table
-src/lib/auth.ts      sessions, password hashing, admin/worker guards
-src/lib/seed.ts      demo data seed/purge (Test Lab)
+src/lib/auth.ts      sessions, password hashing, requireAdmin/requireView/canWrite
+src/lib/types.ts     shared types, START_STAGES, EXPENSE_CATEGORIES
+src/lib/seed.ts      demo data (local practice DB only — disabled on production)
+src/lib/format.ts    money/date/duration helpers, periodRange()
+
 src/app/scan/        the worker's phone scanner (camera + hardware-scanner input)
-src/app/admin/       every admin page (dashboard, intake, inventory, employees, finance…)
-src/app/api/scan     the scan endpoint the phones call
+src/app/admin/       dashboard, inventory, intake, clients, employees, finance,
+                     catalog, trash-reasons, scans, losses, processed, test
+src/app/api/scan     the endpoint phones call
 src/app/api/backup   the nightly backup job
+src/components/      shared UI (nav, account menu, cards, pickers, icons)
 scripts/             download-backup.js, restore-backup.js
 ```
 
-## 9. If things go wrong
+**Navigation (5 tabs):** Dashboard · Inventory (Stock/Intake/Returns) · Clients ·
+Team · Finance. Scan log, Settings, Scanner and Log out live in the account menu
+(top right). Losses and the stage drill-downs are reached from the dashboard.
+
+---
+
+## 12. Open items / decisions not yet made
+
+1. **Hours for non-scanning staff.** An Account Manager who never scans shows
+   0 hours. Options discussed: add a clock in/out button for non-scanning roles
+   (recommended), or track their pay outside the system. **Not built — awaiting
+   your decision.**
+2. **Prices missing for 26 catalog models**, including both Aeroccinos and both
+   capsule packs. They import at $0 and their sales won't count until filled in.
+   Working file: `~/Downloads/unlimited-catalog-upload.xlsx` (60 models).
+3. **Change the admin password** if `admin123` is still in use anywhere.
+4. **Push to a private GitHub repo** and connect it to Vercel, so deploys stop
+   depending on a token that expires 2026-08-18.
+5. Spec items deliberately deferred: photo capture at scan time, automatic profit
+   deduction on returns, period-vs-period dashboard comparisons.
+
+---
+
+## 13. If things go wrong
 
 | Symptom | Do this |
 |---|---|
-| App can't reach the database | Supabase Dashboard → is the project paused? (Free projects pause after ~1 week of zero traffic — click Restore. The nightly backup counts as traffic once deployed, so this shouldn't happen.) |
-| Worker's camera won't open | Camera needs HTTPS — use the deployed site, not an IP address. The type-in box always works. |
-| Wrong scan got recorded | It stays in the log (that's the audit trail). The unit's *state* can be corrected by an admin via a return-intake or the next legal scan. |
-| Need yesterday's data | Download the nightly backup from Storage and restore it (section 4), or restore just what you need by reading the JSON. |
-| Vercel deploy fails | `npm run build` locally to see the real error. |
+| App can't reach the database | Supabase → is the project paused? (Free projects pause after ~1 week of zero traffic; click Restore. The nightly backup counts as traffic, so this shouldn't happen.) |
+| Worker's camera won't open | Cameras need HTTPS — use unlimitedapp.net, not an IP. The type-in box always works, as do USB/Bluetooth scanners. |
+| Wrong scan recorded | It stays in the log — that's the audit trail. Correct the unit's *state* with the next legal scan or a return intake. |
+| Sales look too low | Check Settings → Catalog for models with no price (flagged amber). |
+| Need yesterday's data | Download the nightly backup and restore it (§5). |
+| Deploy fails | Run `npm run build` locally to see the real error. |
