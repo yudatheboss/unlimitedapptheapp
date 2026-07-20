@@ -25,7 +25,7 @@ const en: Dict = {
   state_CLEANED: "CLEANED — ready to be fulfilled",
   state_TRASH: "TRASH",
   state_FULFILLED: "FULFILLED",
-  state_BUYER: "SOLD TO BUYER",
+  state_BUYER: "SOLD TO CLIENT",
   r_UNKNOWN_CODE: "Unknown code. This sticker is not in the system.",
   r_NOT_ADDED: "This unit has not been added to Untested Inventory yet. Tell an admin.",
   r_ALREADY_PAST: "This item is already {state}. Move it to the {section} section.",
@@ -40,7 +40,7 @@ const en: Dict = {
   section_CLEANED: "clean",
   section_TRASH: "trash",
   section_FULFILLED: "shipped",
-  section_BUYER: "buyer",
+  section_BUYER: "client",
 };
 
 const es: Dict = {
@@ -66,7 +66,7 @@ const es: Dict = {
   state_CLEANED: "LIMPIO — listo para empacar",
   state_TRASH: "BASURA",
   state_FULFILLED: "ENVIADO",
-  state_BUYER: "VENDIDO A COMPRADOR",
+  state_BUYER: "VENDIDO A CLIENTE",
   r_UNKNOWN_CODE: "Código desconocido. Esta etiqueta no está en el sistema.",
   r_NOT_ADDED: "Esta unidad aún no fue agregada al inventario. Avisa a un administrador.",
   r_ALREADY_PAST: "Este artículo ya está {state}. Muévelo a la sección de {section}.",
@@ -81,7 +81,7 @@ const es: Dict = {
   section_CLEANED: "limpios",
   section_TRASH: "basura",
   section_FULFILLED: "enviados",
-  section_BUYER: "comprador",
+  section_BUYER: "cliente",
 };
 
 const dicts: Record<Language, Dict> = { en, es };

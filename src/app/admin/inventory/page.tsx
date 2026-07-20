@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { inventoryCounts } from "@/lib/metrics";
-import { Card, StateBadge, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { Card, StateBadge, stateLabel, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { NavSelect } from "@/components/NavFilters";
 import { returnIntakeAction } from "../returns/actions";
 import InventoryChart from "./InventoryChart";
@@ -112,7 +112,7 @@ export default async function InventoryPage({
               <tr className="border-b border-slate-200">
                 <th className={thCls}>Item</th>
                 {visibleStates.map((st) => (
-                  <th key={st} className={`${thCls} text-center`}>{st}</th>
+                  <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
                 ))}
                 <th className={`${thCls} text-center`}>Total</th>
               </tr>

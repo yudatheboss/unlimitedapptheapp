@@ -95,6 +95,21 @@ export const btnSecondary =
 export const thCls = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500";
 export const tdCls = "px-3 py-2 text-sm text-slate-700";
 
+/** Display label for a unit state. The DB value BUYER is shown as CLIENT. */
+export const STATE_LABEL: Record<string, string> = {
+  LABELED: "LABELED",
+  UNTESTED: "UNTESTED",
+  REPAIRED: "REPAIRED",
+  CLEANED: "CLEANED",
+  TRASH: "TRASH",
+  FULFILLED: "FULFILLED",
+  BUYER: "CLIENT",
+};
+
+export function stateLabel(state: string): string {
+  return STATE_LABEL[state] ?? state;
+}
+
 export function StateBadge({ state }: { state: string }) {
   const colors: Record<string, string> = {
     LABELED: "bg-slate-100 text-slate-600",
@@ -109,7 +124,7 @@ export function StateBadge({ state }: { state: string }) {
     <span
       className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${colors[state] ?? "bg-slate-100"}`}
     >
-      {state}
+      {STATE_LABEL[state] ?? state}
     </span>
   );
 }

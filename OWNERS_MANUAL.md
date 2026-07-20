@@ -25,7 +25,8 @@ hours worked, employee profit, sales, and losses.
   "Purge all demo data" button in Settings → Test Lab, which only removes rows flagged as demo.
 - **Browsing the data by hand:** Supabase Dashboard → Table Editor (spreadsheet view of every
   table) or SQL Editor (type queries). The tables: `employees`, `catalog`, `sources`, `units`,
-  `scans`, `trash_reasons`, `buyers`, `bulk_moves`, `expenses`, `settings`.
+  `scans`, `trash_reasons`, `buyers` (this is the Clients table — the internal name stayed
+  `buyers`), `bulk_moves`, `expenses`, `settings`.
 - **Capacity:** free plan includes 500 MB. A scan row is ~150 bytes — that's room for literally
   millions of scans. When revenue justifies it, Supabase Pro ($25/mo) adds point-in-time database
   recovery on top of our own backups.
@@ -108,7 +109,7 @@ SQLite file at `data/app.db`. Settings → Test Lab can seed/purge fake data for
   stickers → print* → workers sticker the machines → *Add to Untested*.
 - **A model with no sale price** shows a warning in Catalog — its sales won't count dollars
   until the price is set.
-- **Bulk sale:** Buyers → pick buyer, model, quantity — moves cleaned units in one action.
+- **Bulk sale / consignment:** Clients → pick client, model, quantity — moves cleaned units in one action.
 - **Return arrives:** Inventory → Returns → scan/type the serial.
 - **Watch the business:** Dashboard. Click any number to drill in. Click any employee's name
   for their scan-by-scan day.

@@ -17,7 +17,7 @@ const STATE_SERIES = [
   { key: "REPAIRED", label: "Repaired", color: "#2a78d6" },
   { key: "CLEANED", label: "Cleaned", color: "#1baf7a" },
   { key: "FULFILLED", label: "Fulfilled", color: "#4a3aa7" },
-  { key: "BUYER", label: "Buyer", color: "#e87ba4" },
+  { key: "BUYER", label: "Client", color: "#e87ba4" },
   { key: "TRASH", label: "Trash", color: "#e34948" },
 ] as const;
 

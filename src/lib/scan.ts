@@ -176,7 +176,7 @@ export async function processScan(
           CLEANED: "Move it to the clean section.",
           FULFILLED: "It already shipped.",
           TRASH: "It is in the trash.",
-          BUYER: "It was sold to a buyer.",
+          BUYER: "It was sold to a client.",
         };
         return reject(
           "ALREADY_PAST",
@@ -280,7 +280,7 @@ export async function bulkMoveToBuyer(
     );
     for (const u of units) {
       await c.run("UPDATE units SET state = 'BUYER', buyer_id = ? WHERE serial = ?", [buyerId, u.serial]);
-      await logScan(c, u.serial, modelNumber, admin.id, "CLEANED", "BUYER", true, `Bulk move to buyer #${buyerId}`);
+      await logScan(c, u.serial, modelNumber, admin.id, "CLEANED", "BUYER", true, `Bulk move to client #${buyerId}`);
       moved++;
     }
     if (moved > 0) {

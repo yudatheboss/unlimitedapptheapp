@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { duration, money, periodRange, type Period } from "@/lib/format";
 import {
-  avgStageTimes, avgTimeToShip, buyerTotals, dailySeries, hourlySeriesToday, itemsProcessed,
+  avgStageTimes, avgTimeToShip, clientTotals, dailySeries, hourlySeriesToday, itemsProcessed,
   leaderboard, lossPerSource, moneyMade, scansInRange,
 } from "@/lib/metrics";
 import { Card, KpiCard, PeriodToggle } from "@/components/ui";
@@ -43,13 +43,13 @@ export default async function DashboardPage({
   const board = leaderboard(scans);
   const sales = moneyMade(scans);
   const losses = await lossPerSource();
-  const buyers = await buyerTotals();
+  const clients = await clientTotals();
   // The chart matches the selected period: today = by hour, 7d / 30d = by day.
   const series =
     period === "day" ? await hourlySeriesToday() : await dailySeries(period === "week" ? 7 : 30);
 
   const totalLoss = [...losses.values()].reduce((a, l) => a + l.loss, 0);
-  const totalBuyerUnits = buyers.reduce((a, b) => a + Number(b.units), 0);
+  const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
 
   const days = period === "day" ? 1 : period === "week" ? 7 : 30;
   const drill = (stage: string) => `/admin/processed?stage=${stage}&p=${period}`;
@@ -165,10 +165,10 @@ export default async function DashboardPage({
           dot="#e34948"
         />
         <KpiCard
-          label="Buyers"
-          value={String(totalBuyerUnits)}
+          label="Clients"
+          value={String(totalClientUnits)}
           sub="units moved"
-          href="/admin/buyers"
+          href="/admin/clients"
           dot="#eda100"
         />
         <KpiCard

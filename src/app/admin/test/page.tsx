@@ -83,7 +83,7 @@ export default async function TestLabPage({
           ) : (
             <>
               <span className="text-sm text-slate-600">
-                Load 3 weeks of sample data: catalog, shipments, units, scans, a buyer, expenses, returns.
+                Load 3 weeks of sample data: catalog, shipments, units, scans, a client, expenses, returns.
               </span>
               <form action={seedDemoAction}>
                 <button className={btnCls}>Seed demo data</button>

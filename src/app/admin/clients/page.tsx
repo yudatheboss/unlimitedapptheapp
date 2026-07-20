@@ -1,13 +1,13 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { buyerTotals } from "@/lib/metrics";
+import { clientTotals } from "@/lib/metrics";
 import { fmtDateTime } from "@/lib/format";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
-import { bulkMoveAction, createBuyerAction } from "./actions";
+import { bulkMoveAction, createClientAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function BuyersPage({
+export default async function ClientsPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; moved?: string; requested?: string }>;
@@ -15,7 +15,7 @@ export default async function BuyersPage({
   await requireAdmin();
   const { error, moved, requested } = await searchParams;
   const conn = await db();
-  const totals = await buyerTotals();
+  const totals = await clientTotals();
   const cleanedByModel = await conn.all<{ model_number: string; item_name: string | null; n: number }>(
     `SELECT u.model_number, c.item_name, COUNT(*) AS n
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
@@ -23,11 +23,11 @@ export default async function BuyersPage({
      GROUP BY u.model_number, c.item_name ORDER BY n DESC`
   );
   const moves = await conn.all<{
-    id: number; buyer_name: string; item_name: string | null; model_number: string;
+    id: number; client_name: string; item_name: string | null; model_number: string;
     quantity: number; admin_name: string; performed_at: string;
   }>(
     `SELECT m.id, m.model_number, m.quantity, m.performed_at,
-            b.name AS buyer_name, c.item_name, e.name AS admin_name
+            b.name AS client_name, c.item_name, e.name AS admin_name
      FROM bulk_moves m
      JOIN buyers b ON b.id = m.buyer_id
      LEFT JOIN catalog c ON c.model_number = m.model_number
@@ -37,10 +37,10 @@ export default async function BuyersPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-xl font-bold">Buyers</h1>
+      <h1 className="text-xl font-bold">Clients</h1>
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error === "name" ? "Buyer name is required." : "Pick a buyer, a model and a positive quantity."}
+          {error === "name" ? "Client name is required." : "Pick a client, a model and a positive quantity."}
         </div>
       )}
       {moved !== undefined && (
@@ -51,7 +51,7 @@ export default async function BuyersPage({
               : "border-emerald-200 bg-emerald-50 text-emerald-800"
           }`}
         >
-          Moved {moved} unit(s) to the buyer{" "}
+          Moved {moved} unit(s) to the client{" "}
           {Number(moved) < Number(requested) &&
             `— only ${moved} cleaned units were available (${requested} requested).`}
         </div>
@@ -62,14 +62,14 @@ export default async function BuyersPage({
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-200">
-                <th className={thCls}>Buyer</th>
+                <th className={thCls}>Client</th>
                 <th className={thCls}>Units total</th>
                 <th className={thCls}>Last move</th>
               </tr>
             </thead>
             <tbody>
               {totals.length === 0 && (
-                <tr><td colSpan={3} className={tdCls}>No buyers yet.</td></tr>
+                <tr><td colSpan={3} className={tdCls}>No clients yet.</td></tr>
               )}
               {totals.map((b) => (
                 <tr key={b.id} className="border-b border-slate-100">
@@ -80,17 +80,17 @@ export default async function BuyersPage({
               ))}
             </tbody>
           </table>
-          <form action={createBuyerAction} className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
-            <input name="name" placeholder="New buyer name" required className={inputCls} />
-            <input name="notes" placeholder="Notes" className={inputCls} />
+          <form action={createClientAction} className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
+            <input name="name" placeholder="New client name" required className={inputCls} />
+            <input name="notes" placeholder="Notes (e.g. consignment)" className={inputCls} />
             <button className={btnCls}>Add</button>
           </form>
         </Card>
 
-        <Card title="Bulk move: Cleaned → buyer">
+        <Card title="Bulk move: Cleaned → client">
           <form action={bulkMoveAction} className="flex flex-col gap-3">
-            <select name="buyer_id" required className={inputCls} defaultValue="">
-              <option value="" disabled>Buyer…</option>
+            <select name="client_id" required className={inputCls} defaultValue="">
+              <option value="" disabled>Client…</option>
               {totals.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}
@@ -116,7 +116,7 @@ export default async function BuyersPage({
           <thead>
             <tr className="border-b border-slate-200">
               <th className={thCls}>When</th>
-              <th className={thCls}>Buyer</th>
+              <th className={thCls}>Client</th>
               <th className={thCls}>Item</th>
               <th className={thCls}>Qty</th>
               <th className={thCls}>By</th>
@@ -127,7 +127,7 @@ export default async function BuyersPage({
             {moves.map((m) => (
               <tr key={m.id} className="border-b border-slate-100">
                 <td className={`${tdCls} text-xs`}>{fmtDateTime(m.performed_at)}</td>
-                <td className={tdCls}>{m.buyer_name}</td>
+                <td className={tdCls}>{m.client_name}</td>
                 <td className={tdCls}>
                   {m.item_name ?? m.model_number}{" "}
                   <span className="font-mono text-xs text-slate-400">{m.model_number}</span>

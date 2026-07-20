@@ -114,7 +114,7 @@ export default async function ScanLogPage({
             allLabel="All stages"
             options={["UNTESTED", "REPAIRED", "CLEANED", "FULFILLED", "TRASH", "BUYER"].map((s) => ({
               value: s,
-              label: `→ ${s}`,
+              label: `→ ${s === "BUYER" ? "CLIENT" : s}`,
             }))}
           />
           <NavSelect

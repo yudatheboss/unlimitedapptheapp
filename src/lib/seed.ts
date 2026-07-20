@@ -248,7 +248,7 @@ export async function seedDemoData() {
     for (const u of cleanedUnits) {
       await c.run("UPDATE units SET state='BUYER', buyer_id=? WHERE serial=?", [buyerId, u.serial]);
       const t = workMoment(3);
-      await insScan(u.serial, "VN300", adminId, iso(t), "CLEANED", "BUYER", null, "Bulk move to buyer");
+      await insScan(u.serial, "VN300", adminId, iso(t), "CLEANED", "BUYER", null, "Bulk move to client");
     }
     if (cleanedUnits.length) {
       await c.run(

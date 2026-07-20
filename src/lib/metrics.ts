@@ -170,8 +170,8 @@ export async function lossPerSource() {
   return perSource;
 }
 
-/** Buyer totals: units moved to each buyer profile, running totals. */
-export async function buyerTotals() {
+/** Client totals: units moved to each client profile, running totals. */
+export async function clientTotals() {
   const conn = await db();
   return conn.all<{ id: number; name: string; units: number; last_move: string | null }>(
     `SELECT b.id, b.name, COALESCE(SUM(m.quantity), 0) AS units, MAX(m.performed_at) AS last_move
