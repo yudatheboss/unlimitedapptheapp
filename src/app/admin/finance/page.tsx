@@ -46,7 +46,7 @@ export default async function FinancePage({
         <Stat
           label={`Sales — ${range.label.toLowerCase()}`}
           value={money(sales.total)}
-          sub={`${sales.units} units × catalog avg net`}
+          sub={`${sales.units} units × avg sale price`}
         />
         <Stat label="Sales — yesterday" value={money(salesYesterday.total)} sub={`${salesYesterday.units} units`} />
         <Stat label="Expenses in period" value={money(totalExpenses)} sub={`${expensesInPeriod.length} entries`} />

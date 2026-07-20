@@ -58,8 +58,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     t("catalog", `
       model_number TEXT PRIMARY KEY,
       item_name TEXT NOT NULL,
-      avg_net_profit DOUBLE PRECISION NOT NULL DEFAULT 0,
-      avg_shipping_cost DOUBLE PRECISION NOT NULL DEFAULT 0,
+      avg_price DOUBLE PRECISION NOT NULL DEFAULT 0,
       skip_testing INTEGER NOT NULL DEFAULT 0,
       is_demo INTEGER NOT NULL DEFAULT 0`),
     t("sources", `
@@ -129,6 +128,15 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS idx_scans_time ON scans(scanned_at)",
 ];
 
+async function migrate(c: Conn) {
+  // v2: the money math runs on average SALE PRICE, not net profit.
+  try {
+    await c.run("ALTER TABLE catalog RENAME COLUMN avg_net_profit TO avg_price");
+  } catch {
+    // column already renamed (or fresh install) — nothing to do
+  }
+}
+
 async function bootstrap(c: Conn) {
   const admin = await c.get<{ n: number }>("SELECT COUNT(*) AS n FROM employees WHERE role='admin'");
   if (Number(admin?.n ?? 0) === 0) {
@@ -189,7 +197,9 @@ function sqliteDb(): Promise<DB> {
       }
     },
   };
-  return bootstrap(conn).then(() => db);
+  return migrate(conn)
+    .then(() => bootstrap(conn))
+    .then(() => db);
 }
 
 // -------------------------------------------------------- postgres driver ----
@@ -239,6 +249,7 @@ function pgDb(url: string): Promise<DB> {
   return (async () => {
     for (const t of TABLES) await conn.run(t.pg);
     for (const i of INDEXES) await conn.run(i);
+    await migrate(conn);
     await bootstrap(conn);
     return db;
   })();

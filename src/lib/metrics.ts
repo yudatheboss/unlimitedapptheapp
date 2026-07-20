@@ -9,7 +9,7 @@ export interface ScanJoined extends Scan {
   employee_station: Station | null;
   employee_role: string;
   item_name: string | null;
-  avg_net_profit: number | null;
+  avg_price: number | null;
   source_id: number | null;
   source_name: string | null;
   track: string | null;
@@ -20,7 +20,7 @@ export async function scansInRange(start: string, end: string, acceptedOnly = tr
   const conn = await db();
   return conn.all<ScanJoined>(
     `SELECT s.*, e.name AS employee_name, e.station AS employee_station, e.role AS employee_role,
-            c.item_name, c.avg_net_profit,
+            c.item_name, c.avg_price,
             u.source_id, src.name AS source_name, u.track,
             tr.label AS trash_reason
      FROM scans s
@@ -127,14 +127,14 @@ export function leaderboard(scans: ScanJoined[]): Map<Station, LeaderboardRow[]>
   return grouped;
 }
 
-/** Sales: fulfillment scans x that model's average net profit. */
+/** Sales: fulfillment scans x that model's average sale price. */
 export function moneyMade(scans: ScanJoined[]): { total: number; units: number } {
   let total = 0;
   let units = 0;
   for (const s of scans) {
     if (s.to_state !== "FULFILLED") continue;
     units += 1;
-    total += s.avg_net_profit ?? 0;
+    total += s.avg_price ?? 0;
   }
   return { total, units };
 }
@@ -144,17 +144,17 @@ export async function lossPerSource() {
   const conn = await db();
   const rows = await conn.all<{
     source_id: number; source_name: string; model_number: string;
-    item_name: string | null; avg_net_profit: number | null; reason: string | null; n: number;
+    item_name: string | null; avg_price: number | null; reason: string | null; n: number;
   }>(
     `SELECT src.id AS source_id, src.name AS source_name, u.model_number,
-            c.item_name, c.avg_net_profit, tr.label AS reason, COUNT(*) AS n
+            c.item_name, c.avg_price, tr.label AS reason, COUNT(*) AS n
      FROM units u
      JOIN sources src ON src.id = u.source_id
      LEFT JOIN catalog c ON c.model_number = u.model_number
      LEFT JOIN scans s ON s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'TRASH'
      LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
      WHERE u.state = 'TRASH'
-     GROUP BY src.id, src.name, u.model_number, c.item_name, c.avg_net_profit, tr.label`
+     GROUP BY src.id, src.name, u.model_number, c.item_name, c.avg_price, tr.label`
   );
   const perSource = new Map<number, { name: string; units: number; loss: number; reasons: Map<string, number> }>();
   for (const r of rows) {
@@ -163,7 +163,7 @@ export async function lossPerSource() {
     }
     const s = perSource.get(r.source_id)!;
     s.units += Number(r.n);
-    s.loss += Number(r.n) * (r.avg_net_profit ?? 0);
+    s.loss += Number(r.n) * (r.avg_price ?? 0);
     const reason = r.reason ?? "(no reason logged)";
     s.reasons.set(reason, (s.reasons.get(reason) ?? 0) + Number(r.n));
   }
@@ -209,11 +209,11 @@ export async function hoursWorkedByDay(employeeId: number, start: string, end: s
   return result;
 }
 
-/** Profit per employee: (units x model avg net) - (wage x hours). */
+/** Employee output: (units x avg sale price) - (wage x hours). */
 export async function employeeProfit(employee: Employee, start: string, end: string) {
   const conn = await db();
-  const scans = await conn.all<{ scanned_at: string; to_state: string | null; avg_net_profit: number | null }>(
-    `SELECT s.scanned_at, s.to_state, c.avg_net_profit
+  const scans = await conn.all<{ scanned_at: string; to_state: string | null; avg_price: number | null }>(
+    `SELECT s.scanned_at, s.to_state, c.avg_price
      FROM scans s LEFT JOIN catalog c ON c.model_number = s.model_number
      WHERE s.employee_id = ? AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
      ORDER BY s.scanned_at`,
@@ -225,7 +225,7 @@ export async function employeeProfit(employee: Employee, start: string, end: str
   for (const s of scans) {
     if (s.to_state && s.to_state !== "BUYER" && s.to_state !== "TRASH") {
       units += 1;
-      produced += s.avg_net_profit ?? 0;
+      produced += s.avg_price ?? 0;
     }
     const k = dayKey(s.scanned_at);
     const d = days.get(k);
@@ -265,7 +265,7 @@ export async function dailySeries(nDays: number) {
     else if (s.to_state === "CLEANED") row.cleaned += 1;
     else if (s.to_state === "FULFILLED") {
       row.packed += 1;
-      row.money += s.avg_net_profit ?? 0;
+      row.money += s.avg_price ?? 0;
     } else if (s.to_state === "TRASH") row.trashed += 1;
   }
   return days;
@@ -301,7 +301,7 @@ export async function hourlySeriesToday() {
     else if (s.to_state === "CLEANED") row.cleaned += 1;
     else if (s.to_state === "FULFILLED") {
       row.packed += 1;
-      row.money += s.avg_net_profit ?? 0;
+      row.money += s.avg_price ?? 0;
     } else if (s.to_state === "TRASH") row.trashed += 1;
   }
   return hours;

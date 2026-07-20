@@ -32,8 +32,7 @@ export interface Employee {
 export interface CatalogModel {
   model_number: string;
   item_name: string;
-  avg_net_profit: number;
-  avg_shipping_cost: number;
+  avg_price: number;
   skip_testing: number;
   is_demo: number;
 }

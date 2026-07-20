@@ -16,14 +16,14 @@ export default async function IntakePage({
   const { error } = await searchParams;
   const conn = await db();
   const sources = await conn.all<{
-    id: number; name: string; track: string; excel_filename: string | null;
+    id: number; name: string; track: string;
     created_at: string; total: number; labeled: number;
   }>(
-    `SELECT src.id, src.name, src.track, src.excel_filename, src.created_at,
+    `SELECT src.id, src.name, src.track, src.created_at,
             COUNT(u.serial) AS total,
             COALESCE(SUM(CASE WHEN u.state = 'LABELED' THEN 1 ELSE 0 END), 0) AS labeled
      FROM sources src LEFT JOIN units u ON u.source_id = src.id
-     GROUP BY src.id, src.name, src.track, src.excel_filename, src.created_at
+     GROUP BY src.id, src.name, src.track, src.created_at
      ORDER BY src.id DESC`
   );
 
@@ -60,13 +60,12 @@ export default async function IntakePage({
               <th className={thCls}>Track</th>
               <th className={thCls}>Units</th>
               <th className={thCls}>Awaiting add</th>
-              <th className={thCls}>File</th>
               <th className={thCls}>Created</th>
             </tr>
           </thead>
           <tbody>
             {sources.length === 0 && (
-              <tr><td colSpan={6} className={tdCls}>No sources yet — create the first shipment above.</td></tr>
+              <tr><td colSpan={5} className={tdCls}>No sources yet — create the first shipment above.</td></tr>
             )}
             {sources.map((s) => (
               <tr key={s.id} className="border-b border-slate-100 hover:bg-slate-50">
@@ -80,7 +79,6 @@ export default async function IntakePage({
                 <td className={tdCls}>
                   {s.labeled > 0 ? <span className="font-semibold text-amber-700">{s.labeled}</span> : "0"}
                 </td>
-                <td className={`${tdCls} text-xs`}>{s.excel_filename ?? "—"}</td>
                 <td className={`${tdCls} text-xs`}>{fmtDateTime(s.created_at)}</td>
               </tr>
             ))}

@@ -123,9 +123,9 @@ export default async function EmployeePage({
             <Stat label="Hours today" value={pToday.hours.toFixed(1) + "h"} />
             <Stat label="Hours this week" value={weekHours.toFixed(1) + "h"} />
           </div>
-          <Card title="Profit from this employee">
+          <Card title="Output vs pay">
             <div className="flex flex-col gap-2 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">Produced today</span><span className="font-semibold">{money2(pToday.produced)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Value produced today</span><span className="font-semibold">{money2(pToday.produced)}</span></div>
               <div className="flex justify-between"><span className="text-slate-500">Pay today ({money2(emp.hourly_wage)}/hr × {pToday.hours.toFixed(1)}h)</span><span className="font-semibold">−{money2(pToday.cost)}</span></div>
               <div className="flex justify-between border-t border-slate-200 pt-2">
                 <span className="font-semibold">Net today</span>

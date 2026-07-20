@@ -2,9 +2,9 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import type { Source } from "@/lib/types";
-import { Card, StateBadge, btnCls, btnSecondary, inputCls, tdCls, thCls } from "@/components/ui";
-import { addToUntestedAction, manualLineAction, uploadExcelAction } from "../actions";
+import type { CatalogModel, Source } from "@/lib/types";
+import { Card, StateBadge, btnCls, btnSecondary, tdCls, thCls } from "@/components/ui";
+import { addToUntestedAction, generateUnitsAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,8 @@ export default async function SourceDetailPage({
   const conn = await db();
   const source = await conn.get<Source>("SELECT * FROM sources WHERE id = ?", [Number(id)]);
   if (!source) notFound();
+
+  const catalog = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
 
   const perModel = await conn.all<{ model_number: string; item_name: string | null; state: string; n: number }>(
     `SELECT u.model_number, c.item_name, u.state, COUNT(*) AS n
@@ -45,58 +47,63 @@ export default async function SourceDetailPage({
       <div className="flex items-center justify-between">
         <div>
           <Link href="/admin/intake" className="text-xs text-sky-700 hover:underline">← All sources</Link>
-          <h1 className="text-xl font-bold">{source.name}</h1>
-          <div className="text-sm text-slate-500">{source.track} track · {source.excel_filename ?? "no file uploaded yet"}</div>
+          <h1 className="text-xl font-bold">{source!.name}</h1>
+          <div className="text-sm text-slate-500">{source!.track} track</div>
         </div>
-        <div className="flex gap-2">
-          <Link href={`/admin/intake/${source.id}/print`} className={btnSecondary}>
-            🖨 Print sticker packs
-          </Link>
-        </div>
+        <Link href={`/admin/intake/${source!.id}/print`} className={btnSecondary}>
+          🖨 Print stickers
+        </Link>
       </div>
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error === "nofile" ? "Choose a file first." : error}</div>}
+      {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="1 · Upload the Excel file">
-          <p className="mb-3 text-sm text-slate-500">
-            Columns: <span className="font-mono">model number · item name · quantity</span>
+      <Card title="1 · How many of each model came in?">
+        {catalog.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            The catalog is empty — add your models first in{" "}
+            <Link href="/admin/catalog" className="font-medium text-sky-700 hover:underline">
+              Settings → Catalog
+            </Link>{" "}
+            (single upload of your standardized sheet).
           </p>
-          <form action={uploadExcelAction} className="flex flex-wrap items-center gap-3">
-            <input type="hidden" name="source_id" value={source.id} />
-            <input type="file" name="file" accept=".xlsx,.xls,.csv" required className="text-sm" />
-            <button className={btnCls}>Upload &amp; generate codes</button>
+        ) : (
+          <form action={generateUnitsAction}>
+            <input type="hidden" name="source_id" value={source!.id} />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {catalog.map((m) => (
+                <label
+                  key={m.model_number}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{m.item_name}</span>
+                    <span className="block font-mono text-xs text-slate-400">{m.model_number}</span>
+                  </span>
+                  <input
+                    type="number"
+                    name={`qty_${m.model_number}`}
+                    min="0"
+                    placeholder="0"
+                    className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right text-sm focus:border-sky-500 focus:outline-none"
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="mt-4">
+              <button className={btnCls}>Generate stickers → print</button>
+            </div>
           </form>
-        </Card>
-
-        <Card title="Or add a line manually">
-          <form action={manualLineAction} className="flex flex-wrap items-center gap-3">
-            <input type="hidden" name="source_id" value={source.id} />
-            <input name="model" placeholder="Model number" required className={`${inputCls} w-40`} />
-            <input name="name" placeholder="Item name (new models)" className={`${inputCls} w-44`} />
-            <input name="quantity" type="number" min="1" placeholder="Qty" required className={`${inputCls} w-24`} />
-            <button className={btnCls}>Add units</button>
-          </form>
-        </Card>
-      </div>
-
-      <Card title="2 · Print stickers">
-        <p className="text-sm text-slate-500">
-          One pack per model, model name on the pack header.{" "}
-          <Link href={`/admin/intake/${source.id}/print`} className="font-medium text-sky-700 hover:underline">
-            Open the print page →
-          </Link>
-        </p>
+        )}
       </Card>
 
-      <Card title="3 · Add to Untested Inventory">
+      <Card title="2 · Sticker the machines, then add to Untested Inventory">
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm text-slate-500">
             <span className="font-semibold text-slate-700">{labeledCount}</span> labeled units waiting.
           </p>
           <form action={addToUntestedAction}>
-            <input type="hidden" name="source_id" value={source.id} />
+            <input type="hidden" name="source_id" value={source!.id} />
             <button className={btnCls} disabled={labeledCount === 0}>
               Add {labeledCount} units to Untested
             </button>
@@ -116,7 +123,7 @@ export default async function SourceDetailPage({
           </thead>
           <tbody>
             {models.size === 0 && (
-              <tr><td colSpan={4} className={tdCls}>No units yet — upload the Excel file above.</td></tr>
+              <tr><td colSpan={4} className={tdCls}>No units yet — enter quantities above.</td></tr>
             )}
             {[...models.entries()].map(([model, m]) => (
               <tr key={model} className="border-b border-slate-100">

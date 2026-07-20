@@ -102,10 +102,12 @@ SQLite file at `data/app.db`. Settings → Test Lab can seed/purge fake data for
 
 - **Hire:** Employees → + Add employee (role Worker, pick their station, wage, language).
   **Fire:** open the employee, untick Active — their login stops working immediately.
-- **Truck arrives:** Intake → Create source → upload the Excel (columns: model number, item
-  name, quantity) → print sticker packs → workers sticker the machines → *Add to Untested*.
-- **New model?** It's auto-added to the Catalog on upload — go to Settings → Catalog and set
-  its **average net profit** or its sales won't count dollars.
+- **Catalog first (one time):** Settings → Catalog → upload the standardized sheet (columns:
+  model number, item name, avg sale price). Re-upload any time to update prices / add models.
+- **Truck arrives:** Intake → Create source → type how many of each model came in → *Generate
+  stickers → print* → workers sticker the machines → *Add to Untested*.
+- **A model with no sale price** shows a warning in Catalog — its sales won't count dollars
+  until the price is set.
 - **Bulk sale:** Buyers → pick buyer, model, quantity — moves cleaned units in one action.
 - **Return arrives:** Inventory → Returns → scan/type the serial.
 - **Watch the business:** Dashboard. Click any number to drill in. Click any employee's name

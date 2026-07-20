@@ -64,7 +64,7 @@ export default async function PrintPage({
 
       {packs.size === 0 && (
         <p className="p-8 text-center text-slate-500">
-          No stickers to print. Upload the Excel file first (or switch to “Reprint all units”).
+          No stickers to print. Enter quantities on the source page first (or switch to “Reprint all units”).
         </p>
       )}
 

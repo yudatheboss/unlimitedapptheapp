@@ -23,11 +23,11 @@ function assertDemoAllowed() {
  */
 
 const DEMO_MODELS = [
-  { model: "SMB5000A", name: "Specialista", profit: 22, ship: 12, skip: 0 },
-  { model: "SMB6000", name: "Maestro", profit: 28, ship: 14, skip: 0 },
-  { model: "VN300", name: "Nespresso Vertuo", profit: 15, ship: 8, skip: 1 },
-  { model: "BES870XL", name: "Barista Express", profit: 35, ship: 15, skip: 0 },
-  { model: "EC685M", name: "Dedica", profit: 12, ship: 7, skip: 1 },
+  { model: "SMB5000A", name: "Specialista", price: 22, skip: 0 },
+  { model: "SMB6000", name: "Maestro", price: 28, skip: 0 },
+  { model: "VN300", name: "Nespresso Vertuo", price: 15, skip: 1 },
+  { model: "BES870XL", name: "Barista Express", price: 35, skip: 0 },
+  { model: "EC685M", name: "Dedica", price: 12, skip: 1 },
 ];
 
 const DEMO_WORKERS = [
@@ -90,9 +90,9 @@ export async function seedDemoData() {
     // Catalog
     for (const m of DEMO_MODELS) {
       await c.run(
-        `INSERT INTO catalog (model_number, item_name, avg_net_profit, avg_shipping_cost, skip_testing, is_demo)
-         VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT (model_number) DO NOTHING`,
-        [m.model, m.name, m.profit, m.ship, m.skip]
+        `INSERT INTO catalog (model_number, item_name, avg_price, skip_testing, is_demo)
+         VALUES (?, ?, ?, ?, 1) ON CONFLICT (model_number) DO NOTHING`,
+        [m.model, m.name, m.price, m.skip]
       );
     }
 
