@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { demoAllowed, isDemoSeeded } from "@/lib/seed";
 import type { Employee, TrashReason } from "@/lib/types";
@@ -13,7 +13,7 @@ export default async function TestLabPage({
 }: {
   searchParams: Promise<{ msg?: string; error?: string; emp?: string; trash?: string }>;
 }) {
-  await requireAdmin();
+  await requireView();
 
   // Production database: the Test Lab is completely disabled to protect real data.
   if (!demoAllowed()) {

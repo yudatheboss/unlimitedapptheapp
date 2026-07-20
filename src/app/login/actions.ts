@@ -20,7 +20,7 @@ export async function loginAction(formData: FormData) {
 
   const { token, expires } = await createSession(user!.id);
   await setSessionCookie(token, expires);
-  redirect(user!.role === "admin" ? "/admin" : "/scan");
+  redirect(user!.role === "worker" ? "/scan" : "/admin");
 }
 
 export async function logoutAction() {

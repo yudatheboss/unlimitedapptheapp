@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { requireView } from "@/lib/auth";
 import { logoutAction } from "../login/actions";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ const NAV = [
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  await requireAdmin();
+  const me = await requireView();
   return (
     <div className="flex flex-1 flex-col">
       <header className="no-print sticky top-0 z-20 bg-slate-900 text-white">
@@ -34,13 +34,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             </Link>
           ))}
           <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
-            <Link
-              href="/scan"
-              title="Scanner"
-              className="rounded-md px-2 py-1.5 text-[13px] text-slate-300 hover:bg-slate-800 hover:text-white"
-            >
-              📷
-            </Link>
+            {me.role === "partner" && (
+              <span className="mr-1 rounded-md bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-300">
+                View only
+              </span>
+            )}
+            {me.role !== "partner" && (
+              <Link
+                href="/scan"
+                title="Scanner"
+                className="rounded-md px-2 py-1.5 text-[13px] text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                📷
+              </Link>
+            )}
             <form action={logoutAction}>
               <button
                 title="Log out"

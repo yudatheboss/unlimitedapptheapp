@@ -43,7 +43,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       phone TEXT,
       username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('admin','worker')),
+      role TEXT NOT NULL CHECK (role IN ('admin','partner','worker')),
       station TEXT CHECK (station IN ('tester','cleaner','fulfiller','returns')),
       language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','es')),
       hourly_wage DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -141,6 +141,16 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE bulk_moves ADD COLUMN sale_price DOUBLE PRECISION NOT NULL DEFAULT 0");
   } catch {
     // column already exists — nothing to do
+  }
+  // v4: view-only "partner" role. Widen the role CHECK constraint (Postgres).
+  // Fresh databases already carry the wider constraint from the schema above.
+  try {
+    await c.run("ALTER TABLE employees DROP CONSTRAINT employees_role_check");
+    await c.run(
+      "ALTER TABLE employees ADD CONSTRAINT employees_role_check CHECK (role IN ('admin','partner','worker'))"
+    );
+  } catch {
+    // SQLite (can't alter CHECK) or already widened — nothing to do
   }
 }
 

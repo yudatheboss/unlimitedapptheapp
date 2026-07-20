@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { requireView } from "@/lib/auth";
 import { periodRange, type Period } from "@/lib/format";
 import { itemsProcessed, scansInRange } from "@/lib/metrics";
 import { Card, PeriodToggle, StateBadge, tdCls, thCls } from "@/components/ui";
@@ -19,7 +19,7 @@ export default async function ProcessedPage({
 }: {
   searchParams: Promise<{ stage?: string; p?: string }>;
 }) {
-  await requireAdmin();
+  await requireView();
   const sp = await searchParams;
   const stage = STAGE_INFO[sp.stage ?? ""] ? sp.stage! : "FULFILLED";
   const period: Period = sp.p === "week" ? "week" : sp.p === "month" ? "month" : "day";

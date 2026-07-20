@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { requireView } from "@/lib/auth";
 import { duration, money, periodRange, type Period } from "@/lib/format";
 import {
   avgStageTimes, avgTimeToShip, clientTotals, dailySeries, hourlySeriesToday, itemsProcessed,
@@ -31,7 +31,7 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ p?: string }>;
 }) {
-  await requireAdmin();
+  await requireView();
   const { p } = await searchParams;
   const period: Period = p === "week" ? "week" : p === "month" ? "month" : "day";
   const range = periodRange(period);

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel, Source } from "@/lib/types";
 import { Card, StateBadge, btnCls, btnSecondary, tdCls, thCls } from "@/components/ui";
@@ -15,7 +15,8 @@ export default async function SourceDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ msg?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const { id } = await params;
   const { msg, error } = await searchParams;
   const conn = await db();
@@ -58,6 +59,7 @@ export default async function SourceDetailPage({
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
+      {writable && (
       <Card title="1 · How many of each model came in?">
         {catalog.length === 0 ? (
           <p className="text-sm text-slate-500">
@@ -96,7 +98,9 @@ export default async function SourceDetailPage({
           </form>
         )}
       </Card>
+      )}
 
+      {writable && (
       <Card title="2 · Sticker the machines, then add to Untested Inventory">
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm text-slate-500">
@@ -110,6 +114,7 @@ export default async function SourceDetailPage({
           </form>
         </div>
       </Card>
+      )}
 
       <Card title="Units in this source">
         <table className="w-full">

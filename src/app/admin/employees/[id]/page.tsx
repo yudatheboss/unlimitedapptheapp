@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
 import { dayKey, duration, fmtDate, fmtTime, money2, periodRange } from "@/lib/format";
 import { employeeProfit, hoursWorkedByDay } from "@/lib/metrics";
 import { Card, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { updateEmployeeAction } from "../actions";
+import RoleStationFields from "@/components/RoleStationFields";
 import EmployeeTimeline, { type DayScans } from "./EmployeeTimeline";
 
 export const dynamic = "force-dynamic";
@@ -16,11 +17,12 @@ export default async function EmployeePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ view?: string; d?: string; saved?: string }>;
+  searchParams: Promise<{ view?: string; d?: string; saved?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const { id } = await params;
-  const { view = "day", d, saved } = await searchParams;
+  const { view = "day", d, saved, error } = await searchParams;
   const conn = await db();
   const emp = await conn.get<Employee>("SELECT * FROM employees WHERE id = ?", [Number(id)]);
   if (!emp) notFound();
@@ -86,7 +88,7 @@ export default async function EmployeePage({
         <div>
           <h1 className="text-xl font-bold">{emp.name}</h1>
           <div className="text-sm text-slate-500">
-            {emp.role === "admin" ? "Admin" : `Worker — ${emp.station}`} · {money2(emp.hourly_wage)}/hr ·{" "}
+            {emp.role === "admin" ? "Admin" : emp.role === "partner" ? "Partner · view only" : `Worker — ${emp.station}`} · {money2(emp.hourly_wage)}/hr ·{" "}
             {emp.active ? "active" : "deactivated"}
           </div>
         </div>
@@ -170,10 +172,17 @@ export default async function EmployeePage({
         </table>
       </Card>
 
+      {writable && (
       <Card title="Edit account">
         {saved && (
           <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
             Saved.
+          </div>
+        )}
+        {error === "lastadmin" && (
+          <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            This is the last active admin. Make someone else an admin first, or you&apos;d lock
+            everyone out.
           </div>
         )}
         <form action={updateEmployeeAction} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -181,28 +190,32 @@ export default async function EmployeePage({
           <input name="name" defaultValue={emp.name} className={inputCls} />
           <input name="email" defaultValue={emp.email ?? ""} placeholder="Email" className={inputCls} />
           <input name="phone" defaultValue={emp.phone ?? ""} placeholder="Phone" className={inputCls} />
-          <select name="station" defaultValue={emp.station ?? ""} className={inputCls}>
-            <option value="">No station (admin)</option>
-            <option value="tester">Tester / repair</option>
-            <option value="cleaner">Cleaner</option>
-            <option value="fulfiller">Fulfiller / packer</option>
-            <option value="returns">Returns</option>
-          </select>
-          <select name="language" defaultValue={emp.language} className={inputCls}>
-            <option value="en">English</option>
-            <option value="es">Español</option>
-          </select>
-          <input name="wage" type="number" step="0.25" min="0" defaultValue={emp.hourly_wage} className={inputCls} />
-          <input name="new_password" placeholder="New password (leave blank to keep)" className={inputCls} />
-          <label className="flex items-center gap-2 text-sm">
+          <RoleStationFields defaultRole={emp.role} defaultStation={emp.station} />
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">Language</span>
+            <select name="language" defaultValue={emp.language} className={inputCls}>
+              <option value="en">English</option>
+              <option value="es">Español</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">Hourly wage</span>
+            <input name="wage" type="number" step="0.25" min="0" defaultValue={emp.hourly_wage} className={inputCls} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">New password</span>
+            <input name="new_password" placeholder="Leave blank to keep" className={inputCls} />
+          </label>
+          <label className="flex items-center gap-2 pt-5 text-sm">
             <input type="checkbox" name="active" defaultChecked={!!emp.active} className="h-4 w-4" />
             Active
           </label>
-          <div>
+          <div className="pt-4">
             <button className={btnCls}>Save</button>
           </div>
         </form>
       </Card>
+      )}
     </div>
   );
 }

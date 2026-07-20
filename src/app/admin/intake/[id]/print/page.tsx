@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { requireAdmin } from "@/lib/auth";
+import { requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Source } from "@/lib/types";
 import { btnCls, btnSecondary } from "@/components/ui";
@@ -21,7 +21,7 @@ export default async function PrintPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ all?: string }>;
 }) {
-  await requireAdmin();
+  await requireView();
   const { id } = await params;
   const { all } = await searchParams;
   const conn = await db();

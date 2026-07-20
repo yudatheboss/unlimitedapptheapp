@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { requireView } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { lossPerSource } from "@/lib/metrics";
 import { Card, Stat, tdCls, thCls } from "@/components/ui";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** Loss per truck — the supplier negotiation number, with the reasons behind it. */
 export default async function LossesPage() {
-  await requireAdmin();
+  await requireView();
   const losses = await lossPerSource();
   const totalLoss = [...losses.values()].reduce((a, l) => a + l.loss, 0);
   const totalUnits = [...losses.values()].reduce((a, l) => a + l.units, 0);

@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { TrashReason } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
@@ -8,7 +8,8 @@ import { addReasonAction, toggleReasonAction } from "./actions";
 export const dynamic = "force-dynamic";
 
 export default async function TrashReasonsPage() {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const conn = await db();
   const reasons = await conn.all<TrashReason>("SELECT * FROM trash_reasons ORDER BY id");
   const usage = await conn.all<{ trash_reason_id: number; n: number }>(
@@ -41,21 +42,25 @@ export default async function TrashReasonsPage() {
                   {r.active ? <span className="text-emerald-700">active</span> : <span className="text-slate-400">off</span>}
                 </td>
                 <td className={tdCls}>
+                  {writable && (
                   <form action={toggleReasonAction}>
                     <input type="hidden" name="id" value={r.id} />
                     <button className="text-xs text-sky-700 underline">
                       {r.active ? "Deactivate" : "Reactivate"}
                     </button>
                   </form>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {writable && (
         <form action={addReasonAction} className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
           <input name="label" placeholder="New reason" required className={`${inputCls} max-w-sm`} />
           <button className={btnCls}>Add reason</button>
         </form>
+        )}
       </Card>
     </div>
   );

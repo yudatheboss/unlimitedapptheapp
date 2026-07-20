@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { clientTotals } from "@/lib/metrics";
 import { fmtDateTime, money2 } from "@/lib/format";
@@ -13,7 +13,8 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ error?: string; moved?: string; requested?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const { error, moved, requested } = await searchParams;
   const conn = await db();
   const totals = await clientTotals();
@@ -85,13 +86,16 @@ export default async function ClientsPage({
               ))}
             </tbody>
           </table>
+          {writable && (
           <form action={createClientAction} className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
             <input name="name" placeholder="New client name" required className={inputCls} />
             <input name="notes" placeholder="Notes (e.g. consignment)" className={inputCls} />
             <button className={btnCls}>Add</button>
           </form>
+          )}
         </Card>
 
+        {writable && (
         <Card title="Bulk move: Cleaned → client">
           <ClientMoveForm
             clients={totals.map((b) => ({ id: b.id, name: b.name }))}
@@ -103,6 +107,7 @@ export default async function ClientsPage({
             }))}
           />
         </Card>
+        )}
       </div>
 
       <Card title="Move history">

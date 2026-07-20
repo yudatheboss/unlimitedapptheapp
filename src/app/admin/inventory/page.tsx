@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { inventoryCounts } from "@/lib/metrics";
 import { Card, StateBadge, stateLabel, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
@@ -16,7 +16,8 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{ track?: string; source?: string; msg?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const { track = "main", source, msg, error } = await searchParams;
   const conn = await db();
   const sources = await conn.all<{ id: number; name: string; track: string }>(
@@ -69,7 +70,7 @@ export default async function InventoryPage({
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-      {track === "returns" && (
+      {track === "returns" && writable && (
         <Card title="Add a return">
           <form action={returnIntakeAction} className="flex flex-wrap items-center gap-3">
             <input

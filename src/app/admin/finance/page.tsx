@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Expense } from "@/lib/types";
 import { dayKey, money, money2, periodRange, todayKey, yesterdayRange, type Period } from "@/lib/format";
@@ -13,7 +13,8 @@ export default async function FinancePage({
 }: {
   searchParams: Promise<{ p?: string; error?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const { p, error } = await searchParams;
   const period: Period = p === "week" ? "week" : p === "month" ? "month" : "day";
   const range = periodRange(period);
@@ -59,6 +60,7 @@ export default async function FinancePage({
         </div>
       </div>
 
+      {writable && (
       <Card title="Enter an expense">
         {error && (
           <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -72,6 +74,7 @@ export default async function FinancePage({
           <button className={btnCls}>Add expense</button>
         </form>
       </Card>
+      )}
 
       <Card title="Expenses (latest 100)">
         <table className="w-full">

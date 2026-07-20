@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
 import { money2 } from "@/lib/format";
@@ -13,7 +13,8 @@ export default async function CatalogPage({
 }: {
   searchParams: Promise<{ error?: string; msg?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const { error, msg } = await searchParams;
   const conn = await db();
   const models = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
@@ -39,6 +40,7 @@ export default async function CatalogPage({
         </div>
       )}
 
+      {writable && (
       <Card title="Upload catalog sheet">
         <p className="mb-3 text-sm text-slate-500">
           Columns: <span className="font-mono">model number · item name · avg sale price</span>.
@@ -49,6 +51,7 @@ export default async function CatalogPage({
           <button className={btnCls}>Upload</button>
         </form>
       </Card>
+      )}
 
       <Card>
         <table className="w-full">
@@ -84,6 +87,7 @@ export default async function CatalogPage({
         </table>
       </Card>
 
+      {writable && (
       <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
           + Add / edit a single model
@@ -101,6 +105,7 @@ export default async function CatalogPage({
           </div>
         </form>
       </details>
+      )}
     </div>
   );
 }

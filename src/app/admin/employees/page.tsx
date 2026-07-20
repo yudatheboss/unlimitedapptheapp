@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
 import { money2, periodRange } from "@/lib/format";
 import { employeeProfit } from "@/lib/metrics";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
+import RoleStationFields from "@/components/RoleStationFields";
 import { createEmployeeAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,8 @@ export default async function EmployeesPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const { error } = await searchParams;
   const conn = await db();
   const employees = await conn.all<Employee>(
@@ -61,7 +63,11 @@ export default async function EmployeesPage({
                 <td className={`${tdCls} font-mono text-xs`}>{e.username}</td>
                 <td className={tdCls}>
                   {e.role === "admin" ? (
-                    <span className="font-semibold text-slate-900">admin</span>
+                    <span className="font-semibold text-slate-900">Admin</span>
+                  ) : e.role === "partner" ? (
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
+                      Partner · view only
+                    </span>
                   ) : (
                     e.station ?? "—"
                   )}
@@ -89,36 +95,32 @@ export default async function EmployeesPage({
         </table>
       </Card>
 
-      <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!error}>
-        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
-          + Add employee
-        </summary>
-        <form action={createEmployeeAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
-          <input name="name" placeholder="Full name" required className={inputCls} />
-          <input name="email" placeholder="Email" type="email" className={inputCls} />
-          <input name="phone" placeholder="Phone" className={inputCls} />
-          <input name="username" placeholder="Username" required className={inputCls} />
-          <input name="password" placeholder="Password" type="text" required className={inputCls} />
-          <input name="wage" placeholder="Hourly wage ($)" type="number" step="0.25" min="0" className={inputCls} />
-          <select name="role" className={inputCls} defaultValue="worker">
-            <option value="worker">Worker</option>
-            <option value="admin">Admin</option>
-          </select>
-          <select name="station" className={inputCls} defaultValue="tester">
-            <option value="tester">Station: Tester / repair</option>
-            <option value="cleaner">Station: Cleaner</option>
-            <option value="fulfiller">Station: Fulfiller / packer</option>
-            <option value="returns">Station: Returns</option>
-          </select>
-          <select name="language" className={inputCls} defaultValue="en">
-            <option value="en">English</option>
-            <option value="es">Español</option>
-          </select>
-          <div className="sm:col-span-3">
-            <button className={btnCls}>Create account</button>
-          </div>
-        </form>
-      </details>
+      {writable && (
+        <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!error}>
+          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
+            + Add employee
+          </summary>
+          <form action={createEmployeeAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
+            <input name="name" placeholder="Full name" required className={inputCls} />
+            <input name="email" placeholder="Email" type="email" className={inputCls} />
+            <input name="phone" placeholder="Phone" className={inputCls} />
+            <input name="username" placeholder="Username" required className={inputCls} />
+            <input name="password" placeholder="Password" type="text" required className={inputCls} />
+            <input name="wage" placeholder="Hourly wage ($)" type="number" step="0.25" min="0" className={inputCls} />
+            <RoleStationFields />
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Language</span>
+              <select name="language" className={inputCls} defaultValue="en">
+                <option value="en">English</option>
+                <option value="es">Español</option>
+              </select>
+            </label>
+            <div className="sm:col-span-3">
+              <button className={btnCls}>Create account</button>
+            </div>
+          </form>
+        </details>
+      )}
     </div>
   );
 }

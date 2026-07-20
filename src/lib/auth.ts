@@ -68,9 +68,24 @@ export async function requireUser(): Promise<Employee> {
   return user;
 }
 
-/** Redirects workers to their scanner — admin pages never render for them. */
+/**
+ * WRITE access. Admin only — every server action that changes data calls this,
+ * so a partner can never mutate anything even if a form were somehow rendered.
+ */
 export async function requireAdmin(): Promise<Employee> {
   const user = await requireUser();
-  if (user.role !== "admin") redirect("/scan");
+  if (user.role !== "admin") redirect(user.role === "partner" ? "/admin" : "/scan");
   return user;
+}
+
+/** VIEW access for the admin area: admins and view-only partners. */
+export async function requireView(): Promise<Employee> {
+  const user = await requireUser();
+  if (user.role !== "admin" && user.role !== "partner") redirect("/scan");
+  return user;
+}
+
+/** True when this account is allowed to change data. */
+export function canWrite(user: Employee): boolean {
+  return user.role === "admin";
 }

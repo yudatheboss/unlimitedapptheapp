@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth";
+import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getDict } from "@/lib/i18n";
 import type { Language, TrashReason } from "@/lib/types";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ScanPage() {
   const user = await requireUser();
+  if (user.role === "partner") redirect("/admin");
   const dict = getDict(user.language as Language);
   const conn = await db();
   const trashReasons = await conn.all<Pick<TrashReason, "id" | "label">>(

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtDateTime } from "@/lib/format";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
@@ -17,7 +17,7 @@ export default async function ScanLogPage({
     days?: string; rejected?: string; page?: string;
   }>;
 }) {
-  await requireAdmin();
+  await requireView();
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page ?? 1));
   const conn = await db();

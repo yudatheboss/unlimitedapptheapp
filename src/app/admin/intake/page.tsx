@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { createSourceAction } from "./actions";
@@ -12,7 +12,8 @@ export default async function IntakePage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireView();
+  const writable = canWrite(me);
   const { error } = await searchParams;
   const conn = await db();
   const sources = await conn.all<{
@@ -36,6 +37,7 @@ export default async function IntakePage({
         </div>
       )}
 
+      {writable && (
       <Card title="Create a source">
         <form action={createSourceAction} className="flex flex-wrap items-center gap-3">
           <input
@@ -51,6 +53,7 @@ export default async function IntakePage({
           <button className={btnCls}>Create source</button>
         </form>
       </Card>
+      )}
 
       <Card>
         <table className="w-full">
