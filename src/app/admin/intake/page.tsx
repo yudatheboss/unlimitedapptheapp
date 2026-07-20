@@ -54,17 +54,18 @@ export default async function IntakePage({
             </p>
           ) : (
             <form action={createShipmentAction} className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <input
-                  name="name"
-                  placeholder='Shipment name — e.g. "Shipment 3"'
-                  required
-                  className={`${inputCls} max-w-xs`}
-                />
-                <select name="track" className={`${inputCls} w-auto`} defaultValue="main">
-                  <option value="main">Regular shipment</option>
-                  <option value="returns">Returns batch</option>
-                </select>
+              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr]">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-slate-500">Shipment name</span>
+                  <input name="name" placeholder='e.g. "Shipment 3"' required className={inputCls} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-slate-500">Type</span>
+                  <select name="track" className={inputCls} defaultValue="main">
+                    <option value="main">Regular shipment</option>
+                    <option value="returns">Returns batch</option>
+                  </select>
+                </label>
               </div>
               <div>
                 <div className="mb-2 text-sm font-medium text-slate-600">

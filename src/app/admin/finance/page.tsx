@@ -126,15 +126,30 @@ export default async function FinancePage({
               Description, a category, a positive amount and a date are required.
             </div>
           )}
-          <form action={addExpenseAction} className="flex flex-wrap items-center gap-3">
-            <input name="description" placeholder="What was it for?" required className={`${inputCls} max-w-xs`} />
-            <select name="category" className={`${inputCls} w-auto`} defaultValue="Other">
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-            <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount $" required className={`${inputCls} w-32`} />
-            <input name="date" type="date" defaultValue={todayKey()} required className={`${inputCls} w-44`} />
+          <form
+            action={addExpenseAction}
+            className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]"
+          >
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Description</span>
+              <input name="description" placeholder="What was it for?" required className={inputCls} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Category</span>
+              <select name="category" className={inputCls} defaultValue="Other">
+                {EXPENSE_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Amount</span>
+              <input name="amount" type="number" step="0.01" min="0.01" placeholder="$" required className={inputCls} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Date</span>
+              <input name="date" type="date" defaultValue={todayKey()} required className={inputCls} />
+            </label>
             <button className={btnCls}>Add expense</button>
           </form>
         </Card>
