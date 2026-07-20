@@ -1,0 +1,80 @@
+import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
+import { money } from "@/lib/format";
+import { lossPerSource } from "@/lib/metrics";
+import { Card, Stat, tdCls, thCls } from "@/components/ui";
+
+export const dynamic = "force-dynamic";
+
+/** Loss per truck — the supplier negotiation number, with the reasons behind it. */
+export default async function LossesPage() {
+  await requireAdmin();
+  const losses = await lossPerSource();
+  const totalLoss = [...losses.values()].reduce((a, l) => a + l.loss, 0);
+  const totalUnits = [...losses.values()].reduce((a, l) => a + l.units, 0);
+
+  const allReasons = new Map<string, number>();
+  for (const l of losses.values()) {
+    for (const [r, n] of l.reasons) allReasons.set(r, (allReasons.get(r) ?? 0) + n);
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
+        <h1 className="text-xl font-bold">Losses</h1>
+        <p className="mt-1 text-sm text-slate-500">Trashed units × model value, by source.</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Stat label="Total money lost" value={money(totalLoss)} sub="all time, all sources" />
+        <Stat label="Units thrown out" value={String(totalUnits)} sub="every one has a reason" />
+        <Stat
+          label="Top reason"
+          value={[...allReasons.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "—"}
+          sub={
+            allReasons.size
+              ? `${[...allReasons.entries()].sort((a, b) => b[1] - a[1])[0][1]} units`
+              : undefined
+          }
+        />
+      </div>
+
+      <Card title="By source">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-slate-200">
+              <th className={thCls}>Source</th>
+              <th className={thCls}>Trashed</th>
+              <th className={thCls}>Money lost</th>
+              <th className={thCls}>Reasons</th>
+            </tr>
+          </thead>
+          <tbody>
+            {losses.size === 0 && (
+              <tr><td colSpan={4} className={tdCls}>Nothing trashed yet.</td></tr>
+            )}
+            {[...losses.entries()]
+              .sort((a, b) => b[1].loss - a[1].loss)
+              .map(([id, l]) => (
+                <tr key={id} className="border-b border-slate-100">
+                  <td className={`${tdCls} font-medium`}>{l.name}</td>
+                  <td className={tdCls}>{l.units}</td>
+                  <td className={`${tdCls} font-bold text-red-700`}>{money(l.loss)}</td>
+                  <td className={`${tdCls} text-xs`}>
+                    {[...l.reasons.entries()].map(([r, n]) => `${r}: ${n}`).join(" · ")}
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </Card>
+
+      <div className="text-right text-sm">
+        <Link href="/admin/scans?stage=TRASH" className="text-sky-700 hover:underline">
+          See every trash scan — who, when, and why →
+        </Link>
+      </div>
+    </div>
+  );
+}

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Plain Node.js CLI utilities (CommonJS by design):
+    "scripts/**",
   ]),
 ]);
 

@@ -1,0 +1,259 @@
+import path from "path";
+import fs from "fs";
+import bcrypt from "bcryptjs";
+
+/**
+ * Dual-driver data layer.
+ *  - DATABASE_URL set (Supabase / any Postgres)  -> postgres.js
+ *  - no DATABASE_URL                             -> local SQLite file (zero-setup dev)
+ *
+ * Both drivers speak the same interface below. SQL is written once in the
+ * shared dialect (`?` placeholders, ISO-8601 text timestamps, integer bools,
+ * `ON CONFLICT` upserts) and the pg driver rewrites placeholders to $n.
+ */
+
+export interface Conn {
+  all<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  get<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T | undefined>;
+  run(sql: string, params?: unknown[]): Promise<{ changes: number }>;
+}
+
+export interface DB extends Conn {
+  tx<T>(fn: (c: Conn) => Promise<T>): Promise<T>;
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
+// ---------------------------------------------------------------- schema ----
+
+const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
+  // (name, shared column body, per-dialect id column)
+  const t = (name: string, body: string) => ({
+    name,
+    sqlite: `CREATE TABLE IF NOT EXISTS ${name} (${body.replace("__ID__", "id INTEGER PRIMARY KEY AUTOINCREMENT")})`,
+    pg: `CREATE TABLE IF NOT EXISTS ${name} (${body.replace("__ID__", "id SERIAL PRIMARY KEY")})`,
+  });
+  return [
+    t("employees", `
+      __ID__,
+      name TEXT NOT NULL,
+      email TEXT,
+      phone TEXT,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('admin','worker')),
+      station TEXT CHECK (station IN ('tester','cleaner','fulfiller','returns')),
+      language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','es')),
+      hourly_wage DOUBLE PRECISION NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      is_demo INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL`),
+    t("sessions", `
+      token TEXT PRIMARY KEY,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL`),
+    t("catalog", `
+      model_number TEXT PRIMARY KEY,
+      item_name TEXT NOT NULL,
+      avg_net_profit DOUBLE PRECISION NOT NULL DEFAULT 0,
+      avg_shipping_cost DOUBLE PRECISION NOT NULL DEFAULT 0,
+      skip_testing INTEGER NOT NULL DEFAULT 0,
+      is_demo INTEGER NOT NULL DEFAULT 0`),
+    t("sources", `
+      __ID__,
+      name TEXT NOT NULL UNIQUE,
+      track TEXT NOT NULL DEFAULT 'main' CHECK (track IN ('main','returns')),
+      excel_filename TEXT,
+      is_demo INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL`),
+    t("trash_reasons", `
+      __ID__,
+      label TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1`),
+    t("buyers", `
+      __ID__,
+      name TEXT NOT NULL,
+      notes TEXT,
+      is_demo INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL`),
+    t("units", `
+      serial TEXT PRIMARY KEY,
+      model_number TEXT NOT NULL REFERENCES catalog(model_number),
+      source_id INTEGER NOT NULL REFERENCES sources(id),
+      track TEXT NOT NULL DEFAULT 'main' CHECK (track IN ('main','returns')),
+      state TEXT NOT NULL DEFAULT 'LABELED'
+        CHECK (state IN ('LABELED','UNTESTED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER')),
+      buyer_id INTEGER REFERENCES buyers(id),
+      untested_at TEXT,
+      created_at TEXT NOT NULL`),
+    t("scans", `
+      __ID__,
+      serial TEXT NOT NULL,
+      model_number TEXT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      scanned_at TEXT NOT NULL,
+      from_state TEXT,
+      to_state TEXT,
+      trash_reason_id INTEGER REFERENCES trash_reasons(id),
+      accepted INTEGER NOT NULL DEFAULT 1,
+      message TEXT`),
+    t("bulk_moves", `
+      __ID__,
+      buyer_id INTEGER NOT NULL REFERENCES buyers(id),
+      model_number TEXT NOT NULL,
+      quantity INTEGER NOT NULL,
+      performed_by INTEGER NOT NULL REFERENCES employees(id),
+      performed_at TEXT NOT NULL`),
+    t("expenses", `
+      __ID__,
+      description TEXT NOT NULL,
+      amount DOUBLE PRECISION NOT NULL,
+      date TEXT NOT NULL,
+      entered_by INTEGER NOT NULL REFERENCES employees(id),
+      is_demo INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL`),
+    t("settings", `
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL`),
+  ];
+})();
+
+const INDEXES = [
+  "CREATE INDEX IF NOT EXISTS idx_units_state ON units(state, model_number)",
+  "CREATE INDEX IF NOT EXISTS idx_units_source ON units(source_id)",
+  "CREATE INDEX IF NOT EXISTS idx_scans_employee ON scans(employee_id, scanned_at)",
+  "CREATE INDEX IF NOT EXISTS idx_scans_serial ON scans(serial, scanned_at)",
+  "CREATE INDEX IF NOT EXISTS idx_scans_time ON scans(scanned_at)",
+];
+
+async function bootstrap(c: Conn) {
+  const admin = await c.get<{ n: number }>("SELECT COUNT(*) AS n FROM employees WHERE role='admin'");
+  if (Number(admin?.n ?? 0) === 0) {
+    await c.run(
+      `INSERT INTO employees (name, username, password_hash, role, language, hourly_wage, created_at)
+       VALUES ('Admin', 'admin', ?, 'admin', 'en', 0, ?)`,
+      [bcrypt.hashSync("admin123", 10), nowIso()]
+    );
+  }
+  const reasons = await c.get<{ n: number }>("SELECT COUNT(*) AS n FROM trash_reasons");
+  if (Number(reasons?.n ?? 0) === 0) {
+    for (const r of ["Broken beyond repair", "Extremely dirty", "Missing parts"]) {
+      await c.run("INSERT INTO trash_reasons (label, active) VALUES (?, 1)", [r]);
+    }
+  }
+}
+
+// ---------------------------------------------------------- sqlite driver ----
+
+function sqliteDb(): Promise<DB> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Database = require("better-sqlite3") as typeof import("better-sqlite3");
+  const DATA_DIR = path.join(process.cwd(), "data");
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const raw = new Database(path.join(DATA_DIR, "app.db"));
+  raw.pragma("journal_mode = WAL");
+  raw.pragma("foreign_keys = ON");
+  for (const t of TABLES) raw.exec(t.sqlite);
+  for (const i of INDEXES) raw.exec(i);
+
+  const conn: Conn = {
+    async all<T>(sql: string, params: unknown[] = []) {
+      return raw.prepare(sql).all(...params) as T[];
+    },
+    async get<T>(sql: string, params: unknown[] = []) {
+      if (/^\s*(insert|update|delete)/i.test(sql) && /returning/i.test(sql)) {
+        return raw.prepare(sql).get(...params) as T | undefined;
+      }
+      return raw.prepare(sql).get(...params) as T | undefined;
+    },
+    async run(sql: string, params: unknown[] = []) {
+      const r = raw.prepare(sql).run(...params);
+      return { changes: r.changes };
+    },
+  };
+
+  const db: DB = {
+    ...conn,
+    async tx<T>(fn: (c: Conn) => Promise<T>): Promise<T> {
+      raw.exec("BEGIN");
+      try {
+        const out = await fn(conn);
+        raw.exec("COMMIT");
+        return out;
+      } catch (e) {
+        raw.exec("ROLLBACK");
+        throw e;
+      }
+    },
+  };
+  return bootstrap(conn).then(() => db);
+}
+
+// -------------------------------------------------------- postgres driver ----
+
+function toPgPlaceholders(sql: string): string {
+  let i = 0;
+  return sql.replace(/\?/g, () => `$${++i}`);
+}
+
+function pgDb(url: string): Promise<DB> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const postgres = require("postgres") as typeof import("postgres");
+  const sql = postgres(url, {
+    max: 5,
+    prepare: false, // Supabase transaction-mode pooler (port 6543) requires this
+    types: {
+      // return bigint (COUNT(*)) and numeric as JS numbers, matching sqlite
+      bigint: { to: 20, from: [20], parse: (x: string) => Number(x), serialize: (x: unknown) => String(x) },
+      numeric: { to: 1700, from: [1700], parse: (x: string) => Number(x), serialize: (x: unknown) => String(x) },
+    },
+  });
+
+  type Queryable = { unsafe: (q: string, params?: never[]) => Promise<unknown[] & { count?: number }> };
+  const wrap = (q: Queryable): Conn => ({
+    async all<T>(query: string, params: unknown[] = []) {
+      const rows = await q.unsafe(toPgPlaceholders(query), params as never[]);
+      return rows as unknown as T[];
+    },
+    async get<T>(query: string, params: unknown[] = []) {
+      const rows = await q.unsafe(toPgPlaceholders(query), params as never[]);
+      return (rows as unknown as T[])[0];
+    },
+    async run(query: string, params: unknown[] = []) {
+      const r = await q.unsafe(toPgPlaceholders(query), params as never[]);
+      return { changes: r.count ?? 0 };
+    },
+  });
+
+  const conn = wrap(sql as unknown as Queryable);
+  const db: DB = {
+    ...conn,
+    async tx<T>(fn: (c: Conn) => Promise<T>): Promise<T> {
+      return (await sql.begin(async (txSql) => fn(wrap(txSql as unknown as Queryable)))) as T;
+    },
+  };
+
+  return (async () => {
+    for (const t of TABLES) await conn.run(t.pg);
+    for (const i of INDEXES) await conn.run(i);
+    await bootstrap(conn);
+    return db;
+  })();
+}
+
+// ------------------------------------------------------------------ entry ----
+
+declare global {
+  var __invDb: Promise<DB> | undefined;
+}
+
+export function db(): Promise<DB> {
+  if (!globalThis.__invDb) {
+    const url = process.env.DATABASE_URL;
+    globalThis.__invDb = url ? pgDb(url) : sqliteDb();
+  }
+  return globalThis.__invDb;
+}

@@ -1,0 +1,115 @@
+import Link from "next/link";
+import type { Period } from "@/lib/format";
+
+export function Card({
+  title,
+  children,
+  className = "",
+}: {
+  title?: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
+      {title && (
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+      )}
+      {children}
+    </div>
+  );
+}
+
+export function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="mt-1 text-2xl font-bold text-slate-900">{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}
+    </div>
+  );
+}
+
+/** Dashboard KPI tile: one number, clickable to the detail behind it. */
+export function KpiCard({
+  label,
+  value,
+  sub,
+  href,
+  dot,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  href: string;
+  dot?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md"
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          {dot && <span className="h-2 w-2 rounded-full" style={{ background: dot }} />}
+          {label}
+        </div>
+        <span className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500">→</span>
+      </div>
+      <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-slate-400">{sub}</div>}
+    </Link>
+  );
+}
+
+export function PeriodToggle({ current, basePath }: { current: Period; basePath: string }) {
+  const opts: { p: Period; label: string }[] = [
+    { p: "day", label: "Today" },
+    { p: "week", label: "7 days" },
+    { p: "month", label: "30 days" },
+  ];
+  const sep = basePath.includes("?") ? "" : "?";
+  return (
+    <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
+      {opts.map((o) => (
+        <Link
+          key={o.p}
+          href={`${basePath}${sep}p=${o.p}`}
+          className={`rounded-md px-3 py-1.5 font-medium ${
+            current === o.p ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          {o.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+export const inputCls =
+  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none";
+export const btnCls =
+  "rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50";
+export const btnSecondary =
+  "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
+export const thCls = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500";
+export const tdCls = "px-3 py-2 text-sm text-slate-700";
+
+export function StateBadge({ state }: { state: string }) {
+  const colors: Record<string, string> = {
+    LABELED: "bg-slate-100 text-slate-600",
+    UNTESTED: "bg-amber-100 text-amber-800",
+    REPAIRED: "bg-blue-100 text-blue-800",
+    CLEANED: "bg-emerald-100 text-emerald-800",
+    TRASH: "bg-red-100 text-red-800",
+    FULFILLED: "bg-violet-100 text-violet-800",
+    BUYER: "bg-pink-100 text-pink-800",
+  };
+  return (
+    <span
+      className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${colors[state] ?? "bg-slate-100"}`}
+    >
+      {state}
+    </span>
+  );
+}

@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Unlimited Appliances — Inventory Scanning System (v1)
 
-## Getting Started
+Every unit accounted for from truck to customer, every scan tied to a name, profit visible daily.
+Full spec: `Inventory_Scanning_System_v1.pdf` · **Everything an owner/developer needs:
+[OWNERS_MANUAL.md](./OWNERS_MANUAL.md)** (database access, backups, restore, deploy, operations)
 
-First, run the development server:
+## Run it locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and log in with **admin / admin123** (change it in Employees after first login).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- No accounts or API keys needed — data lives in a local SQLite file at `data/app.db` (git-ignored).
+- Go to **Admin → Test Lab → Seed demo data** to fill every page with 3 weeks of realistic history
+  (4 workers, ~375 units, scans, a buyer, expenses, returns). Purge it any time from the same page.
+- The Test Lab also simulates scans as any worker — same state machine as the real scanner, no camera needed.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## The system in one paragraph
 
-## Learn More
+Admin uploads an Excel file (model number · item name · quantity) under a **source** (Shipment N /
+Warehouse Inventory), the system generates a unique QR serial per unit and prints sticker packs per
+model, and one button adds everything to **Untested**. From then on every machine's life is scans:
+tester → REPAIRED, cleaner → CLEANED, fulfiller → FULFILLED (or → TRASH with a mandatory reason).
+Scans are one-way — out-of-order scans are rejected with an exact message and logged. The scans table
+drives everything: inventory counts, the leaderboard, hours worked (first scan → last scan), profit
+per employee, money made, loss per truck, buyer totals, and the financial tab.
 
-To learn more about Next.js, take a look at the following resources:
+## Accounts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Workers** log in on their phone → one screen: the QR scanner (camera, or type/hardware-scan).
+  EN/ES per account. No access to money, wages, or admin pages (enforced server-side).
+- **Admins** get everything: intake, inventory, bulk moves to buyers, returns track, catalog,
+  employees + wages, dashboard, scan log, finance, Test Lab.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Phone camera note
 
-## Deploy on Vercel
+Browsers only allow camera access on HTTPS or localhost. On the desktop this just works; to test the
+camera from a phone on your LAN, run `next dev --experimental-https` or use a tunnel (e.g.
+`npx untun tunnel http://localhost:3000`). In production (Vercel) it's HTTPS automatically. The
+type-in box and USB/Bluetooth hardware scanners work everywhere regardless.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Going to production (Supabase + Vercel)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Supabase support is built in. The app picks its database automatically:
+
+- **`DATABASE_URL` not set** → local SQLite file (`data/app.db`) — zero-setup dev mode.
+- **`DATABASE_URL` set** → Postgres (Supabase). The app creates its own tables and the default
+  admin account on first run — nothing to paste into the Supabase SQL editor.
+
+Deploy steps:
+
+1. Create a project at [supabase.com](https://supabase.com) (free tier is fine to start).
+2. Project Settings → Database → Connection string → copy the **Transaction pooler** URI
+   (port 6543 — required for serverless/Vercel). See `.env.example`.
+3. On Vercel: import the repo, add the `DATABASE_URL` environment variable, deploy.
+4. Point unlimitedappliances.com at the Vercel project. HTTPS (needed for phone cameras) is automatic.
+5. Log in as admin/admin123 and immediately change the password under Employees.
+
+To develop locally against Supabase instead of SQLite, put the same `DATABASE_URL` in `.env.local`.
+
+## Stack
+
+Next.js 16 (App Router) · SQLite (dev) / Supabase Postgres (prod) behind one data layer
+(`src/lib/db.ts`) · Tailwind 4 · `qrcode` (QR generation) · `@zxing/browser` (camera scanning) ·
+SheetJS (Excel intake) · Recharts (dashboard) · bcryptjs (auth)

@@ -1,0 +1,334 @@
+import { db } from "./db";
+import { dayKey } from "./format";
+import type { Employee, Scan, Station } from "./types";
+
+/** Everything on the dashboard is a view over the scans table. */
+
+export interface ScanJoined extends Scan {
+  employee_name: string;
+  employee_station: Station | null;
+  employee_role: string;
+  item_name: string | null;
+  avg_net_profit: number | null;
+  source_id: number | null;
+  source_name: string | null;
+  track: string | null;
+  trash_reason: string | null;
+}
+
+export async function scansInRange(start: string, end: string, acceptedOnly = true): Promise<ScanJoined[]> {
+  const conn = await db();
+  return conn.all<ScanJoined>(
+    `SELECT s.*, e.name AS employee_name, e.station AS employee_station, e.role AS employee_role,
+            c.item_name, c.avg_net_profit,
+            u.source_id, src.name AS source_name, u.track,
+            tr.label AS trash_reason
+     FROM scans s
+     JOIN employees e ON e.id = s.employee_id
+     LEFT JOIN catalog c ON c.model_number = s.model_number
+     LEFT JOIN units u ON u.serial = s.serial
+     LEFT JOIN sources src ON src.id = u.source_id
+     LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
+     WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1" : ""}
+     ORDER BY s.scanned_at DESC`,
+    [start, end]
+  );
+}
+
+/** Items processed: counts of accepted scans by stage, total and per model name. */
+export function itemsProcessed(scans: ScanJoined[]) {
+  const stages = ["REPAIRED", "CLEANED", "FULFILLED", "TRASH"] as const;
+  const byStage: Record<string, number> = { REPAIRED: 0, CLEANED: 0, FULFILLED: 0, TRASH: 0 };
+  const perModel = new Map<string, { itemName: string; model: string; REPAIRED: number; CLEANED: number; FULFILLED: number; TRASH: number }>();
+  for (const s of scans) {
+    if (!s.to_state || !stages.includes(s.to_state as (typeof stages)[number])) continue;
+    byStage[s.to_state] += 1;
+    const key = s.model_number ?? "?";
+    if (!perModel.has(key)) {
+      perModel.set(key, { itemName: s.item_name ?? key, model: key, REPAIRED: 0, CLEANED: 0, FULFILLED: 0, TRASH: 0 });
+    }
+    const row = perModel.get(key)! as unknown as Record<string, number>;
+    row[s.to_state] = (row[s.to_state] ?? 0) + 1;
+  }
+  return { byStage, perModel: [...perModel.values()].sort((a, b) => b.FULFILLED - a.FULFILLED) };
+}
+
+/** Average time between stage scans (repair->clean, clean->pack) for scans in range. */
+export async function avgStageTimes(scans: ScanJoined[]) {
+  const conn = await db();
+  const prevScan = (serial: string, toState: string, before: string) =>
+    conn.get<{ scanned_at: string }>(
+      `SELECT scanned_at FROM scans WHERE serial = ? AND accepted = 1 AND to_state = ? AND scanned_at < ?
+       ORDER BY scanned_at DESC LIMIT 1`,
+      [serial, toState, before]
+    );
+  const repairToClean: number[] = [];
+  const cleanToPack: number[] = [];
+  for (const s of scans) {
+    if (s.to_state === "CLEANED") {
+      const prev = await prevScan(s.serial, "REPAIRED", s.scanned_at);
+      if (prev) repairToClean.push(+new Date(s.scanned_at) - +new Date(prev.scanned_at));
+    } else if (s.to_state === "FULFILLED") {
+      const prev = await prevScan(s.serial, "CLEANED", s.scanned_at);
+      if (prev) cleanToPack.push(+new Date(s.scanned_at) - +new Date(prev.scanned_at));
+    }
+  }
+  const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+  return {
+    repairToCleanMs: avg(repairToClean),
+    cleanToPackMs: avg(cleanToPack),
+    samples: { repairToClean: repairToClean.length, cleanToPack: cleanToPack.length },
+  };
+}
+
+/** Average time from entering Untested to the fulfillment scan. */
+export async function avgTimeToShip(scans: ScanJoined[]): Promise<{ ms: number; samples: number }> {
+  const conn = await db();
+  const diffs: number[] = [];
+  for (const s of scans) {
+    if (s.to_state !== "FULFILLED") continue;
+    const u = await conn.get<{ untested_at: string | null }>(
+      "SELECT untested_at FROM units WHERE serial = ?",
+      [s.serial]
+    );
+    if (u?.untested_at) diffs.push(+new Date(s.scanned_at) - +new Date(u.untested_at));
+  }
+  return { ms: diffs.length ? diffs.reduce((a, b) => a + b, 0) / diffs.length : NaN, samples: diffs.length };
+}
+
+export interface LeaderboardRow {
+  employeeId: number;
+  name: string;
+  station: Station;
+  units: number;
+}
+
+/** Workers ranked within their own station by accepted units scanned. */
+export function leaderboard(scans: ScanJoined[]): Map<Station, LeaderboardRow[]> {
+  const per = new Map<number, LeaderboardRow>();
+  for (const s of scans) {
+    if (s.employee_role !== "worker" || !s.employee_station) continue;
+    if (!s.to_state || s.to_state === "BUYER") continue;
+    const row = per.get(s.employee_id) ?? {
+      employeeId: s.employee_id,
+      name: s.employee_name,
+      station: s.employee_station,
+      units: 0,
+    };
+    row.units += 1;
+    per.set(s.employee_id, row);
+  }
+  const grouped = new Map<Station, LeaderboardRow[]>();
+  for (const row of per.values()) {
+    if (!grouped.has(row.station)) grouped.set(row.station, []);
+    grouped.get(row.station)!.push(row);
+  }
+  for (const rows of grouped.values()) rows.sort((a, b) => b.units - a.units);
+  return grouped;
+}
+
+/** Sales: fulfillment scans x that model's average net profit. */
+export function moneyMade(scans: ScanJoined[]): { total: number; units: number } {
+  let total = 0;
+  let units = 0;
+  for (const s of scans) {
+    if (s.to_state !== "FULFILLED") continue;
+    units += 1;
+    total += s.avg_net_profit ?? 0;
+  }
+  return { total, units };
+}
+
+/** Loss per truck: per source, trashed units x model value, with reason breakdown. All-time. */
+export async function lossPerSource() {
+  const conn = await db();
+  const rows = await conn.all<{
+    source_id: number; source_name: string; model_number: string;
+    item_name: string | null; avg_net_profit: number | null; reason: string | null; n: number;
+  }>(
+    `SELECT src.id AS source_id, src.name AS source_name, u.model_number,
+            c.item_name, c.avg_net_profit, tr.label AS reason, COUNT(*) AS n
+     FROM units u
+     JOIN sources src ON src.id = u.source_id
+     LEFT JOIN catalog c ON c.model_number = u.model_number
+     LEFT JOIN scans s ON s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'TRASH'
+     LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
+     WHERE u.state = 'TRASH'
+     GROUP BY src.id, src.name, u.model_number, c.item_name, c.avg_net_profit, tr.label`
+  );
+  const perSource = new Map<number, { name: string; units: number; loss: number; reasons: Map<string, number> }>();
+  for (const r of rows) {
+    if (!perSource.has(r.source_id)) {
+      perSource.set(r.source_id, { name: r.source_name, units: 0, loss: 0, reasons: new Map() });
+    }
+    const s = perSource.get(r.source_id)!;
+    s.units += Number(r.n);
+    s.loss += Number(r.n) * (r.avg_net_profit ?? 0);
+    const reason = r.reason ?? "(no reason logged)";
+    s.reasons.set(reason, (s.reasons.get(reason) ?? 0) + Number(r.n));
+  }
+  return perSource;
+}
+
+/** Buyer totals: units moved to each buyer profile, running totals. */
+export async function buyerTotals() {
+  const conn = await db();
+  return conn.all<{ id: number; name: string; units: number; last_move: string | null }>(
+    `SELECT b.id, b.name, COALESCE(SUM(m.quantity), 0) AS units, MAX(m.performed_at) AS last_move
+     FROM buyers b LEFT JOIN bulk_moves m ON m.buyer_id = b.id
+     GROUP BY b.id, b.name ORDER BY units DESC`
+  );
+}
+
+/** Hours worked per day: first accepted scan -> last accepted scan. The scans ARE the timesheet. */
+export async function hoursWorkedByDay(employeeId: number, start: string, end: string) {
+  const conn = await db();
+  const rows = await conn.all<{ scanned_at: string }>(
+    `SELECT scanned_at FROM scans WHERE employee_id = ? AND accepted = 1
+     AND scanned_at >= ? AND scanned_at < ? ORDER BY scanned_at`,
+    [employeeId, start, end]
+  );
+  const days = new Map<string, { first: string; last: string; scans: number }>();
+  for (const r of rows) {
+    const k = dayKey(r.scanned_at);
+    const d = days.get(k);
+    if (!d) days.set(k, { first: r.scanned_at, last: r.scanned_at, scans: 1 });
+    else {
+      d.last = r.scanned_at;
+      d.scans += 1;
+    }
+  }
+  const result = [...days.entries()].map(([day, d]) => ({
+    day,
+    first: d.first,
+    last: d.last,
+    scans: d.scans,
+    hours: (+new Date(d.last) - +new Date(d.first)) / 3_600_000,
+  }));
+  result.sort((a, b) => (a.day < b.day ? 1 : -1));
+  return result;
+}
+
+/** Profit per employee: (units x model avg net) - (wage x hours). */
+export async function employeeProfit(employee: Employee, start: string, end: string) {
+  const conn = await db();
+  const scans = await conn.all<{ scanned_at: string; to_state: string | null; avg_net_profit: number | null }>(
+    `SELECT s.scanned_at, s.to_state, c.avg_net_profit
+     FROM scans s LEFT JOIN catalog c ON c.model_number = s.model_number
+     WHERE s.employee_id = ? AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
+     ORDER BY s.scanned_at`,
+    [employee.id, start, end]
+  );
+  let produced = 0;
+  let units = 0;
+  const days = new Map<string, { first: string; last: string }>();
+  for (const s of scans) {
+    if (s.to_state && s.to_state !== "BUYER" && s.to_state !== "TRASH") {
+      units += 1;
+      produced += s.avg_net_profit ?? 0;
+    }
+    const k = dayKey(s.scanned_at);
+    const d = days.get(k);
+    if (!d) days.set(k, { first: s.scanned_at, last: s.scanned_at });
+    else d.last = s.scanned_at;
+  }
+  let hours = 0;
+  for (const d of days.values()) hours += (+new Date(d.last) - +new Date(d.first)) / 3_600_000;
+  const cost = hours * employee.hourly_wage;
+  return { produced, units, hours, cost, net: produced - cost };
+}
+
+/** Daily series for charts (last n days): sales + processed counts per day. */
+export async function dailySeries(nDays: number) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (nDays - 1));
+  const scans = await scansInRange(start.toISOString(), new Date().toISOString());
+  const days: { day: string; label: string; money: number; tested: number; cleaned: number; packed: number; trashed: number }[] = [];
+  const index = new Map<string, number>();
+  for (let i = 0; i < nDays; i++) {
+    const d = new Date(start);
+    d.setDate(d.getDate() + i);
+    const k = dayKey(d.toISOString());
+    index.set(k, days.length);
+    days.push({
+      day: k,
+      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric" }),
+      money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0,
+    });
+  }
+  for (const s of scans) {
+    const i = index.get(dayKey(s.scanned_at));
+    if (i === undefined) continue;
+    const row = days[i];
+    if (s.to_state === "REPAIRED") row.tested += 1;
+    else if (s.to_state === "CLEANED") row.cleaned += 1;
+    else if (s.to_state === "FULFILLED") {
+      row.packed += 1;
+      row.money += s.avg_net_profit ?? 0;
+    } else if (s.to_state === "TRASH") row.trashed += 1;
+  }
+  return days;
+}
+
+/** Hourly series for the "Today" view: sales + processed counts per hour. */
+export async function hourlySeriesToday() {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const scans = await scansInRange(start.toISOString(), new Date().toISOString());
+  const hours: { label: string; money: number; tested: number; cleaned: number; packed: number; trashed: number }[] = [];
+  const fmt = (h: number) => {
+    const ampm = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}${ampm}`;
+  };
+  // 6 AM through 8 PM covers the workday; extend if scans fall outside it.
+  let minH = 6;
+  let maxH = 20;
+  for (const s of scans) {
+    const h = new Date(s.scanned_at).getHours();
+    if (h < minH) minH = h;
+    if (h > maxH) maxH = h;
+  }
+  for (let h = minH; h <= maxH; h++) {
+    hours.push({ label: fmt(h), money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0 });
+  }
+  for (const s of scans) {
+    const h = new Date(s.scanned_at).getHours() - minH;
+    const row = hours[h];
+    if (!row) continue;
+    if (s.to_state === "REPAIRED") row.tested += 1;
+    else if (s.to_state === "CLEANED") row.cleaned += 1;
+    else if (s.to_state === "FULFILLED") {
+      row.packed += 1;
+      row.money += s.avg_net_profit ?? 0;
+    } else if (s.to_state === "TRASH") row.trashed += 1;
+  }
+  return hours;
+}
+
+/** Inventory counts: state x model, optionally filtered. */
+export async function inventoryCounts(track?: string, sourceId?: number) {
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+  if (track) { where.push("u.track = ?"); params.push(track); }
+  if (sourceId) { where.push("u.source_id = ?"); params.push(sourceId); }
+  const conn = await db();
+  const rows = await conn.all<{ model_number: string; item_name: string | null; state: string; n: number }>(
+    `SELECT u.model_number, c.item_name, u.state, COUNT(*) AS n
+     FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
+     ${where.length ? "WHERE " + where.join(" AND ") : ""}
+     GROUP BY u.model_number, c.item_name, u.state`,
+    params
+  );
+  const perModel = new Map<string, { itemName: string; model: string; counts: Record<string, number>; total: number }>();
+  for (const r of rows) {
+    if (!perModel.has(r.model_number)) {
+      perModel.set(r.model_number, { itemName: r.item_name ?? r.model_number, model: r.model_number, counts: {}, total: 0 });
+    }
+    const m = perModel.get(r.model_number)!;
+    m.counts[r.state] = Number(r.n);
+    m.total += Number(r.n);
+  }
+  return [...perModel.values()].sort((a, b) => b.total - a.total);
+}
