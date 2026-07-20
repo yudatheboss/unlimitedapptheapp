@@ -6,16 +6,15 @@ import * as XLSX from "xlsx";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 
-async function upsertModel(model: string, name: string, price: number, skip: number | null) {
+async function upsertModel(model: string, name: string, price: number) {
   const conn = await db();
   await conn.run(
-    `INSERT INTO catalog (model_number, item_name, avg_price, skip_testing)
-     VALUES (?, ?, ?, ?)
+    `INSERT INTO catalog (model_number, item_name, avg_price)
+     VALUES (?, ?, ?)
      ON CONFLICT (model_number) DO UPDATE SET
        item_name = excluded.item_name,
-       avg_price = excluded.avg_price` +
-      (skip === null ? "" : ", skip_testing = excluded.skip_testing"),
-    [model, name, isFinite(price) ? price : 0, skip ?? 0]
+       avg_price = excluded.avg_price`,
+    [model, name, isFinite(price) ? price : 0]
   );
 }
 
@@ -24,9 +23,8 @@ export async function upsertModelAction(formData: FormData) {
   const model = String(formData.get("model") ?? "").trim().toUpperCase().replace(/\s+/g, "");
   const name = String(formData.get("name") ?? "").trim();
   const price = Number(formData.get("price") ?? 0);
-  const skip = formData.get("skip_testing") === "on" ? 1 : 0;
   if (!model || !name) redirect("/admin/catalog?error=1");
-  await upsertModel(model, name, price, skip);
+  await upsertModel(model, name, price);
   revalidatePath("/admin/catalog");
   redirect("/admin/catalog");
 }
@@ -66,7 +64,7 @@ export async function uploadCatalogAction(formData: FormData) {
     if (priceKey && r[priceKey] !== "" && !isFinite(price)) {
       problems.push(`Row ${i + 2}: bad price "${r[priceKey]}" for ${model} — saved with $0.`);
     }
-    await upsertModel(model, name, isFinite(price) ? price : 0, null);
+    await upsertModel(model, name, isFinite(price) ? price : 0);
     added++;
   }
 

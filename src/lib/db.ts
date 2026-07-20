@@ -59,7 +59,6 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       model_number TEXT PRIMARY KEY,
       item_name TEXT NOT NULL,
       avg_price DOUBLE PRECISION NOT NULL DEFAULT 0,
-      skip_testing INTEGER NOT NULL DEFAULT 0,
       is_demo INTEGER NOT NULL DEFAULT 0`),
     t("sources", `
       __ID__,
@@ -143,6 +142,16 @@ async function migrate(c: Conn) {
   } catch {
     // column already exists — nothing to do
   }
+  // v7: testing is decided per shipment at intake, not per catalog model.
+  // Also drops avg_shipping_cost, left over from the original profit-based model.
+  for (const col of ["skip_testing", "avg_shipping_cost"]) {
+    try {
+      await c.run(`ALTER TABLE catalog DROP COLUMN ${col}`);
+    } catch {
+      // already dropped / fresh install
+    }
+  }
+
   // v6: LABELED and UNTESTED collapse into one state, UNPROCESSED.
   try {
     await c.run("UPDATE units SET state = 'UNPROCESSED' WHERE state IN ('LABELED','UNTESTED')");

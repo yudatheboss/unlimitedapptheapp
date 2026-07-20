@@ -60,12 +60,11 @@ export default async function CatalogPage({
               <th className={thCls}>Item name</th>
               <th className={thCls}>Model number</th>
               <th className={thCls}>Avg sale price</th>
-              <th className={thCls}>Testing</th>
             </tr>
           </thead>
           <tbody>
             {models.length === 0 && (
-              <tr><td colSpan={4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              <tr><td colSpan={3} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
             )}
             {models.map((m) => (
               <tr key={m.model_number} className="border-b border-slate-100">
@@ -73,13 +72,6 @@ export default async function CatalogPage({
                 <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
                 <td className={`${tdCls} ${m.avg_price === 0 ? "font-semibold text-amber-600" : ""}`}>
                   {money2(m.avg_price)}
-                </td>
-                <td className={tdCls}>
-                  {m.skip_testing ? (
-                    <span className="text-slate-500">skips testing → straight to cleaning</span>
-                  ) : (
-                    "tested first"
-                  )}
                 </td>
               </tr>
             ))}
@@ -96,10 +88,6 @@ export default async function CatalogPage({
           <input name="model" placeholder="Model number (e.g. SMB5000A)" required className={inputCls} />
           <input name="name" placeholder='Item name (e.g. "Specialista")' required className={inputCls} />
           <input name="price" type="number" step="0.01" placeholder="Avg sale price $" className={inputCls} />
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input type="checkbox" name="skip_testing" className="h-4 w-4" />
-            Skips testing (straight to cleaning)
-          </label>
           <div>
             <button className={btnCls}>Save model</button>
           </div>

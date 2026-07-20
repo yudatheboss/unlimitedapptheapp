@@ -11,7 +11,6 @@ import type {
 /**
  * The one-way flowchart. Every scan is validated here, inside a transaction.
  * UNPROCESSED -> REPAIRED   (tester)
- * UNPROCESSED -> CLEANED    (cleaner, only for models flagged skip_testing)
  * REPAIRED -> CLEANED    (cleaner)
  * CLEANED  -> FULFILLED  (fulfiller)
  * UNPROCESSED/REPAIRED -> TRASH (tester or returns staff, reason required)
@@ -140,18 +139,17 @@ export async function processScan(
     } else if (station === "cleaner") {
       if (unit.state === "REPAIRED") target = "CLEANED";
       else if (unit.state === "UNPROCESSED") {
-        if (model?.skip_testing) target = "CLEANED";
-        else {
-          return reject(
-            "NEEDS_TESTING",
-            `${itemName} must be tested first — send it to repair.`
-          );
-        }
+        // Machines that don't need testing are entered at a later stage during
+        // intake, so anything still UNPROCESSED genuinely needs a tester first.
+        return reject(
+          "NEEDS_TESTING",
+          `${itemName} must be tested first — send it to repair.`
+        );
       }
     } else if (station === "fulfiller") {
       if (unit.state === "CLEANED") target = "FULFILLED";
     } else if (station === "returns") {
-      if (unit.state === "UNPROCESSED") target = model?.skip_testing ? "CLEANED" : "REPAIRED";
+      if (unit.state === "UNPROCESSED") target = "REPAIRED";
       else if (unit.state === "REPAIRED") target = "CLEANED";
       else if (unit.state === "CLEANED") target = "FULFILLED";
     }

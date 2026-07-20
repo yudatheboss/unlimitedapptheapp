@@ -23,11 +23,11 @@ function assertDemoAllowed() {
  */
 
 const DEMO_MODELS = [
-  { model: "SMB5000A", name: "Specialista", price: 22, skip: 0 },
-  { model: "SMB6000", name: "Maestro", price: 28, skip: 0 },
-  { model: "VN300", name: "Nespresso Vertuo", price: 15, skip: 1 },
-  { model: "BES870XL", name: "Barista Express", price: 35, skip: 0 },
-  { model: "EC685M", name: "Dedica", price: 12, skip: 1 },
+  { model: "SMB5000A", name: "Specialista", price: 22 },
+  { model: "SMB6000", name: "Maestro", price: 28 },
+  { model: "VN300", name: "Nespresso Vertuo", price: 15 },
+  { model: "BES870XL", name: "Barista Express", price: 35 },
+  { model: "EC685M", name: "Dedica", price: 12 },
 ];
 
 const DEMO_WORKERS = [
@@ -90,9 +90,9 @@ export async function seedDemoData() {
     // Catalog
     for (const m of DEMO_MODELS) {
       await c.run(
-        `INSERT INTO catalog (model_number, item_name, avg_price, skip_testing, is_demo)
-         VALUES (?, ?, ?, ?, 1) ON CONFLICT (model_number) DO NOTHING`,
-        [m.model, m.name, m.price, m.skip]
+        `INSERT INTO catalog (model_number, item_name, avg_price, is_demo)
+         VALUES (?, ?, ?, 1) ON CONFLICT (model_number) DO NOTHING`,
+        [m.model, m.name, m.price]
       );
     }
 
@@ -203,7 +203,6 @@ export async function seedDemoData() {
             continue;
           }
 
-          const skip = m.skip === 1;
           let state = "UNPROCESSED";
           const events: { emp: number; from: string; to: string; day: number; reason?: number }[] = [];
           const d1 = Math.max(0, untestedDay - 1 - Math.floor(Math.random() * 2)); // test day
@@ -217,19 +216,16 @@ export async function seedDemoData() {
             });
             state = "TRASH";
           } else if (journey !== "untested") {
-            if (!skip) {
-              events.push({ emp: workerIds["tester"], from: "UNPROCESSED", to: "REPAIRED", day: d1 });
-              state = "REPAIRED";
-            }
+            events.push({ emp: workerIds["tester"], from: "UNPROCESSED", to: "REPAIRED", day: d1 });
+            state = "REPAIRED";
             if (journey === "cleaned" || journey === "full") {
-              events.push({ emp: workerIds["cleaner"], from: skip ? "UNPROCESSED" : "REPAIRED", to: "CLEANED", day: d2 });
+              events.push({ emp: workerIds["cleaner"], from: "REPAIRED", to: "CLEANED", day: d2 });
               state = "CLEANED";
             }
             if (journey === "full") {
               events.push({ emp: workerIds["fulfiller"], from: "CLEANED", to: "FULFILLED", day: d3 });
               state = "FULFILLED";
             }
-            if (journey === "repaired" && skip) state = "UNPROCESSED"; // skip-models have no repair stage
           }
 
           await insUnit(serial, m.model, src.id, "main", state, iso(untestedAt), iso(untestedAt));
@@ -265,12 +261,11 @@ export async function seedDemoData() {
       untestedAt.setDate(untestedAt.getDate() - (6 - (i % 5)));
       untestedAt.setHours(9, 0, 0, 0);
       const stagesDone = i % 4; // 0 untested, 1 repaired, 2 cleaned, 3 fulfilled
-      const skip = m.skip === 1;
       let state = "UNPROCESSED";
       const events: { from: string; to: string; day: number }[] = [];
       const day = Math.max(0, 5 - (i % 5));
-      if (stagesDone >= 1 && !skip) { events.push({ from: "UNPROCESSED", to: "REPAIRED", day }); state = "REPAIRED"; }
-      if (stagesDone >= 2) { events.push({ from: skip ? "UNPROCESSED" : "REPAIRED", to: "CLEANED", day: Math.max(0, day - 1) }); state = "CLEANED"; }
+      if (stagesDone >= 1) { events.push({ from: "UNPROCESSED", to: "REPAIRED", day }); state = "REPAIRED"; }
+      if (stagesDone >= 2) { events.push({ from: "REPAIRED", to: "CLEANED", day: Math.max(0, day - 1) }); state = "CLEANED"; }
       if (stagesDone >= 3) { events.push({ from: "CLEANED", to: "FULFILLED", day: Math.max(0, day - 2) }); state = "FULFILLED"; }
       await insUnit(serial, m.model, returnsSrcId, "returns", state, iso(untestedAt), iso(untestedAt));
       for (const ev of events) {
