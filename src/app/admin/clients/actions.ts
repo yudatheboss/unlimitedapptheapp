@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
+import { todayKey } from "@/lib/format";
 import { requireAdmin } from "@/lib/auth";
 import { bulkMoveToBuyer } from "@/lib/scan";
 
@@ -23,6 +24,11 @@ export async function bulkMoveAction(formData: FormData) {
   const model = String(formData.get("model") ?? "");
   const qty = Number(formData.get("quantity"));
   const price = Number(formData.get("sale_price"));
+  // Backdating lets past client deals be entered so they land in the right
+  // period on the sales chart. Midday avoids timezone drift across the date line.
+  const day = String(formData.get("moved_on") ?? "").trim();
+  const validDay = /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= todayKey() ? day : todayKey();
+  const movedAt = new Date(`${validDay}T12:00:00`).toISOString();
   if (!clientId || !model || !Number.isFinite(qty) || qty <= 0) {
     redirect("/admin/clients?error=move");
   }
@@ -31,7 +37,8 @@ export async function bulkMoveAction(formData: FormData) {
     model,
     Math.floor(qty),
     admin,
-    Number.isFinite(price) && price > 0 ? price : 0
+    Number.isFinite(price) && price > 0 ? price : 0,
+    movedAt
   );
   revalidatePath("/admin/clients");
   redirect(`/admin/clients?moved=${moved}&requested=${Math.floor(qty)}`);

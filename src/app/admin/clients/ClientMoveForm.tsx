@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { bulkMoveAction } from "./actions";
 import { inputCls, btnCls } from "@/components/ui";
+import { todayKey } from "@/lib/format";
 
 interface Client {
   id: number;
@@ -79,8 +80,19 @@ export default function ClientMoveForm({
           />
         </div>
       </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-slate-500">Date of the move</span>
+        <input
+          type="date"
+          name="moved_on"
+          defaultValue={todayKey()}
+          max={todayKey()}
+          className={inputCls}
+        />
+      </label>
       <p className="text-xs text-slate-400">
         Price fills in from the catalog average when you pick a model — change it for this client.
+        Backdate the move to log a purchase that already happened.
       </p>
 
       <div>

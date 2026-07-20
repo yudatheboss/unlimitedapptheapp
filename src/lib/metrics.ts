@@ -320,11 +320,34 @@ export async function employeeProfit(employee: Employee, start: string, end: str
 }
 
 /** Daily series for charts (last n days): sales + processed counts per day. */
+/**
+ * Bulk moves to clients, bucketed by day. Priced at the per-client sale price
+ * agreed on the move — never the catalog price a walk-up customer would pay.
+ */
+async function clientMovesByDay(startIso: string, endIso: string) {
+  const conn = await db();
+  const moves = await conn.all<{ performed_at: string; quantity: number; sale_price: number }>(
+    "SELECT performed_at, quantity, sale_price FROM bulk_moves WHERE performed_at >= ? AND performed_at < ?",
+    [startIso, endIso]
+  );
+  const byDay = new Map<string, { revenue: number; units: number }>();
+  for (const m of moves) {
+    const k = dayKey(m.performed_at);
+    const cur = byDay.get(k) ?? { revenue: 0, units: 0 };
+    cur.revenue += Number(m.quantity) * Number(m.sale_price);
+    cur.units += Number(m.quantity);
+    byDay.set(k, cur);
+  }
+  return byDay;
+}
+
 export async function dailySeries(nDays: number) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - (nDays - 1));
-  const scans = await scansInRange(start.toISOString(), new Date().toISOString());
+  const endIso = new Date().toISOString();
+  const scans = await scansInRange(start.toISOString(), endIso);
+  const clientDays = await clientMovesByDay(start.toISOString(), endIso);
   const days: { day: string; label: string; money: number; tested: number; cleaned: number; packed: number; trashed: number }[] = [];
   const index = new Map<string, number>();
   for (let i = 0; i < nDays; i++) {
@@ -349,6 +372,11 @@ export async function dailySeries(nDays: number) {
       row.money += s.avg_price ?? 0;
     } else if (s.to_state === "TRASH") row.trashed += 1;
   }
+  // Client sales count toward the money line at the client's own price.
+  for (const [k, v] of clientDays) {
+    const i = index.get(k);
+    if (i !== undefined) days[i].money += v.revenue;
+  }
   return days;
 }
 
@@ -356,7 +384,9 @@ export async function dailySeries(nDays: number) {
 export async function hourlySeriesToday() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const scans = await scansInRange(start.toISOString(), new Date().toISOString());
+  const endIsoToday = new Date().toISOString();
+  const scans = await scansInRange(start.toISOString(), endIsoToday);
+  const clientToday = await clientMovesByDay(start.toISOString(), endIsoToday);
   const hours: { label: string; money: number; tested: number; cleaned: number; packed: number; trashed: number }[] = [];
   const fmt = (h: number) => {
     const ampm = h >= 12 ? "PM" : "AM";
@@ -385,6 +415,9 @@ export async function hourlySeriesToday() {
       row.money += s.avg_price ?? 0;
     } else if (s.to_state === "TRASH") row.trashed += 1;
   }
+  // Bulk moves have no clock time, so today's client revenue lands on the last bar.
+  const todayClient = [...clientToday.values()].reduce((a, v) => a + v.revenue, 0);
+  if (todayClient && hours.length) hours[hours.length - 1].money += todayClient;
   return hours;
 }
 

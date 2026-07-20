@@ -43,12 +43,13 @@ async function logScan(
   to: string | null,
   accepted: boolean,
   message: string,
-  trashReasonId: number | null = null
+  trashReasonId: number | null = null,
+  at: string = nowIso()
 ) {
   await c.run(
     `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state, trash_reason_id, accepted, message)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [serial, model, employeeId, nowIso(), from, to, trashReasonId, accepted ? 1 : 0, message]
+    [serial, model, employeeId, at, from, to, trashReasonId, accepted ? 1 : 0, message]
   );
 }
 
@@ -260,7 +261,9 @@ export async function bulkMoveToBuyer(
   modelNumber: string,
   quantity: number,
   admin: Employee,
-  salePrice = 0
+  salePrice = 0,
+  /** When the client actually took them. Defaults to now; backdate to log past deals. */
+  movedAt: string = nowIso()
 ): Promise<{ moved: number }> {
   const conn = await db();
   let moved = 0;
@@ -272,14 +275,14 @@ export async function bulkMoveToBuyer(
     );
     for (const u of units) {
       await c.run("UPDATE units SET state = 'BUYER', buyer_id = ? WHERE serial = ?", [buyerId, u.serial]);
-      await logScan(c, u.serial, modelNumber, admin.id, "CLEANED", "BUYER", true, `Bulk move to client #${buyerId}`);
+      await logScan(c, u.serial, modelNumber, admin.id, "CLEANED", "BUYER", true, `Bulk move to client #${buyerId}`, null, movedAt);
       moved++;
     }
     if (moved > 0) {
       await c.run(
         `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, performed_by, performed_at)
          VALUES (?, ?, ?, ?, ?, ?)`,
-        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, admin.id, nowIso()]
+        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, admin.id, movedAt]
       );
     }
   });

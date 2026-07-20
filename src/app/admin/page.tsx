@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireView } from "@/lib/auth";
 import { duration, money, periodRange, type Period } from "@/lib/format";
 import {
-  avgStageTimes, avgTimeToShip, clientTotals, dailySeries, hourlySeriesToday, itemsProcessed,
+  avgStageTimes, avgTimeToShip, clientRevenueInRange, clientTotals, dailySeries, hourlySeriesToday, itemsProcessed,
   leaderboard, lossPerSource, moneyMade, scansInRange,
 } from "@/lib/metrics";
 import { Card, KpiCard, PeriodToggle } from "@/components/ui";
@@ -41,7 +41,14 @@ export default async function DashboardPage({
   const stageTimes = await avgStageTimes(scans);
   const timeToShip = await avgTimeToShip(scans);
   const board = leaderboard(scans);
-  const sales = moneyMade(scans);
+  // Sales = machines shipped to customers (catalog price)
+  //       + machines moved to clients (the price that client actually paid).
+  const customerSales = moneyMade(scans);
+  const clientSales = await clientRevenueInRange(range.start, range.end);
+  const sales = {
+    total: customerSales.total + clientSales.revenue,
+    units: customerSales.units + clientSales.units,
+  };
   const losses = await lossPerSource();
   const clients = await clientTotals();
   // The chart matches the selected period: today = by hour, 7d / 30d = by day.
@@ -83,7 +90,7 @@ export default async function DashboardPage({
             </div>
             <div className="mt-2 text-5xl font-bold tracking-tight">{money(sales.total)}</div>
             <div className="mt-2 text-sm text-slate-400">
-              {sales.units} units shipped
+              {sales.units} units sold
               <span className="ml-1 inline-block transition group-hover:translate-x-0.5">→</span>
             </div>
           </Link>
