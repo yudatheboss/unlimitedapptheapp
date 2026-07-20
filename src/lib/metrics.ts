@@ -170,6 +170,84 @@ export async function lossPerSource() {
   return perSource;
 }
 
+/** Revenue from bulk moves to clients (consignment + outright) in a date range. */
+export async function clientRevenueInRange(start: string, end: string) {
+  const conn = await db();
+  const row = await conn.get<{ revenue: number; units: number }>(
+    `SELECT COALESCE(SUM(quantity * sale_price), 0) AS revenue,
+            COALESCE(SUM(quantity), 0) AS units
+     FROM bulk_moves WHERE performed_at >= ? AND performed_at < ?`,
+    [start, end]
+  );
+  return { revenue: Number(row?.revenue ?? 0), units: Number(row?.units ?? 0) };
+}
+
+/** Expenses in a range, grouped by category (largest first). */
+export async function expensesByCategory(startDay: string, endDay: string) {
+  const conn = await db();
+  const rows = await conn.all<{ category: string; total: number; n: number }>(
+    `SELECT category, SUM(amount) AS total, COUNT(*) AS n
+     FROM expenses WHERE date >= ? AND date <= ?
+     GROUP BY category ORDER BY total DESC`,
+    [startDay, endDay]
+  );
+  return rows.map((r) => ({ category: r.category, total: Number(r.total), count: Number(r.n) }));
+}
+
+/** Daily money series: revenue (fulfilled + client moves) vs expenses. */
+export async function moneySeries(nDays: number) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (nDays - 1));
+  const startIso = start.toISOString();
+  const endIso = new Date().toISOString();
+
+  const days: { day: string; label: string; revenue: number; expenses: number }[] = [];
+  const index = new Map<string, number>();
+  for (let i = 0; i < nDays; i++) {
+    const d = new Date(start);
+    d.setDate(d.getDate() + i);
+    const k = dayKey(d.toISOString());
+    index.set(k, days.length);
+    days.push({
+      day: k,
+      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric" }),
+      revenue: 0,
+      expenses: 0,
+    });
+  }
+
+  // Fulfillment revenue
+  for (const s of await scansInRange(startIso, endIso)) {
+    if (s.to_state !== "FULFILLED") continue;
+    const i = index.get(dayKey(s.scanned_at));
+    if (i !== undefined) days[i].revenue += s.avg_price ?? 0;
+  }
+
+  // Client bulk-move revenue
+  const conn = await db();
+  const moves = await conn.all<{ performed_at: string; quantity: number; sale_price: number }>(
+    "SELECT performed_at, quantity, sale_price FROM bulk_moves WHERE performed_at >= ? AND performed_at < ?",
+    [startIso, endIso]
+  );
+  for (const m of moves) {
+    const i = index.get(dayKey(m.performed_at));
+    if (i !== undefined) days[i].revenue += Number(m.quantity) * Number(m.sale_price);
+  }
+
+  // Expenses (stored as YYYY-MM-DD)
+  const exp = await conn.all<{ date: string; amount: number }>(
+    "SELECT date, amount FROM expenses WHERE date >= ? AND date <= ?",
+    [dayKey(startIso), dayKey(endIso)]
+  );
+  for (const e of exp) {
+    const i = index.get(e.date);
+    if (i !== undefined) days[i].expenses += Number(e.amount);
+  }
+
+  return days;
+}
+
 /** Client totals: units + revenue moved to each client profile, running totals. */
 export async function clientTotals() {
   const conn = await db();

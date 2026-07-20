@@ -110,6 +110,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     t("expenses", `
       __ID__,
       description TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Other',
       amount DOUBLE PRECISION NOT NULL,
       date TEXT NOT NULL,
       entered_by INTEGER NOT NULL REFERENCES employees(id),
@@ -139,6 +140,12 @@ async function migrate(c: Conn) {
   // v3: per-client sale price captured on each bulk move to a client.
   try {
     await c.run("ALTER TABLE bulk_moves ADD COLUMN sale_price DOUBLE PRECISION NOT NULL DEFAULT 0");
+  } catch {
+    // column already exists — nothing to do
+  }
+  // v5: expenses get a category so the finance tab can break spending down.
+  try {
+    await c.run("ALTER TABLE expenses ADD COLUMN category TEXT NOT NULL DEFAULT 'Other'");
   } catch {
     // column already exists — nothing to do
   }

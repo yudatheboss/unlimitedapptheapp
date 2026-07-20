@@ -94,9 +94,21 @@ export interface BulkMove {
   performed_at: string;
 }
 
+export const EXPENSE_CATEGORIES = [
+  "Rent",
+  "Utilities",
+  "Supplies",
+  "Payroll",
+  "Shipping",
+  "Equipment",
+  "Other",
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
 export interface Expense {
   id: number;
   description: string;
+  category: string;
   amount: number;
   date: string; // YYYY-MM-DD
   entered_by: number;

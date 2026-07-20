@@ -3,13 +3,27 @@ import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { inventoryCounts } from "@/lib/metrics";
 import { Card, StateBadge, stateLabel, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
 import { returnIntakeAction } from "../returns/actions";
 import InventoryChart from "./InventoryChart";
 
 export const dynamic = "force-dynamic";
 
-const STATES = ["LABELED", "UNTESTED", "REPAIRED", "CLEANED", "TRASH", "FULFILLED", "BUYER"] as const;
+/** Still in the warehouse — this is "what do I actually have". */
+const IN_BUILDING = ["LABELED", "UNTESTED", "REPAIRED", "CLEANED"] as const;
+/** Already gone — historical, kept for the record. */
+const LEFT_BUILDING = ["FULFILLED", "BUYER", "TRASH"] as const;
+
+const BLURB: Record<string, string> = {
+  LABELED: "stickered, not added yet",
+  UNTESTED: "waiting on a tester",
+  REPAIRED: "ready to clean",
+  CLEANED: "ready to sell",
+  FULFILLED: "shipped to customers",
+  BUYER: "sold to clients",
+  TRASH: "written off",
+};
 
 export default async function InventoryPage({
   searchParams,
@@ -19,58 +33,42 @@ export default async function InventoryPage({
   const me = await requireView();
   const writable = canWrite(me);
   const { track = "main", source, msg, error } = await searchParams;
+  const isReturns = track === "returns";
   const conn = await db();
   const sources = await conn.all<{ id: number; name: string; track: string }>(
     "SELECT id, name, track FROM sources ORDER BY id DESC"
   );
   const sourceId = source ? Number(source) : undefined;
-  const rows = await inventoryCounts(track === "all" ? undefined : track, sourceId);
+  const rows = await inventoryCounts(track, sourceId);
 
   const totals: Record<string, number> = {};
-  for (const st of STATES) totals[st] = 0;
-  for (const r of rows) for (const st of STATES) totals[st] += r.counts[st] ?? 0;
+  for (const st of [...IN_BUILDING, ...LEFT_BUILDING]) totals[st] = 0;
+  for (const r of rows) for (const st of Object.keys(totals)) totals[st] += r.counts[st] ?? 0;
 
-  const visibleStates = track === "returns"
-    ? (["UNTESTED", "REPAIRED", "CLEANED", "TRASH", "FULFILLED"] as const)
-    : STATES;
+  const inBuildingTotal = IN_BUILDING.reduce((a, st) => a + totals[st], 0);
+  const leftTotal = LEFT_BUILDING.reduce((a, st) => a + totals[st], 0);
+  const allStates = [...IN_BUILDING, ...LEFT_BUILDING];
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Inventory</h1>
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
-            {[
-              { t: "main", label: "Main" },
-              { t: "returns", label: "Returns" },
-              { t: "all", label: "All" },
-            ].map(({ t, label }) => (
-              <Link
-                key={t}
-                href={`?track=${t}${sourceId ? `&source=${sourceId}` : ""}`}
-                className={`rounded-md px-3 py-1.5 font-medium ${
-                  track === t ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {label}
-              </Link>
-            ))}
-          </div>
-          <div className="w-48">
-            <NavSelect
-              param="source"
-              value={source ?? ""}
-              allLabel="All sources"
-              options={sources.map((s) => ({ value: String(s.id), label: s.name }))}
-            />
-          </div>
+        <InventoryTabs active={isReturns ? "returns" : "stock"} />
+        <div className="w-52">
+          <NavSelect
+            param="source"
+            value={source ?? ""}
+            allLabel="All shipments"
+            options={sources
+              .filter((s) => (isReturns ? s.track === "returns" : s.track === "main"))
+              .map((s) => ({ value: String(s.id), label: s.name }))}
+          />
         </div>
       </div>
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-      {track === "returns" && writable && (
+      {isReturns && writable && (
         <Card title="Add a return">
           <form action={returnIntakeAction} className="flex flex-wrap items-center gap-3">
             <input
@@ -81,64 +79,103 @@ export default async function InventoryPage({
             />
             <button className={btnCls}>Add to Returns → Untested</button>
           </form>
-          <p className="mt-2 text-xs text-slate-400">
-            No usable sticker? Create a returns source in{" "}
-            <Link href="/admin/intake" className="text-sky-700 underline">Intake</Link> and print a new label.
-          </p>
         </Card>
       )}
 
-      <div className={`grid grid-cols-2 gap-3 sm:grid-cols-4 ${visibleStates.length === 7 ? "lg:grid-cols-7" : "lg:grid-cols-5"}`}>
-        {visibleStates.map((st) => (
-          <div key={st} className="rounded-xl border border-slate-200 bg-white p-3 text-center shadow-sm">
-            <StateBadge state={st} />
-            <div className="mt-1 text-2xl font-bold">{totals[st]}</div>
+      {/* In the building — the number that answers "what do I have" */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              In the building
+            </div>
+            <div className="mt-1 text-4xl font-bold tracking-tight text-slate-900">
+              {inBuildingTotal}
+            </div>
           </div>
-        ))}
-      </div>
+          <div className="text-xs text-slate-400">machines you can touch right now</div>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {IN_BUILDING.map((st) => (
+            <div key={st} className="rounded-xl border border-slate-200 p-3">
+              <StateBadge state={st} />
+              <div className="mt-1 text-2xl font-bold">{totals[st]}</div>
+              <div className="text-[11px] text-slate-400">{BLURB[st]}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Left the building — historical, deliberately quieter */}
+      <section>
+        <div className="mb-2 flex items-baseline gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Left the building
+          </span>
+          <span className="text-xs text-slate-400">{leftTotal} all-time</span>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          {LEFT_BUILDING.map((st) => (
+            <div key={st} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                {stateLabel(st)}
+              </div>
+              <div className="mt-0.5 text-xl font-semibold text-slate-600">{totals[st]}</div>
+              <div className="text-[11px] text-slate-400">{BLURB[st]}</div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {rows.length > 0 && (
         <Card title="Pipeline by model">
           <InventoryChart
             rows={rows.map((r) => ({ itemName: r.itemName, model: r.model, counts: r.counts }))}
-            states={visibleStates}
+            states={allStates}
           />
         </Card>
       )}
 
       <Card title="Per model">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th className={thCls}>Item</th>
-                {visibleStates.map((st) => (
-                  <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
-                ))}
-                <th className={`${thCls} text-center`}>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 && (
-                <tr><td colSpan={visibleStates.length + 2} className={tdCls}>No units match this filter.</td></tr>
-              )}
-              {rows.map((r) => (
-                <tr key={r.model} className="border-b border-slate-100 hover:bg-slate-50">
-                  <td className={tdCls}>
-                    <div className="font-medium">{r.itemName}</div>
-                    <div className="font-mono text-xs text-slate-400">{r.model}</div>
-                  </td>
-                  {visibleStates.map((st) => (
-                    <td key={st} className={`${tdCls} text-center ${r.counts[st] ? "font-semibold" : "text-slate-300"}`}>
-                      {r.counts[st] ?? 0}
-                    </td>
+        {rows.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            Nothing here yet.{" "}
+            <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">
+              Log a shipment
+            </Link>{" "}
+            to add machines.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200">
+                  <th className={thCls}>Item</th>
+                  {allStates.map((st) => (
+                    <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
                   ))}
-                  <td className={`${tdCls} text-center font-bold`}>{r.total}</td>
+                  <th className={`${thCls} text-center`}>Total</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.model} className="border-b border-slate-100 hover:bg-slate-50">
+                    <td className={tdCls}>
+                      <div className="font-medium">{r.itemName}</div>
+                      <div className="font-mono text-xs text-slate-400">{r.model}</div>
+                    </td>
+                    {allStates.map((st) => (
+                      <td key={st} className={`${tdCls} text-center ${r.counts[st] ? "font-semibold" : "text-slate-300"}`}>
+                        {r.counts[st] ?? 0}
+                      </td>
+                    ))}
+                    <td className={`${tdCls} text-center font-bold`}>{r.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   );
