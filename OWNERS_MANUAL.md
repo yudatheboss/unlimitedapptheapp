@@ -329,9 +329,11 @@ in, which is a test of a kind, which is why cleaners can throw machines out too
 Technicians, cleaners and returns staff can trash a machine; packers cannot — by
 that point it has already passed two people.
 
-It takes a **press and hold** (about a second, with a bar filling up) rather than
-a tap, so a sleeve or a thumb in a pocket can't arm it. Turning it back off is a
-single tap — the friction belongs only on the dangerous direction.
+You **slide the 🗑 handle across** to arm it — the same gesture as unlocking a
+phone. Let go early and it springs straight back, so a half-finished swipe is
+obviously half-finished and nothing happens. A tap does nothing at all. Turning
+it back off is a single tap on Cancel; the friction belongs only on the
+dangerous direction.
 
 Once armed you pick a reason and scan the machine, and then **it switches itself
 off again**. One arming, one machine. A trash mode left on by accident would

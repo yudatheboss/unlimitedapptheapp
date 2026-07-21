@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dict } from "@/lib/i18n";
 import { STATIONS, STATION_EMOJI, type ScanResult, type Station } from "@/lib/types";
+import SlideToArm from "./SlideToArm";
 
 interface Props {
   dict: Dict;
@@ -107,36 +108,6 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
 
-  /**
-   * Throwing a machine out is rare and permanent, so it takes a deliberate
-   * press-and-hold rather than a tap that a sleeve could catch. Turning it back
-   * off is instant — friction belongs on the dangerous direction only.
-   */
-  const HOLD_MS = 900;
-  const [arming, setArming] = useState(0); // 0-100, how far through the hold
-  const holdRef = useRef<{ timer?: ReturnType<typeof setInterval>; start: number }>({ start: 0 });
-
-  const cancelArming = useCallback(() => {
-    if (holdRef.current.timer) clearInterval(holdRef.current.timer);
-    holdRef.current.timer = undefined;
-    setArming(0);
-  }, []);
-
-  const startArming = useCallback(() => {
-    cancelArming();
-    holdRef.current.start = Date.now();
-    holdRef.current.timer = setInterval(() => {
-      const pct = Math.min(100, ((Date.now() - holdRef.current.start) / HOLD_MS) * 100);
-      setArming(pct);
-      if (pct >= 100) {
-        cancelArming();
-        setTrashMode(true);
-        if (navigator.vibrate) navigator.vibrate(30);
-      }
-    }, 30);
-  }, [cancelArming]);
-
-  useEffect(() => () => cancelArming(), [cancelArming]);
 
   const effectiveStation = isAdmin ? adminStation : workerStation;
   // Cleaners plug machines in, so they find dead ones too.
@@ -511,23 +482,10 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
           }`}
         >
           {!trashMode ? (
-            <button
-              onPointerDown={startArming}
-              onPointerUp={cancelArming}
-              onPointerLeave={cancelArming}
-              onPointerCancel={cancelArming}
-              onContextMenu={(e) => e.preventDefault()}
-              className="relative w-full select-none overflow-hidden rounded-lg border border-slate-700 px-3 py-3 text-left"
-            >
-              {/* the hold filling up */}
-              <span
-                className="pointer-events-none absolute inset-y-0 left-0 bg-red-600/40 transition-[width] ease-linear"
-                style={{ width: `${arming}%`, transitionDuration: arming === 0 ? "150ms" : "60ms" }}
-              />
-              <span className="relative text-sm font-semibold text-slate-300">
-                🗑 {dict.trash_hold}
-              </span>
-            </button>
+            <SlideToArm
+              label={dict.trash_slide}
+              onArm={() => setTrashMode(true)}
+            />
           ) : (
             <>
               <div className="flex items-center justify-between gap-3">
