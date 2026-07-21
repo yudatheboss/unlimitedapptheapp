@@ -27,16 +27,40 @@ function normalizeModel(v: unknown): string {
 }
 
 /**
+ * Old sheets carry one product per condition — "Aeroccino 3 — NEW" as AERO3NEW
+ * alongside "— USED" as AERO3USED. Condition belongs on the machine, chosen per
+ * batch at intake, never in the catalog: split like that, one product becomes
+ * two, each with its own price and its own QR code.
+ *
+ * Both signals must agree before anything is touched — the *name* has to end in
+ * a condition word and the *model number* has to end in the same word — so a
+ * model that merely happens to end in "NEW" is left alone.
+ */
+const NAME_CONDITION = /[\s—–-]+\(?(NEW|USED|REFURB(?:ISHED)?)\)?\s*$/i;
+
+function stripCondition(model: string, name: string): { model: string; name: string; merged: boolean } {
+  const m = name.match(NAME_CONDITION);
+  if (!m) return { model, name, merged: false };
+  const word = m[1].toUpperCase();
+  const bare = name.replace(NAME_CONDITION, "").trim();
+  const modelEnds = new RegExp(`${word}$`).test(model) || /^(NEW|USED|REFURB(ISHED)?)$/.test(word) && model.endsWith(word);
+  if (!bare || !modelEnds) return { model, name, merged: false };
+  const bareModel = model.slice(0, model.length - word.length).replace(/[-_.]+$/, "");
+  if (!bareModel) return { model, name, merged: false };
+  return { model: bareModel, name: bare, merged: true };
+}
+
+/**
  * The sheet is parsed here in the browser so the changes can be shown before
  * anything is written. The server re-validates every row it is handed — this
  * preview is a courtesy, not a security boundary.
  */
-function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]; problems: string[] } {
+function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]; problems: string[]; merged: string[] } {
   const wb = XLSX.read(buf, { type: "array", cellFormula: false });
   const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]], { defval: "" });
   const problems: string[] = [];
-  if (raw.length === 0) return { changes: [], problems: ["The file has no data rows."] };
-  if (raw.length > MAX_ROWS) return { changes: [], problems: [`The file has more than ${MAX_ROWS} rows.`] };
+  if (raw.length === 0) return { changes: [], problems: ["The file has no data rows."], merged: [] };
+  if (raw.length > MAX_ROWS) return { changes: [], problems: [`The file has more than ${MAX_ROWS} rows.`], merged: [] };
 
   const keys = Object.keys(raw[0]);
   const findKey = (...needles: string[]) =>
@@ -44,28 +68,34 @@ function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]
   const modelKey = findKey("model", "sku");
   const nameKey = findKey("itemname", "name", "item", "product");
   const priceKey = findKey("price", "sale", "value");
-  if (!modelKey) return { changes: [], problems: [`No model number column found. Headers: ${keys.join(", ")}`] };
+  if (!modelKey) return { changes: [], problems: [`No model number column found. Headers: ${keys.join(", ")}`], merged: [] };
 
   const byModel = new Map(existing.map((m) => [m.model_number, m]));
-  const seen = new Set<string>();
+  const seen = new Map<string, number>(); // model -> index in changes
   const changes: Change[] = [];
+  const merged = new Set<string>();
 
   for (let i = 0; i < raw.length; i++) {
     const r = raw[i];
-    const model = normalizeModel(r[modelKey]);
+    let model = normalizeModel(r[modelKey]);
     if (!model) continue; // blank row
+    let rawName = String((nameKey && r[nameKey]) ?? "").trim();
+
+    // Fold condition-split products back into one before anything else.
+    const folded = stripCondition(model, rawName || model);
+    if (folded.merged) {
+      merged.add(`${model} → ${folded.model}`);
+      model = folded.model;
+      rawName = folded.name;
+    }
+
     if (!MODEL_NUMBER.test(model)) {
       problems.push(`Row ${i + 2}: "${model}" is not a valid model number.`);
       continue;
     }
-    if (seen.has(model)) {
-      problems.push(`Row ${i + 2}: ${model} appears more than once in the sheet.`);
-      continue;
-    }
-    seen.add(model);
 
     const prev = byModel.get(model);
-    const name = String((nameKey && r[nameKey]) ?? "").trim() || prev?.item_name || model;
+    const name = rawName || prev?.item_name || model;
     if (name.length > 160) {
       problems.push(`Row ${i + 2}: item name for ${model} is longer than 160 characters.`);
       continue;
@@ -81,6 +111,15 @@ function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]
       continue;
     }
 
+    // Two folded rows land on the same product: keep the better price.
+    const already = seen.get(model);
+    if (already !== undefined) {
+      const row = changes[already];
+      if (price !== null && (row.price === null || price > row.price)) row.price = price;
+      continue;
+    }
+    seen.set(model, changes.length);
+
     const oldPrice = prev ? prev.avg_price : null;
     const oldName = prev ? prev.item_name : null;
     let kind: Change["kind"];
@@ -92,12 +131,13 @@ function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]
 
     changes.push({ model, name, price, kind, oldPrice, oldName });
   }
-  return { changes, problems };
+  return { changes, problems, merged: [...merged] };
 }
 
 export function CatalogUpload({ existing }: { existing: Existing[] }) {
   const [changes, setChanges] = useState<Change[] | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
+  const [merged, setMerged] = useState<string[]>([]);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -106,11 +146,13 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
     if (!file) return;
     setBusy(true);
     setProblems([]);
+    setMerged([]);
     setChanges(null);
     try {
       const res = parseSheet(await file.arrayBuffer(), existing);
       setFileName(file.name);
       setProblems(res.problems);
+      setMerged(res.merged);
       setChanges(res.changes);
     } catch {
       setProblems(["That file could not be read. Use .xlsx, .xls, or .csv."]);
@@ -180,6 +222,16 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
             ))}
           </div>
 
+          {merged.length > 0 && (
+            <p className="mb-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+              <span className="font-semibold">
+                Folded {merged.length} condition-split row{merged.length === 1 ? "" : "s"} back into one product:
+              </span>{" "}
+              {merged.join(", ")}. Refurbished or new is chosen per batch at intake, so a product should
+              only ever appear once here.
+            </p>
+          )}
+
           {noprice.length > 0 && (
             <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               No price yet ({noprice.length}) — these still import, they just count as $0 when sold:{" "}
@@ -235,7 +287,7 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
                 Apply {willWrite.length} change{willWrite.length === 1 ? "" : "s"}
               </button>
             </form>
-            <button type="button" className={btnSecondary} onClick={() => { setChanges(null); setProblems([]); }}>
+            <button type="button" className={btnSecondary} onClick={() => { setChanges(null); setProblems([]); setMerged([]); }}>
               Cancel
             </button>
           </div>

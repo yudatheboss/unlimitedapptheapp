@@ -409,6 +409,12 @@ blank.
 **Refurbished vs new is not part of this sheet.** Condition is picked per batch
 on the intake screen, right before you print that batch's stickers.
 
+Older sheets sometimes carry one product per condition — *Aeroccino 3 — NEW* as
+`AERO3NEW` next to *— USED* as `AERO3USED`. The upload folds those back into a
+single product and tells you it did. Split that way, one machine becomes two
+products with two prices and two QR codes, which is exactly what the intake
+picker exists to avoid.
+
 The master sheet is meant to be uploaded over and over as prices get filled in.
 Two rules make that safe:
 
