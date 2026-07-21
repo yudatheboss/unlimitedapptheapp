@@ -554,7 +554,7 @@ src/lib/types.ts     shared types, START_STAGES, EXPENSE_CATEGORIES
 src/lib/seed.ts      demo data (local practice DB only — disabled on production)
 src/lib/format.ts    money/date/duration helpers, periodRange()
 
-src/app/scan/        the worker's phone scanner (camera + hardware-scanner input)
+src/app/scan/        the worker's phone scanner (camera + type-it-in fallback)
 src/app/admin/       dashboard, inventory, intake, clients, employees, finance,
                      catalog, trash-reasons, scans, losses, processed, test
 src/app/api/scan     the endpoint phones call

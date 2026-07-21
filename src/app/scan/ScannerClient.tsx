@@ -545,8 +545,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       {/*
         Typing the code by hand — the way out when a sticker is torn, smeared or
         peeling and the camera simply cannot read it. The serial is printed in
-        plain text under every QR for exactly this. It also lets a plug-in
-        barcode gun work, since those just type the code and press enter.
+        plain text under every QR for exactly this.
 
         Hidden until asked for, so the normal screen is only the camera.
       */}

@@ -44,7 +44,7 @@ saved with the employee and timestamp.
 Browsers only allow camera access on HTTPS or localhost. On the desktop this just works; to test the
 camera from a phone on your LAN, run `next dev --experimental-https` or use a tunnel (e.g.
 `npx untun tunnel http://localhost:3000`). In production (Vercel) it's HTTPS automatically. The
-type-in box and USB/Bluetooth hardware scanners work everywhere regardless.
+type-in box works everywhere regardless, for labels the camera cannot read.
 
 ## Going to production (Supabase + Vercel)
 

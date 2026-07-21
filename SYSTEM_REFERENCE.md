@@ -362,7 +362,7 @@ Scan log, Settings, Scanner and Log out live in the account menu.
 | `src/lib/format.ts` | 74 | money, dates, durations, periodRange |
 
 ### Notable pages
-`src/app/scan/ScannerClient.tsx` (296) — camera + hardware scanner + trash mode ·
+`src/app/scan/ScannerClient.tsx` (296) — camera + type-it-in fallback + trash mode ·
 `src/app/admin/employees/[id]/page.tsx` (221) — per-employee dot timeline ·
 `src/app/admin/finance/page.tsx` (211) · `src/app/admin/page.tsx` (204) —
 dashboard · `src/app/admin/scans/page.tsx` (195) · `src/app/admin/inventory/page.tsx` (181)
