@@ -1,8 +1,17 @@
 # Unlimited Appliances — Inventory Scanning System (v1)
 
-Every unit accounted for from truck to customer, every scan tied to a name, profit visible daily.
-Full spec: `Inventory_Scanning_System_v1.pdf` · **Everything an owner/developer needs:
-[OWNERS_MANUAL.md](./OWNERS_MANUAL.md)** (database access, backups, restore, deploy, operations)
+Every unit accounted for from truck to customer, every scan tied to a name, money visible daily.
+**Live at https://unlimitedapp.net**
+
+### Read these three documents first
+
+| Document | What it answers |
+|---|---|
+| **[OWNERS_MANUAL.md](./OWNERS_MANUAL.md)** | How do I run it? Credentials, roles, backups, restore, deploy, daily operations |
+| **[SYSTEM_REFERENCE.md](./SYSTEM_REFERENCE.md)** | What exactly exists? Full schema, every file and route, business rules, verified production state |
+| **[BUILD_LOG.md](./BUILD_LOG.md)** | Why is it like this? Every decision in order, with reasoning and what would justify revisiting it |
+
+Original spec: `Inventory_Scanning_System_v1.pdf`
 
 ## Run it locally
 

@@ -1,0 +1,422 @@
+# System reference — complete technical state
+
+**Captured 2026-07-20 directly from the live production database and codebase.**
+Not written from memory — every schema line, row count, and file below was
+queried or listed at the time of writing.
+
+Companion documents:
+- **OWNERS_MANUAL.md** — how to operate, access, back up, and deploy it
+- **BUILD_LOG.md** — what was built, in order, and *why*
+- **SYSTEM_REFERENCE.md** (this file) — exact schema, files, rules, invariants
+
+---
+
+## 1. Production state right now
+
+| | |
+|---|---|
+| Live URL | https://unlimitedapp.net |
+| Hosting | Vercel — team `judalapidus-gmailcoms-projects`, project `unlimited-appliances` |
+| Database | Supabase Postgres — project ref `aptndtjesdiaezxzeync`, region us-east-1 |
+| Domain registrar | Dynadot, nameservers → `ns1.vercel-dns.com` / `ns2.vercel-dns.com` |
+| Framework | Next.js 16.2.10, React 19.2.4, App Router |
+
+### Live row counts
+
+```
+employees        1     (admin / Yehuda67 / role=admin / active)
+catalog          0     ← the 60-model sheet has NOT been uploaded yet
+sources          0
+units            0
+scans            0
+buyers           1     (VIPLiquidations)  ← "buyers" table = Clients
+bulk_moves       0
+expenses         0
+trash_reasons    3     (Broken beyond repair · Extremely dirty · Missing parts)
+sessions         2
+```
+
+**There is no test or demo data in production.** Everything created during
+verification was deleted afterward.
+
+---
+
+## 2. Exact database schema (as deployed)
+
+### employees
+```
+id              serial PK
+name            text NOT NULL
+email           text
+phone           text
+username        text NOT NULL UNIQUE
+password_hash   text NOT NULL            -- bcrypt
+role            text NOT NULL            CHECK IN ('admin','partner','worker')
+station         text                     CHECK IN ('tester','cleaner','fulfiller','returns')
+language        text NOT NULL DEFAULT 'en'   CHECK IN ('en','es')
+hourly_wage     double precision NOT NULL DEFAULT 0
+active          integer NOT NULL DEFAULT 1
+is_demo         integer NOT NULL DEFAULT 0
+created_at      text NOT NULL            -- ISO-8601 UTC
+```
+
+### catalog
+```
+model_number    text PK                  -- uppercased, whitespace stripped
+item_name       text NOT NULL            -- "DeLonghi La Specialista Maestro"
+avg_price       double precision NOT NULL DEFAULT 0   -- CUSTOMER price
+is_demo         integer NOT NULL DEFAULT 0
+```
+
+### sources  (shipments and returns batches)
+```
+id              serial PK
+name            text NOT NULL UNIQUE
+track           text NOT NULL DEFAULT 'main'  CHECK IN ('main','returns')
+excel_filename  text                     -- legacy, unused since intake redesign
+is_demo         integer NOT NULL DEFAULT 0
+created_at      text NOT NULL
+```
+
+### units  (one row per physical machine)
+```
+serial          text PK                  -- e.g. S1-ECAM46860S-0001-K7QX
+model_number    text NOT NULL → catalog(model_number)
+source_id       integer NOT NULL → sources(id)
+track           text NOT NULL DEFAULT 'main'  CHECK IN ('main','returns')
+state           text NOT NULL DEFAULT 'UNPROCESSED'
+                CHECK IN ('UNPROCESSED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER')
+buyer_id        integer → buyers(id)     -- set when sold to a client
+untested_at     text                     -- anchors the time-to-ship clock
+created_at      text NOT NULL
+```
+
+### scans  ★ the heart — insert-only, never updated or deleted
+```
+id              serial PK
+serial          text NOT NULL
+model_number    text
+employee_id     integer NOT NULL → employees(id)
+scanned_at      text NOT NULL            -- ISO-8601 UTC, millisecond precision
+from_state      text
+to_state        text
+trash_reason_id integer → trash_reasons(id)
+accepted        integer NOT NULL DEFAULT 1   -- 0 = rejected attempt, still logged
+message         text
+```
+
+### buyers  (**this is the Clients table**)
+```
+id, name NOT NULL, notes, is_demo, created_at
+```
+
+### bulk_moves  (client sales)
+```
+id              serial PK
+buyer_id        integer NOT NULL → buyers(id)
+model_number    text NOT NULL
+quantity        integer NOT NULL
+sale_price      double precision NOT NULL DEFAULT 0   -- CLIENT price per unit
+performed_by    integer NOT NULL → employees(id)
+performed_at    text NOT NULL            -- backdatable
+```
+
+### expenses
+```
+id, description NOT NULL, category NOT NULL DEFAULT 'Other',
+amount double precision NOT NULL, date text NOT NULL (YYYY-MM-DD),
+entered_by → employees(id), is_demo, created_at
+```
+
+### sessions / settings / trash_reasons
+```
+sessions:       token PK, employee_id, created_at, expires_at   (30-day cookie)
+settings:       key PK, value                                    (demo seed flag)
+trash_reasons:  id PK, label NOT NULL, active DEFAULT 1
+```
+
+### Indexes
+```
+idx_units_state     (state, model_number)
+idx_units_source    (source_id)
+idx_scans_employee  (employee_id, scanned_at)
+idx_scans_serial    (serial, scanned_at)
+idx_scans_time      (scanned_at)
+```
+
+---
+
+## 3. Migrations, in order
+
+All live in `migrate()` in `src/lib/db.ts`, all idempotent (wrapped in
+try/catch), all run automatically on first boot after a deploy. Every one was
+also run manually against production and inspected before deploying.
+
+| # | Change |
+|---|---|
+| v2 | `catalog.avg_net_profit` → `avg_price` (money runs on sale price, not profit) |
+| v3 | `bulk_moves.sale_price` added (per-client pricing) |
+| v4 | `employees_role_check` widened to include `'partner'` |
+| v5 | `expenses.category` added, default `'Other'` |
+| v6 | `LABELED` + `UNTESTED` → `UNPROCESSED`; `units_state_check` rewritten; default changed |
+| v7 | `catalog.skip_testing` and `catalog.avg_shipping_cost` dropped |
+
+---
+
+## 4. Business rules and invariants
+
+These are the things that must stay true. Breaking one is a bug.
+
+1. **A scan is the only thing that moves a machine.** State is always the last
+   accepted scan.
+2. **Scans are insert-only.** No code path updates or deletes a scan row. The
+   sole deletion path is the demo purge, hard-disabled on production.
+3. **Movement is one-way.** Out-of-order scans are rejected *and logged* with
+   `accepted = 0`, preserving who tried what and when.
+4. **Rejections explain themselves** — e.g. "This item is already CLEANED. Move
+   it to the clean section."
+5. **Anything in UNPROCESSED genuinely needs a tester.** There is no per-model
+   testing exemption; skipping is decided per shipment at intake.
+6. **Returns are a separate track.** A returns-station worker cannot scan main
+   machines and vice versa.
+7. **Trash requires a reason.** No reason, no trash. Only tester/returns, and
+   only from UNPROCESSED or REPAIRED.
+8. **Every write requires admin.** All server actions call `requireAdmin()`.
+9. **Workers never reach the admin area**; partners never reach the scanner.
+10. **The last active admin cannot be demoted or deactivated.**
+11. **Hours = first scan → last scan of a day.** No separate time clock.
+12. **Two prices exist** — see §5. Never conflate them.
+13. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+    an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
+
+---
+
+## 5. The money model — the part people get wrong
+
+There are **two distinct prices**:
+
+| | Where it lives | When it applies |
+|---|---|---|
+| **Customer price** | `catalog.avg_price` | A machine is scanned **FULFILLED** (shipped to an end customer) |
+| **Client price** | `bulk_moves.sale_price` | A machine is **moved to a client** in bulk — set per move, pre-filled from the catalog average but editable |
+
+```
+Revenue = (FULFILLED scans × catalog.avg_price)
+        + (bulk_moves.quantity × bulk_moves.sale_price)
+```
+
+This identical formula backs the **Dashboard hero**, the **sales chart**, and the
+**Finance tab**. Finance additionally splits it into "Shipped to customers" vs
+"Sold to clients".
+
+- Client moves are **backdatable** — the date defaults to today, is capped at
+  today, and stored at 12:00 local (converted to UTC) to avoid timezone drift
+  across the date line. Backdated revenue lands in the correct chart period, and
+  the associated scan rows are backdated to match so unit history stays coherent.
+- **Losses** = trashed units × `catalog.avg_price`, grouped by shipment.
+- **Employee profit** = (units scanned × model price) − (hourly wage × hours).
+- **Net** = revenue − expenses.
+- Models with `avg_price = 0` are flagged amber in the Catalog; their sales
+  contribute $0 until priced.
+
+---
+
+## 6. The state machine (`src/lib/scan.ts`)
+
+```
+UNPROCESSED ──tester──→ REPAIRED ──cleaner──→ CLEANED ──fulfiller──→ FULFILLED
+     │                      │                    │
+     └───tester (trash)─────┴──→ TRASH           └──admin bulk move──→ BUYER (shown CLIENT)
+
+Returns track: identical chart, worked only by the returns station.
+```
+
+Every scan runs inside **one database transaction** that: looks up the unit,
+resolves the actor's station, validates the transition, updates `units.state`,
+and inserts the scan row. Accept or reject, a row is always written.
+
+Rejection codes: `UNKNOWN_CODE`, `ALREADY_PAST`, `NEEDS_TESTING`, `NOT_READY`,
+`WRONG_TRACK`, `TRASH_REASON_REQUIRED`, `TRASH_NOT_ALLOWED`, `NO_STATION`.
+Each maps to a localized message (EN/ES) in `src/lib/i18n.ts`.
+
+**Entry stages** (`START_STAGES` in `types.ts`), chosen at intake:
+`UNPROCESSED` (default) · `REPAIRED` ("Already tested") · `CLEANED` ("Already
+cleaned"). Non-default choices show an amber warning noting that no worker earns
+leaderboard credit for the skipped steps.
+
+---
+
+## 7. Routes
+
+| Route | Purpose | Access |
+|---|---|---|
+| `/` | Redirects by role | any |
+| `/login` | Username + password | public |
+| `/scan` | **The worker scanner** — camera + manual entry | worker, admin |
+| `/admin` | Dashboard: sales hero, charts, leaderboard, KPI tiles | admin, partner |
+| `/admin/inventory` | Stock (+ `?track=returns`) | admin, partner |
+| `/admin/intake` | New shipment, one screen | admin, partner |
+| `/admin/intake/[id]` | Shipment detail, add more machines | admin, partner |
+| `/admin/intake/[id]/print` | QR sticker packs (`?since=` batch, `?all=1`) | admin, partner |
+| `/admin/clients` | Clients, bulk move w/ price + date, history | admin, partner |
+| `/admin/employees` · `/[id]` | Team list; per-person timeline, hours, profit | admin, partner |
+| `/admin/finance` | Revenue vs expenses, categories (`?cat=`), entry | admin, partner |
+| `/admin/scans` | Raw scan log, filterable | admin, partner |
+| `/admin/losses` | Loss per shipment + reasons | admin, partner |
+| `/admin/processed` | Stage drill-down per model / per person | admin, partner |
+| `/admin/catalog` · `/trash-reasons` · `/test` | Settings tabs | admin, partner |
+| `/admin/settings` | Redirects to catalog | admin, partner |
+| `/admin/returns` | Redirects to inventory?track=returns | admin, partner |
+| `/api/scan` | POST — the endpoint phones call | logged in |
+| `/api/backup` | GET — nightly cron or admin-triggered | cron secret or admin |
+
+Nav shows only 5: **Dashboard · Inventory · Clients · Team · Finance**.
+Scan log, Settings, Scanner and Log out live in the account menu.
+
+---
+
+## 8. File map (~60 files, ~5,400 lines)
+
+### Core library
+| File | Lines | Role |
+|---|---|---|
+| `src/lib/db.ts` | 322 | Dual driver (Postgres/SQLite), schema, **all migrations** |
+| `src/lib/scan.ts` | 323 | **The state machine**, createUnits, bulkMoveToBuyer, intakeReturn |
+| `src/lib/metrics.ts` | 448 | Every dashboard number, computed from scans |
+| `src/lib/seed.ts` | 281 | Demo data — practice DB only, disabled on production |
+| `src/lib/types.ts` | 151 | Shared types, START_STAGES, EXPENSE_CATEGORIES |
+| `src/lib/auth.ts` | 91 | Sessions, bcrypt, requireAdmin / requireView / canWrite |
+| `src/lib/i18n.ts` | 91 | EN/ES scanner strings |
+| `src/lib/format.ts` | 74 | money, dates, durations, periodRange |
+
+### Notable pages
+`src/app/scan/ScannerClient.tsx` (296) — camera + hardware scanner + trash mode ·
+`src/app/admin/employees/[id]/page.tsx` (221) — per-employee dot timeline ·
+`src/app/admin/finance/page.tsx` (211) · `src/app/admin/page.tsx` (204) —
+dashboard · `src/app/admin/scans/page.tsx` (195) · `src/app/admin/inventory/page.tsx` (181)
+
+### Shared components
+`ui.tsx` (Card, Stat, KpiCard, StateBadge, PeriodToggle, STATE_LABEL) ·
+`AdminNav.tsx` · `AccountMenu.tsx` · `icons.tsx` (inline SVG, no icon library) ·
+`InventoryTabs.tsx` · `SettingsTabs.tsx` · `StartStagePicker.tsx` ·
+`ModelQuantityGrid.tsx` · `RoleStationFields.tsx` · `NavFilters.tsx`
+
+### Scripts
+`scripts/download-backup.js` (51) · `scripts/restore-backup.js` (93)
+
+### Dependencies (production)
+`next 16.2.10` · `react 19.2.4` · `postgres ^3.4.9` · `better-sqlite3 ^12.11.1` ·
+`bcryptjs ^3.0.3` · `qrcode ^1.5.4` · `@zxing/browser ^0.2.1` · `xlsx ^0.18.5` ·
+`recharts ^3.9.2`
+
+---
+
+## 9. Commit history
+
+```
+97f3fc6  Add comprehensive owner's manual and build log
+1b8b2d5  Client sale price feeds the sales chart; backdate option on client moves
+d7f9afb  Remove per-model skip_testing; stage is chosen at intake only
+ad2e5bc  Merge LABELED+UNTESTED into UNPROCESSED; add starting-stage option
+d427297  Fix expense and shipment form layouts
+b6e5637  Streamline admin: new header, 5-tab nav, inventory split, one-screen intake, finance rebuild
+5775c70  Add view-only partner role; station applies to workers only
+98698b3  Per-client sale price on bulk moves; client revenue tracking
+765f476  Rename Buyers to Clients across UI; DB internals unchanged
+43a199d  Catalog runs on avg sale price; catalog Excel upload; intake quantity picker to print
+d6e18f5  Production lock for Test Lab, deploy scripts/docs, Vercel config
+9e3d202  Inventory scanning system v1: scanner, state machine, dashboard, Supabase, backups
+ee0fe16  Initial commit from Create Next App
+```
+
+---
+
+## 10. The catalog file (ready, not yet uploaded)
+
+**`~/Downloads/unlimited-catalog-upload.xlsx`** (and `.csv`) — 60 models,
+columns `item name · model number · avg sale price`.
+
+Built from `~/Downloads/inventory pricing and model numbers.xlsx` (69 rows).
+Decisions applied:
+
+- **Colors collapsed** into one entry per model — justified by the source data
+  (Rivelia W/B/G all $799; same for Vertuo Next and Pop+). The "Color exceptions"
+  column described *routing*, not price.
+- **Brand + item merged**; "Delonghi" normalized to "DeLonghi".
+- **Dropped**: NEW/USED/BROKEN goes-to (routing isn't in this app), Color
+  exceptions, Notes.
+- **Multi-model cells** collapsed to the first number; split only on ` / `
+  (spaced) so `FH2133/1.BK` survives intact.
+- **Capsules added** with invented numbers: `VRTSAMP12` (sampler 12-pack),
+  `VRTASST10` (assorted 10-pack).
+- **Aeroccino split by condition**: `AERO3NEW` / `AERO3USED` — different buyers,
+  different prices. Done as two catalog rows rather than adding a condition
+  field to every machine, since it's the only product needing it.
+
+**26 models have no price** and will import at $0 (flagged amber in the app):
+all Nespresso machines, both Braun drips, both grinders, four Kenwood items,
+Braun hand blender + TriForce, Hoover, DJI drone, Logitech webcam, ECP3220,
+3-in-1 brewer, Livenza fryer, both Aeroccinos, both capsule packs.
+
+**Three collapsed rows are feature variants, not colors** — split them if they
+sell for different amounts: La Specialista Maestro (`EC9885M` adds cold brew),
+Magnifica Start (frother vs LatteCrema), Magnifica classic (generations).
+
+---
+
+## 11. What was verified against production (not assumed)
+
+- **Worker lockout** — traced in code: workers land on `/scan`; `/admin` bounces
+  them back via `requireView()`.
+- **Partner read-only** — audited all 8 action files: 17 write actions, 17
+  `requireAdmin()` guards, zero gaps.
+- **Every migration** — run against the live DB and the resulting constraint or
+  column list inspected before deploying.
+- **Backup → download → restore** — full loop executed against production.
+- **Per-client pricing** — moved 5 units at a custom $195 (vs $220 catalog),
+  confirmed $975 revenue on the client row.
+- **Starting stage** — created 4 machines as "Already tested", confirmed they
+  landed in Repaired (0 in Unprocessed).
+- **Partner role** — inserted a partner row inside a transaction to prove the
+  constraint accepts it, then rolled back.
+- **Finance categories** — added a $1,234 Rent expense, confirmed the breakdown
+  bar and click-to-filter, then deleted it.
+- **All test data deleted afterward** — production holds only the admin account
+  and VIPLiquidations.
+
+---
+
+## 12. Known gaps / open decisions
+
+1. **Hours for non-scanning staff.** Hours derive purely from scans, so an
+   Account Manager who never scans shows **0 hours**. Options offered: add a
+   clock in/out for non-scanning roles (recommended), give them
+   admin/partner access and handle pay outside the system, or clock in/out for
+   everyone. **Not built — awaiting a decision.**
+2. **Catalog not yet uploaded** — the 60-model file is ready; 26 prices missing.
+3. **Admin password** — still `admin123` unless changed.
+4. **Deploy token expires 2026-08-18.** Fix properly by pushing to a private
+   GitHub repo and connecting it in Vercel, so deploys need no token.
+5. **`excel_filename` on `sources`** is a legacy column, unused since the intake
+   redesign. Harmless; drop whenever convenient.
+6. Deferred from the original spec: photo capture at scan time, automatic profit
+   deduction on returns, period-vs-period dashboard comparisons.
+
+---
+
+## 13. Conventions worth knowing before editing
+
+- **All timestamps are ISO-8601 UTC strings**, not native date types — this
+  keeps SQLite and Postgres behaving identically. Dates on expenses are
+  `YYYY-MM-DD` local calendar days.
+- **Booleans are integers** (0/1) for the same reason.
+- **SQL is written once** in a shared dialect: `?` placeholders (rewritten to
+  `$n` for Postgres), `ON CONFLICT` upserts, `RETURNING id` for inserts.
+- **No SQL lives in pages** — everything goes through `src/lib/{db,scan,metrics,seed}.ts`.
+- **Server actions are the only write path**, and each begins with `requireAdmin()`.
+- **The `buyers` table is the Clients feature.** The `BUYER` unit state displays
+  as `CLIENT` via `STATE_LABEL` in `ui.tsx`.
+- **Tailwind width conflicts:** `inputCls` includes `w-full`; adding `w-32`
+  alongside it does *not* reliably win. Use a grid/flex wrapper instead — this
+  caused a real layout bug in the expense form.
+- Run `npm run build` (typecheck) and `npx eslint src` before every deploy.
