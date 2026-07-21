@@ -38,7 +38,7 @@ export async function createEmployeeAction(formData: FormData) {
   try {
     await conn.run(
       `INSERT INTO employees (name, email, phone, username, password_hash, role, station, stations, language, hourly_wage, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name, email, phone, username, hashPassword(password),
         // Only workers have a station; admins and view-only partners never do.
@@ -50,8 +50,16 @@ export async function createEmployeeAction(formData: FormData) {
         nowIso(),
       ]
     );
-  } catch {
-    redirect("/admin/employees?error=duplicate");
+  } catch (e) {
+    // Only a UNIQUE violation means the name is taken. Reporting every failure
+    // as "duplicate" hid a broken INSERT for hours.
+    const msg = String((e as Error)?.message ?? "");
+    const taken = /unique|duplicate/i.test(msg);
+    console.error("createEmployee failed:", msg);
+    redirect(
+      "/admin/employees?error=" +
+        (taken ? "duplicate" : encodeURIComponent("Could not create: " + msg.slice(0, 120)))
+    );
   }
   revalidatePath("/admin/employees");
   redirect("/admin/employees");

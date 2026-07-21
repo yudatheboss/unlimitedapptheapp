@@ -255,19 +255,6 @@ async function migrate(c: Conn) {
     // nothing to backfill
   }
 
-  // v14: new-in-box stock runs a two-step track of its own — UNPROCESSED → NEW
-  // → FULFILLED. It is never repaired or cleaned, so it must not sit in those
-  // buckets or be counted as that work.
-  try {
-    await c.run("ALTER TABLE units DROP CONSTRAINT units_state_check");
-    await c.run(
-      `ALTER TABLE units ADD CONSTRAINT units_state_check
-       CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW','TRASH','FULFILLED','BUYER'))`
-    );
-  } catch {
-    // SQLite (can't alter CHECK) or already migrated
-  }
-
   // v12: where a batch came from. Machines already sitting in the building are
   // entered the same way as a truck, but they are not a truck and the paperwork
   // should not pretend otherwise. `track` still decides who may scan them —
@@ -296,14 +283,26 @@ async function migrate(c: Conn) {
     // nothing to migrate
   }
   try {
-    await c.run("ALTER TABLE units DROP CONSTRAINT units_state_check");
-    await c.run(
-      `ALTER TABLE units ADD CONSTRAINT units_state_check
-       CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER'))`
-    );
     await c.run("ALTER TABLE units ALTER COLUMN state SET DEFAULT 'UNPROCESSED'");
   } catch {
-    // SQLite (can't alter CHECK) or already migrated
+    // SQLite, or already the default
+  }
+
+  // The set of states, declared ONCE and applied LAST.
+  //
+  // This used to be re-declared by two migrations. They run top to bottom, not
+  // in version order, so the older one ran second and re-installed a narrower
+  // list — production silently rejected 'NEW' on every cold start, breaking the
+  // whole new-in-box track. Anything that changes the state list changes it
+  // here, and nowhere else.
+  try {
+    await c.run("ALTER TABLE units DROP CONSTRAINT IF EXISTS units_state_check");
+    await c.run(
+      `ALTER TABLE units ADD CONSTRAINT units_state_check
+       CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW','TRASH','FULFILLED','BUYER'))`
+    );
+  } catch {
+    // SQLite cannot alter a CHECK; its table is created with the full list.
   }
 
   // v5: expenses get a category so the finance tab can break spending down.
