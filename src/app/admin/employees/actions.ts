@@ -29,6 +29,7 @@ export async function createEmployeeAction(formData: FormData) {
   const { station, stations } = parseStations(formData);
   const language = String(formData.get("language") ?? "en");
   const wage = Number(formData.get("wage") ?? 0);
+  const perMachine = Number(formData.get("per_machine") ?? 0);
   const email = String(formData.get("email") ?? "").trim() || null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
 
@@ -37,16 +38,16 @@ export async function createEmployeeAction(formData: FormData) {
   const conn = await db();
   try {
     await conn.run(
-      `INSERT INTO employees (name, email, phone, username, password_hash, role, station, stations, language, hourly_wage, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO employees (name, email, phone, username, password_hash, role, station, stations, language, hourly_wage, per_machine, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name, email, phone, username, hashPassword(password),
-        // Only workers have a station; admins and view-only partners never do.
         role === "admin" ? "admin" : role === "partner" ? "partner" : "worker",
         role === "worker" ? station : null,
         role === "worker" ? stations : null,
         language === "es" ? "es" : "en",
-        isFinite(wage) ? wage : 0,
+        role === "worker" && isFinite(wage) ? wage : 0,
+        role === "worker" && isFinite(perMachine) ? perMachine : 0,
         nowIso(),
       ]
     );
@@ -76,6 +77,7 @@ export async function updateEmployeeAction(formData: FormData) {
   const stations = role === "worker" ? picked.stations : null;
   const language = String(formData.get("language") ?? "en");
   const wage = Number(formData.get("wage") ?? 0);
+  const perMachine = Number(formData.get("per_machine") ?? 0);
   const active = formData.get("active") === "on" ? 1 : 0;
   const email = String(formData.get("email") ?? "").trim() || null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
@@ -97,8 +99,9 @@ export async function updateEmployeeAction(formData: FormData) {
   }
 
   await conn.run(
-    `UPDATE employees SET name=?, email=?, phone=?, role=?, station=?, stations=?, language=?, hourly_wage=?, active=? WHERE id=?`,
-    [name, email, phone, role, station, stations, language === "es" ? "es" : "en", isFinite(wage) ? wage : 0, active, id]
+    `UPDATE employees SET name=?, email=?, phone=?, role=?, station=?, stations=?, language=?, hourly_wage=?, per_machine=?, active=? WHERE id=?`,
+    [name, email, phone, role, station, stations, language === "es" ? "es" : "en",
+     isFinite(wage) ? wage : 0, isFinite(perMachine) ? perMachine : 0, active, id]
   );
 
   if (newPassword) {

@@ -448,6 +448,30 @@ If someone taps *Don't Allow* by accident: iPhone → Settings → Apps → Safa
 Camera → Allow, then reinstall from the home screen. Android → Chrome → ⋮ →
 Settings → Site settings → Camera.
 
+### Pay — hourly, per machine, or both
+
+When you add or edit a worker on **Team** you set two numbers:
+
+- **Hourly wage** — dollars per hour. Hours come from their scans: first scan to
+  last scan of each day.
+- **Bonus per machine** — dollars for each machine they move forward (test,
+  clean or ship counts as one). Leave it 0 for hourly-only people. Set the wage
+  to 0 and only the bonus for someone paid purely by the piece.
+
+**Pay reads backwards.** The wage is a single current number, not a history, so
+the moment you set someone's pay it values everything they have already done.
+Set a wage today and yesterday's shift is costed in immediately — you do not
+have to have set it before they worked.
+
+### Where you see it — Finance has three tabs
+
+- **Sales** — revenue: shipped to customers, sold to clients, minus returns, with
+  the chart and the returns-per-person table.
+- **Payroll** — every worker's hours, machines, hourly pay, per-machine pay and
+  total, for the period.
+- **Profit & loss** — the real bottom line: revenue − payroll − expenses. This is
+  where you enter and manage expenses too.
+
 ### Forgotten passwords
 
 - **A worker forgets theirs:** any admin sets a new one from **Team** → the

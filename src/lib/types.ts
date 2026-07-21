@@ -83,6 +83,8 @@ export interface Employee {
   stations: string | null;
   language: Language;
   hourly_wage: number;
+  /** Piece rate — dollars per machine moved forward, on top of any hourly wage. */
+  per_machine: number;
   active: number;
   is_demo: number;
   created_at: string;

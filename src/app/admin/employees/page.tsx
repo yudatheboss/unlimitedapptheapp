@@ -72,7 +72,14 @@ export default async function EmployeesPage({
                     e.station ?? "—"
                   )}
                 </td>
-                <td className={tdCls}>{e.role === "worker" ? money2(e.hourly_wage) + "/hr" : "—"}</td>
+                <td className={tdCls}>
+                  {e.role === "worker" ? (
+                    <>
+                      {money2(e.hourly_wage)}/hr
+                      {e.per_machine > 0 && <span className="text-slate-400"> · {money2(e.per_machine)}/machine</span>}
+                    </>
+                  ) : "—"}
+                </td>
                 <td className={tdCls}>
                   {e.todayProfit ? (
                     <span className={e.todayProfit.net >= 0 ? "text-emerald-700 font-semibold" : "text-red-700 font-semibold"}>
@@ -107,6 +114,7 @@ export default async function EmployeesPage({
             <input name="username" placeholder="Username" required className={inputCls} />
             <input name="password" placeholder="Password" type="text" required className={inputCls} />
             <input name="wage" placeholder="Hourly wage ($)" type="number" step="0.25" min="0" className={inputCls} />
+            <input name="per_machine" placeholder="Bonus per machine ($, optional)" type="number" step="0.01" min="0" className={inputCls} />
             <RoleStationFields />
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Language</span>

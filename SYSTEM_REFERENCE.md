@@ -56,6 +56,7 @@ station         text                     CHECK IN ('tester','cleaner','fulfiller
 stations        text                     -- comma-separated; station = the first
 language        text NOT NULL DEFAULT 'en'   CHECK IN ('en','es')
 hourly_wage     double precision NOT NULL DEFAULT 0
+per_machine     double precision NOT NULL DEFAULT 0   -- piece rate, on top of wage
 active          integer NOT NULL DEFAULT 1
 is_demo         integer NOT NULL DEFAULT 0
 created_at      text NOT NULL            -- ISO-8601 UTC
@@ -183,6 +184,7 @@ also run manually against production and inspected before deploying.
 | v16 | `returns` — refund amount + who tested/cleaned/packed the machine |
 | v17 | state CHECK declared once and applied last; `TZ` pinned to America/New_York |
 | v18 | `catalog.upc` — reference data, no behaviour attached |
+| v19 | `employees.per_machine` — piece-rate pay |
 
 ---
 

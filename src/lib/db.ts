@@ -63,6 +63,9 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       stations TEXT,
       language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','es')),
       hourly_wage DOUBLE PRECISION NOT NULL DEFAULT 0,
+      /* piece rate — paid per machine this person moves forward, on top of (or
+         instead of) the hourly wage. Most people have 0 here. */
+      per_machine DOUBLE PRECISION NOT NULL DEFAULT 0,
       active INTEGER NOT NULL DEFAULT 1,
       is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL`),
@@ -343,6 +346,13 @@ async function migrate(c: Conn) {
     );
   } catch {
     // SQLite cannot alter a CHECK; its table is created with the full list.
+  }
+
+  // v19: per-machine piece rate. One person is paid by the machine, not the hour.
+  try {
+    await c.run("ALTER TABLE employees ADD COLUMN per_machine DOUBLE PRECISION NOT NULL DEFAULT 0");
+  } catch {
+    // column already exists — nothing to do
   }
 
   // v18: UPC on a catalog model. Reference data, nothing depends on it.

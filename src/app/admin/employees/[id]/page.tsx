@@ -129,7 +129,15 @@ export default async function EmployeePage({
           <Card title="Output vs pay">
             <div className="flex flex-col gap-2 text-sm">
               <div className="flex justify-between"><span className="text-slate-500">Value produced today</span><span className="font-semibold">{money2(pToday.produced)}</span></div>
-              <div className="flex justify-between"><span className="text-slate-500">Pay today ({money2(emp.hourly_wage)}/hr × {pToday.hours.toFixed(1)}h)</span><span className="font-semibold">−{money2(pToday.cost)}</span></div>
+              {pToday.hourlyPay > 0 && (
+                <div className="flex justify-between"><span className="text-slate-500">Hourly pay ({money2(emp.hourly_wage)}/hr × {pToday.hours.toFixed(1)}h)</span><span className="font-semibold">−{money2(pToday.hourlyPay)}</span></div>
+              )}
+              {emp.per_machine > 0 && (
+                <div className="flex justify-between"><span className="text-slate-500">Per-machine ({money2(emp.per_machine)} × {pToday.machines})</span><span className="font-semibold">−{money2(pToday.piecePay)}</span></div>
+              )}
+              {pToday.hourlyPay === 0 && emp.per_machine === 0 && (
+                <div className="flex justify-between"><span className="text-slate-500">Pay today</span><span className="font-semibold">−{money2(pToday.cost)}</span></div>
+              )}
               <div className="flex justify-between border-t border-slate-200 pt-2">
                 <span className="font-semibold">Net today</span>
                 <span className={`font-bold ${pToday.net >= 0 ? "text-emerald-700" : "text-red-700"}`}>{money2(pToday.net)}</span>
@@ -202,6 +210,11 @@ export default async function EmployeePage({
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">Hourly wage</span>
             <input name="wage" type="number" step="0.25" min="0" defaultValue={emp.hourly_wage} className={inputCls} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">Bonus per machine</span>
+            <input name="per_machine" type="number" step="0.01" min="0" defaultValue={emp.per_machine} className={inputCls} />
+            <span className="text-xs text-slate-400">Paid for each machine they move forward. Leave 0 for hourly-only.</span>
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">New password</span>

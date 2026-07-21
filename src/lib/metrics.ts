@@ -291,6 +291,49 @@ export async function returnRateByPerson(start: string, end: string) {
   return out.sort((a, b) => b.rate - a.rate);
 }
 
+/**
+ * Everyone's pay for a period, read from the CURRENT wage and piece rate.
+ *
+ * The wage is a single value on the employee, not a history — so setting a wage
+ * today values every hour they have ever worked at that rate. That is the point:
+ * add someone's pay after the fact and their past work is costed in immediately.
+ */
+export interface PayrollRow {
+  employeeId: number;
+  name: string;
+  hourlyWage: number;
+  perMachine: number;
+  hours: number;
+  machines: number;
+  hourlyPay: number;
+  piecePay: number;
+  total: number;
+}
+
+export async function payrollInRange(start: string, end: string): Promise<PayrollRow[]> {
+  const conn = await db();
+  const workers = await conn.all<Employee>(
+    "SELECT * FROM employees WHERE role = 'worker' ORDER BY name"
+  );
+  const rows: PayrollRow[] = [];
+  for (const w of workers) {
+    const p = await employeeProfit(w, start, end);
+    if (p.hours === 0 && p.machines === 0) continue; // nobody who did nothing
+    rows.push({
+      employeeId: w.id,
+      name: w.name,
+      hourlyWage: w.hourly_wage,
+      perMachine: w.per_machine ?? 0,
+      hours: p.hours,
+      machines: p.machines,
+      hourlyPay: p.hourlyPay,
+      piecePay: p.piecePay,
+      total: p.cost,
+    });
+  }
+  return rows.sort((a, b) => b.total - a.total);
+}
+
 /** Revenue from bulk moves to clients (consignment + outright) in a date range. */
 export async function clientRevenueInRange(start: string, end: string) {
   const conn = await db();
@@ -438,8 +481,15 @@ export async function employeeProfit(employee: Employee, start: string, end: str
   }
   let hours = 0;
   for (const d of days.values()) hours += (+new Date(d.last) - +new Date(d.first)) / 3_600_000;
-  const cost = hours * employee.hourly_wage;
-  return { produced, units, hours, cost, net: produced - cost };
+  // Machines this person moved forward — the thing a piece-rate worker is paid
+  // for. Trash and client moves are not productive output, so they don't count.
+  const machines = scans.filter(
+    (s) => s.to_state === "REPAIRED" || s.to_state === "CLEANED" || s.to_state === "NEW" || s.to_state === "FULFILLED"
+  ).length;
+  const hourlyPay = hours * employee.hourly_wage;
+  const piecePay = machines * (employee.per_machine ?? 0);
+  const cost = hourlyPay + piecePay;
+  return { produced, units, machines, hours, hourlyPay, piecePay, cost, net: produced - cost };
 }
 
 /** Daily series for charts (last n days): sales + processed counts per day. */
