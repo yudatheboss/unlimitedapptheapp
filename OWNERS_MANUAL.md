@@ -116,7 +116,36 @@ admin**, so nobody can lock everyone out.
 
 ---
 
-## 5. Backups — automatic, plus how to restore
+## 5. Backups — three copies, and how to restore
+
+**Turn on the local backups once, then forget them:**
+
+```bash
+cp scripts/com.unlimitedapp.backup.plist ~/Library/LaunchAgents/
+launchctl load ~/Library/LaunchAgents/com.unlimitedapp.backup.plist
+```
+
+Every 4 hours and at login, the whole database is pulled to
+`~/UnlimitedAppBackups` on this Mac. Check it with
+`launchctl list | grep unlimitedapp`; the log is in that same folder.
+
+Run one by hand: `node scripts/backup-local.js`
+To an external drive: `node scripts/backup-local.js /Volumes/YourDrive`
+
+**Why this exists.** The nightly backup below is stored *inside the same Supabase
+project as the database*. That protects you from a bad edit; it does not protect
+you from losing the project. The local copy does.
+
+**The code has no second home either.** `~/UnlimitedAppBackups/unlimitedapp-code.bundle`
+holds the entire history in one file — refresh it after significant work with
+`git bundle create ~/UnlimitedAppBackups/unlimitedapp-code.bundle --all`. A
+private GitHub repo is the proper fix and would also end the need for the Vercel
+deploy token.
+
+**Vercel is on the Hobby plan, which permits one cron per day.** The 4-hourly
+local job is where real frequency comes from without paying for Pro.
+
+### The nightly server-side backup
 
 - **Automatic:** once deployed, `/api/backup` runs **nightly at 07:00 UTC**
   (Vercel Cron, see `vercel.json`), dumping every table to a JSON file in the

@@ -194,3 +194,110 @@ three columns (`item name · model number · avg sale price`).
 | Scan log kept its name (not "Activity") | The spec and every link call it that | You prefer the other word |
 | Expense categories are a fixed list of 7 | Reliable grouping for the breakdown | You need custom categories |
 | Hours derived from scans only | It's the spec's core idea | You hire non-scanning staff (see open items) |
+
+
+---
+
+## Session 2 — hardening, and an audit that found real damage
+
+Everything below was built, changed or found after the first launch-ready build.
+
+### Operating features
+
+- **Verify-only scan mode (admin).** Reports where a machine is and writes
+  nothing — no state change, no scan row. Proved by scanning a unit and showing
+  `scans=0` unchanged afterwards. Built so a pallet of fresh stickers can be
+  checked without advancing anything.
+- **Label printing at volume.** The print page caps at 250 stickers and prints
+  one model at a time; a Zebra `.zpl` export renders the QR natively via `^BQ`,
+  which is what makes 6,000 units printable at all. Measured: 6,000 QR images in
+  one page would have taken ~18s and 10MB and timed out on Vercel.
+- **Sticker print log.** Every run records when, who, which batch and model, how
+  many, and the first and last serial, with a link that regenerates the identical
+  set. Serials never change, so a reprint is a replacement, never a duplicate.
+- **Password reset by email.** `/forgot` → one-time link → `/reset/[token]`.
+  Tokens are stored as SHA-256, expire in an hour, are single-use, capped at
+  5/hour per account, and consuming one drops every session for that employee.
+  Needs `RESEND_API_KEY` to actually send.
+- **Catalog upload made safe to repeat.** Only the model number column is
+  required. A blank or $0 price never overwrites a real one. The sheet is parsed
+  in the browser and diffed against the catalog so every change is shown before
+  anything is written, and condition-split rows (`AERO3NEW`/`AERO3USED`) are
+  folded back into one product.
+- **Price timeline.** `catalog_prices` says "from this day, this model sells for
+  this much". Set Tuesday to $100 and Wednesday onward is $100 until a later day
+  says otherwise. Set from the Fulfilled tab, where the day's sales actually are.
+  Any change recomputes every stamp for that model from the timeline, so entering
+  prices out of order cannot corrupt it. The earliest price also reaches
+  backwards over sales that were never priced.
+- **Condition as a property of the batch.** Refurbished or new-in-box is chosen
+  once per batch at intake, never encoded in the model number. New stock runs its
+  own two-step track and is counted separately in Inventory.
+- **Batches, not just shipments.** A batch is a truck, existing stock already in
+  the building, or a returns batch. `kind` records provenance; `track` still
+  governs behaviour.
+- **Multi-station workers.** Stations are checkboxes. Someone who cleans and
+  packs must choose which they are before the camera will open, sees a coloured
+  band naming it all session, and is validated server-side. The leaderboard
+  follows the work performed, not the job title.
+- **Returns that mean something.** A return takes the sale price back off
+  revenue on the day it comes back, and records who tested, cleaned and packed
+  that exact machine. Finance shows returns per person as a rate against what
+  they handled — a raw count only ever indicts whoever does the most work.
+- **Scanner made harder to get wrong.** The camera opens by itself; results stay
+  on screen long enough to read; every result shows the serial; a rejection names
+  the station that *would* take the machine and offers a one-tap switch when the
+  worker holds it; trash mode is armed by sliding, not tapping, and disarms
+  itself after every scan.
+- **Timezone pinned to America/New_York**, in the app and in the SQL that buckets
+  sales by day, so the dashboard's day and the day a sale is priced under agree.
+
+### The audit, and what it found
+
+Five parallel audits across the worker flow, money, access control, data safety,
+and reported numbers. Findings were verified by reproducing them, not by reading.
+
+**Fixed immediately, because they blocked real work:**
+
+1. **Production silently rejected the `NEW` state.** Two migrations both declared
+   the allowed states; `migrate()` runs top to bottom rather than in version
+   order, so the older narrower list ran second and won. The whole new-in-box
+   track would have failed at the scanner after the machine was handled. Only
+   ever tested against SQLite, whose constraint comes from `CREATE TABLE` and was
+   correct. The list is now declared once, last.
+2. **No employee could be created.** 11 columns against 10 placeholders, and the
+   catch reported every failure as "username already taken", hiding it.
+3. **`catalog_prices` and `print_runs` were in no backup**, and the restore
+   script would have failed on foreign keys against the current schema.
+4. **Trash mode only disarmed on success.** After a refused trash or a dropped
+   connection it stayed armed and the next machine scanned would have been
+   destroyed — while the screen promised it turned itself off.
+5. **"Switch station and scan again" carried armed trash into the retry.**
+6. **The result timer was never cleared**, so a success wiped a later error early.
+7. **Slide-to-arm could be triggered by the Enter key**, which is exactly what a
+   barcode gun sends. Barcode-gun support was removed entirely; the warehouse
+   uses phones.
+
+**Found, verified, not yet fixed** — recorded in HANDOFF.md:
+
+- No undo anywhere: no scan, unit, batch or condition can be reversed.
+- Intake quantity is unbounded.
+- Partners can write to the scan log and the print log.
+- "Value produced" counts the full sale price at every stage (~3× overstated).
+- "Machines handled" counts scans, not machines.
+- Hours are first-scan-to-last-scan, so one scan a day reads as zero hours.
+- Two workers scanning the same machine simultaneously are both credited —
+  reproduced against the real Postgres.
+- A returned unit that was never priced can strand a $0 sale off-screen.
+
+### Backups
+
+- The nightly Vercel cron writes into Supabase Storage — the same project as the
+  database, so it does not cover losing that project.
+- Added `scripts/backup-local.js`: pulls all 13 tables straight to this Mac,
+  keeps 60 files, prunes the rest. Verified: 66 rows, 13 tables, 10.4 KB.
+- Added a launchd job to run it every 4 hours. Vercel Hobby only permits one cron
+  a day, so this is where frequency comes from.
+- Added a git bundle of the whole history, verified by cloning it back — 40
+  commits restored from one 413 KB file. The code has no remote; this is the only
+  copy besides the working folder.

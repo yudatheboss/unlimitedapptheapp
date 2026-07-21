@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Runs the local database backup every 4 hours, and once at login.
+
+  Install (one command, then it looks after itself):
+
+      cp scripts/com.unlimitedapp.backup.plist ~/Library/LaunchAgents/
+      launchctl load ~/Library/LaunchAgents/com.unlimitedapp.backup.plist
+
+  Check it:   launchctl list | grep unlimitedapp
+  Stop it:    launchctl unload ~/Library/LaunchAgents/com.unlimitedapp.backup.plist
+  Its log:    ~/UnlimitedAppBackups/backup.log
+
+  Backups land in ~/UnlimitedAppBackups. If that folder is inside iCloud Drive
+  or a Dropbox folder, or the Mac runs Time Machine, the copies leave the
+  machine too — which is the point.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.unlimitedapp.backup</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd "$HOME/Desktop/unlimitedapptheapp" &amp;&amp; /usr/bin/env node scripts/backup-local.js</string>
+  </array>
+
+  <!-- every 4 hours -->
+  <key>StartInterval</key>
+  <integer>14400</integer>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/yehuda/UnlimitedAppBackups/backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/yehuda/UnlimitedAppBackups/backup.log</string>
+</dict>
+</plist>

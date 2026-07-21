@@ -1,17 +1,19 @@
-# Unlimited Appliances — Inventory System
+# Unlimited Appliances — Inventory Scanning System
 
-Production inventory, QR labels, warehouse scanning, clients, finance, and backups.
-**Live:** https://unlimitedapp.net
+Live at **https://unlimitedapp.net**
 
-### Read these three documents first
+### Read this first
 
-| Document | What it answers |
-|---|---|
-| **[OWNERS_MANUAL.md](./OWNERS_MANUAL.md)** | How do I run it? Credentials, roles, backups, restore, deploy, daily operations |
-| **[SYSTEM_REFERENCE.md](./SYSTEM_REFERENCE.md)** | What exactly exists? Full schema, every file and route, business rules, verified production state |
-| **[BUILD_LOG.md](./BUILD_LOG.md)** | Why is it like this? Every decision in order, with reasoning and what would justify revisiting it |
+**[HANDOFF.md](HANDOFF.md)** — what it is, current state, what to do first,
+backups, and the risks worth knowing.
 
-The operating reference is [OWNERS_MANUAL.md](./OWNERS_MANUAL.md). The technical reference is [SYSTEM_REFERENCE.md](./SYSTEM_REFERENCE.md).
+### Then, as needed
+
+- **[OWNERS_MANUAL.md](OWNERS_MANUAL.md)** — running it day to day
+- **[SYSTEM_REFERENCE.md](SYSTEM_REFERENCE.md)** — schema, migrations, invariants
+- **[BUILD_LOG.md](BUILD_LOG.md)** — every decision and why
+
+---
 
 ## Run it locally
 
