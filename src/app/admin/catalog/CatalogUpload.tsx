@@ -1,0 +1,242 @@
+"use client";
+
+import { useState } from "react";
+import * as XLSX from "@e965/xlsx";
+import { money2 } from "@/lib/format";
+import { btnCls, btnSecondary } from "@/components/ui";
+import { importCatalogAction } from "./actions";
+
+type Existing = { model_number: string; item_name: string; avg_price: number };
+
+/** One parsed sheet row, already matched against what is in the catalog now. */
+type Change = {
+  model: string;
+  name: string;
+  /** null means the sheet left the price blank or 0 — the stored price is kept. */
+  price: number | null;
+  kind: "new" | "price" | "name" | "same" | "noprice";
+  oldPrice: number | null;
+  oldName: string | null;
+};
+
+const MODEL_NUMBER = /^[A-Z0-9][A-Z0-9._/-]{0,79}$/;
+const MAX_ROWS = 2000;
+
+function normalizeModel(v: unknown): string {
+  return String(v ?? "").trim().toUpperCase().replace(/\s+/g, "");
+}
+
+/**
+ * The sheet is parsed here in the browser so the changes can be shown before
+ * anything is written. The server re-validates every row it is handed — this
+ * preview is a courtesy, not a security boundary.
+ */
+function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]; problems: string[] } {
+  const wb = XLSX.read(buf, { type: "array", cellFormula: false });
+  const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]], { defval: "" });
+  const problems: string[] = [];
+  if (raw.length === 0) return { changes: [], problems: ["The file has no data rows."] };
+  if (raw.length > MAX_ROWS) return { changes: [], problems: [`The file has more than ${MAX_ROWS} rows.`] };
+
+  const keys = Object.keys(raw[0]);
+  const findKey = (...needles: string[]) =>
+    keys.find((k) => needles.some((n) => k.toLowerCase().replace(/[^a-z]/g, "").includes(n)));
+  const modelKey = findKey("model", "sku");
+  const nameKey = findKey("itemname", "name", "item", "product");
+  const priceKey = findKey("price", "sale", "value");
+  if (!modelKey) return { changes: [], problems: [`No model number column found. Headers: ${keys.join(", ")}`] };
+
+  const byModel = new Map(existing.map((m) => [m.model_number, m]));
+  const seen = new Set<string>();
+  const changes: Change[] = [];
+
+  for (let i = 0; i < raw.length; i++) {
+    const r = raw[i];
+    const model = normalizeModel(r[modelKey]);
+    if (!model) continue; // blank row
+    if (!MODEL_NUMBER.test(model)) {
+      problems.push(`Row ${i + 2}: "${model}" is not a valid model number.`);
+      continue;
+    }
+    if (seen.has(model)) {
+      problems.push(`Row ${i + 2}: ${model} appears more than once in the sheet.`);
+      continue;
+    }
+    seen.add(model);
+
+    const prev = byModel.get(model);
+    const name = String((nameKey && r[nameKey]) ?? "").trim() || prev?.item_name || model;
+    if (name.length > 160) {
+      problems.push(`Row ${i + 2}: item name for ${model} is longer than 160 characters.`);
+      continue;
+    }
+
+    // A blank or zero price means "I don't know it yet" — never overwrite a
+    // real price with nothing.
+    const rawPrice = priceKey ? r[priceKey] : "";
+    const n = Number(String(rawPrice).replace(/[$,\s]/g, ""));
+    const price = String(rawPrice).trim() === "" || !Number.isFinite(n) || n <= 0 ? null : n;
+    if (priceKey && String(rawPrice).trim() !== "" && !Number.isFinite(n)) {
+      problems.push(`Row ${i + 2}: "${String(rawPrice)}" is not a price for ${model}.`);
+      continue;
+    }
+
+    const oldPrice = prev ? prev.avg_price : null;
+    const oldName = prev ? prev.item_name : null;
+    let kind: Change["kind"];
+    if (!prev) kind = "new";
+    else if (price !== null && price !== prev.avg_price) kind = "price";
+    else if (price === null && prev.avg_price === 0) kind = "noprice";
+    else if (name !== prev.item_name) kind = "name";
+    else kind = "same";
+
+    changes.push({ model, name, price, kind, oldPrice, oldName });
+  }
+  return { changes, problems };
+}
+
+export function CatalogUpload({ existing }: { existing: Existing[] }) {
+  const [changes, setChanges] = useState<Change[] | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [fileName, setFileName] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    setProblems([]);
+    setChanges(null);
+    try {
+      const res = parseSheet(await file.arrayBuffer(), existing);
+      setFileName(file.name);
+      setProblems(res.problems);
+      setChanges(res.changes);
+    } catch {
+      setProblems(["That file could not be read. Use .xlsx, .xls, or .csv."]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const created = changes?.filter((c) => c.kind === "new") ?? [];
+  const priced = changes?.filter((c) => c.kind === "price") ?? [];
+  const renamed = changes?.filter((c) => c.kind === "name") ?? [];
+  const noprice = changes?.filter((c) => c.kind === "noprice") ?? [];
+  const same = changes?.filter((c) => c.kind === "same") ?? [];
+  const willWrite = [...created, ...priced, ...renamed];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-slate-500">
+        Columns: <span className="font-mono">model number · item name · avg sale price</span>. .xlsx, .xls or .csv,
+        up to 5 MB / 2,000 rows.{" "}
+        <strong className="text-slate-700">
+          Safe to re-upload the same master list any time — a blank or $0 price never overwrites a price you already
+          have.
+        </strong>{" "}
+        You see every change before anything is saved.
+      </p>
+
+      <input
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        onChange={onPick}
+        className="text-sm"
+      />
+
+      {busy && <p className="text-sm text-slate-500">Reading…</p>}
+
+      {problems.length > 0 && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p className="font-semibold">
+            {problems.length} row{problems.length === 1 ? "" : "s"} skipped:
+          </p>
+          <ul className="mt-1 list-disc pl-5">
+            {problems.slice(0, 12).map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        </div>
+      )}
+
+      {changes && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <p className="mb-3 text-sm font-semibold text-slate-700">
+            {fileName} — what this will do
+          </p>
+          <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { n: created.length, label: "new models", tone: "text-emerald-700" },
+              { n: priced.length, label: "price changes", tone: "text-sky-700" },
+              { n: renamed.length, label: "name changes", tone: "text-slate-700" },
+              { n: same.length + noprice.length, label: "left untouched", tone: "text-slate-400" },
+            ].map((s) => (
+              <div key={s.label} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                <div className={`text-xl font-bold ${s.tone}`}>{s.n}</div>
+                <div className="text-xs text-slate-500">{s.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {noprice.length > 0 && (
+            <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Still no price ({noprice.length}): {noprice.slice(0, 20).map((c) => c.model).join(", ")}
+              {noprice.length > 20 ? ` +${noprice.length - 20} more` : ""}. Fill these in and re-upload.
+            </p>
+          )}
+
+          {willWrite.length > 0 ? (
+            <div className="mb-3 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+              <table className="w-full text-sm">
+                <tbody>
+                  {willWrite.map((c) => (
+                    <tr key={c.model} className="border-b border-slate-100 last:border-0">
+                      <td className="px-3 py-1.5">
+                        <span className="font-medium">{c.name}</span>{" "}
+                        <span className="font-mono text-xs text-slate-400">{c.model}</span>
+                      </td>
+                      <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                        {c.kind === "new" && (
+                          <span className="text-emerald-700">
+                            new · {c.price === null ? "no price yet" : money2(c.price)}
+                          </span>
+                        )}
+                        {c.kind === "price" && (
+                          <span className="text-sky-700">
+                            {money2(c.oldPrice ?? 0)} → <strong>{money2(c.price ?? 0)}</strong>
+                          </span>
+                        )}
+                        {c.kind === "name" && (
+                          <span className="text-slate-500">renamed from &ldquo;{c.oldName}&rdquo;</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="mb-3 text-sm text-slate-500">
+              Nothing to change — the catalog already matches this sheet.
+            </p>
+          )}
+
+          <div className="flex items-center gap-3">
+            <form action={importCatalogAction}>
+              <input
+                type="hidden"
+                name="payload"
+                value={JSON.stringify(willWrite.map((c) => ({ m: c.model, n: c.name, p: c.price })))}
+              />
+              <button className={btnCls} disabled={willWrite.length === 0}>
+                Apply {willWrite.length} change{willWrite.length === 1 ? "" : "s"}
+              </button>
+            </form>
+            <button type="button" className={btnSecondary} onClick={() => { setChanges(null); setProblems([]); }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

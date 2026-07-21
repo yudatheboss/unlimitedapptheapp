@@ -20,7 +20,7 @@ export async function scansInRange(start: string, end: string, acceptedOnly = tr
   const conn = await db();
   return conn.all<ScanJoined>(
     `SELECT s.*, e.name AS employee_name, e.station AS employee_station, e.role AS employee_role,
-            c.item_name, c.avg_price,
+            c.item_name, COALESCE(u.sold_price, c.avg_price) AS avg_price,
             u.source_id, src.name AS source_name, u.track,
             tr.label AS trash_reason
      FROM scans s
@@ -294,8 +294,10 @@ export async function hoursWorkedByDay(employeeId: number, start: string, end: s
 export async function employeeProfit(employee: Employee, start: string, end: string) {
   const conn = await db();
   const scans = await conn.all<{ scanned_at: string; to_state: string | null; avg_price: number | null }>(
-    `SELECT s.scanned_at, s.to_state, c.avg_price
-     FROM scans s LEFT JOIN catalog c ON c.model_number = s.model_number
+    `SELECT s.scanned_at, s.to_state, COALESCE(u.sold_price, c.avg_price) AS avg_price
+     FROM scans s
+     LEFT JOIN catalog c ON c.model_number = s.model_number
+     LEFT JOIN units u ON u.serial = s.serial
      WHERE s.employee_id = ? AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
      ORDER BY s.scanned_at`,
     [employee.id, start, end]

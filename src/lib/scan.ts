@@ -184,7 +184,18 @@ export async function processScan(
     }
 
     const from = unit.state;
-    await c.run("UPDATE units SET state = ? WHERE serial = ?", [target, serial]);
+    if (target === "FULFILLED") {
+      // Stamp what it sold for. Correcting the catalog price later must not
+      // rewrite a sale that already happened.
+      await c.run(
+        `UPDATE units SET state = ?, sold_price = COALESCE(
+           (SELECT c.avg_price FROM catalog c WHERE c.model_number = units.model_number), 0
+         ) WHERE serial = ?`,
+        [target, serial]
+      );
+    } else {
+      await c.run("UPDATE units SET state = ? WHERE serial = ?", [target, serial]);
+    }
     const msg = `${itemName}: ${from} → ${target}`;
     await logScan(c, serial, unit.model_number, employee.id, from, target, true, msg);
     return {

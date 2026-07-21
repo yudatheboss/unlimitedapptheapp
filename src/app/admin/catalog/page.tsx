@@ -4,7 +4,8 @@ import type { CatalogModel } from "@/lib/types";
 import { money2 } from "@/lib/format";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
-import { upsertModelAction, uploadCatalogAction } from "./actions";
+import { upsertModelAction } from "./actions";
+import { CatalogUpload } from "./CatalogUpload";
 
 export const dynamic = "force-dynamic";
 
@@ -42,14 +43,13 @@ export default async function CatalogPage({
 
       {writable && (
       <Card title="Upload catalog sheet">
-          <p className="mb-3 text-sm text-slate-500">
-          Required columns: <span className="font-mono">model number · avg sale price</span>. Item name is optional.
-          Use .xlsx, .xls, or .csv (up to 5 MB / 2,000 rows). Existing models are updated, new ones are added.
-        </p>
-        <form action={uploadCatalogAction} className="flex flex-wrap items-center gap-3">
-          <input type="file" name="file" accept=".xlsx,.xls,.csv" required className="text-sm" />
-          <button className={btnCls}>Upload</button>
-        </form>
+          <CatalogUpload
+            existing={models.map((m) => ({
+              model_number: m.model_number,
+              item_name: m.item_name,
+              avg_price: Number(m.avg_price),
+            }))}
+          />
       </Card>
       )}
 

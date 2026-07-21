@@ -86,6 +86,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
         CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER')),
       buyer_id INTEGER REFERENCES buyers(id),
       untested_at TEXT,
+      sold_price DOUBLE PRECISION,
       created_at TEXT NOT NULL`),
     t("scans", `
       __ID__,
@@ -150,6 +151,30 @@ async function migrate(c: Conn) {
     } catch {
       // already dropped / fresh install
     }
+  }
+
+  // v8: a unit remembers what it actually sold for.
+  //
+  // Revenue used to join live to catalog.avg_price, so correcting a price in the
+  // catalog silently rewrote every past month. The price is now stamped onto the
+  // unit at the moment it is fulfilled; the catalog price is only the default for
+  // sales that have not happened yet. This mirrors bulk_moves.sale_price, which
+  // has always worked this way for clients.
+  try {
+    await c.run("ALTER TABLE units ADD COLUMN sold_price DOUBLE PRECISION");
+  } catch {
+    // column already exists — nothing to do
+  }
+  // Units fulfilled before this migration have no stamp; freeze them at the
+  // price the catalog holds right now, which is what they were being reported at.
+  try {
+    await c.run(
+      `UPDATE units SET sold_price = (
+         SELECT c.avg_price FROM catalog c WHERE c.model_number = units.model_number
+       ) WHERE state = 'FULFILLED' AND sold_price IS NULL`
+    );
+  } catch {
+    // nothing to backfill
   }
 
   // v6: LABELED and UNTESTED collapse into one state, UNPROCESSED.

@@ -269,6 +269,25 @@ separate time clock; the scans *are* the timesheet. ⚠️ **Anyone who never sc
 - **Watch the business:** Dashboard. Click any number to drill in; click any
   employee for their scan-by-scan day.
 
+### Updating prices — re-uploading the master list
+
+The master sheet is meant to be uploaded over and over as prices get filled in.
+Two rules make that safe:
+
+- **A blank or $0 price means "I don't know it yet."** It never overwrites a
+  price already in the system. Fill in what you know, upload, fill in more
+  later, upload again. Item names *are* updated, so fixing a spelling in the
+  sheet fixes it in the system.
+- **Nothing is written until you approve it.** Pick the file and you get a
+  summary first — how many models are new, which prices change and from what to
+  what, how many are untouched, and which ones still have no price. Then you
+  press Apply, or Cancel.
+
+**Changing a price never changes a sale that already happened.** Each machine
+records what it sold for at the moment it is marked Fulfilled. Correct a price
+in the catalog and last month's numbers stay exactly as they were; only future
+sales use the new price. Client bulk moves have always worked this way.
+
 ### Printing labels at volume (the 6,000-unit run)
 
 - **Sort by condition first.** The starting stage is set per *batch*, so create

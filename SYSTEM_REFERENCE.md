@@ -88,6 +88,7 @@ state           text NOT NULL DEFAULT 'UNPROCESSED'
                 CHECK IN ('UNPROCESSED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER')
 buyer_id        integer → buyers(id)     -- set when sold to a client
 untested_at     text                     -- anchors the time-to-ship clock
+sold_price      double precision         -- stamped at FULFILLED; frozen thereafter
 created_at      text NOT NULL
 ```
 
@@ -160,6 +161,7 @@ also run manually against production and inspected before deploying.
 | v5 | `expenses.category` added, default `'Other'` |
 | v6 | `LABELED` + `UNTESTED` → `UNPROCESSED`; `units_state_check` rewritten; default changed |
 | v7 | `catalog.skip_testing` and `catalog.avg_shipping_cost` dropped |
+| v8 | `units.sold_price` added; existing FULFILLED units backfilled from the catalog |
 
 ---
 
@@ -186,10 +188,18 @@ These are the things that must stay true. Breaking one is a bug.
 10. **The last active admin cannot be demoted or deactivated.**
 11. **Hours = first scan → last scan of a day.** No separate time clock.
 12. **Two prices exist** — see §5. Never conflate them.
-13. **Verify-only mode is read-only by construction.** `/api/verify` performs
+13. **A sale is priced once, at the moment it happens.** Fulfilling a unit
+    stamps `units.sold_price` from the catalog. Revenue reads
+    `COALESCE(units.sold_price, catalog.avg_price)`, so editing a catalog price
+    never moves a month that has already closed. `catalog.avg_price` is only the
+    default for sales that have not happened yet.
+14. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
+    The catalog importer updates the name but leaves a stored price untouched,
+    so the master list stays safe to re-upload while prices are filled in.
+15. **Verify-only mode is read-only by construction.** `/api/verify` performs
     SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
     fresh stickers cannot advance a unit or distort hours/leaderboards.
-14. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+16. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
     an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 
 ---
