@@ -164,9 +164,22 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
   const created = changes?.filter((c) => c.kind === "new") ?? [];
   const priced = changes?.filter((c) => c.kind === "price") ?? [];
   const renamed = changes?.filter((c) => c.kind === "name") ?? [];
-  const noprice = changes?.filter((c) => c.kind === "noprice") ?? [];
-  const same = changes?.filter((c) => c.kind === "same") ?? [];
   const willWrite = [...created, ...priced, ...renamed];
+
+  // Rows this file does not change at all: already in the catalog, same name,
+  // and no new price to apply. Counting these together with the ones that need
+  // a price put the same model in two buckets and explained neither.
+  const unchanged = changes?.filter((c) => c.kind === "same" || c.kind === "noprice") ?? [];
+
+  /**
+   * Which models will have no price once this import is applied — a property of
+   * the *result*, not a kind of change. A brand-new model with a blank price and
+   * an existing model still sitting at $0 are the same problem, and both belong
+   * in this list. Previously only the second kind was named, so the warning
+   * under-reported every time.
+   */
+  const unpriced =
+    changes?.filter((c) => c.price === null && (c.oldPrice === null || c.oldPrice === 0)) ?? [];
 
   return (
     <div className="flex flex-col gap-4">
@@ -213,7 +226,11 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
               { n: created.length, label: "new models", tone: "text-emerald-700" },
               { n: priced.length, label: "price changes", tone: "text-sky-700" },
               { n: renamed.length, label: "name changes", tone: "text-slate-700" },
-              { n: same.length + noprice.length, label: "left untouched", tone: "text-slate-400" },
+              {
+                n: unchanged.length,
+                label: "already in your catalog",
+                tone: "text-slate-400",
+              },
             ].map((s) => (
               <div key={s.label} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
                 <div className={`text-xl font-bold ${s.tone}`}>{s.n}</div>
@@ -232,11 +249,15 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
             </p>
           )}
 
-          {noprice.length > 0 && (
+          {unpriced.length > 0 && (
             <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              No price yet ({noprice.length}) — these still import, they just count as $0 when sold:{" "}
-              {noprice.slice(0, 20).map((c) => c.model).join(", ")}
-              {noprice.length > 20 ? ` +${noprice.length - 20} more` : ""}.
+              <span className="font-semibold">
+                {unpriced.length} model{unpriced.length === 1 ? "" : "s"} will still have no price
+              </span>{" "}
+              — they import and you can take them in and print stickers, they just count as $0 when
+              sold until you price them:{" "}
+              {unpriced.slice(0, 20).map((c) => c.model).join(", ")}
+              {unpriced.length > 20 ? ` +${unpriced.length - 20} more` : ""}.
             </p>
           )}
 
@@ -273,6 +294,15 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
           ) : (
             <p className="mb-3 text-sm text-slate-500">
               Nothing to change — the catalog already matches this sheet.
+            </p>
+          )}
+
+          {unchanged.length > 0 && willWrite.length > 0 && (
+            <p className="mb-3 text-xs text-slate-400">
+              {unchanged.length} row{unchanged.length === 1 ? " is" : "s are"} already in your
+              catalog with the same name and nothing new to apply, so {unchanged.length === 1 ? "it is" : "they are"}{" "}
+              not listed above: {unchanged.slice(0, 20).map((c) => c.model).join(", ")}
+              {unchanged.length > 20 ? ` +${unchanged.length - 20} more` : ""}.
             </p>
           )}
 
