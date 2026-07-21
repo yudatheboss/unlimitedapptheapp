@@ -1,7 +1,7 @@
-# Unlimited Appliances — Inventory Scanning System (v1)
+# Unlimited Appliances — Inventory System
 
-Every unit accounted for from truck to customer, every scan tied to a name, money visible daily.
-**Live at https://unlimitedapp.net**
+Production inventory, QR labels, warehouse scanning, clients, finance, and backups.
+**Live:** https://unlimitedapp.net
 
 ### Read these three documents first
 
@@ -11,7 +11,7 @@ Every unit accounted for from truck to customer, every scan tied to a name, mone
 | **[SYSTEM_REFERENCE.md](./SYSTEM_REFERENCE.md)** | What exactly exists? Full schema, every file and route, business rules, verified production state |
 | **[BUILD_LOG.md](./BUILD_LOG.md)** | Why is it like this? Every decision in order, with reasoning and what would justify revisiting it |
 
-Original spec: `Inventory_Scanning_System_v1.pdf`
+The operating reference is [OWNERS_MANUAL.md](./OWNERS_MANUAL.md). The technical reference is [SYSTEM_REFERENCE.md](./SYSTEM_REFERENCE.md).
 
 ## Run it locally
 
@@ -20,29 +20,24 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and log in with **admin / admin123** (change it in Employees after first login).
-
-- No accounts or API keys needed — data lives in a local SQLite file at `data/app.db` (git-ignored).
-- Go to **Admin → Test Lab → Seed demo data** to fill every page with 3 weeks of realistic history
-  (4 workers, ~375 units, scans, a buyer, expenses, returns). Purge it any time from the same page.
-- The Test Lab also simulates scans as any worker — same state machine as the real scanner, no camera needed.
+Open http://localhost:3000. For a first-ever blank database only, the bootstrap login is
+**admin / admin123**. Change it immediately; production should never retain that password.
 
 ## The system in one paragraph
 
-Admin uploads an Excel file (model number · item name · quantity) under a **source** (Shipment N /
-Warehouse Inventory), the system generates a unique QR serial per unit and prints sticker packs per
-model, and one button adds everything to **Untested**. From then on every machine's life is scans:
-tester → REPAIRED, cleaner → CLEANED, fulfiller → FULFILLED (or → TRASH with a mandatory reason).
-Scans are one-way — out-of-order scans are rejected with an exact message and logged. The scans table
-drives everything: inventory counts, the leaderboard, hours worked (first scan → last scan), profit
-per employee, money made, loss per truck, buyer totals, and the financial tab.
+First upload the reusable **catalog**: model number, item name, and average sale price. Catalog uploads
+accept `.xlsx`, `.xls`, and `.csv` files up to 5 MB / 2,000 rows; model number and average sale price
+are required. Then create a shipment, enter quantities for the catalog models, generate a unique QR
+serial for every unit, and print the labels. Units follow a one-way flow:
+**Unprocessed → Tested → Cleaned → Fulfilled**, with a mandatory reason for trash. Client moves are
+recorded separately at the price agreed for that client. Every accepted or rejected scanner action is
+saved with the employee and timestamp.
 
 ## Accounts
 
-- **Workers** log in on their phone → one screen: the QR scanner (camera, or type/hardware-scan).
-  EN/ES per account. No access to money, wages, or admin pages (enforced server-side).
-- **Admins** get everything: intake, inventory, bulk moves to buyers, returns track, catalog,
-  employees + wages, dashboard, scan log, finance, Test Lab.
+- **Workers** log in on their phone to the scanner only. EN/ES is set per account.
+- **Partners** can view the admin area but cannot change data.
+- **Admins** manage intake, inventory, clients, returns, catalog, team, finance, labels, and backups.
 
 ## Phone camera note
 
@@ -65,13 +60,14 @@ Deploy steps:
 2. Project Settings → Database → Connection string → copy the **Transaction pooler** URI
    (port 6543 — required for serverless/Vercel). See `.env.example`.
 3. On Vercel: import the repo, add the `DATABASE_URL` environment variable, deploy.
-4. Point unlimitedappliances.com at the Vercel project. HTTPS (needed for phone cameras) is automatic.
-5. Log in as admin/admin123 and immediately change the password under Employees.
+4. Point **unlimitedapp.net** at the Vercel project. HTTPS (needed for phone cameras) is automatic.
+5. Configure `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and `CRON_SECRET` on Vercel so nightly backups
+   are stored in the private Supabase Storage bucket.
+6. Log in and immediately change the bootstrap password if this is a new database.
 
 To develop locally against Supabase instead of SQLite, put the same `DATABASE_URL` in `.env.local`.
 
 ## Stack
 
-Next.js 16 (App Router) · SQLite (dev) / Supabase Postgres (prod) behind one data layer
-(`src/lib/db.ts`) · Tailwind 4 · `qrcode` (QR generation) · `@zxing/browser` (camera scanning) ·
-SheetJS (Excel intake) · Recharts (dashboard) · bcryptjs (auth)
+Next.js 16 (App Router) · Supabase Postgres · Tailwind 4 · QR labels / ZPL export ·
+`@zxing/browser` camera scanning · maintained SheetJS-compatible catalog parser · Recharts · bcryptjs

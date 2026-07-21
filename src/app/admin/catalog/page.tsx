@@ -28,7 +28,7 @@ export default async function CatalogPage({
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error === "1"
-            ? "Model number and item name are required."
+            ? "Use a valid model number, item name, and non-negative sale price."
             : error === "nofile"
               ? "Choose a file first."
               : error}
@@ -42,9 +42,9 @@ export default async function CatalogPage({
 
       {writable && (
       <Card title="Upload catalog sheet">
-        <p className="mb-3 text-sm text-slate-500">
-          Columns: <span className="font-mono">model number · item name · avg sale price</span>.
-          Existing models are updated, new ones are added.
+          <p className="mb-3 text-sm text-slate-500">
+          Required columns: <span className="font-mono">model number · avg sale price</span>. Item name is optional.
+          Use .xlsx, .xls, or .csv (up to 5 MB / 2,000 rows). Existing models are updated, new ones are added.
         </p>
         <form action={uploadCatalogAction} className="flex flex-wrap items-center gap-3">
           <input type="file" name="file" accept=".xlsx,.xls,.csv" required className="text-sm" />
