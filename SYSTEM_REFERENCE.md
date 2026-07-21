@@ -67,6 +67,7 @@ model_number    text PK                  -- uppercased, whitespace stripped
 item_name       text NOT NULL            -- "DeLonghi La Specialista Maestro"
 avg_price       double precision NOT NULL DEFAULT 0   -- CUSTOMER price, refurbished
 price_new       double precision                      -- price when sold new; null = use avg_price
+upc             text                                  -- reference only; nothing reads it
 is_demo         integer NOT NULL DEFAULT 0
 ```
 
@@ -181,6 +182,7 @@ also run manually against production and inspected before deploying.
 | v15 | `employees.stations` — comma-separated; `station` kept as the first of them |
 | v16 | `returns` — refund amount + who tested/cleaned/packed the machine |
 | v17 | state CHECK declared once and applied last; `TZ` pinned to America/New_York |
+| v18 | `catalog.upc` — reference data, no behaviour attached |
 
 ---
 

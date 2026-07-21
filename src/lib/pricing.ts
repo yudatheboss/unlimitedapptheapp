@@ -147,6 +147,7 @@ export interface SaleDayRow {
   day: string;
   model_number: string;
   item_name: string | null;
+  upc: string | null;
   units: number;
   /** Distinct stamped prices on that day — normally one. */
   price: number | null;
@@ -167,6 +168,7 @@ export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
     `SELECT ${localDay('f.at')} AS day,
             u.model_number,
             c.item_name,
+            c.upc,
             COUNT(*) AS units,
             MIN(COALESCE(u.sold_price, 0)) AS price,
             CASE WHEN MIN(COALESCE(u.sold_price, 0)) = MAX(COALESCE(u.sold_price, 0)) THEN 0 ELSE 1 END AS mixed,
@@ -182,7 +184,7 @@ export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
          ON f.serial = u.serial
        LEFT JOIN catalog c ON c.model_number = u.model_number
       WHERE u.state = 'FULFILLED'
-      GROUP BY ${localDay('f.at')}, u.model_number, c.item_name
+      GROUP BY ${localDay('f.at')}, u.model_number, c.item_name, c.upc
       ORDER BY day DESC, COUNT(*) DESC
       LIMIT ?`,
     [limitDays * 20]

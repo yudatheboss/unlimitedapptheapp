@@ -25,16 +25,19 @@ async function upsertModel(
   model: string,
   name: string,
   price: number | null,
-  priceNew: number | null = null
+  priceNew: number | null = null,
+  upc: string | null = null
 ) {
   await conn.run(
-    `INSERT INTO catalog (model_number, item_name, avg_price, price_new)
-     VALUES (?, ?, ?, ?)
+    `INSERT INTO catalog (model_number, item_name, avg_price, price_new, upc)
+     VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (model_number) DO UPDATE SET
        item_name = excluded.item_name,
        avg_price = CASE WHEN ? = 1 THEN excluded.avg_price ELSE catalog.avg_price END,
-       price_new = CASE WHEN ? = 1 THEN excluded.price_new ELSE catalog.price_new END`,
-    [model, name, price ?? 0, priceNew, price === null ? 0 : 1, priceNew === null ? 0 : 1]
+       price_new = CASE WHEN ? = 1 THEN excluded.price_new ELSE catalog.price_new END,
+       upc       = CASE WHEN ? = 1 THEN excluded.upc       ELSE catalog.upc       END`,
+    [model, name, price ?? 0, priceNew, upc,
+     price === null ? 0 : 1, priceNew === null ? 0 : 1, upc === null ? 0 : 1]
   );
 }
 
@@ -43,6 +46,7 @@ export async function upsertModelAction(formData: FormData) {
   const model = normalizeModel(formData.get("model"));
   const name = String(formData.get("name") ?? "").trim();
   const price = Number(formData.get("price") ?? 0);
+  const upc = String(formData.get("upc") ?? "").trim().replace(/\s+/g, "") || null;
   const rawNew = String(formData.get("price_new") ?? "").trim();
   const priceNew = rawNew === "" ? null : Number(rawNew);
   if (!model || !name || !MODEL_NUMBER.test(model) || !Number.isFinite(price) || price < 0) {
@@ -52,7 +56,7 @@ export async function upsertModelAction(formData: FormData) {
     redirect("/admin/catalog?error=1");
   }
   const conn = await db();
-  await upsertModel(conn, model, name, price, priceNew);
+  await upsertModel(conn, model, name, price, priceNew, upc);
   revalidatePath("/admin/catalog");
   redirect("/admin/catalog");
 }
@@ -79,7 +83,7 @@ export async function importCatalogAction(formData: FormData) {
     redirect("/admin/catalog?error=" + encodeURIComponent(`At most ${MAX_CATALOG_ROWS} models at a time.`));
   }
 
-  const rows: { model: string; name: string; price: number | null }[] = [];
+  const rows: { model: string; name: string; price: number | null; upc: string | null }[] = [];
   for (const item of parsed as Record<string, unknown>[]) {
     const model = normalizeModel(item?.m);
     const name = String(item?.n ?? "").trim() || model;
@@ -91,12 +95,13 @@ export async function importCatalogAction(formData: FormData) {
     if (price !== null && (!Number.isFinite(price) || price < 0)) {
       redirect("/admin/catalog?error=" + encodeURIComponent(`Nothing was imported — bad price for ${model}.`));
     }
-    rows.push({ model, name, price });
+    const upc = item?.u === null || item?.u === undefined ? null : String(item.u).trim().slice(0, 32) || null;
+    rows.push({ model, name, price, upc });
   }
 
   const conn = await db();
   await conn.tx(async (tx) => {
-    for (const row of rows) await upsertModel(tx, row.model, row.name, row.price);
+    for (const row of rows) await upsertModel(tx, row.model, row.name, row.price, null, row.upc);
   });
 
   revalidatePath("/admin/catalog");

@@ -161,6 +161,9 @@ export default async function InventoryPage({
                   <tr key={r.model} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className={tdCls}>
                       <div className="font-medium">{r.itemName}</div>
+                      {r.upc && (
+                        <div className="font-mono text-[10px] text-slate-400">UPC {r.upc}</div>
+                      )}
                       <div className="font-mono text-xs text-slate-400">{r.model}</div>
                     </td>
                     {allStates.map((st) => (

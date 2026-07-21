@@ -53,6 +53,7 @@ export default async function CatalogPage({
               model_number: m.model_number,
               item_name: m.item_name,
               avg_price: Number(m.avg_price),
+              upc: m.upc ?? null,
             }))}
           />
       </Card>
@@ -64,18 +65,20 @@ export default async function CatalogPage({
             <tr className="border-b border-slate-200">
               <th className={thCls}>Item name</th>
               <th className={thCls}>Model number</th>
+              <th className={thCls}>UPC</th>
               <th className={thCls}>Refurbished price</th>
               <th className={thCls}>New price</th>
             </tr>
           </thead>
           <tbody>
             {models.length === 0 && (
-              <tr><td colSpan={4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              <tr><td colSpan={5} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
             )}
             {models.map((m) => (
               <tr key={m.model_number} className="border-b border-slate-100">
                 <td className={`${tdCls} font-medium`}>{m.item_name}</td>
                 <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
+                <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.upc || "—"}</td>
                 <td className={`${tdCls} ${m.avg_price === 0 ? "font-semibold text-amber-600" : ""}`}>
                   {money2(m.avg_price)}
                 </td>
@@ -98,6 +101,7 @@ export default async function CatalogPage({
           <input name="name" placeholder='Item name (e.g. "Specialista")' required className={inputCls} />
           <input name="price" type="number" step="0.01" placeholder="Refurbished price $" className={inputCls} />
           <input name="price_new" type="number" step="0.01" placeholder="New price $ (optional)" className={inputCls} />
+          <input name="upc" placeholder="UPC (optional)" className={inputCls} />
           <div>
             <button className={btnCls}>Save model</button>
           </div>

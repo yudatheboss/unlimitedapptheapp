@@ -75,6 +75,9 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       model_number TEXT PRIMARY KEY,
       item_name TEXT NOT NULL,
       avg_price DOUBLE PRECISION NOT NULL DEFAULT 0,
+      /* Reference only — nothing in the system reads it. It is here so a model
+         can be looked up online from what is on the shelf. */
+      upc TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0`),
     t("sources", `
       __ID__,
@@ -340,6 +343,13 @@ async function migrate(c: Conn) {
     );
   } catch {
     // SQLite cannot alter a CHECK; its table is created with the full list.
+  }
+
+  // v18: UPC on a catalog model. Reference data, nothing depends on it.
+  try {
+    await c.run("ALTER TABLE catalog ADD COLUMN upc TEXT");
+  } catch {
+    // column already exists — nothing to do
   }
 
   // v5: expenses get a category so the finance tab can break spending down.

@@ -8,6 +8,7 @@ interface Props {
   day: string;
   model: string;
   itemName: string;
+  upc: string | null;
   units: number;
   price: number;
   mixed: boolean;
@@ -24,6 +25,7 @@ export default function DayPrice({
   day,
   model,
   itemName,
+  upc,
   units,
   price,
   mixed,
@@ -42,7 +44,10 @@ export default function DayPrice({
     <tr className="border-b border-slate-100 last:border-0">
       <td className="px-3 py-2">
         <div className="font-medium text-slate-800">{itemName}</div>
-        <div className="font-mono text-[11px] text-slate-400">{model}</div>
+        <div className="font-mono text-[11px] text-slate-400">
+          {model}
+          {upc ? <span className="ml-2">UPC {upc}</span> : null}
+        </div>
       </td>
       <td className="px-3 py-2 text-right tabular-nums text-slate-700">{units}</td>
       <td className="px-3 py-2 text-right">

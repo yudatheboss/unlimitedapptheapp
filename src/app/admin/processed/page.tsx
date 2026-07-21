@@ -123,6 +123,7 @@ export default async function ProcessedPage({
                               day={r.day}
                               model={r.model_number}
                               itemName={r.item_name ?? r.model_number}
+                              upc={r.upc ?? null}
                               units={Number(r.units)}
                               price={Number(r.price ?? 0)}
                               mixed={Number(r.mixed) === 1}

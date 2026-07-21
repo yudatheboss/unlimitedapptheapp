@@ -6,7 +6,7 @@ import { money2 } from "@/lib/format";
 import { btnCls, btnSecondary } from "@/components/ui";
 import { importCatalogAction } from "./actions";
 
-type Existing = { model_number: string; item_name: string; avg_price: number };
+type Existing = { model_number: string; item_name: string; avg_price: number; upc: string | null };
 
 /** One parsed sheet row, already matched against what is in the catalog now. */
 type Change = {
@@ -14,9 +14,14 @@ type Change = {
   name: string;
   /** null means the sheet left the price blank or 0 — the stored price is kept. */
   price: number | null;
+  /** Reference only. Blank in the sheet keeps whatever is stored. */
+  upc: string | null;
   kind: "new" | "price" | "name" | "same" | "noprice";
   oldPrice: number | null;
   oldName: string | null;
+  oldUpc: string | null;
+  /** A row can be otherwise identical and still be worth writing, for the UPC. */
+  upcChanged: boolean;
 };
 
 const MODEL_NUMBER = /^[A-Z0-9][A-Z0-9._/-]{0,79}$/;
@@ -68,6 +73,7 @@ function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]
   const modelKey = findKey("model", "sku");
   const nameKey = findKey("itemname", "name", "item", "product");
   const priceKey = findKey("price", "sale", "value");
+  const upcKey = findKey("upc", "barcode", "ean", "gtin");
   if (!modelKey) return { changes: [], problems: [`No model number column found. Headers: ${keys.join(", ")}`], merged: [] };
 
   const byModel = new Map(existing.map((m) => [m.model_number, m]));
@@ -120,6 +126,13 @@ function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]
     }
     seen.set(model, changes.length);
 
+    // UPC is reference data: a blank never wipes one already stored, exactly
+    // like price. Kept as text — leading zeros matter on a barcode.
+    const rawUpc = upcKey ? String(r[upcKey] ?? "").trim() : "";
+    const upc = rawUpc ? rawUpc.replace(/\s+/g, "") : null;
+    const oldUpc = prev ? prev.upc ?? null : null;
+    const upcChanged = upc !== null && upc !== oldUpc;
+
     const oldPrice = prev ? prev.avg_price : null;
     const oldName = prev ? prev.item_name : null;
     let kind: Change["kind"];
@@ -129,7 +142,7 @@ function parseSheet(buf: ArrayBuffer, existing: Existing[]): { changes: Change[]
     else if (name !== prev.item_name) kind = "name";
     else kind = "same";
 
-    changes.push({ model, name, price, kind, oldPrice, oldName });
+    changes.push({ model, name, price, upc, kind, oldPrice, oldName, oldUpc, upcChanged });
   }
   return { changes, problems, merged: [...merged] };
 }
@@ -164,12 +177,17 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
   const created = changes?.filter((c) => c.kind === "new") ?? [];
   const priced = changes?.filter((c) => c.kind === "price") ?? [];
   const renamed = changes?.filter((c) => c.kind === "name") ?? [];
-  const willWrite = [...created, ...priced, ...renamed];
+  // A row can be identical apart from a newly-supplied UPC. Without this it
+  // would be filed as "already in your catalog" and the UPC never imported.
+  const upcOnly =
+    changes?.filter((c) => c.upcChanged && c.kind !== "new" && c.kind !== "price" && c.kind !== "name") ?? [];
+  const willWrite = [...created, ...priced, ...renamed, ...upcOnly];
 
   // Rows this file does not change at all: already in the catalog, same name,
   // and no new price to apply. Counting these together with the ones that need
   // a price put the same model in two buckets and explained neither.
-  const unchanged = changes?.filter((c) => c.kind === "same" || c.kind === "noprice") ?? [];
+  const unchanged =
+    changes?.filter((c) => (c.kind === "same" || c.kind === "noprice") && !c.upcChanged) ?? [];
 
   /**
    * Which models will have no price once this import is applied — a property of
@@ -185,8 +203,8 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-slate-500">
         Only the <span className="font-mono">model number</span> column is required.{" "}
-        <span className="font-mono">item name</span> and <span className="font-mono">avg sale price</span> are
-        optional — upload the whole list with no prices at all and fill them in later. .xlsx, .xls or .csv, up to
+        <span className="font-mono">item name</span>, <span className="font-mono">avg sale price</span> and{" "}
+        <span className="font-mono">UPC</span> are optional — upload the whole list with no prices at all and fill them in later. .xlsx, .xls or .csv, up to
         5 MB / 2,000 rows.{" "}
         <strong className="text-slate-700">
           Safe to re-upload the same master list any time — a blank or $0 price never overwrites a price you already
@@ -226,6 +244,7 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
               { n: created.length, label: "new models", tone: "text-emerald-700" },
               { n: priced.length, label: "price changes", tone: "text-sky-700" },
               { n: renamed.length, label: "name changes", tone: "text-slate-700" },
+              { n: changes?.filter((c) => c.upcChanged).length ?? 0, label: "UPCs added", tone: "text-slate-700" },
               {
                 n: unchanged.length,
                 label: "already in your catalog",
@@ -270,6 +289,9 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
                       <td className="px-3 py-1.5">
                         <span className="font-medium">{c.name}</span>{" "}
                         <span className="font-mono text-xs text-slate-400">{c.model}</span>
+                        {c.upc && (
+                          <span className="ml-1.5 font-mono text-[10px] text-slate-400">UPC {c.upc}</span>
+                        )}
                       </td>
                       <td className="px-3 py-1.5 text-right whitespace-nowrap">
                         {c.kind === "new" && (
@@ -284,6 +306,12 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
                         )}
                         {c.kind === "name" && (
                           <span className="text-slate-500">renamed from &ldquo;{c.oldName}&rdquo;</span>
+                        )}
+                        {c.kind !== "new" && c.kind !== "price" && c.kind !== "name" && c.upcChanged && (
+                          <span className="text-slate-500">
+                            UPC {c.oldUpc ? "changed to " : "added: "}
+                            <span className="font-mono text-xs">{c.upc}</span>
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -311,7 +339,7 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
               <input
                 type="hidden"
                 name="payload"
-                value={JSON.stringify(willWrite.map((c) => ({ m: c.model, n: c.name, p: c.price })))}
+                value={JSON.stringify(willWrite.map((c) => ({ m: c.model, n: c.name, p: c.price, u: c.upc })))}
               />
               <button className={btnCls} disabled={willWrite.length === 0}>
                 Apply {willWrite.length} change{willWrite.length === 1 ? "" : "s"}

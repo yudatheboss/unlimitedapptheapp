@@ -95,6 +95,8 @@ export interface CatalogModel {
   avg_price: number;
   /** Sale price when sold new. Null means new units are worth the normal price. */
   price_new: number | null;
+  /** Barcode, for looking the model up. Reference only — nothing reads it. */
+  upc: string | null;
   is_demo: number;
 }
 

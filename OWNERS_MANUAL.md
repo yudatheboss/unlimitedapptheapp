@@ -559,6 +559,13 @@ editing a model on the Catalog tab. A model with no price simply counts as $0
 when it sells, which is why the Catalog tab reminds you which ones are still
 blank.
 
+**UPC is optional and purely for you.** Add a `UPC` column (or `barcode`, `EAN`,
+`GTIN`) whenever you like — nothing in the system reads it, it is there so you
+can look a model up online from what is on the shelf. It shows on the Catalog
+tab, in the Inventory stock list and on the day-pricing screen. Blank never wipes
+one you already have, so you can add UPCs in one upload and prices in another,
+in either order. Stored as text, so leading zeros survive.
+
 **Refurbished vs new is not part of this sheet.** Condition is picked per batch
 on the intake screen, right before you print that batch's stickers.
 
