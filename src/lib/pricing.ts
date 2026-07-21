@@ -103,6 +103,22 @@ async function recomputeStamps(c: Runner, modelNumber: string) {
     [modelNumber]
   );
 
+  // Sales from before the first price was ever set have no price to look up.
+  // If they are still sitting at $0 — nobody ever said what they were worth —
+  // the earliest price reaches back and covers them too. Anything that already
+  // recorded a real number is left alone; to change those, price their own day.
+  const earliest = `(SELECT p.price FROM catalog_prices p
+     WHERE p.model_number = units.model_number ORDER BY p.effective_from LIMIT 1)`;
+  const backfilled = await c.run(
+    `UPDATE units SET sold_price = ${earliest}
+      WHERE model_number = ? AND state = 'FULFILLED'
+        AND COALESCE(sold_price, 0) = 0
+        AND substr(${SOLD_ON}, 1, 10) < (
+          SELECT MIN(p.effective_from) FROM catalog_prices p
+           WHERE p.model_number = units.model_number)`,
+    [modelNumber]
+  );
+
   // Today's price becomes the catalog price, so the fulfil scan stamps it.
   const current = await c.get<{ price: number }>(
     `SELECT price FROM catalog_prices
@@ -122,7 +138,7 @@ async function recomputeStamps(c: Runner, modelNumber: string) {
     [modelNumber]
   );
   return {
-    restamped: res.changes,
+    restamped: res.changes + backfilled.changes,
     delta: Number(after?.total ?? 0) - Number(before?.total ?? 0),
   };
 }

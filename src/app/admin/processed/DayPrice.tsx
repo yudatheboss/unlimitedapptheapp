@@ -107,6 +107,7 @@ export default function DayPrice({
             {changed && (
               <div className="text-[11px] text-sky-700">
                 {units} × {money2(p)} = {money2(p * units)} · applies from {day} onward
+                {" "}(plus any earlier sales still at $0)
               </div>
             )}
             {pinned && (

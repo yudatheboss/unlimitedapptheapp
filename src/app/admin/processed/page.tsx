@@ -87,7 +87,12 @@ export default async function ProcessedPage({
             Set the price for a day and it holds for{" "}
             <span className="font-semibold text-slate-700">that day and every day after it</span>,
             until you set a different price on a later day. Sell five at $100 on Tuesday and
-            Wednesday&apos;s are $100 too — you only come back here when the price actually changes.
+            Wednesday&apos;s are $100 too — you only come back here when the price actually changes.{" "}
+            The first price you set also reaches{" "}
+            <span className="font-semibold text-slate-700">backwards</span> over anything sold
+            earlier that was never priced, so nothing is left sitting at $0. Sales that already
+            recorded a real price are never touched — to change one of those, set the price on its
+            own day.
           </p>
           {sales.length === 0 ? (
             <p className="text-sm text-slate-500">Nothing has shipped yet.</p>

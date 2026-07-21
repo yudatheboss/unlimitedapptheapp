@@ -333,8 +333,13 @@ day forward becomes $120, while the days before it stay $100. A price is saved
 forever until a newer one supersedes it, so the story of what each period was
 worth never changes on its own.
 
+**The first price you set also reaches backwards.** Anything sold before it that
+was never priced — still sitting at $0 — gets filled in at that price too, so no
+sale is left counting as nothing. Sales that already recorded a real price are
+never touched; to change one of those, set the price on its own day.
+
 - A day with a price change carries a small **SET** tag. Prices before your first
-  entry show as *not priced* — those sales count as $0 until you say otherwise.
+  entry are filled in by it, as above.
 - Entering an older price after a newer one is safe: it fills only the stretch up
   to the next change and leaves later prices alone.
 - *Remove this price change* on a day deletes just that change; the stretch it

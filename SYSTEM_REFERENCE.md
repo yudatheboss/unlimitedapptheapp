@@ -205,7 +205,9 @@ These are the things that must stay true. Breaking one is a bug.
     Setting any price triggers a full recompute of every fulfilled unit of that
     model from the timeline, so entering prices out of order can never corrupt
     it, and `catalog.avg_price` is resynced to the price in force today so new
-    fulfil scans stamp correctly.
+    fulfil scans stamp correctly. The earliest price additionally back-fills
+    sales that predate it **only where `sold_price` is 0** — a sale that already
+    recorded a real number is never rewritten by a later price entry.
 15. **Condition lives on the unit, never in the model number.** It is picked
     once per shipment at intake and defaults to REFURBISHED. There is exactly
     one catalog row per product; a product is never duplicated to represent a
