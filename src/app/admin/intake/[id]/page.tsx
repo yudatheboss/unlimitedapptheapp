@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { SOURCE_KINDS } from "@/lib/types";
 import type { CatalogModel, Source } from "@/lib/types";
 import { Card, StateBadge, btnCls, btnSecondary, tdCls, thCls } from "@/components/ui";
 import { addUnitsAction } from "../actions";
@@ -49,9 +50,9 @@ export default async function SourceDetailPage({
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <div>
-          <Link href="/admin/intake" className="text-xs text-sky-700 hover:underline">← All shipments</Link>
+          <Link href="/admin/intake" className="text-xs text-sky-700 hover:underline">← All batches</Link>
           <h1 className="text-xl font-bold">{source!.name}</h1>
-          <div className="text-sm text-slate-500">{source!.track === "returns" ? "Returns batch" : "Shipment"}</div>
+          <div className="text-sm text-slate-500">{SOURCE_KINDS.find((k) => k.value === source!.kind)?.short ?? "Shipment"}</div>
         </div>
         <Link href={`/admin/intake/${source!.id}/print`} className={btnSecondary}>
           🖨 Print stickers
@@ -62,7 +63,7 @@ export default async function SourceDetailPage({
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
       {writable && (
-      <Card title="Add more machines to this shipment">
+      <Card title="Add more machines to this batch">
         {catalog.length === 0 ? (
           <p className="text-sm text-slate-500">
             Your catalog is empty.{" "}
@@ -87,7 +88,7 @@ export default async function SourceDetailPage({
       </Card>
       )}
 
-      <Card title="Machines in this shipment">
+      <Card title="Machines in this batch">
         <table className="w-full">
           <thead>
             <tr className="border-b border-slate-200">

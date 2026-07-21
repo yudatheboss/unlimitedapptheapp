@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { createUnits } from "@/lib/scan";
-import { START_STAGES, CONDITIONS, type UnitState, type UnitCondition } from "@/lib/types";
+import { START_STAGES, CONDITIONS, SOURCE_KINDS, type UnitState, type UnitCondition, type SourceKind } from "@/lib/types";
 
 /** Only the three declared entry points are accepted. */
 function startStage(formData: FormData): UnitState {
@@ -30,15 +30,22 @@ function quantities(formData: FormData): { model: string; qty: number }[] {
   return out;
 }
 
+/** Only returns run the separate flow; everything else is the main one. */
+function sourceKind(formData: FormData): SourceKind {
+  const raw = String(formData.get("kind") ?? "shipment");
+  return (SOURCE_KINDS.some((k) => k.value === raw) ? raw : "shipment") as SourceKind;
+}
+
 /**
- * One screen, one action: name the shipment, say how many of each model came
- * in, and go straight to the sticker sheet.
+ * One screen, one action: name the batch, say how many of each model there are,
+ * and go straight to the sticker sheet.
  */
 export async function createShipmentAction(formData: FormData) {
   await requireAdmin();
   const name = String(formData.get("name") ?? "").trim();
-  const track = String(formData.get("track") ?? "main") === "returns" ? "returns" : "main";
-  if (!name) redirect("/admin/intake?error=" + encodeURIComponent("Give the shipment a name."));
+  const kind = sourceKind(formData);
+  const track = kind === "returns" ? "returns" : "main";
+  if (!name) redirect("/admin/intake?error=" + encodeURIComponent("Give the batch a name."));
 
   const picked = quantities(formData);
   if (picked.length === 0) {
@@ -49,8 +56,8 @@ export async function createShipmentAction(formData: FormData) {
   let id: number;
   try {
     const row = await conn.get<{ id: number }>(
-      "INSERT INTO sources (name, track, created_at) VALUES (?, ?, ?) RETURNING id",
-      [name, track, nowIso()]
+      "INSERT INTO sources (name, track, kind, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+      [name, track, kind, nowIso()]
     );
     id = Number(row!.id);
   } catch {
@@ -66,7 +73,7 @@ export async function createShipmentAction(formData: FormData) {
   redirect(`/admin/intake/${id!}/print?since=${encodeURIComponent(since)}`);
 }
 
-/** Add more machines to a shipment that already exists. */
+/** Add more machines to a batch that already exists. */
 export async function addUnitsAction(formData: FormData) {
   await requireAdmin();
   const sourceId = Number(formData.get("source_id"));

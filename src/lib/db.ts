@@ -64,6 +64,8 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       __ID__,
       name TEXT NOT NULL UNIQUE,
       track TEXT NOT NULL DEFAULT 'main' CHECK (track IN ('main','returns')),
+      kind TEXT NOT NULL DEFAULT 'shipment'
+        CHECK (kind IN ('shipment','existing','returns')),
       excel_filename TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL`),
@@ -220,6 +222,25 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE catalog ADD COLUMN price_new DOUBLE PRECISION");
   } catch {
     // column already exists — nothing to do
+  }
+
+  // v12: where a batch came from. Machines already sitting in the building are
+  // entered the same way as a truck, but they are not a truck and the paperwork
+  // should not pretend otherwise. `track` still decides who may scan them —
+  // this is only about origin.
+  try {
+    await c.run("ALTER TABLE sources ADD COLUMN kind TEXT NOT NULL DEFAULT 'shipment'");
+  } catch {
+    // column already exists — nothing to do
+  }
+  try {
+    await c.run("UPDATE sources SET kind = 'returns' WHERE track = 'returns'");
+    await c.run(
+      `ALTER TABLE sources ADD CONSTRAINT sources_kind_check
+       CHECK (kind IN ('shipment','existing','returns'))`
+    );
+  } catch {
+    // SQLite, or already migrated
   }
 
   // v6: LABELED and UNTESTED collapse into one state, UNPROCESSED.

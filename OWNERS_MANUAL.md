@@ -269,6 +269,23 @@ separate time clock; the scans *are* the timesheet. ⚠️ **Anyone who never sc
 - **Watch the business:** Dashboard. Click any number to drill in; click any
   employee for their scan-by-scan day.
 
+### Batches — trucks, existing stock, and returns
+
+Everything enters through **Inventory → Intake** as a *batch*. The **Type** picker
+says where it came from:
+
+- **Shipment — came in on a truck.** A delivery that just arrived.
+- **Existing stock — already in the building.** Machines you already have and are
+  only now entering into the system. Set the starting stage to match the work
+  already done on them: stock that is tested and cleaned should start at
+  *Already cleaned*, not Unprocessed, or your workers get credited for work they
+  never did.
+- **Returns batch.** Customer returns. These run a separate flow that only
+  returns staff can scan.
+
+Shipments and existing stock behave identically once entered — the distinction is
+recorded so your paperwork doesn't call a shelf of old stock a delivery.
+
 ### Put the scanner on each worker's home screen (do this once per phone)
 
 Open **https://unlimitedapp.net** in the phone's browser, log in, then:

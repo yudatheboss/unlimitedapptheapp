@@ -69,10 +69,39 @@ export interface CatalogModel {
   is_demo: number;
 }
 
+/**
+ * Where a batch came from. `existing` is stock that was already in the building
+ * before it was ever entered here — it runs the normal flow, it just didn't
+ * arrive on a truck.
+ */
+export type SourceKind = "shipment" | "existing" | "returns";
+
+export const SOURCE_KINDS = [
+  {
+    value: "shipment",
+    label: "Shipment — came in on a truck",
+    short: "Shipment",
+    hint: "A delivery that just arrived.",
+  },
+  {
+    value: "existing",
+    label: "Existing stock — already in the building",
+    short: "Existing stock",
+    hint: "Machines you already have. Set the starting stage to match the work already done.",
+  },
+  {
+    value: "returns",
+    label: "Returns batch",
+    short: "Returns",
+    hint: "Customer returns. Only returns staff can scan these.",
+  },
+] as const;
+
 export interface Source {
   id: number;
   name: string;
   track: Track;
+  kind: SourceKind;
   excel_filename: string | null;
   is_demo: number;
   created_at: string;

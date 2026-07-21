@@ -56,7 +56,7 @@ export default async function InventoryPage({
           <NavSelect
             param="source"
             value={source ?? ""}
-            allLabel="All shipments"
+            allLabel="All batches"
             options={sources
               .filter((s) => (isReturns ? s.track === "returns" : s.track === "main"))
               .map((s) => ({ value: String(s.id), label: s.name }))}
@@ -139,7 +139,7 @@ export default async function InventoryPage({
           <p className="text-sm text-slate-500">
             Nothing here yet.{" "}
             <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">
-              Log a shipment
+              Log a batch
             </Link>{" "}
             to add machines.
           </p>

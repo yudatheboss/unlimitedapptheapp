@@ -74,6 +74,7 @@ is_demo         integer NOT NULL DEFAULT 0
 id              serial PK
 name            text NOT NULL UNIQUE
 track           text NOT NULL DEFAULT 'main'  CHECK IN ('main','returns')
+kind            text NOT NULL DEFAULT 'shipment'  CHECK IN ('shipment','existing','returns')
 excel_filename  text                     -- legacy, unused since intake redesign
 is_demo         integer NOT NULL DEFAULT 0
 created_at      text NOT NULL
@@ -169,6 +170,7 @@ also run manually against production and inspected before deploying.
 | v9 | `password_resets` table added for emailed reset links |
 | v10 | `units.condition` + `catalog.price_new`; condition chosen per shipment at intake |
 | v11 | `catalog_prices` — the price timeline (model, effective_from, price) |
+| v12 | `sources.kind` — shipment / existing / returns; existing rows backfilled from `track` |
 
 ---
 
@@ -186,21 +188,24 @@ These are the things that must stay true. Breaking one is a bug.
    it to the clean section."
 5. **Anything in UNPROCESSED genuinely needs a tester.** There is no per-model
    testing exemption; skipping is decided per shipment at intake.
-6. **Returns are a separate track.** A returns-station worker cannot scan main
+6. **`kind` is provenance, `track` is behaviour.** A batch's kind records where
+   it came from; only `returns` changes how it is scanned, and it does that by
+   setting `track`. `shipment` and `existing` are identical to the state machine.
+7. **Returns are a separate track.** A returns-station worker cannot scan main
    machines and vice versa.
-7. **Trash requires a reason.** No reason, no trash. Only tester/returns, and
+8. **Trash requires a reason.** No reason, no trash. Only tester/returns, and
    only from UNPROCESSED or REPAIRED.
-8. **Every write requires admin.** All server actions call `requireAdmin()`.
-9. **Workers never reach the admin area**; partners never reach the scanner.
-10. **The last active admin cannot be demoted or deactivated.**
-11. **Hours = first scan → last scan of a day.** No separate time clock.
-12. **Two prices exist** — see §5. Never conflate them.
-13. **A sale is priced once, at the moment it happens.** Fulfilling a unit
+9. **Every write requires admin.** All server actions call `requireAdmin()`.
+10. **Workers never reach the admin area**; partners never reach the scanner.
+11. **The last active admin cannot be demoted or deactivated.**
+12. **Hours = first scan → last scan of a day.** No separate time clock.
+13. **Two prices exist** — see §5. Never conflate them.
+14. **A sale is priced once, at the moment it happens.** Fulfilling a unit
     stamps `units.sold_price` from the catalog. Revenue reads
     `COALESCE(units.sold_price, catalog.avg_price)`, so editing a catalog price
     never moves a month that has already closed. `catalog.avg_price` is only the
     default for sales that have not happened yet.
-14. **A price holds from its day until the next one supersedes it.**
+15. **A price holds from its day until the next one supersedes it.**
     `catalog_prices` is the timeline; `units.sold_price` is a cache of it.
     Setting any price triggers a full recompute of every fulfilled unit of that
     model from the timeline, so entering prices out of order can never corrupt
@@ -208,22 +213,22 @@ These are the things that must stay true. Breaking one is a bug.
     fulfil scans stamp correctly. The earliest price additionally back-fills
     sales that predate it **only where `sold_price` is 0** — a sale that already
     recorded a real number is never rewritten by a later price entry.
-15. **Condition lives on the unit, never in the model number.** It is picked
+16. **Condition lives on the unit, never in the model number.** It is picked
     once per shipment at intake and defaults to REFURBISHED. There is exactly
     one catalog row per product; a product is never duplicated to represent a
     condition. A NEW unit is priced at `catalog.price_new` when that is set,
     otherwise at `avg_price`.
-16. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
+17. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
     The catalog importer updates the name but leaves a stored price untouched,
     so the master list stays safe to re-upload while prices are filled in.
-17. **The dashboard averages are pace, not journey time.** `stageAverages()`
+18. **The dashboard averages are pace, not journey time.** `stageAverages()`
     measures the gap between consecutive scans of the same stage, grouped per
     employee per day, discarding gaps over one hour as breaks. It is pure
     computation over the scans already loaded — no extra queries.
-18. **Verify-only mode is read-only by construction.** `/api/verify` performs
+19. **Verify-only mode is read-only by construction.** `/api/verify` performs
     SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
     fresh stickers cannot advance a unit or distort hours/leaderboards.
-19. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+20. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
     an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 
 ---
