@@ -322,6 +322,16 @@ refurbished; only stock sold in its original box is new.
 
 ### Updating prices — re-uploading the master list
 
+**Only the model number column is required.** Item name and price are optional —
+upload the entire list with no prices at all, take machines in, and print
+stickers the same day. Prices can be filled in whenever, by re-uploading or by
+editing a model on the Catalog tab. A model with no price simply counts as $0
+when it sells, which is why the Catalog tab reminds you which ones are still
+blank.
+
+**Refurbished vs new is not part of this sheet.** Condition is picked per batch
+on the intake screen, right before you print that batch's stickers.
+
 The master sheet is meant to be uploaded over and over as prices get filled in.
 Two rules make that safe:
 

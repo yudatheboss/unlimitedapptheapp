@@ -36,8 +36,13 @@ export default async function CatalogPage({
         </div>
       )}
       {missingPrice.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          ⚠ No sale price set (sales won&apos;t count): {missingPrice.map((m) => m.item_name).join(", ")}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          <span className="font-medium text-slate-700">
+            {missingPrice.length} model{missingPrice.length === 1 ? " has" : "s have"} no price yet.
+          </span>{" "}
+          That is fine — you can take them in and print stickers today. They just count as $0 when
+          sold, so add the prices before you start shipping them:{" "}
+          {missingPrice.map((m) => m.item_name).join(", ")}
         </div>
       )}
 

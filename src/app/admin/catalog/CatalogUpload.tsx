@@ -129,13 +129,16 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-slate-500">
-        Columns: <span className="font-mono">model number · item name · avg sale price</span>. .xlsx, .xls or .csv,
-        up to 5 MB / 2,000 rows.{" "}
+        Only the <span className="font-mono">model number</span> column is required.{" "}
+        <span className="font-mono">item name</span> and <span className="font-mono">avg sale price</span> are
+        optional — upload the whole list with no prices at all and fill them in later. .xlsx, .xls or .csv, up to
+        5 MB / 2,000 rows.{" "}
         <strong className="text-slate-700">
           Safe to re-upload the same master list any time — a blank or $0 price never overwrites a price you already
           have.
         </strong>{" "}
-        You see every change before anything is saved.
+        You see every change before anything is saved. Refurbished or new is <em>not</em> part of this list — you
+        choose that per batch when you take machines in and print their stickers.
       </p>
 
       <input
@@ -179,8 +182,9 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
 
           {noprice.length > 0 && (
             <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Still no price ({noprice.length}): {noprice.slice(0, 20).map((c) => c.model).join(", ")}
-              {noprice.length > 20 ? ` +${noprice.length - 20} more` : ""}. Fill these in and re-upload.
+              No price yet ({noprice.length}) — these still import, they just count as $0 when sold:{" "}
+              {noprice.slice(0, 20).map((c) => c.model).join(", ")}
+              {noprice.length > 20 ? ` +${noprice.length - 20} more` : ""}.
             </p>
           )}
 
