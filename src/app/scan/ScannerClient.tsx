@@ -104,7 +104,13 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
     multi ? null : myStations[0] ?? station ?? null
   );
   // Admin-only read-only mode: report where a machine is, change nothing.
-  const [verifyOnly, setVerifyOnly] = useState(false);
+  //
+  // It starts ON for admins. An admin opening the scanner is almost always
+  // checking a machine, not doing production work — the workers do that on
+  // their own accounts. Opening in a mode that moved machines meant a scan
+  // meant to *look* would advance a real unit. To actually move machines, an
+  // admin now deliberately switches this off.
+  const [verifyOnly, setVerifyOnly] = useState(isAdmin);
   // The type-it-in box stays out of the way until a label won't scan.
   const [showManual, setShowManual] = useState(false);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });

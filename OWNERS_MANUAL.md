@@ -431,6 +431,18 @@ as a station you aren't assigned is ignored.
 **The leaderboard follows the work, not the job title.** Clean 12 and pack 30 and
 you appear under Cleaners with 12 and under Packers with 30.
 
+### The admin scanner opens in Verify only
+
+When you (an admin) open the scanner, it starts in **🔍 Verify only** — it reads
+a sticker and tells you where that machine is, and **moves nothing**. Scan a
+whole pallet to check it; nothing changes. This is deliberate: an admin scanning
+is almost always looking, not doing production work, and it should be impossible
+to nudge a real machine forward by accident.
+
+To actually move machines as an admin, tap the band to switch off Verify only
+and pick a station — it then warns *"this DOES move machines."* Workers on their
+own accounts are always in move mode; only the admin scanner defaults to verify.
+
 ### Put the scanner on each worker's home screen (do this once per phone)
 
 Open **https://unlimitedapp.net** in the phone's browser, log in, then:
