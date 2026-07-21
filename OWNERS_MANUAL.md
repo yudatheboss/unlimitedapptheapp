@@ -269,6 +269,23 @@ separate time clock; the scans *are* the timesheet. ⚠️ **Anyone who never sc
 - **Watch the business:** Dashboard. Click any number to drill in; click any
   employee for their scan-by-scan day.
 
+### Sticker prints are logged — recovering a ruined roll
+
+Every sticker run is recorded: when, who, which batch and model, how many, and
+the first and last serial it covered. Open a batch (**Inventory → Intake →** the
+batch name) and the **Sticker prints** card lists them newest first.
+
+If a roll jams, smears, or the printer eats half of it, hit **Open again** (paper)
+or **⬇ .zpl again** (Zebra) on that run. It regenerates the *identical* set —
+same machines, same codes. A serial is created once when the machine is entered
+and never changes, so a reprint is a true replacement, never a duplicate. Two
+stickers with the same code are the same machine; scanning either does the same
+thing.
+
+The serial range is also how you check a roll by eye: if the run says
+`S3-ECAM46860S-0001 → 0250` and the last sticker in your hand reads 0187, you
+know exactly where it stopped.
+
 ### Batches — trucks, existing stock, and returns
 
 Everything enters through **Inventory → Intake** as a *batch*. The **Type** picker

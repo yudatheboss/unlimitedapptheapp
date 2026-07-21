@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { SOURCE_KINDS } from "@/lib/types";
 import type { CatalogModel, Source } from "@/lib/types";
 import { Card, StateBadge, btnCls, btnSecondary, tdCls, thCls } from "@/components/ui";
+import { printRuns, reprintHref } from "@/lib/prints";
+import { fmtDateTime } from "@/lib/format";
 import { addUnitsAction } from "../actions";
 import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
 import StartStagePicker from "@/components/StartStagePicker";
@@ -45,6 +47,8 @@ export default async function SourceDetailPage({
     m.counts[r.state] = Number(r.n);
     m.total += Number(r.n);
   }
+
+  const runs = await printRuns(source!.id);
 
   return (
     <div className="flex flex-col gap-6">
@@ -87,6 +91,61 @@ export default async function SourceDetailPage({
         )}
       </Card>
       )}
+
+      <Card title="Sticker prints">
+        <p className="mb-3 text-sm text-slate-500">
+          Every sticker run for this batch. If a roll jams, smears, or the printer eats half of
+          it, reprint the exact same run from here — same machines, same codes. A serial is
+          generated once and never changes, so a reprint is a true replacement, not a duplicate.
+        </p>
+        {runs.length === 0 ? (
+          <p className="text-sm text-slate-500">Nothing printed for this batch yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200">
+                  <th className={thCls}>When</th>
+                  <th className={thCls}>What</th>
+                  <th className={`${thCls} text-right`}>Stickers</th>
+                  <th className={thCls}>Serial range</th>
+                  <th className={thCls}>By</th>
+                  <th className={`${thCls} text-right`}>Reprint</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.map((r) => (
+                  <tr key={r.id} className="border-b border-slate-100">
+                    <td className={`${tdCls} whitespace-nowrap text-xs`}>{fmtDateTime(r.printed_at)}</td>
+                    <td className={tdCls}>
+                      <span className="font-medium">
+                        {r.item_name ?? r.model_number ?? "All models"}
+                      </span>
+                      <span className="ml-1.5 rounded bg-slate-100 px-1.5 text-[10px] font-semibold uppercase text-slate-500">
+                        {r.format === "zpl" ? "Zebra" : "Paper"}
+                      </span>
+                      {r.page ? (
+                        <span className="ml-1 text-xs text-slate-400">page {r.page}</span>
+                      ) : null}
+                    </td>
+                    <td className={`${tdCls} text-right font-semibold`}>{r.unit_count}</td>
+                    <td className={`${tdCls} font-mono text-[11px] text-slate-500`}>
+                      {r.first_serial}
+                      {r.last_serial !== r.first_serial ? ` → ${r.last_serial}` : ""}
+                    </td>
+                    <td className={`${tdCls} text-xs text-slate-500`}>{r.printed_by_name ?? "—"}</td>
+                    <td className={`${tdCls} text-right`}>
+                      <a href={reprintHref(r)} className="text-xs font-medium text-sky-700 hover:underline">
+                        {r.format === "zpl" ? "⬇ .zpl again" : "Open again"}
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <Card title="Machines in this batch">
         <table className="w-full">

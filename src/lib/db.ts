@@ -133,6 +133,22 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       set_by INTEGER REFERENCES employees(id),
       set_at TEXT NOT NULL,
       PRIMARY KEY (model_number, effective_from)`),
+    // Every sticker run that left the building, so a ruined roll can be
+    // reproduced exactly. The query is stored rather than thousands of serials;
+    // it regenerates the identical set, and first/last serial prove it did.
+    t("print_runs", `
+      __ID__,
+      source_id INTEGER NOT NULL REFERENCES sources(id),
+      model_number TEXT,
+      format TEXT NOT NULL DEFAULT 'sheet' CHECK (format IN ('sheet','zpl')),
+      since TEXT,
+      all_units INTEGER NOT NULL DEFAULT 0,
+      page INTEGER,
+      unit_count INTEGER NOT NULL DEFAULT 0,
+      first_serial TEXT,
+      last_serial TEXT,
+      printed_by INTEGER REFERENCES employees(id),
+      printed_at TEXT NOT NULL`),
     // Password reset links. Only the SHA-256 of the token is stored, so a copy
     // of this table cannot be used to take over an account.
     t("password_resets", `

@@ -135,6 +135,8 @@ entered_by → employees(id), is_demo, created_at
 ### sessions / settings / trash_reasons
 ```
 catalog_prices: (model_number, effective_from) PK, price, set_by, set_at
+print_runs:     id PK, source_id, model_number, format, since, all_units, page,
+                unit_count, first_serial, last_serial, printed_by, printed_at
 sessions:       token PK, employee_id, created_at, expires_at   (30-day cookie)
 password_resets: token_hash PK (sha256), employee_id, created_at, expires_at, used_at
 settings:       key PK, value                                    (demo seed flag)
@@ -171,6 +173,7 @@ also run manually against production and inspected before deploying.
 | v10 | `units.condition` + `catalog.price_new`; condition chosen per shipment at intake |
 | v11 | `catalog_prices` — the price timeline (model, effective_from, price) |
 | v12 | `sources.kind` — shipment / existing / returns; existing rows backfilled from `track` |
+| v13 | `print_runs` — a log of every sticker run, for reprint and audit |
 
 ---
 
@@ -228,7 +231,12 @@ These are the things that must stay true. Breaking one is a bug.
 19. **Verify-only mode is read-only by construction.** `/api/verify` performs
     SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
     fresh stickers cannot advance a unit or distort hours/leaderboards.
-20. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+20. **A serial is generated once and never changes.** Reprinting is therefore
+    always safe: the same run regenerates the same codes, so a replacement
+    sticker is the same machine, not a duplicate. `print_runs` stores the query
+    (source, model, since/all, page) rather than the serial list, and the
+    recorded first/last serial confirms a reprint covers the same set.
+21. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
     an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 
 ---

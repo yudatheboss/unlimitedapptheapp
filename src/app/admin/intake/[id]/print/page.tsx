@@ -90,7 +90,15 @@ export default async function PrintPage({
       <div className="no-print mb-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <div className="flex flex-wrap items-center gap-3">
           <Link href={`/admin/intake/${source!.id}`} className={btnSecondary}>← Back</Link>
-          <PrintButton className={btnCls} />
+          <PrintButton
+            className={btnCls}
+            sourceId={source!.id}
+            modelNumber={model ?? null}
+            since={batchOnly ? since! : null}
+            all={!batchOnly}
+            page={pageCount > 1 ? current : null}
+            serials={units.map((u) => u.serial)}
+          />
           <a href={zplHref} className={btnSecondary}>⬇ Zebra file (.zpl)</a>
           <span className="text-sm text-slate-600">
             {total} sticker{total === 1 ? "" : "s"} ·{" "}

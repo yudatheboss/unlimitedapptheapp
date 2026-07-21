@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireView } from "@/lib/auth";
+import { logPrintRun } from "@/lib/prints";
 import { db } from "@/lib/db";
 
 /**
@@ -19,7 +20,7 @@ function zplSafe(s: string, max = 40): string {
 }
 
 export async function GET(req: NextRequest) {
-  await requireView();
+  const user = await requireView();
 
   const p = req.nextUrl.searchParams;
   const sourceId = Number(p.get("source"));
@@ -68,6 +69,16 @@ export async function GET(req: NextRequest) {
       `^FO${textX},124^A0N,17,17^FD${u.serial}^FS`,
       "^XZ",
     ].join("\n");
+  });
+
+  await logPrintRun({
+    sourceId,
+    modelNumber: model,
+    format: "zpl",
+    since: since && !all ? since : null,
+    all: Boolean(all),
+    serials: units.map((u) => u.serial),
+    printedBy: user.id,
   });
 
   const filename = `${source.name.replace(/[^A-Za-z0-9]+/g, "-")}${model ? "-" + model : ""}-${units.length}labels.zpl`;
