@@ -5,8 +5,7 @@ import { SOURCE_KINDS, type CatalogModel } from "@/lib/types";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
-import StartStagePicker from "@/components/StartStagePicker";
-import ConditionPicker from "@/components/ConditionPicker";
+import BatchOptions from "@/components/BatchOptions";
 import { createShipmentAction } from "./actions";
 import { fmtDateTime } from "@/lib/format";
 
@@ -82,8 +81,7 @@ export default async function IntakePage({
                 </div>
                 <ModelQuantityGrid catalog={catalog} />
               </div>
-              <StartStagePicker />
-              <ConditionPicker />
+              <BatchOptions />
               <div>
                 <button className={btnCls}>Create batch &amp; print stickers</button>
               </div>

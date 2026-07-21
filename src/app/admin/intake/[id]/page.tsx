@@ -9,8 +9,7 @@ import { printRuns, reprintHref } from "@/lib/prints";
 import { fmtDateTime } from "@/lib/format";
 import { addUnitsAction } from "../actions";
 import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
-import StartStagePicker from "@/components/StartStagePicker";
-import ConditionPicker from "@/components/ConditionPicker";
+import BatchOptions from "@/components/BatchOptions";
 
 export const dynamic = "force-dynamic";
 
@@ -81,8 +80,7 @@ export default async function SourceDetailPage({
             <input type="hidden" name="source_id" value={source!.id} />
             <ModelQuantityGrid catalog={catalog} />
             <div className="mt-4">
-              <StartStagePicker />
-              <ConditionPicker />
+              <BatchOptions />
             </div>
             <div className="mt-4">
               <button className={btnCls}>Add machines &amp; print stickers</button>

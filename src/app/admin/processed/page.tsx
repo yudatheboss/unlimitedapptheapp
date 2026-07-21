@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 const STAGE_INFO: Record<string, { title: string }> = {
   REPAIRED: { title: "Tested" },
   CLEANED: { title: "Cleaned" },
+  NEW: { title: "New checked in" },
   FULFILLED: { title: "Fulfilled" },
   TRASH: { title: "Thrown out" },
 };
@@ -205,13 +206,14 @@ export default async function ProcessedPage({
                 <th className={thCls}>Item</th>
                 <th className={`${thCls} text-center`}>Tested</th>
                 <th className={`${thCls} text-center`}>Cleaned</th>
+                <th className={`${thCls} text-center`}>New</th>
                 <th className={`${thCls} text-center`}>Fulfilled</th>
                 <th className={`${thCls} text-center`}>Thrown out</th>
               </tr>
             </thead>
             <tbody>
               {processed.perModel.length === 0 && (
-                <tr><td colSpan={5} className={tdCls}>No scans in this period.</td></tr>
+                <tr><td colSpan={6} className={tdCls}>No scans in this period.</td></tr>
               )}
               {processed.perModel.map((m) => (
                 <tr key={m.model} className="border-b border-slate-100">
@@ -221,6 +223,7 @@ export default async function ProcessedPage({
                   </td>
                   <td className={`${tdCls} text-center`}>{m.REPAIRED}</td>
                   <td className={`${tdCls} text-center`}>{m.CLEANED}</td>
+                  <td className={`${tdCls} text-center`}>{m.NEW}</td>
                   <td className={`${tdCls} text-center`}>{m.FULFILLED}</td>
                   <td className={`${tdCls} text-center`}>{m.TRASH}</td>
                 </tr>

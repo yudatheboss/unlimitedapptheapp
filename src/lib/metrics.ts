@@ -37,15 +37,15 @@ export async function scansInRange(start: string, end: string, acceptedOnly = tr
 
 /** Items processed: counts of accepted scans by stage, total and per model name. */
 export function itemsProcessed(scans: ScanJoined[]) {
-  const stages = ["REPAIRED", "CLEANED", "FULFILLED", "TRASH"] as const;
-  const byStage: Record<string, number> = { REPAIRED: 0, CLEANED: 0, FULFILLED: 0, TRASH: 0 };
-  const perModel = new Map<string, { itemName: string; model: string; REPAIRED: number; CLEANED: number; FULFILLED: number; TRASH: number }>();
+  const stages = ["REPAIRED", "CLEANED", "NEW", "FULFILLED", "TRASH"] as const;
+  const byStage: Record<string, number> = { REPAIRED: 0, CLEANED: 0, NEW: 0, FULFILLED: 0, TRASH: 0 };
+  const perModel = new Map<string, { itemName: string; model: string; REPAIRED: number; CLEANED: number; NEW: number; FULFILLED: number; TRASH: number }>();
   for (const s of scans) {
     if (!s.to_state || !stages.includes(s.to_state as (typeof stages)[number])) continue;
     byStage[s.to_state] += 1;
     const key = s.model_number ?? "?";
     if (!perModel.has(key)) {
-      perModel.set(key, { itemName: s.item_name ?? key, model: key, REPAIRED: 0, CLEANED: 0, FULFILLED: 0, TRASH: 0 });
+      perModel.set(key, { itemName: s.item_name ?? key, model: key, REPAIRED: 0, CLEANED: 0, NEW: 0, FULFILLED: 0, TRASH: 0 });
     }
     const row = perModel.get(key)! as unknown as Record<string, number>;
     row[s.to_state] = (row[s.to_state] ?? 0) + 1;
@@ -68,7 +68,7 @@ export function itemsProcessed(scans: ScanJoined[]) {
 const BREAK_MS = 60 * 60 * 1000;
 
 export function stageAverages(scans: ScanJoined[]) {
-  const stages = ["REPAIRED", "CLEANED", "FULFILLED"] as const;
+  const stages = ["REPAIRED", "CLEANED", "NEW", "FULFILLED"] as const;
   type Stage = (typeof stages)[number];
 
   // stage → employee → day → the times they scanned
@@ -80,7 +80,7 @@ export function stageAverages(scans: ScanJoined[]) {
     runs.get(key)!.push(+new Date(s.scanned_at));
   }
 
-  const gaps: Record<Stage, number[]> = { REPAIRED: [], CLEANED: [], FULFILLED: [] };
+  const gaps: Record<Stage, number[]> = { REPAIRED: [], CLEANED: [], NEW: [], FULFILLED: [] };
   for (const [key, times] of runs) {
     const stage = key.split("|")[0] as Stage;
     times.sort((a, b) => a - b);
@@ -91,12 +91,15 @@ export function stageAverages(scans: ScanJoined[]) {
   }
 
   const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+  // Checking new stock in is the tester's other job, so it counts toward the
+  // same "time to repair" pace rather than vanishing.
+  const repair = [...gaps.REPAIRED, ...gaps.NEW];
   return {
-    repairMs: avg(gaps.REPAIRED),
+    repairMs: avg(repair),
     cleanMs: avg(gaps.CLEANED),
     shipMs: avg(gaps.FULFILLED),
     samples: {
-      repair: gaps.REPAIRED.length,
+      repair: repair.length,
       clean: gaps.CLEANED.length,
       ship: gaps.FULFILLED.length,
     },
@@ -389,7 +392,7 @@ export async function dailySeries(nDays: number) {
     const i = index.get(dayKey(s.scanned_at));
     if (i === undefined) continue;
     const row = days[i];
-    if (s.to_state === "REPAIRED") row.tested += 1;
+    if (s.to_state === "REPAIRED" || s.to_state === "NEW") row.tested += 1;
     else if (s.to_state === "CLEANED") row.cleaned += 1;
     else if (s.to_state === "FULFILLED") {
       row.packed += 1;
@@ -432,7 +435,7 @@ export async function hourlySeriesToday() {
     const h = new Date(s.scanned_at).getHours() - minH;
     const row = hours[h];
     if (!row) continue;
-    if (s.to_state === "REPAIRED") row.tested += 1;
+    if (s.to_state === "REPAIRED" || s.to_state === "NEW") row.tested += 1;
     else if (s.to_state === "CLEANED") row.cleaned += 1;
     else if (s.to_state === "FULFILLED") {
       row.packed += 1;

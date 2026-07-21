@@ -11,18 +11,28 @@ import type {
 
 /**
  * The one-way flowchart. Every scan is validated here, inside a transaction.
- * UNPROCESSED -> REPAIRED   (tester)
- * REPAIRED -> CLEANED    (cleaner)
- * CLEANED  -> FULFILLED  (fulfiller)
- * UNPROCESSED/REPAIRED -> TRASH (tester or returns staff, reason required)
- * CLEANED  -> BUYER      (admin bulk move only — not via scanner)
+ * Refurbished — the normal track:
+ *   UNPROCESSED -> REPAIRED   (tester)
+ *   REPAIRED -> CLEANED       (cleaner)
+ *   CLEANED  -> FULFILLED     (fulfiller)
+ *
+ * New in box — its own two-step track. It is never repaired and never cleaned,
+ * so it never enters those buckets and nobody is credited for that work:
+ *   UNPROCESSED -> NEW        (tester)
+ *   NEW -> FULFILLED          (fulfiller)
+ *
+ * Either track:
+ *   UNPROCESSED/REPAIRED/NEW -> TRASH  (tester or returns staff, reason required)
+ *   CLEANED/NEW -> BUYER               (admin bulk move only — not via scanner)
  * Returns units run the identical chart, worked only by the returns station.
  */
 
+/** How far along a unit is. NEW sits where CLEANED does: ready to leave. */
 const STATE_ORDER: Record<UnitState, number> = {
   UNPROCESSED: 1,
   REPAIRED: 2,
   CLEANED: 3,
+  NEW: 3,
   TRASH: 4,
   FULFILLED: 4,
   BUYER: 4,
@@ -109,7 +119,7 @@ export async function processScan(
       if (station !== "tester" && station !== "returns") {
         return reject("TRASH_NOT_ALLOWED", "Only repair / returns staff can trash units.");
       }
-      if (unit.state !== "UNPROCESSED" && unit.state !== "REPAIRED") {
+      if (unit.state !== "UNPROCESSED" && unit.state !== "REPAIRED" && unit.state !== "NEW") {
         return reject(
           "ALREADY_PAST",
           `This item is already ${unit.state}. It cannot be trashed from there.`
@@ -134,11 +144,20 @@ export async function processScan(
       };
     }
 
+    // New-in-box stock runs the short track and never gets repaired or cleaned.
+    const isNew = unit.condition === "NEW";
+
     // Determine this station's target transition.
     let target: UnitState | null = null;
     if (station === "tester") {
-      if (unit.state === "UNPROCESSED") target = "REPAIRED";
+      if (unit.state === "UNPROCESSED") target = isNew ? "NEW" : "REPAIRED";
     } else if (station === "cleaner") {
+      if (isNew) {
+        return reject(
+          "NOT_READY",
+          `${itemName} is new in box — it doesn't get cleaned. Send it to shipping.`
+        );
+      }
       if (unit.state === "REPAIRED") target = "CLEANED";
       else if (unit.state === "UNPROCESSED") {
         // Machines that don't need testing are entered at a later stage during
@@ -149,17 +168,17 @@ export async function processScan(
         );
       }
     } else if (station === "fulfiller") {
-      if (unit.state === "CLEANED") target = "FULFILLED";
+      if (unit.state === "CLEANED" || unit.state === "NEW") target = "FULFILLED";
     } else if (station === "returns") {
-      if (unit.state === "UNPROCESSED") target = "REPAIRED";
+      if (unit.state === "UNPROCESSED") target = isNew ? "NEW" : "REPAIRED";
       else if (unit.state === "REPAIRED") target = "CLEANED";
-      else if (unit.state === "CLEANED") target = "FULFILLED";
+      else if (unit.state === "CLEANED" || unit.state === "NEW") target = "FULFILLED";
     }
 
     if (!target) {
       // Distinguish "already past your stage" from "not there yet".
       const stageOf: Record<Station, UnitState> = {
-        tester: "REPAIRED",
+        tester: isNew ? "NEW" : "REPAIRED",
         cleaner: "CLEANED",
         fulfiller: "FULFILLED",
         returns: "FULFILLED",
@@ -169,6 +188,7 @@ export async function processScan(
         const sectionHint: Partial<Record<UnitState, string>> = {
           REPAIRED: "Move it to the clean section.",
           CLEANED: "Move it to the clean section.",
+          NEW: "It's new stock — move it to shipping.",
           FULFILLED: "It already shipped.",
           TRASH: "It is in the trash.",
           BUYER: "It was sold to a client.",
@@ -283,14 +303,16 @@ export async function bulkMoveToBuyer(
   const conn = await db();
   let moved = 0;
   await conn.tx(async (c) => {
-    const units = await c.all<{ serial: string }>(
-      `SELECT serial FROM units WHERE state = 'CLEANED' AND model_number = ? AND track = 'main'
-       ORDER BY created_at LIMIT ?`,
+    // Anything ready to leave: cleaned refurbs and new-in-box stock alike.
+    const units = await c.all<{ serial: string; state: string }>(
+      `SELECT serial, state FROM units
+        WHERE state IN ('CLEANED','NEW') AND model_number = ? AND track = 'main'
+        ORDER BY created_at LIMIT ?`,
       [modelNumber, quantity]
     );
     for (const u of units) {
       await c.run("UPDATE units SET state = 'BUYER', buyer_id = ? WHERE serial = ?", [buyerId, u.serial]);
-      await logScan(c, u.serial, modelNumber, admin.id, "CLEANED", "BUYER", true, `Bulk move to client #${buyerId}`, null, movedAt);
+      await logScan(c, u.serial, modelNumber, admin.id, u.state, "BUYER", true, `Bulk move to client #${buyerId}`, null, movedAt);
       moved++;
     }
     if (moved > 0) {

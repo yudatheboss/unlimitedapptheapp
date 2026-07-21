@@ -21,7 +21,7 @@ export default async function ClientsPage({
   const cleanedByModel = await conn.all<{ model_number: string; item_name: string | null; avg_price: number; n: number }>(
     `SELECT u.model_number, c.item_name, COALESCE(c.avg_price, 0) AS avg_price, COUNT(*) AS n
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-     WHERE u.state = 'CLEANED' AND u.track = 'main'
+     WHERE u.state IN ('CLEANED','NEW') AND u.track = 'main'
      GROUP BY u.model_number, c.item_name, c.avg_price ORDER BY n DESC`
   );
   const moves = await conn.all<{

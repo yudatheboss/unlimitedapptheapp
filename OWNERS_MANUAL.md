@@ -330,10 +330,26 @@ Settings → Site settings → Camera.
   **once** and expires in **one hour**, and using it signs you out everywhere
   else. Requires `RESEND_API_KEY` to be set (§3).
 
-### Refurbished vs new
+### Refurbished vs new — two separate tracks
 
 Everything through this building is **refurbished** — that is the default and it
 is already selected. You never have to think about it.
+
+**Refurbished** runs the full chart: Unprocessed → Repaired → Cleaned → Fulfilled.
+
+**New in box** runs its own two steps: **Unprocessed → New → Fulfilled.** New
+stock is never repaired and never cleaned, so:
+
+- Picking *New in box* at intake **greys out the starting-stage choice** —
+  "already tested" and "already cleaned" mean nothing for a sealed box, so the
+  system doesn't offer them. New stock always starts Unprocessed.
+- The tester scans it once to check it in; it becomes **New**. The packer ships
+  it from there. A cleaner who scans it is told *"it's new in box — it doesn't
+  get cleaned. Send it to shipping."*
+- Inventory counts **New in box** as its own number, never mixed into
+  Unprocessed, Repaired or Cleaned.
+- Checking new stock in still counts as work — it shows on the dashboard as
+  *New checked in* and feeds the tester's pace and leaderboard.
 
 When a batch genuinely arrives new in the box, pick **New in box** on the intake
 screen, right under the starting-stage choice. It applies to that batch. Those

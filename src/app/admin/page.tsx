@@ -49,7 +49,7 @@ export default async function DashboardPage({
   const trashedAllTime = [...losses.values()].reduce((a, l) => a + l.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
   const handled =
-    processed.byStage.REPAIRED + processed.byStage.CLEANED +
+    processed.byStage.REPAIRED + processed.byStage.CLEANED + processed.byStage.NEW +
     processed.byStage.FULFILLED + processed.byStage.TRASH;
 
   const days = period === "day" ? 1 : period === "week" ? 7 : 30;
@@ -57,6 +57,7 @@ export default async function DashboardPage({
 
   const stageStats = [
     { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested },
+    { label: "New checked in", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8" },
     { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned },
     { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed },
     { label: "Units thrown out", value: String(processed.byStage.TRASH), href: "/admin/losses", dot: DARK_DOTS.trashed },
@@ -94,7 +95,7 @@ export default async function DashboardPage({
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-white/10 sm:grid-cols-4">
+        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-white/10 sm:grid-cols-5">
           {stageStats.map((s) => (
             <Link
               key={s.label}

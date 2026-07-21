@@ -85,7 +85,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       source_id INTEGER NOT NULL REFERENCES sources(id),
       track TEXT NOT NULL DEFAULT 'main' CHECK (track IN ('main','returns')),
       state TEXT NOT NULL DEFAULT 'UNPROCESSED'
-        CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER')),
+        CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW','TRASH','FULFILLED','BUYER')),
       buyer_id INTEGER REFERENCES buyers(id),
       untested_at TEXT,
       sold_price DOUBLE PRECISION,
@@ -238,6 +238,19 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE catalog ADD COLUMN price_new DOUBLE PRECISION");
   } catch {
     // column already exists — nothing to do
+  }
+
+  // v14: new-in-box stock runs a two-step track of its own — UNPROCESSED → NEW
+  // → FULFILLED. It is never repaired or cleaned, so it must not sit in those
+  // buckets or be counted as that work.
+  try {
+    await c.run("ALTER TABLE units DROP CONSTRAINT units_state_check");
+    await c.run(
+      `ALTER TABLE units ADD CONSTRAINT units_state_check
+       CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW','TRASH','FULFILLED','BUYER'))`
+    );
+  } catch {
+    // SQLite (can't alter CHECK) or already migrated
   }
 
   // v12: where a batch came from. Machines already sitting in the building are

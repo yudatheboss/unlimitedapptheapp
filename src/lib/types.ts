@@ -9,6 +9,8 @@ export type UnitState =
   | "UNPROCESSED"
   | "REPAIRED"
   | "CLEANED"
+  /** New in box: skips repair and cleaning, ready to ship as-is. */
+  | "NEW"
   | "TRASH"
   | "FULFILLED"
   | "BUYER";
@@ -39,7 +41,7 @@ export const CONDITIONS = [
   {
     value: "NEW",
     label: "New in box",
-    hint: "Sold as new, never used. Only for stock that genuinely arrives new.",
+    hint: "Never used, sold in its box. Runs its own two-step track: unprocessed → new → shipped.",
   },
 ] as const;
 

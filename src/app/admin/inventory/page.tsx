@@ -11,7 +11,7 @@ import InventoryChart from "./InventoryChart";
 export const dynamic = "force-dynamic";
 
 /** Still in the warehouse — this is "what do I actually have". */
-const IN_BUILDING = ["UNPROCESSED", "REPAIRED", "CLEANED"] as const;
+const IN_BUILDING = ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW"] as const;
 /** Already gone — historical, kept for the record. */
 const LEFT_BUILDING = ["FULFILLED", "BUYER", "TRASH"] as const;
 
@@ -19,6 +19,7 @@ const BLURB: Record<string, string> = {
   UNPROCESSED: "no work done yet",
   REPAIRED: "ready to clean",
   CLEANED: "ready to sell",
+  NEW: "new in box, ready to sell",
   FULFILLED: "shipped to customers",
   BUYER: "sold to clients",
   TRASH: "written off",
@@ -93,7 +94,7 @@ export default async function InventoryPage({
             </div>
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {IN_BUILDING.map((st) => (
             <div key={st} className="rounded-xl border border-slate-200 p-3">
               <StateBadge state={st} />
