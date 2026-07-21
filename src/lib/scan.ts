@@ -362,7 +362,11 @@ export async function bulkMoveToBuyer(
 }
 
 /** A customer return arrives: the unit re-enters the RETURNS track at Untested. */
-export async function intakeReturn(rawSerial: string, admin: Employee): Promise<ScanResult> {
+export async function intakeReturn(
+  rawSerial: string,
+  admin: Employee,
+  reason: string | null = null
+): Promise<ScanResult> {
   const serial = rawSerial.trim().toUpperCase();
   const conn = await db();
   const unit = await conn.get<Unit>("SELECT * FROM units WHERE serial = ?", [serial]);
@@ -374,14 +378,76 @@ export async function intakeReturn(rawSerial: string, admin: Employee): Promise<
     [unit.model_number]
   );
   const itemName = model?.item_name ?? unit.model_number;
+
+  // A return is something that left. Anything still in the building, already
+  // trashed, or already sitting in returns has not been sold and cannot come
+  // back — accepting those was how a unit could be booked as a loss twice.
+  if (unit.state !== "FULFILLED" && unit.state !== "BUYER") {
+    return {
+      accepted: false,
+      code: "NOT_READY",
+      serial,
+      itemName,
+      modelNumber: unit.model_number,
+      state: unit.state,
+      message:
+        unit.track === "returns"
+          ? `${itemName} is already in returns.`
+          : `${itemName} never left — it is ${unit.state}. Only shipped or sold machines can be returned.`,
+    };
+  }
+
+  // What this machine was sold for, so the same amount comes back off.
+  let refund = 0;
+  let soldAs: "customer" | "client" | "unsold" = "unsold";
+  if (unit.state === "FULFILLED") {
+    refund = Number(unit.sold_price ?? 0);
+    soldAs = "customer";
+  } else if (unit.state === "BUYER" && unit.buyer_id) {
+    const move = await conn.get<{ sale_price: number }>(
+      `SELECT sale_price FROM bulk_moves
+        WHERE buyer_id = ? AND model_number = ?
+        ORDER BY performed_at DESC LIMIT 1`,
+      [unit.buyer_id, unit.model_number]
+    );
+    refund = Number(move?.sale_price ?? 0);
+    soldAs = "client";
+  }
+
+  // Who actually worked on it. A machine coming back is the clearest signal
+  // there is about the person who passed it, so name them.
+  const lastBy = async (state: string) =>
+    (
+      await conn.get<{ employee_id: number }>(
+        `SELECT employee_id FROM scans
+          WHERE serial = ? AND accepted = 1 AND to_state = ?
+          ORDER BY scanned_at DESC LIMIT 1`,
+        [serial, state]
+      )
+    )?.employee_id ?? null;
+  const testedBy = (await lastBy("REPAIRED")) ?? (await lastBy("NEW"));
+  const cleanedBy = await lastBy("CLEANED");
+  const packedBy = await lastBy("FULFILLED");
+
   const from = unit.state;
+  const buyerId = unit.buyer_id;
   await conn.tx(async (c) => {
     await c.run(
-      `UPDATE units SET track = 'returns', state = 'UNPROCESSED', untested_at = ?, buyer_id = NULL WHERE serial = ?`,
+      `UPDATE units SET track = 'returns', state = 'UNPROCESSED', untested_at = ?,
+              buyer_id = NULL, sold_price = NULL WHERE serial = ?`,
       [nowIso(), serial]
+    );
+    await c.run(
+      `INSERT INTO returns
+         (serial, model_number, returned_at, logged_by, refund, sold_as, buyer_id,
+          tested_by, cleaned_by, packed_by, reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [serial, unit.model_number, nowIso(), admin.id, refund, soldAs, buyerId,
+       testedBy, cleanedBy, packedBy, reason]
     );
     await logScan(c, serial, unit.model_number, admin.id, from, "UNPROCESSED", true, `Return intake: ${itemName}`);
   });
+
   return {
     accepted: true,
     code: "MOVED",
@@ -390,6 +456,9 @@ export async function intakeReturn(rawSerial: string, admin: Employee): Promise<
     modelNumber: unit.model_number,
     fromState: from,
     toState: "UNPROCESSED",
-    message: `${itemName} added to Returns → Unprocessed.`,
+    message:
+      refund > 0
+        ? `${itemName} returned. $${refund.toFixed(2)} taken back off sales.`
+        : `${itemName} returned.`,
   };
 }

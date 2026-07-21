@@ -1,4 +1,4 @@
-import { db, nowIso } from "./db";
+import { db, nowIso, localDay } from "./db";
 
 /**
  * What a model sells for, and from when.
@@ -94,7 +94,7 @@ async function recomputeStamps(c: Runner, modelNumber: string) {
   const priceOnSaleDay = `(
     SELECT p.price FROM catalog_prices p
      WHERE p.model_number = units.model_number
-       AND p.effective_from <= substr(${SOLD_ON}, 1, 10)
+       AND p.effective_from <= ${localDay(SOLD_ON)}
      ORDER BY p.effective_from DESC LIMIT 1)`;
 
   const res = await c.run(
@@ -113,7 +113,7 @@ async function recomputeStamps(c: Runner, modelNumber: string) {
     `UPDATE units SET sold_price = ${earliest}
       WHERE model_number = ? AND state = 'FULFILLED'
         AND COALESCE(sold_price, 0) = 0
-        AND substr(${SOLD_ON}, 1, 10) < (
+        AND ${localDay(SOLD_ON)} < (
           SELECT MIN(p.effective_from) FROM catalog_prices p
            WHERE p.model_number = units.model_number)`,
     [modelNumber]
@@ -164,7 +164,7 @@ export interface SaleDayRow {
 export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
   const conn = await db();
   return conn.all<SaleDayRow>(
-    `SELECT substr(f.at, 1, 10) AS day,
+    `SELECT ${localDay('f.at')} AS day,
             u.model_number,
             c.item_name,
             COUNT(*) AS units,
@@ -174,7 +174,7 @@ export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
             CASE WHEN EXISTS (
               SELECT 1 FROM catalog_prices p
                WHERE p.model_number = u.model_number
-                 AND p.effective_from = substr(f.at, 1, 10)
+                 AND p.effective_from = ${localDay('f.at')}
             ) THEN 1 ELSE 0 END AS pinned
        FROM units u
        JOIN (SELECT serial, MAX(scanned_at) AS at FROM scans
@@ -182,7 +182,7 @@ export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
          ON f.serial = u.serial
        LEFT JOIN catalog c ON c.model_number = u.model_number
       WHERE u.state = 'FULFILLED'
-      GROUP BY substr(f.at, 1, 10), u.model_number, c.item_name
+      GROUP BY ${localDay('f.at')}, u.model_number, c.item_name
       ORDER BY day DESC, COUNT(*) DESC
       LIMIT ?`,
     [limitDays * 20]

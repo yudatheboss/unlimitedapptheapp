@@ -135,6 +135,8 @@ entered_by → employees(id), is_demo, created_at
 
 ### sessions / settings / trash_reasons
 ```
+returns:        id PK, serial, model_number, returned_at, logged_by, refund,
+                sold_as, buyer_id, tested_by, cleaned_by, packed_by, reason
 catalog_prices: (model_number, effective_from) PK, price, set_by, set_at
 print_runs:     id PK, source_id, model_number, format, since, all_units, page,
                 unit_count, first_serial, last_serial, printed_by, printed_at
@@ -177,6 +179,8 @@ also run manually against production and inspected before deploying.
 | v13 | `print_runs` — a log of every sticker run, for reprint and audit |
 | v14 | `units_state_check` widened with `NEW` — the new-in-box track |
 | v15 | `employees.stations` — comma-separated; `station` kept as the first of them |
+| v16 | `returns` — refund amount + who tested/cleaned/packed the machine |
+| v17 | state CHECK declared once and applied last; `TZ` pinned to America/New_York |
 
 ---
 

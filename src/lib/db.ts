@@ -26,6 +26,21 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
+/** The books run on East Coast time; timestamps are stored as UTC text. */
+export const BUSINESS_TZ = "America/New_York";
+
+/**
+ * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
+ * day. This has to agree with dayKey() in format.ts — if SQL groups by the UTC
+ * day while the dashboard groups by the local one, an evening sale is filed
+ * under a different day than the screen shows it on.
+ */
+export function localDay(col: string): string {
+  return process.env.DATABASE_URL
+    ? `to_char((${col})::timestamptz AT TIME ZONE '${BUSINESS_TZ}', 'YYYY-MM-DD')`
+    : `date(${col}, 'localtime')`; // sqlite sandbox only
+}
+
 // ---------------------------------------------------------------- schema ----
 
 const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
@@ -150,6 +165,26 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       last_serial TEXT,
       printed_by INTEGER REFERENCES employees(id),
       printed_at TEXT NOT NULL`),
+    // A machine that went out and came back.
+    //
+    // Records what the sale was worth so the money can be taken back off, and
+    // who last did each step, so returns can be read as a quality signal per
+    // person rather than a mystery.
+    t("returns", `
+      __ID__,
+      serial TEXT NOT NULL,
+      model_number TEXT,
+      returned_at TEXT NOT NULL,
+      logged_by INTEGER REFERENCES employees(id),
+      /* what came off the books: the customer sale, or this unit's share of a client move */
+      refund DOUBLE PRECISION NOT NULL DEFAULT 0,
+      sold_as TEXT NOT NULL DEFAULT 'customer' CHECK (sold_as IN ('customer','client','unsold')),
+      buyer_id INTEGER REFERENCES buyers(id),
+      /* who last performed each step on this machine before it shipped */
+      tested_by INTEGER REFERENCES employees(id),
+      cleaned_by INTEGER REFERENCES employees(id),
+      packed_by INTEGER REFERENCES employees(id),
+      reason TEXT`),
     // Password reset links. Only the SHA-256 of the token is stored, so a copy
     // of this table cannot be used to take over an account.
     t("password_resets", `
@@ -162,6 +197,8 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
 })();
 
 const INDEXES = [
+  "CREATE INDEX IF NOT EXISTS idx_returns_time ON returns(returned_at)",
+  "CREATE INDEX IF NOT EXISTS idx_returns_cleaner ON returns(cleaned_by)",
   "CREATE INDEX IF NOT EXISTS idx_resets_employee ON password_resets(employee_id, created_at)",
   "CREATE INDEX IF NOT EXISTS idx_units_state ON units(state, model_number)",
   "CREATE INDEX IF NOT EXISTS idx_units_source ON units(source_id)",

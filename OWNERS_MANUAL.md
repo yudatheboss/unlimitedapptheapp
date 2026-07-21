@@ -22,6 +22,10 @@ worked, employee profit, sales, and losses. Nothing is double-entered.
 
 ## 2. Your data — where it lives and why it's safe
 
+**All dates and times are East Coast.** The server runs in UTC; the app is pinned
+to `America/New_York`, so "today" on the dashboard is the warehouse's today, and
+a sale at 6pm files under that day rather than the next one.
+
 - **Database:** Supabase (hosted Postgres). Project **unlimited-appliances**,
   org **yudatheboss's Org**, region **us-east-1**.
   Dashboard: https://supabase.com/dashboard/project/aptndtjesdiaezxzeync
@@ -285,6 +289,27 @@ thing.
 The serial range is also how you check a roll by eye: if the run says
 `S3-ECAM46860S-0001 → 0250` and the last sticker in your hand reads 0187, you
 know exactly where it stopped.
+
+### Returns take the money back off, and say who passed the machine
+
+Scan a returned machine's serial on **Inventory → Returns**. Three things happen:
+
+1. It goes back into the returns flow to be re-done.
+2. **What it sold for comes off your sales** — the customer price it shipped at,
+   or its share of the client move. Finance shows *"$1,200 sold − $400 returned"*.
+3. The people who **tested, cleaned and packed** that exact machine are recorded.
+
+Finance then shows a **Returns** panel: who handled the machines that came back,
+how many they handled in total, and what share came back. Rate, not count — the
+busiest cleaner will always have the most returns, and the rate is what tells you
+whether someone is actually passing bad machines:
+
+    Carla   cleaner    2 of 4 handled = 50% came back    $400 off
+    Tess    technician 2 of 6 handled = 33% came back    $400 off
+
+Only machines that actually left can be returned. Scanning something still in
+the building is refused — that used to be accepted and could book the same loss
+twice.
 
 ### Batches — trucks, existing stock, and returns
 

@@ -213,6 +213,84 @@ export async function lossPerSource() {
   return perSource;
 }
 
+/**
+ * Money handed back for machines that came home, in a date range.
+ *
+ * A return is not a deleted sale — the sale happened. It is money off, booked
+ * on the day the machine came back, the same way a refund works on real books.
+ */
+export async function returnsInRange(start: string, end: string) {
+  const conn = await db();
+  const row = await conn.get<{ refund: number; units: number }>(
+    `SELECT COALESCE(SUM(refund), 0) AS refund, COUNT(*) AS units
+       FROM returns WHERE returned_at >= ? AND returned_at < ?`,
+    [start, end]
+  );
+  return { refund: Number(row?.refund ?? 0), units: Number(row?.units ?? 0) };
+}
+
+/**
+ * Returns laid against the people who handled the machine.
+ *
+ * If a cleaner's machines keep coming back, that is the number that says so.
+ */
+export interface ReturnBlameRow {
+  employee_id: number;
+  name: string;
+  station: string;
+  returns: number;
+  refund: number;
+}
+
+export async function returnsByPerson(start: string, end: string): Promise<ReturnBlameRow[]> {
+  const conn = await db();
+  const rows: ReturnBlameRow[] = [];
+  for (const [col, station] of [
+    ["cleaned_by", "cleaner"],
+    ["tested_by", "tester"],
+    ["packed_by", "fulfiller"],
+  ] as const) {
+    const found = await conn.all<{ employee_id: number; name: string; returns: number; refund: number }>(
+      `SELECT r.${col} AS employee_id, e.name,
+              COUNT(*) AS returns, COALESCE(SUM(r.refund), 0) AS refund
+         FROM returns r JOIN employees e ON e.id = r.${col}
+        WHERE r.${col} IS NOT NULL AND r.returned_at >= ? AND r.returned_at < ?
+        GROUP BY r.${col}, e.name`,
+      [start, end]
+    );
+    for (const f of found) {
+      rows.push({ ...f, station, returns: Number(f.returns), refund: Number(f.refund) });
+    }
+  }
+  return rows.sort((a, b) => b.returns - a.returns);
+}
+
+/**
+ * How often a person's work comes back, as a share of what they handled.
+ * A raw count punishes whoever does the most; this does not.
+ */
+export async function returnRateByPerson(start: string, end: string) {
+  const conn = await db();
+  const blame = await returnsByPerson(start, end);
+  const out: (ReturnBlameRow & { handled: number; rate: number })[] = [];
+  const stateFor: Record<string, string> = {
+    cleaner: "CLEANED",
+    tester: "REPAIRED",
+    fulfiller: "FULFILLED",
+  };
+  for (const b of blame) {
+    const h = await conn.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM scans
+        WHERE employee_id = ? AND accepted = 1 AND to_state = ?
+          AND scanned_at >= ? AND scanned_at < ?`,
+      [b.employee_id, stateFor[b.station], start, end]
+    );
+    const handled = Number(h?.n ?? 0);
+    out.push({ ...b, handled, rate: handled > 0 ? b.returns / handled : 0 });
+  }
+  return out.sort((a, b) => b.rate - a.rate);
+}
+
 /** Revenue from bulk moves to clients (consignment + outright) in a date range. */
 export async function clientRevenueInRange(start: string, end: string) {
   const conn = await db();

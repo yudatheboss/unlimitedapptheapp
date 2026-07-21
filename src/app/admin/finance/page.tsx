@@ -5,6 +5,7 @@ import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
 import { dayKey, money, money2, periodRange, todayKey, type Period } from "@/lib/format";
 import {
   clientRevenueInRange, expensesByCategory, moneySeries, moneyMade, scansInRange,
+  returnsInRange, returnRateByPerson,
 } from "@/lib/metrics";
 import { Card, PeriodToggle, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import FinanceChart from "./FinanceChart";
@@ -27,7 +28,10 @@ export default async function FinancePage({
   // Revenue = machines shipped to customers + machines moved to clients.
   const shipped = moneyMade(await scansInRange(range.start, range.end));
   const clientSales = await clientRevenueInRange(range.start, range.end);
-  const revenue = shipped.total + clientSales.revenue;
+  // Machines that came back take their sale price off again.
+  const returned = await returnsInRange(range.start, range.end);
+  const gross = shipped.total + clientSales.revenue;
+  const revenue = gross - returned.refund;
 
   const startDay = dayKey(range.start);
   const endDay = todayKey();
@@ -46,6 +50,7 @@ export default async function FinancePage({
     filtered ? [filtered] : []
   );
   const maxCat = categories[0]?.total ?? 0;
+  const blame = returned.units > 0 ? await returnRateByPerson(range.start, range.end) : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -63,7 +68,11 @@ export default async function FinancePage({
         <Stat
           label={`Revenue — ${range.label.toLowerCase()}`}
           value={money(revenue)}
-          sub={`${shipped.units + clientSales.units} machines`}
+          sub={
+            returned.refund > 0
+              ? `${money(gross)} sold − ${money(returned.refund)} returned`
+              : `${shipped.units + clientSales.units} machines`
+          }
         />
         <Stat label="Shipped to customers" value={money(shipped.total)} sub={`${shipped.units} machines`} />
         <Stat label="Sold to clients" value={money(clientSales.revenue)} sub={`${clientSales.units} machines`} />
@@ -75,6 +84,52 @@ export default async function FinancePage({
           <div className="mt-0.5 text-xs text-slate-500">revenue − {money(totalExpenses)} expenses</div>
         </div>
       </div>
+
+      {returned.units > 0 && (
+        <Card title={`Returns — ${range.label.toLowerCase()}`}>
+          <p className="mb-3 text-sm text-slate-500">
+            {returned.units} machine{returned.units === 1 ? "" : "s"} came back, taking{" "}
+            <span className="font-semibold text-red-700">{money(returned.refund)}</span> back off
+            sales. A machine coming back is the clearest signal there is about whoever passed it —
+            the rate matters more than the count, since the busiest person will always have the most.
+          </p>
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className={thCls}>Person</th>
+                <th className={thCls}>Step</th>
+                <th className={`${thCls} text-right`}>Returns</th>
+                <th className={`${thCls} text-right`}>Handled</th>
+                <th className={`${thCls} text-right`}>Came back</th>
+                <th className={`${thCls} text-right`}>Money off</th>
+              </tr>
+            </thead>
+            <tbody>
+              {blame.length === 0 && (
+                <tr><td colSpan={6} className={tdCls}>Nobody on record for these machines.</td></tr>
+              )}
+              {blame.map((b) => (
+                <tr key={`${b.employee_id}-${b.station}`} className="border-b border-slate-100">
+                  <td className={tdCls}>
+                    <Link href={`/admin/employees/${b.employee_id}`} className="text-sky-700 hover:underline">
+                      {b.name}
+                    </Link>
+                  </td>
+                  <td className={`${tdCls} text-slate-500`}>
+                    {b.station === "cleaner" ? "cleaned it" : b.station === "tester" ? "tested it" : "shipped it"}
+                  </td>
+                  <td className={`${tdCls} text-right font-semibold`}>{b.returns}</td>
+                  <td className={`${tdCls} text-right text-slate-500`}>{b.handled || "—"}</td>
+                  <td className={`${tdCls} text-right font-semibold ${b.rate >= 0.1 ? "text-red-700" : "text-slate-700"}`}>
+                    {b.handled ? (b.rate * 100).toFixed(1) + "%" : "—"}
+                  </td>
+                  <td className={`${tdCls} text-right`}>{money2(b.refund)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="Revenue vs expenses" className="lg:col-span-2">
