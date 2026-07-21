@@ -269,6 +269,33 @@ separate time clock; the scans *are* the timesheet. ⚠️ **Anyone who never sc
 - **Watch the business:** Dashboard. Click any number to drill in; click any
   employee for their scan-by-scan day.
 
+### Put the scanner on each worker's home screen (do this once per phone)
+
+Open **https://unlimitedapp.net** in the phone's browser, log in, then:
+
+- **iPhone:** Share button → *Add to Home Screen*.
+- **Android:** the ⋮ menu → *Install app* / *Add to Home screen*.
+
+This matters for more than convenience. **iPhones only remember camera
+permission for an installed app.** Used as a normal Safari tab, iOS asks for the
+camera again every visit — there is no setting in the app that can change that.
+Installed, it asks once, ever. The camera then opens by itself when the scanner
+loads; nobody taps anything.
+
+If someone taps *Don't Allow* by accident: iPhone → Settings → Apps → Safari →
+Camera → Allow, then reinstall from the home screen. Android → Chrome → ⋮ →
+Settings → Site settings → Camera.
+
+### Forgotten passwords
+
+- **A worker forgets theirs:** any admin sets a new one from **Team** → the
+  employee → *Set new password*. Fastest route, and most workers have no email
+  on file anyway.
+- **You forget yours:** *Forgot your password?* on the login screen. Enter your
+  username or email and a link arrives at the address on your account. It works
+  **once** and expires in **one hour**, and using it signs you out everywhere
+  else. Requires `RESEND_API_KEY` to be set (§3).
+
 ### Updating prices — re-uploading the master list
 
 The master sheet is meant to be uploaded over and over as prices get filled in.

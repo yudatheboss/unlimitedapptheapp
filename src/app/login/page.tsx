@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { loginAction } from "./actions";
 
@@ -55,6 +56,9 @@ export default async function LoginPage({
           >
             Log in
           </button>
+          <Link href="/forgot" className="text-center text-sm text-sky-700 hover:underline">
+            Forgot your password?
+          </Link>
         </form>
       </div>
     </div>

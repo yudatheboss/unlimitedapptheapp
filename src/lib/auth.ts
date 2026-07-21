@@ -89,3 +89,73 @@ export async function requireView(): Promise<Employee> {
 export function canWrite(user: Employee): boolean {
   return user.role === "admin";
 }
+
+// ------------------------------------------------------ password resets ----
+
+const RESET_MINUTES = 60;
+/** Most reset links one account may be issued per hour, to stop mail flooding. */
+const RESET_MAX_PER_HOUR = 5;
+
+export const MIN_PASSWORD_LENGTH = 8;
+
+function hashToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Issue a reset link for an employee. Returns the raw token — it is never
+ * stored, so this is the only moment it exists outside the email.
+ * Returns null when the account has already been sent too many links this hour.
+ */
+export async function createResetToken(employeeId: number): Promise<string | null> {
+  const conn = await db();
+  const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+  const recent = await conn.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM password_resets WHERE employee_id = ? AND created_at > ?",
+    [employeeId, hourAgo]
+  );
+  if (Number(recent?.n ?? 0) >= RESET_MAX_PER_HOUR) return null;
+
+  // Any earlier link becomes dead the moment a new one is issued.
+  await conn.run(
+    "UPDATE password_resets SET used_at = ? WHERE employee_id = ? AND used_at IS NULL",
+    [nowIso(), employeeId]
+  );
+
+  const token = crypto.randomBytes(32).toString("base64url");
+  await conn.run(
+    "INSERT INTO password_resets (token_hash, employee_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    [hashToken(token), employeeId, nowIso(), new Date(Date.now() + RESET_MINUTES * 60 * 1000).toISOString()]
+  );
+  return token;
+}
+
+/** The employee a live reset link belongs to, or null if it is bad/expired/used. */
+export async function employeeForResetToken(token: string): Promise<Employee | null> {
+  if (!token) return null;
+  const conn = await db();
+  const row = await conn.get<Employee>(
+    `SELECT e.* FROM password_resets r JOIN employees e ON e.id = r.employee_id
+     WHERE r.token_hash = ? AND r.used_at IS NULL AND r.expires_at > ?`,
+    [hashToken(token), nowIso()]
+  );
+  if (!row || !row.active) return null;
+  return row;
+}
+
+/**
+ * Set a new password from a reset link and burn the link. Every existing
+ * session for that employee is dropped, so anyone signed in as them is kicked
+ * out — the point of a reset is that the old holder loses access.
+ */
+export async function consumeResetToken(token: string, newPassword: string): Promise<Employee | null> {
+  const employee = await employeeForResetToken(token);
+  if (!employee) return null;
+  const conn = await db();
+  await conn.tx(async (tx) => {
+    await tx.run("UPDATE employees SET password_hash = ? WHERE id = ?", [hashPassword(newPassword), employee.id]);
+    await tx.run("UPDATE password_resets SET used_at = ? WHERE token_hash = ?", [nowIso(), hashToken(token)]);
+    await tx.run("DELETE FROM sessions WHERE employee_id = ?", [employee.id]);
+  });
+  return employee;
+}

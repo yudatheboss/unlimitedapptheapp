@@ -132,6 +132,7 @@ entered_by → employees(id), is_demo, created_at
 ### sessions / settings / trash_reasons
 ```
 sessions:       token PK, employee_id, created_at, expires_at   (30-day cookie)
+password_resets: token_hash PK (sha256), employee_id, created_at, expires_at, used_at
 settings:       key PK, value                                    (demo seed flag)
 trash_reasons:  id PK, label NOT NULL, active DEFAULT 1
 ```
@@ -162,6 +163,7 @@ also run manually against production and inspected before deploying.
 | v6 | `LABELED` + `UNTESTED` → `UNPROCESSED`; `units_state_check` rewritten; default changed |
 | v7 | `catalog.skip_testing` and `catalog.avg_shipping_cost` dropped |
 | v8 | `units.sold_price` added; existing FULFILLED units backfilled from the catalog |
+| v9 | `password_resets` table added for emailed reset links |
 
 ---
 
@@ -284,6 +286,8 @@ leaderboard credit for the skipped steps.
 | `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin |
 | `/api/labels` | GET — ZPL download for Zebra (`?source=&model=&since=&all=&dpi=`) | admin, partner |
 | `/api/backup` | GET — nightly cron or admin-triggered | cron secret or admin |
+| `/forgot` | request a password reset link by email | public |
+| `/reset/[token]` | set a new password from a link | one-time token |
 
 Nav shows only 5: **Dashboard · Inventory · Clients · Team · Finance**.
 Scan log, Settings, Scanner and Log out live in the account menu.

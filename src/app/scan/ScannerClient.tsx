@@ -65,6 +65,8 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
   const [adminStation, setAdminStation] = useState<Station>("tester");
   // Admin-only read-only mode: report where a machine is, change nothing.
   const [verifyOnly, setVerifyOnly] = useState(false);
+  // The type-it-in box stays out of the way until a label won't scan.
+  const [showManual, setShowManual] = useState(false);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -149,10 +151,12 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
         setBusy(false);
         setManual("");
         setTimeout(() => setResult(null), 2600);
-        inputRef.current?.focus();
+        // Only chase the cursor back to the box when the box is actually open —
+        // otherwise every scan would pop the phone keyboard over the camera.
+        if (showManual) inputRef.current?.focus();
       }
     },
-    [busy, trashMode, trashReasonId, isAdmin, adminStation, dict, verifyOnly]
+    [busy, trashMode, trashReasonId, isAdmin, adminStation, dict, verifyOnly, showManual]
   );
 
   const startCamera = useCallback(async () => {
@@ -180,6 +184,21 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
     controlsRef.current = null;
     setCameraOn(false);
   }, []);
+
+  // Open the camera as soon as the page loads. A worker should be able to pick
+  // up the phone and scan — tapping "Start camera" every single time is a tax on
+  // every machine that goes through the building.
+  //
+  // The phone still decides whether to ask permission. Once it is granted for
+  // this site it is remembered, and the camera comes up silently from then on.
+  // iOS Safari only remembers it for the installed app, so put the app on the
+  // home screen (see the owner's manual) or it will ask once per visit.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (autoStarted.current) return;
+    autoStarted.current = true;
+    startCamera();
+  }, [startCamera]);
 
   useEffect(() => () => controlsRef.current?.stop(), []);
 
@@ -315,31 +334,67 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
         </div>
       )}
 
-      {/* Manual / hardware scanner input */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submitSerial(manual);
-        }}
-        className="flex gap-2"
-      >
-        <input
-          ref={inputRef}
-          value={manual}
-          onChange={(e) => setManual(e.target.value)}
-          placeholder={dict.enter_code}
-          autoCapitalize="characters"
-          autoComplete="off"
-          className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-3 text-base text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none font-mono"
-        />
+      {/*
+        Typing the code by hand — the way out when a sticker is torn, smeared or
+        peeling and the camera simply cannot read it. The serial is printed in
+        plain text under every QR for exactly this. It also lets a plug-in
+        barcode gun work, since those just type the code and press enter.
+
+        Hidden until asked for, so the normal screen is only the camera.
+      */}
+      {!showManual ? (
         <button
-          type="submit"
-          disabled={busy}
-          className="rounded-xl bg-slate-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+          onClick={() => {
+            setShowManual(true);
+            setTimeout(() => inputRef.current?.focus(), 50);
+          }}
+          className="self-center text-sm text-slate-500 underline underline-offset-4"
         >
-          {dict.submit}
+          {dict.cant_scan}
         </button>
-      </form>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {dict.type_code_title}
+            </span>
+            <button
+              onClick={() => {
+                setShowManual(false);
+                setManual("");
+              }}
+              className="text-xs text-slate-500 underline"
+            >
+              {dict.hide}
+            </button>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitSerial(manual);
+            }}
+            className="flex gap-2"
+          >
+            <input
+              ref={inputRef}
+              value={manual}
+              onChange={(e) => setManual(e.target.value)}
+              placeholder={dict.enter_code}
+              autoCapitalize="characters"
+              autoComplete="off"
+              className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-3 text-base text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none font-mono"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-xl bg-slate-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {dict.submit}
+            </button>
+          </form>
+          <p className="text-xs text-slate-500">{dict.type_code_hint}</p>
+        </div>
+      )}
 
       {/* Recent scans */}
       {recent.length > 0 && (

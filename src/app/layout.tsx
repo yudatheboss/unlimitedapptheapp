@@ -16,6 +16,17 @@ export const metadata: Metadata = {
   title: "Unlimited Appliances — Inventory",
   description: "Inventory scanning system",
   manifest: "/manifest.json",
+  // Installed to the home screen, iPhones run this as its own app — which is
+  // also the only way iOS remembers the camera permission between sessions.
+  appleWebApp: {
+    capable: true,
+    title: "Scanner",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: "/icon.svg",
+    apple: "/apple-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
