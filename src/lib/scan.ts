@@ -38,6 +38,30 @@ const STATE_ORDER: Record<UnitState, number> = {
   BUYER: 4,
 };
 
+/**
+ * The station that would accept this machine right now — what needs to happen
+ * next, not what the person just tried. Returned on every rejection so the
+ * scanner can say exactly which mode to be in, and offer to switch to it.
+ */
+function stationThatWants(state: UnitState, track: string, isNew: boolean): Station | null {
+  if (track === "returns") {
+    return state === "UNPROCESSED" || state === "REPAIRED" || state === "CLEANED" || state === "NEW"
+      ? "returns"
+      : null;
+  }
+  switch (state) {
+    case "UNPROCESSED":
+      return "tester";
+    case "REPAIRED":
+      return isNew ? null : "cleaner";
+    case "CLEANED":
+    case "NEW":
+      return "fulfiller";
+    default:
+      return null; // trashed, shipped or sold — nobody scans it again
+  }
+}
+
 export interface ProcessScanOptions {
   trashMode?: boolean;
   trashReasonId?: number | null;
@@ -102,6 +126,7 @@ export async function processScan(
         itemName,
         modelNumber: unit.model_number,
         state: unit.state,
+        nextStation: stationThatWants(unit.state, unit.track, unit.condition === "NEW"),
         message,
       };
     };
@@ -168,7 +193,7 @@ export async function processScan(
         // intake, so anything still UNPROCESSED genuinely needs a tester first.
         return reject(
           "NEEDS_TESTING",
-          `${itemName} must be tested first — send it to repair.`
+          `Not tested yet: ${itemName}. It goes to repair first.`
         );
       }
     } else if (station === "fulfiller") {
@@ -189,22 +214,26 @@ export async function processScan(
       };
       const myStage = stageOf[station];
       if (STATE_ORDER[unit.state] >= STATE_ORDER[myStage]) {
-        const sectionHint: Partial<Record<UnitState, string>> = {
-          REPAIRED: "Move it to the clean section.",
-          CLEANED: "Move it to the clean section.",
-          NEW: "It's new stock — move it to shipping.",
+        const doneHint: Partial<Record<UnitState, string>> = {
+          REPAIRED: "It's tested already — it needs cleaning next.",
+          CLEANED: "It's cleaned already — it needs shipping next.",
+          NEW: "It's new in box — it needs shipping next.",
           FULFILLED: "It already shipped.",
-          TRASH: "It is in the trash.",
+          TRASH: "It's in the trash.",
           BUYER: "It was sold to a client.",
         };
         return reject(
           "ALREADY_PAST",
-          `This item is already ${unit.state}. ${sectionHint[unit.state] ?? ""}`.trim()
+          `Already done: ${itemName}. ${doneHint[unit.state] ?? ""}`.trim()
         );
       }
+      const todoHint: Partial<Record<UnitState, string>> = {
+        UNPROCESSED: "It hasn't been tested yet — it goes to repair first.",
+        REPAIRED: "It hasn't been cleaned yet — it goes to the cleaners first.",
+      };
       return reject(
         "NOT_READY",
-        `This item is ${unit.state} — not ready for your station yet.`
+        `Not ready: ${itemName}. ${todoHint[unit.state] ?? ""}`.trim()
       );
     }
 

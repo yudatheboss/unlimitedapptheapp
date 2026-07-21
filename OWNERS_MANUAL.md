@@ -316,6 +316,25 @@ chosen, a coloured band across the top reads **YOU ARE SCANNING AS Cleaner** for
 the whole session, with a **Change** button beside it. Switching stops the
 camera and asks again, so it cannot drift without them noticing.
 
+Each station has its own symbol so the mode is readable at a glance across the
+room: 🔧 tester · 🧼 cleaner · 📦 packer · ↩️ returns.
+
+**Scans that land in the wrong mode explain themselves.** The machine's state
+decides what needs to happen next, and the message says it plainly:
+
+- Untested machine scanned by a cleaner → *"Not tested yet. This one needs
+  testing first."* with **🔧 Give it to Tester / repair.**
+- Cleaned machine scanned while still in Cleaner mode → *"Already CLEANED. This
+  one needs shipping."* and, because she also covers packing, a button:
+  **📦 Switch to Fulfiller / packer and scan again** — one tap switches her mode
+  and ships it.
+- A machine that already shipped → *"Already FULFILLED. Nothing more to do with
+  this one."* No button, because there is nothing to do.
+
+If the person does *not* cover the station that's needed, there is no button —
+just who to hand it to. These messages stay on screen until dismissed instead of
+fading, so a rejection can't be missed.
+
 Someone with a single station never sees any of this — their camera opens
 straight away, exactly as before.
 

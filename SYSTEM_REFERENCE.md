@@ -202,6 +202,10 @@ These are the things that must stay true. Breaking one is a bug.
    `/api/scan` validates the choice against `stationsOf(user)` — a station they
    do not hold is discarded, never trusted. The leaderboard groups by the move
    performed (`STATION_OF_MOVE`), not by the person's assigned station.
+   Every rejection carries `nextStation` — the station that *would* accept the
+   machine now — so the scanner can name the fix and offer a one-tap switch.
+   The retry passes the station explicitly rather than reading it back from
+   state, which would still hold the station just left.
 7. **Anything in UNPROCESSED genuinely needs a tester.** There is no per-model
    testing exemption; skipping is decided per shipment at intake.
 8. **`kind` is provenance, `track` is behaviour.** A batch's kind records where

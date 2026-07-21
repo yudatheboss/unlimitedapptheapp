@@ -5,11 +5,18 @@ export type Track = "main" | "returns";
 export type Language = "en" | "es";
 
 export const STATIONS = [
-  { value: "tester", label: "Tester / repair" },
-  { value: "cleaner", label: "Cleaner" },
-  { value: "fulfiller", label: "Fulfiller / packer" },
-  { value: "returns", label: "Returns" },
+  { value: "tester", label: "Tester / repair", emoji: "🔧" },
+  { value: "cleaner", label: "Cleaner", emoji: "🧼" },
+  { value: "fulfiller", label: "Fulfiller / packer", emoji: "📦" },
+  { value: "returns", label: "Returns", emoji: "↩️" },
 ] as const;
+
+export const STATION_EMOJI: Record<Station, string> = {
+  tester: "🔧",
+  cleaner: "🧼",
+  fulfiller: "📦",
+  returns: "↩️",
+};
 
 /** Every station this person is allowed to work, in a stable order. */
 export function stationsOf(e: { station: Station | null; stations?: string | null }): Station[] {
@@ -222,5 +229,11 @@ export interface ScanResult {
   toState?: UnitState;
   /** current state of the unit (for rejections) */
   state?: UnitState;
+  /**
+   * On a rejection, the station that *would* accept this machine right now.
+   * The scanner uses it to say exactly what to do, and to offer a one-tap
+   * switch when the worker already covers that station.
+   */
+  nextStation?: Station | null;
   message: string; // english message, also stored in the log
 }

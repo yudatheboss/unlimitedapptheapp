@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dict } from "@/lib/i18n";
-import { STATIONS, type ScanResult, type Station } from "@/lib/types";
+import { STATIONS, STATION_EMOJI, type ScanResult, type Station } from "@/lib/types";
 
 interface Props {
   dict: Dict;
@@ -35,8 +35,16 @@ function stateName(dict: Dict, state?: string): string {
   return state ? dict[`state_${state}`] ?? state : "";
 }
 
+/** What the machine needs next, in words a person uses. */
+function needName(dict: Dict, station?: Station | null): string {
+  return station ? dict[`need_${station}`] ?? station : "";
+}
+
 function localize(dict: Dict, r: ScanResult): string {
-  const stateName = (s?: string) => (s ? dict[`state_${s}`] ?? s : "");
+  // The long state names carry their own "— ready to be X" tail, which reads as
+  // a stutter next to a sentence that already says what is needed. Trim it.
+  const stateName = (s?: string) =>
+    s ? (dict[`state_${s}`] ?? s).split("—")[0].trim() : "";
   if (r.accepted) {
     return `${r.itemName} — ${stateName(r.toState)}`;
   }
@@ -54,11 +62,14 @@ function localize(dict: Dict, r: ScanResult): string {
     case "WRONG_TRACK":
       return dict.r_WRONG_TRACK.replace("{track}", r.message.includes("RETURNS") ? "returns" : "main");
     case "ALREADY_PAST":
-      return dict.r_ALREADY_PAST
+      // Shipped, trashed or sold: nobody scans it again, so don't ask them to.
+      return (r.nextStation ? dict.r_ALREADY_PAST : dict.r_ALREADY_DONE)
         .replace("{state}", stateName(r.state))
-        .replace("{section}", dict[`section_${r.state}`] ?? r.state ?? "");
+        .replace("{next}", needName(dict, r.nextStation));
     case "NOT_READY":
-      return dict.r_NOT_READY.replace("{state}", stateName(r.state));
+      return dict.r_NOT_READY
+        .replace("{state}", stateName(r.state))
+        .replace("{next}", needName(dict, r.nextStation));
     default:
       return r.message;
   }
@@ -71,7 +82,14 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ kind: "ok" | "bad" | "info"; title: string; sub: string; lines?: string[] } | null>(null);
+  const [result, setResult] = useState<{
+    kind: "ok" | "bad" | "info";
+    title: string;
+    sub: string;
+    lines?: string[];
+    /** Set when the machine needs a different station than the one in use. */
+    fix?: { station: Station; serial: string; mine: boolean };
+  } | null>(null);
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [trashMode, setTrashMode] = useState(false);
   const [trashReasonId, setTrashReasonId] = useState<number | "">("");
@@ -93,9 +111,15 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
   const canTrash = !verifyOnly && (effectiveStation === "tester" || effectiveStation === "returns");
 
   const submitSerial = useCallback(
-    async (serial: string) => {
+    /**
+     * `asStation` is passed when switching station and retrying in one motion:
+     * React has not re-rendered yet, so reading it from state here would send
+     * the station the worker just left.
+     */
+    async (serial: string, asStation?: Station) => {
       const s = serial.trim();
       if (!s || busy) return;
+      const scanningAs = asStation ?? (isAdmin ? adminStation : workerStation);
       // Ignore repeat camera reads of the same code within 3s
       const now = Date.now();
       if (lastScanRef.current.code === s && now - lastScanRef.current.at < 3000) return;
@@ -151,15 +175,22 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
             serial: s,
             trashMode,
             trashReasonId: trashMode ? trashReasonId : null,
-            stationOverride: isAdmin ? adminStation : workerStation,
+            stationOverride: scanningAs,
           }),
         });
         const r: ScanResult = await res.json();
         const text = localize(dict, r);
+        // A rejection where a *different* station would have taken it: say which
+        // one, and if this person covers it, offer to switch and try again.
+        const needs =
+          !r.accepted && r.nextStation && r.nextStation !== scanningAs ? r.nextStation : null;
         setResult({
           kind: r.accepted ? "ok" : "bad",
           title: r.accepted ? (r.itemName ?? s) : text,
           sub: r.accepted ? text : s,
+          fix: needs
+            ? { station: needs, serial: s, mine: isAdmin || myStations.includes(needs) }
+            : undefined,
         });
         setRecent((prev) =>
           [{ serial: s, ok: r.accepted, text, at: new Date().toLocaleTimeString() }, ...prev].slice(0, 8)
@@ -170,13 +201,14 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       } finally {
         setBusy(false);
         setManual("");
-        setTimeout(() => setResult(null), 2600);
+        // A result that asks the worker to do something stays until dealt with.
+        setTimeout(() => setResult((r) => (r?.fix ? r : null)), 2600);
         // Only chase the cursor back to the box when the box is actually open —
         // otherwise every scan would pop the phone keyboard over the camera.
         if (showManual) inputRef.current?.focus();
       }
     },
-    [busy, trashMode, trashReasonId, isAdmin, adminStation, workerStation, dict, verifyOnly, showManual]
+    [busy, trashMode, trashReasonId, isAdmin, adminStation, workerStation, myStations, dict, verifyOnly, showManual]
   );
 
   const startCamera = useCallback(async () => {
@@ -237,10 +269,15 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
             <button
               key={st}
               onClick={() => setWorkerStation(st)}
-              className="rounded-2xl border-2 border-slate-700 bg-slate-900 p-5 text-left active:border-sky-500 active:bg-slate-800"
+              className="flex items-center gap-4 rounded-2xl border-2 border-slate-700 bg-slate-900 p-5 text-left active:border-sky-500 active:bg-slate-800"
             >
-              <div className="text-xl font-bold text-white">{STATION_LABEL[st]}</div>
-              <div className="mt-1 text-sm text-slate-400">{STATION_DOES[st]}</div>
+              <span className="text-4xl leading-none" aria-hidden="true">
+                {STATION_EMOJI[st]}
+              </span>
+              <span>
+                <span className="block text-xl font-bold text-white">{STATION_LABEL[st]}</span>
+                <span className="mt-1 block text-sm text-slate-400">{STATION_DOES[st]}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -264,13 +301,18 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
                   : "border-sky-500/60 bg-sky-500/10"
           }`}
         >
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {dict.you_are}
-            </div>
-            <div className="truncate text-lg font-bold text-white">
-              {STATION_LABEL[workerStation]}
-            </div>
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="text-3xl leading-none" aria-hidden="true">
+              {STATION_EMOJI[workerStation]}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                {dict.you_are}
+              </span>
+              <span className="block truncate text-lg font-bold text-white">
+                {STATION_LABEL[workerStation]}
+              </span>
+            </span>
           </div>
           {multi && (
             <button
@@ -378,6 +420,39 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
             {result.lines?.map((l) => (
               <div key={l} className="text-xs opacity-80">{l}</div>
             ))}
+
+            {result.fix &&
+              (result.fix.mine ? (
+                <button
+                  onClick={() => {
+                    const { station, serial } = result.fix!;
+                    setResult(null);
+                    lastScanRef.current = { code: "", at: 0 }; // let the same code through again
+                    if (isAdmin) setAdminStation(station);
+                    else setWorkerStation(station);
+                    // Pass the station explicitly — state has not updated yet.
+                    submitSerial(serial, station);
+                  }}
+                  className="mt-3 rounded-xl bg-white px-5 py-3 text-base font-bold text-slate-900"
+                >
+                  {STATION_EMOJI[result.fix.station]}{" "}
+                  {dict.switch_to.replace("{station}", STATION_LABEL[result.fix.station])}
+                </button>
+              ) : (
+                <div className="mt-2 rounded-lg bg-black/25 px-3 py-1.5 text-sm font-semibold">
+                  {STATION_EMOJI[result.fix.station]}{" "}
+                  {dict.send_to.replace("{station}", STATION_LABEL[result.fix.station])}
+                </div>
+              ))}
+
+            {result.fix && (
+              <button
+                onClick={() => setResult(null)}
+                className="mt-1 text-xs underline opacity-80"
+              >
+                {dict.dismiss}
+              </button>
+            )}
           </div>
         )}
       </div>
