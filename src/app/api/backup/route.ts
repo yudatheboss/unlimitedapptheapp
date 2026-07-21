@@ -13,9 +13,17 @@ export const dynamic = "force-dynamic";
  * admin can also trigger it by opening /api/backup in the browser.
  */
 
+/**
+ * Every table that holds business truth.
+ *
+ * `sessions` and `password_resets` are deliberately absent: both are transient
+ * and short-lived, and restoring them would restore stale logins. Everything
+ * else must be here — a table added to the schema and forgotten here is data
+ * that quietly stops being backed up.
+ */
 const TABLES = [
-  "employees", "catalog", "sources", "units", "scans",
-  "trash_reasons", "buyers", "bulk_moves", "expenses", "settings",
+  "employees", "catalog", "catalog_prices", "sources", "units", "scans",
+  "trash_reasons", "buyers", "bulk_moves", "expenses", "print_runs", "settings",
 ];
 
 export async function GET(req: NextRequest) {

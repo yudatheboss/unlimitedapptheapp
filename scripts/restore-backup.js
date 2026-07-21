@@ -24,11 +24,11 @@ function loadEnv() {
 
 // Insert order respects foreign keys.
 const TABLE_ORDER = [
-  "employees", "catalog", "sources", "trash_reasons", "buyers",
-  "units", "scans", "bulk_moves", "expenses", "settings",
+  "employees", "catalog", "catalog_prices", "sources", "trash_reasons", "buyers",
+  "units", "scans", "bulk_moves", "expenses", "print_runs", "settings",
 ];
 // Tables with a serial `id` whose sequence must be bumped after explicit-id inserts.
-const SERIAL_TABLES = ["employees", "sources", "trash_reasons", "buyers", "scans", "bulk_moves", "expenses"];
+const SERIAL_TABLES = ["employees", "sources", "trash_reasons", "buyers", "scans", "bulk_moves", "expenses", "print_runs"];
 
 async function main() {
   const file = process.argv[2];
@@ -41,7 +41,12 @@ async function main() {
 
   console.log(`Backup taken at: ${backup.takenAt}`);
   for (const t of TABLE_ORDER) {
-    console.log(`  ${t}: ${(backup.tables[t] ?? []).length} rows`);
+    const rows = backup.tables[t];
+    console.log(`  ${t}: ${rows === undefined ? "not in this backup" : rows.length + " rows"}`);
+  }
+  const absent = TABLE_ORDER.filter((t) => backup.tables[t] === undefined);
+  if (absent.length) {
+    console.log(`\nNote: this backup predates ${absent.join(", ")} — those tables will end up empty.`);
   }
   console.log("\nThis will REPLACE everything currently in the database.");
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
