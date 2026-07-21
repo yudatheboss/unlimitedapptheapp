@@ -322,7 +322,7 @@ refurbished; only stock sold in its original box is new.
 
 ### The three averages on the dashboard
 
-**Time to repair · Time to clean · Time to ship** are *pace* — the average gap
+**Average time to repair · to clean · to ship** are *pace* — the average gap
 between one unit and the next at that station. If someone ships fifteen machines
 in a shift, "time to ship" is the average time between those fifteen shipments.
 Lower is faster.

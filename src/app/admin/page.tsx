@@ -64,9 +64,9 @@ export default async function DashboardPage({
 
   // The three averages, plainly named: how long each step takes on average.
   const timeStats = [
-    { label: "Time to repair", ms: times.repairMs, n: times.samples.repair, sub: "between each unit tested", href: drill("REPAIRED"), dot: "#2a78d6" },
-    { label: "Time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "between each unit cleaned", href: drill("CLEANED"), dot: "#1baf7a" },
-    { label: "Time to ship", ms: times.shipMs, n: times.samples.ship, sub: "between each shipment", href: drill("FULFILLED"), dot: "#4a3aa7" },
+    { label: "Average time to repair", ms: times.repairMs, n: times.samples.repair, sub: "between each unit tested", href: drill("REPAIRED"), dot: "#2a78d6" },
+    { label: "Average time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "between each unit cleaned", href: drill("CLEANED"), dot: "#1baf7a" },
+    { label: "Average time to ship", ms: times.shipMs, n: times.samples.ship, sub: "between each shipment", href: drill("FULFILLED"), dot: "#4a3aa7" },
   ];
 
   return (
