@@ -186,7 +186,10 @@ These are the things that must stay true. Breaking one is a bug.
 10. **The last active admin cannot be demoted or deactivated.**
 11. **Hours = first scan → last scan of a day.** No separate time clock.
 12. **Two prices exist** — see §5. Never conflate them.
-13. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+13. **Verify-only mode is read-only by construction.** `/api/verify` performs
+    SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
+    fresh stickers cannot advance a unit or distort hours/leaderboards.
+14. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
     an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 
 ---
@@ -268,6 +271,8 @@ leaderboard credit for the skipped steps.
 | `/admin/settings` | Redirects to catalog | admin, partner |
 | `/admin/returns` | Redirects to inventory?track=returns | admin, partner |
 | `/api/scan` | POST — the endpoint phones call | logged in |
+| `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin |
+| `/api/labels` | GET — ZPL download for Zebra (`?source=&model=&since=&all=&dpi=`) | admin, partner |
 | `/api/backup` | GET — nightly cron or admin-triggered | cron secret or admin |
 
 Nav shows only 5: **Dashboard · Inventory · Clients · Team · Finance**.

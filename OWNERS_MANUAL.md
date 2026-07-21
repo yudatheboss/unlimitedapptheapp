@@ -269,6 +269,27 @@ separate time clock; the scans *are* the timesheet. ⚠️ **Anyone who never sc
 - **Watch the business:** Dashboard. Click any number to drill in; click any
   employee for their scan-by-scan day.
 
+### Printing labels at volume (the 6,000-unit run)
+
+- **Sort by condition first.** The starting stage is set per *batch*, so create
+  separate shipments — `Warehouse — Unprocessed`, `Warehouse — Tested`,
+  `Warehouse — Cleaned` — and count each model within each.
+- **Print one model at a time.** The print page has a per-model picker. A roll
+  containing a single model makes it *impossible* to sticker the wrong machine.
+- **Pages are capped at 250 stickers.** Rendering thousands of QR images in one
+  request times out; use the page buttons and print each separately.
+- **For a Zebra, use the `.zpl` download**, not browser printing. The printer
+  renders the QR natively (`^BQ`) — sharper and far faster. Defaults to 2"x1" at
+  203 dpi; add `&dpi=300` for a 300 dpi printer. Send it with
+  `lpr -o raw file.zpl`, Zebra Setup Utilities, or by dragging it to the queue.
+- **Labels:** 2"x1" beats 1"x1" (room for a readable item name), and **thermal
+  transfer beats direct thermal** — direct thermal fades in heat, and Florida
+  stock can sit for months.
+- **Verify without moving anything:** on the scanner, admins can switch to
+  **Verify only**. It reports the machine's current stage and does not write a
+  thing. Never test a fresh sticker with a normal scan — that would advance the
+  unit and inflate a worker's numbers.
+
 ---
 
 ## 11. Code map
