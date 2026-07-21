@@ -45,6 +45,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('admin','partner','worker')),
       station TEXT CHECK (station IN ('tester','cleaner','fulfiller','returns')),
+      stations TEXT,
       language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','es')),
       hourly_wage DOUBLE PRECISION NOT NULL DEFAULT 0,
       active INTEGER NOT NULL DEFAULT 1,
@@ -238,6 +239,20 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE catalog ADD COLUMN price_new DOUBLE PRECISION");
   } catch {
     // column already exists — nothing to do
+  }
+
+  // v15: a person can work more than one station — cleaning in the morning,
+  // packing in the afternoon. `stations` is the comma-separated truth; `station`
+  // is kept as the first of them so older reads keep working.
+  try {
+    await c.run("ALTER TABLE employees ADD COLUMN stations TEXT");
+  } catch {
+    // column already exists — nothing to do
+  }
+  try {
+    await c.run("UPDATE employees SET stations = station WHERE stations IS NULL AND station IS NOT NULL");
+  } catch {
+    // nothing to backfill
   }
 
   // v14: new-in-box stock runs a two-step track of its own — UNPROCESSED → NEW

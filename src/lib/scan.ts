@@ -75,8 +75,12 @@ export async function processScan(
   return conn.tx(async (c): Promise<ScanResult> => {
     const unit = await c.get<Unit>("SELECT * FROM units WHERE serial = ?", [serial]);
 
+    // Admins pick a station explicitly; workers who cover several pick theirs
+    // on the scanner. The route has already checked they are allowed it.
     const station: Station | null =
-      employee.role === "admin" ? opts.stationOverride ?? null : employee.station;
+      employee.role === "admin"
+        ? opts.stationOverride ?? null
+        : opts.stationOverride ?? employee.station;
 
     if (!unit) {
       const msg = "Unknown code — not in the system.";

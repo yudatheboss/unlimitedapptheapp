@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { processScan } from "@/lib/scan";
-import type { Station } from "@/lib/types";
+import { stationsOf, type Station } from "@/lib/types";
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
@@ -12,13 +12,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "serial required" }, { status: 400 });
   }
 
+  // A worker who covers more than one station says which one they are working
+  // as. Only ever one they are actually assigned — the choice is checked here,
+  // not trusted from the phone.
+  const asked = body.stationOverride ? (String(body.stationOverride) as Station) : null;
+  const allowed = stationsOf(user);
+  const stationOverride =
+    user.role === "admin"
+      ? asked
+      : asked && allowed.includes(asked)
+        ? asked
+        : null;
+
   const result = await processScan(body.serial, user, {
     trashMode: Boolean(body.trashMode),
     trashReasonId: body.trashReasonId ? Number(body.trashReasonId) : null,
-    stationOverride:
-      user.role === "admin" && body.stationOverride
-        ? (String(body.stationOverride) as Station)
-        : null,
+    stationOverride,
   });
 
   return NextResponse.json(result);

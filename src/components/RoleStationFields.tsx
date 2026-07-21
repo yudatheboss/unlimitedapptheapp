@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { inputCls } from "@/components/ui";
-import type { Role, Station } from "@/lib/types";
+import { STATIONS, type Role, type Station } from "@/lib/types";
 
 const ROLE_HELP: Record<Role, string> = {
   worker: "Scanner only. Never sees the admin area.",
@@ -11,17 +11,27 @@ const ROLE_HELP: Record<Role, string> = {
 };
 
 /**
- * Role picker + station picker. A station only means something for a worker,
- * so it disappears entirely for admins and partners.
+ * Role picker + station picker. Stations only mean something for a worker, so
+ * they disappear entirely for admins and partners.
+ *
+ * More than one station is normal — plenty of people clean in the morning and
+ * pack in the afternoon. They pick which one they are on when they open the
+ * scanner.
  */
 export default function RoleStationFields({
   defaultRole = "worker",
-  defaultStation = "tester",
+  defaultStations = ["tester"],
 }: {
   defaultRole?: Role;
-  defaultStation?: Station | null;
+  defaultStations?: Station[];
 }) {
   const [role, setRole] = useState<Role>(defaultRole);
+  const [stations, setStations] = useState<Station[]>(
+    defaultStations.length ? defaultStations : ["tester"]
+  );
+
+  const toggle = (st: Station) =>
+    setStations((prev) => (prev.includes(st) ? prev.filter((s) => s !== st) : [...prev, st]));
 
   return (
     <>
@@ -41,16 +51,35 @@ export default function RoleStationFields({
       </label>
 
       {role === "worker" ? (
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">Station</span>
-          <select name="station" defaultValue={defaultStation ?? "tester"} className={inputCls}>
-            <option value="tester">Tester / repair</option>
-            <option value="cleaner">Cleaner</option>
-            <option value="fulfiller">Fulfiller / packer</option>
-            <option value="returns">Returns</option>
-          </select>
-          <span className="text-xs text-slate-400">Which scan this person performs.</span>
-        </label>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Stations</span>
+          <div className="flex flex-wrap gap-2">
+            {STATIONS.map((st) => {
+              const on = stations.includes(st.value as Station);
+              return (
+                <button
+                  key={st.value}
+                  type="button"
+                  onClick={() => toggle(st.value as Station)}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                    on
+                      ? "border-sky-500 bg-sky-50 text-sky-800"
+                      : "border-slate-300 bg-white text-slate-500 hover:border-slate-400"
+                  }`}
+                >
+                  {on ? "✓ " : ""}
+                  {st.label}
+                </button>
+              );
+            })}
+          </div>
+          <input type="hidden" name="stations" value={stations.join(",")} />
+          <span className="text-xs text-slate-400">
+            {stations.length > 1
+              ? "They pick which one they're on when they open the scanner, before the camera starts."
+              : "Which scan this person performs. Pick more than one if they cover several."}
+          </span>
+        </div>
       ) : (
         <div className="hidden sm:block" aria-hidden="true" />
       )}

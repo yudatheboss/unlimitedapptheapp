@@ -303,6 +303,28 @@ says where it came from:
 Shipments and existing stock behave identically once entered — the distinction is
 recorded so your paperwork doesn't call a shelf of old stock a delivery.
 
+### People who work more than one station
+
+On **Team**, a worker's stations are checkboxes, not a single choice. Tick
+*Cleaner* and *Fulfiller / packer* for someone who cleans in the morning and
+packs in the afternoon.
+
+When that person opens the scanner they get one question first — **"What are you
+doing right now?"** — and **the camera does not open until they answer.** Only
+their own stations are offered; there is nothing else on the screen to tap. Once
+chosen, a coloured band across the top reads **YOU ARE SCANNING AS Cleaner** for
+the whole session, with a **Change** button beside it. Switching stops the
+camera and asks again, so it cannot drift without them noticing.
+
+Someone with a single station never sees any of this — their camera opens
+straight away, exactly as before.
+
+The choice is checked on the server, not trusted from the phone: asking to scan
+as a station you aren't assigned is ignored.
+
+**The leaderboard follows the work, not the job title.** Clean 12 and pack 30 and
+you appear under Cleaners with 12 and under Packers with 30.
+
 ### Put the scanner on each worker's home screen (do this once per phone)
 
 Open **https://unlimitedapp.net** in the phone's browser, log in, then:

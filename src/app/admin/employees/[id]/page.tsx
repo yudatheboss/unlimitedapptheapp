@@ -8,6 +8,7 @@ import { employeeProfit, hoursWorkedByDay } from "@/lib/metrics";
 import { Card, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { updateEmployeeAction } from "../actions";
 import RoleStationFields from "@/components/RoleStationFields";
+import { stationsOf } from "@/lib/types";
 import EmployeeTimeline, { type DayScans } from "./EmployeeTimeline";
 
 export const dynamic = "force-dynamic";
@@ -190,7 +191,7 @@ export default async function EmployeePage({
           <input name="name" defaultValue={emp.name} className={inputCls} />
           <input name="email" defaultValue={emp.email ?? ""} placeholder="Email" className={inputCls} />
           <input name="phone" defaultValue={emp.phone ?? ""} placeholder="Phone" className={inputCls} />
-          <RoleStationFields defaultRole={emp.role} defaultStation={emp.station} />
+          <RoleStationFields defaultRole={emp.role} defaultStations={stationsOf(emp)} />
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">Language</span>
             <select name="language" defaultValue={emp.language} className={inputCls}>

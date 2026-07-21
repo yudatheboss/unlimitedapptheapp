@@ -128,20 +128,38 @@ export interface LeaderboardRow {
   units: number;
 }
 
-/** Workers ranked within their own station by accepted units scanned. */
+/** Which station a scan was: the move itself says so, not the person's job title. */
+const STATION_OF_MOVE: Record<string, Station> = {
+  REPAIRED: "tester",
+  NEW: "tester",
+  CLEANED: "cleaner",
+  FULFILLED: "fulfiller",
+  TRASH: "tester",
+};
+
+/**
+ * Workers ranked within each station by accepted units scanned.
+ *
+ * Ranked by the work done rather than the person's assigned station, so someone
+ * who cleans in the morning and packs in the afternoon appears under both,
+ * counted correctly in each.
+ */
 export function leaderboard(scans: ScanJoined[]): Map<Station, LeaderboardRow[]> {
-  const per = new Map<number, LeaderboardRow>();
+  const per = new Map<string, LeaderboardRow>();
   for (const s of scans) {
-    if (s.employee_role !== "worker" || !s.employee_station) continue;
+    if (s.employee_role !== "worker") continue;
     if (!s.to_state || s.to_state === "BUYER") continue;
-    const row = per.get(s.employee_id) ?? {
+    const station = s.track === "returns" ? "returns" : STATION_OF_MOVE[s.to_state];
+    if (!station) continue;
+    const key = `${s.employee_id}|${station}`;
+    const row = per.get(key) ?? {
       employeeId: s.employee_id,
       name: s.employee_name,
-      station: s.employee_station,
+      station,
       units: 0,
     };
     row.units += 1;
-    per.set(s.employee_id, row);
+    per.set(key, row);
   }
   const grouped = new Map<Station, LeaderboardRow[]>();
   for (const row of per.values()) {

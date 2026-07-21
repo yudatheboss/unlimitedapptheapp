@@ -4,6 +4,23 @@ export type Station = "tester" | "cleaner" | "fulfiller" | "returns";
 export type Track = "main" | "returns";
 export type Language = "en" | "es";
 
+export const STATIONS = [
+  { value: "tester", label: "Tester / repair" },
+  { value: "cleaner", label: "Cleaner" },
+  { value: "fulfiller", label: "Fulfiller / packer" },
+  { value: "returns", label: "Returns" },
+] as const;
+
+/** Every station this person is allowed to work, in a stable order. */
+export function stationsOf(e: { station: Station | null; stations?: string | null }): Station[] {
+  const raw = (e.stations ?? e.station ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean) as Station[];
+  const valid = raw.filter((s) => STATIONS.some((x) => x.value === s));
+  return STATIONS.map((x) => x.value as Station).filter((s) => valid.includes(s));
+}
+
 /** Every position a unit can be in. UNPROCESSED = in the building, no work done yet. */
 export type UnitState =
   | "UNPROCESSED"
@@ -53,7 +70,10 @@ export interface Employee {
   username: string;
   password_hash: string;
   role: Role;
+  /** First of `stations`, kept for older reads. */
   station: Station | null;
+  /** Comma-separated stations this person may work. */
+  stations: string | null;
   language: Language;
   hourly_wage: number;
   active: number;

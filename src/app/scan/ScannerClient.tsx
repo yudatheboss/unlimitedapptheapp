@@ -2,14 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dict } from "@/lib/i18n";
-import type { ScanResult, Station } from "@/lib/types";
+import { STATIONS, type ScanResult, type Station } from "@/lib/types";
 
 interface Props {
   dict: Dict;
   station: Station | null;
+  /** Every station this worker may work. More than one means they must choose. */
+  myStations: Station[];
   isAdmin: boolean;
   trashReasons: { id: number; label: string }[];
 }
+
+const STATION_LABEL: Record<Station, string> =
+  Object.fromEntries(STATIONS.map((s) => [s.value, s.label])) as Record<Station, string>;
+
+/** What that station actually does to a machine — plain words, no jargon. */
+const STATION_DOES: Record<Station, string> = {
+  tester: "Test machines and send them to the cleaners",
+  cleaner: "Clean machines and send them to shipping",
+  fulfiller: "Ship machines out",
+  returns: "Work customer returns",
+};
 
 interface RecentScan {
   serial: string;
@@ -51,7 +64,7 @@ function localize(dict: Dict, r: ScanResult): string {
   }
 }
 
-export default function ScannerClient({ dict, station, isAdmin, trashReasons }: Props) {
+export default function ScannerClient({ dict, station, myStations, isAdmin, trashReasons }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
@@ -63,6 +76,12 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
   const [trashMode, setTrashMode] = useState(false);
   const [trashReasonId, setTrashReasonId] = useState<number | "">("");
   const [adminStation, setAdminStation] = useState<Station>("tester");
+  // A worker who covers several stations must say which one before the camera
+  // opens. One station: chosen already, nothing to ask.
+  const multi = myStations.length > 1;
+  const [workerStation, setWorkerStation] = useState<Station | null>(
+    multi ? null : myStations[0] ?? station ?? null
+  );
   // Admin-only read-only mode: report where a machine is, change nothing.
   const [verifyOnly, setVerifyOnly] = useState(false);
   // The type-it-in box stays out of the way until a label won't scan.
@@ -70,7 +89,7 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const effectiveStation = isAdmin ? adminStation : station;
+  const effectiveStation = isAdmin ? adminStation : workerStation;
   const canTrash = !verifyOnly && (effectiveStation === "tester" || effectiveStation === "returns");
 
   const submitSerial = useCallback(
@@ -132,7 +151,7 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
             serial: s,
             trashMode,
             trashReasonId: trashMode ? trashReasonId : null,
-            stationOverride: isAdmin ? adminStation : null,
+            stationOverride: isAdmin ? adminStation : workerStation,
           }),
         });
         const r: ScanResult = await res.json();
@@ -157,7 +176,7 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
         if (showManual) inputRef.current?.focus();
       }
     },
-    [busy, trashMode, trashReasonId, isAdmin, adminStation, dict, verifyOnly, showManual]
+    [busy, trashMode, trashReasonId, isAdmin, adminStation, workerStation, dict, verifyOnly, showManual]
   );
 
   const startCamera = useCallback(async () => {
@@ -196,15 +215,78 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
   // home screen (see the owner's manual) or it will ask once per visit.
   const autoStarted = useRef(false);
   useEffect(() => {
+    // Nothing opens until we know what this scan means.
+    if (!isAdmin && !workerStation) return;
     if (autoStarted.current) return;
     autoStarted.current = true;
     startCamera();
-  }, [startCamera]);
+  }, [startCamera, isAdmin, workerStation]);
 
   useEffect(() => () => controlsRef.current?.stop(), []);
 
+  // Covers several stations and hasn't said which — ask, and show nothing else.
+  if (!isAdmin && multi && !workerStation) {
+    return (
+      <div className="flex flex-1 flex-col justify-center gap-4 p-5 max-w-lg w-full mx-auto">
+        <div>
+          <div className="text-2xl font-bold">{dict.pick_station_title}</div>
+          <p className="mt-1 text-sm text-slate-400">{dict.pick_station_hint}</p>
+        </div>
+        <div className="flex flex-col gap-3">
+          {myStations.map((st) => (
+            <button
+              key={st}
+              onClick={() => setWorkerStation(st)}
+              className="rounded-2xl border-2 border-slate-700 bg-slate-900 p-5 text-left active:border-sky-500 active:bg-slate-800"
+            >
+              <div className="text-xl font-bold text-white">{STATION_LABEL[st]}</div>
+              <div className="mt-1 text-sm text-slate-400">{STATION_DOES[st]}</div>
+            </button>
+          ))}
+        </div>
+        <p className="text-center text-xs text-slate-500">{dict.pick_station_switch}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 max-w-lg w-full mx-auto">
+      {/* Which station this scan counts as — always on screen, never a guess. */}
+      {!isAdmin && workerStation && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border-2 p-3 ${
+            workerStation === "cleaner"
+              ? "border-emerald-500/60 bg-emerald-500/10"
+              : workerStation === "fulfiller"
+                ? "border-violet-500/60 bg-violet-500/10"
+                : workerStation === "returns"
+                  ? "border-amber-500/60 bg-amber-500/10"
+                  : "border-sky-500/60 bg-sky-500/10"
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              {dict.you_are}
+            </div>
+            <div className="truncate text-lg font-bold text-white">
+              {STATION_LABEL[workerStation]}
+            </div>
+          </div>
+          {multi && (
+            <button
+              onClick={() => {
+                stopCamera();
+                autoStarted.current = false;
+                setWorkerStation(null);
+              }}
+              className="shrink-0 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200"
+            >
+              {dict.change_station}
+            </button>
+          )}
+        </div>
+      )}
+
       {isAdmin && (
         <div
           className={`rounded-xl border p-3 ${

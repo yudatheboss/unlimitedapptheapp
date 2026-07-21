@@ -53,6 +53,7 @@ username        text NOT NULL UNIQUE
 password_hash   text NOT NULL            -- bcrypt
 role            text NOT NULL            CHECK IN ('admin','partner','worker')
 station         text                     CHECK IN ('tester','cleaner','fulfiller','returns')
+stations        text                     -- comma-separated; station = the first
 language        text NOT NULL DEFAULT 'en'   CHECK IN ('en','es')
 hourly_wage     double precision NOT NULL DEFAULT 0
 active          integer NOT NULL DEFAULT 1
@@ -175,6 +176,7 @@ also run manually against production and inspected before deploying.
 | v12 | `sources.kind` — shipment / existing / returns; existing rows backfilled from `track` |
 | v13 | `print_runs` — a log of every sticker run, for reprint and audit |
 | v14 | `units_state_check` widened with `NEW` — the new-in-box track |
+| v15 | `employees.stations` — comma-separated; `station` kept as the first of them |
 
 ---
 
@@ -195,26 +197,31 @@ These are the things that must stay true. Breaking one is a bug.
    A new unit can never enter REPAIRED or CLEANED, and the cleaner station
    rejects it outright. `STATE_ORDER` ranks NEW alongside CLEANED — both mean
    "ready to leave" — so bulk moves to clients take either.
-6. **Anything in UNPROCESSED genuinely needs a tester.** There is no per-model
+6. **A worker may hold several stations, and says which one each session.**
+   The scanner will not open the camera until a multi-station worker chooses.
+   `/api/scan` validates the choice against `stationsOf(user)` — a station they
+   do not hold is discarded, never trusted. The leaderboard groups by the move
+   performed (`STATION_OF_MOVE`), not by the person's assigned station.
+7. **Anything in UNPROCESSED genuinely needs a tester.** There is no per-model
    testing exemption; skipping is decided per shipment at intake.
-7. **`kind` is provenance, `track` is behaviour.** A batch's kind records where
+8. **`kind` is provenance, `track` is behaviour.** A batch's kind records where
    it came from; only `returns` changes how it is scanned, and it does that by
    setting `track`. `shipment` and `existing` are identical to the state machine.
-8. **Returns are a separate track.** A returns-station worker cannot scan main
+9. **Returns are a separate track.** A returns-station worker cannot scan main
    machines and vice versa.
-9. **Trash requires a reason.** No reason, no trash. Only tester/returns, and
+10. **Trash requires a reason.** No reason, no trash. Only tester/returns, and
    only from UNPROCESSED or REPAIRED.
-10. **Every write requires admin.** All server actions call `requireAdmin()`.
-11. **Workers never reach the admin area**; partners never reach the scanner.
-12. **The last active admin cannot be demoted or deactivated.**
-13. **Hours = first scan → last scan of a day.** No separate time clock.
-14. **Two prices exist** — see §5. Never conflate them.
-15. **A sale is priced once, at the moment it happens.** Fulfilling a unit
+11. **Every write requires admin.** All server actions call `requireAdmin()`.
+12. **Workers never reach the admin area**; partners never reach the scanner.
+13. **The last active admin cannot be demoted or deactivated.**
+14. **Hours = first scan → last scan of a day.** No separate time clock.
+15. **Two prices exist** — see §5. Never conflate them.
+16. **A sale is priced once, at the moment it happens.** Fulfilling a unit
     stamps `units.sold_price` from the catalog. Revenue reads
     `COALESCE(units.sold_price, catalog.avg_price)`, so editing a catalog price
     never moves a month that has already closed. `catalog.avg_price` is only the
     default for sales that have not happened yet.
-16. **A price holds from its day until the next one supersedes it.**
+17. **A price holds from its day until the next one supersedes it.**
     `catalog_prices` is the timeline; `units.sold_price` is a cache of it.
     Setting any price triggers a full recompute of every fulfilled unit of that
     model from the timeline, so entering prices out of order can never corrupt
@@ -222,27 +229,27 @@ These are the things that must stay true. Breaking one is a bug.
     fulfil scans stamp correctly. The earliest price additionally back-fills
     sales that predate it **only where `sold_price` is 0** — a sale that already
     recorded a real number is never rewritten by a later price entry.
-17. **Condition lives on the unit, never in the model number.** It is picked
+18. **Condition lives on the unit, never in the model number.** It is picked
     once per shipment at intake and defaults to REFURBISHED. There is exactly
     one catalog row per product; a product is never duplicated to represent a
     condition. A NEW unit is priced at `catalog.price_new` when that is set,
     otherwise at `avg_price`.
-18. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
+19. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
     The catalog importer updates the name but leaves a stored price untouched,
     so the master list stays safe to re-upload while prices are filled in.
-19. **The dashboard averages are pace, not journey time.** `stageAverages()`
+20. **The dashboard averages are pace, not journey time.** `stageAverages()`
     measures the gap between consecutive scans of the same stage, grouped per
     employee per day, discarding gaps over one hour as breaks. It is pure
     computation over the scans already loaded — no extra queries.
-20. **Verify-only mode is read-only by construction.** `/api/verify` performs
+21. **Verify-only mode is read-only by construction.** `/api/verify` performs
     SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
     fresh stickers cannot advance a unit or distort hours/leaderboards.
-21. **A serial is generated once and never changes.** Reprinting is therefore
+22. **A serial is generated once and never changes.** Reprinting is therefore
     always safe: the same run regenerates the same codes, so a replacement
     sticker is the same machine, not a duplicate. `print_runs` stores the query
     (source, model, since/all, page) rather than the serial list, and the
     recorded first/last serial confirms a reprint covers the same set.
-22. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+23. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
     an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 
 ---
