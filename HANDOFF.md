@@ -28,30 +28,34 @@ returns — is worked out from that one table. Nothing is entered twice.
 
 ## 2. The flow
 
-**Refurbished** (essentially everything):
+**Refurbished** — cleaning is the only step every machine must pass. Repair is a
+detour for the ones that need it:
 
-    Unprocessed → Repaired → Cleaned → Fulfilled
-      technician    cleaner    packer
+    a mug                UNPROCESSED → CLEANED → FULFILLED
+                                       cleaner    packer
 
-**New in box** (arrives sealed, sold as new) skips the middle:
+    a broken machine     UNPROCESSED → REPAIRED → CLEANED → FULFILLED
+                                       technician  cleaner   packer
 
-    Unprocessed → New → Fulfilled
-      technician    packer
+**New in box** — sealed, sold as-is, never repaired or cleaned:
 
-Either track can go to **Trash** (reason required) or be sold in bulk to a
-**Client**. A machine that comes back becomes a **Return** and re-runs the flow
-on its own track, worked by returns staff.
+    UNPROCESSED → NEW → FULFILLED
+                  technician or cleaner, then packer
 
-Each station only ever makes its own move. Verified exhaustively — every other
-combination is refused:
+Every other combination is refused. Verified by running all of them:
 
 | unit is | technician 🔧 | cleaner 🧼 | packer 📦 |
 |---|---|---|---|
-| Unprocessed | **→ Repaired** | blocked | blocked |
+| Unprocessed | **→ Repaired** | **→ Cleaned** | blocked |
 | Repaired | blocked | **→ Cleaned** | blocked |
 | Cleaned | blocked | blocked | **→ Fulfilled** |
-| New | blocked | blocked | **→ Fulfilled** |
+| New (in box) | blocked | blocked | **→ Fulfilled** |
 | Fulfilled / Trash / Sold | blocked | blocked | blocked |
+
+Either track can go to **Trash** (reason required, technician/cleaner/returns
+only) or be sold in bulk to a **Client**. A machine that comes back becomes a
+**Return**, re-runs the flow on its own track, and takes its sale price back off
+the books.
 
 ---
 

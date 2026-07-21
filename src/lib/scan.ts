@@ -11,18 +11,24 @@ import type {
 
 /**
  * The one-way flowchart. Every scan is validated here, inside a transaction.
- * Refurbished — the normal track:
- *   UNPROCESSED -> REPAIRED   (tester)
- *   REPAIRED -> CLEANED       (cleaner)
- *   CLEANED  -> FULFILLED     (fulfiller)
+ * Refurbished. Cleaning is the only step every machine must pass; repair is a
+ * detour for the ones that need it. A coffee mug goes straight to a cleaner,
+ * who plugs it in, looks it over and cleans it. A machine with a broken pump
+ * goes to the technician first. Both leave through the same door.
+ *   UNPROCESSED -> REPAIRED   (technician — only if it needs work)
+ *   UNPROCESSED -> CLEANED    (cleaner — the simple items, straight through)
+ *   REPAIRED    -> CLEANED    (cleaner)
+ *   CLEANED     -> FULFILLED  (packer)
  *
  * New in box — its own two-step track. It is never repaired and never cleaned,
- * so it never enters those buckets and nobody is credited for that work:
- *   UNPROCESSED -> NEW        (tester)
- *   NEW -> FULFILLED          (fulfiller)
+ * so it never enters those buckets and nobody is credited for that work.
+ * Either the technician or a cleaner can check it in; a sealed box does not
+ * care which of them opens the shelf:
+ *   UNPROCESSED -> NEW        (technician or cleaner)
+ *   NEW -> FULFILLED          (packer)
  *
  * Either track:
- *   UNPROCESSED/REPAIRED/NEW -> TRASH  (tester or returns staff, reason required)
+ *   UNPROCESSED/REPAIRED/NEW -> TRASH  (technician, cleaner or returns; reason required)
  *   CLEANED/NEW -> BUYER               (admin bulk move only — not via scanner)
  * Returns units run the identical chart, worked only by the returns station.
  */
@@ -51,7 +57,9 @@ function stationThatWants(state: UnitState, track: string, isNew: boolean): Stat
   }
   switch (state) {
     case "UNPROCESSED":
-      return "tester";
+      // Every machine must be cleaned; only some need the technician. So the
+      // step it definitely still needs is the cleaner.
+      return isNew ? "tester" : "cleaner";
     case "REPAIRED":
       return isNew ? null : "cleaner";
     case "CLEANED":
@@ -183,21 +191,10 @@ export async function processScan(
     if (station === "tester") {
       if (unit.state === "UNPROCESSED") target = isNew ? "NEW" : "REPAIRED";
     } else if (station === "cleaner") {
-      if (isNew) {
-        return reject(
-          "NOT_READY",
-          `${itemName} is new in box — it doesn't get cleaned. Send it to shipping.`
-        );
-      }
-      if (unit.state === "REPAIRED") target = "CLEANED";
-      else if (unit.state === "UNPROCESSED") {
-        // Machines that don't need testing are entered at a later stage during
-        // intake, so anything still UNPROCESSED genuinely needs a tester first.
-        return reject(
-          "NEEDS_TESTING",
-          `Not tested yet: ${itemName}. It goes to repair first.`
-        );
-      }
+      // Straight through, or after the technician — either way the cleaner is
+      // the step every refurbished machine has to pass.
+      if (unit.state === "UNPROCESSED") target = isNew ? "NEW" : "CLEANED";
+      else if (unit.state === "REPAIRED") target = "CLEANED";
     } else if (station === "fulfiller") {
       if (unit.state === "CLEANED" || unit.state === "NEW") target = "FULFILLED";
     } else if (station === "returns") {
@@ -230,7 +227,7 @@ export async function processScan(
         );
       }
       const todoHint: Partial<Record<UnitState, string>> = {
-        UNPROCESSED: "It hasn't been tested yet — it goes to repair first.",
+        UNPROCESSED: "Nobody has worked on it yet — it needs cleaning first.",
         REPAIRED: "It hasn't been cleaned yet — it goes to the cleaners first.",
       };
       return reject(

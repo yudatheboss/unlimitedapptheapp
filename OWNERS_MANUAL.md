@@ -459,7 +459,16 @@ Settings → Site settings → Camera.
 Everything through this building is **refurbished** — that is the default and it
 is already selected. You never have to think about it.
 
-**Refurbished** runs the full chart: Unprocessed → Repaired → Cleaned → Fulfilled.
+**Refurbished.** Cleaning is the step every machine must pass; repair is a
+detour for the ones that need it. A coffee mug goes straight to a cleaner, who
+plugs it in, looks it over and cleans it — the technician never touches it. A
+machine with a broken pump goes to the technician first, then the cleaner. Both
+leave through the packer.
+
+    a mug             Unprocessed → Cleaned → Fulfilled
+    a broken machine  Unprocessed → Repaired → Cleaned → Fulfilled
+
+The technician is not a gate. Nothing waits on them unless it needs work.
 
 **New in box** runs its own two steps: **Unprocessed → New → Fulfilled.** New
 stock is never repaired and never cleaned, so:
