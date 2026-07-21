@@ -336,7 +336,9 @@ it back off is a single tap on Cancel; the friction belongs only on the
 dangerous direction.
 
 Once armed you pick a reason and scan the machine, and then **it switches itself
-off again**. One arming, one machine. A trash mode left on by accident would
+off again — whatever the outcome**. One arming, one scan: if the machine refuses
+to be trashed, or the phone loses signal, the mode still turns off rather than
+staying live for the next machine. A trash mode left on by accident would
 quietly eat the next machine scanned, and that cannot happen.
 
 **Scans that land in the wrong mode explain themselves.** The machine's state
@@ -352,7 +354,12 @@ decides what needs to happen next, and the message says it plainly:
   this one."* No button, because there is nothing to do.
 
 If the person does *not* cover the station that's needed, there is no button —
-just who to hand it to. Results stay on screen long enough to actually read — about 4 seconds for a
+just who to hand it to. **Every result names the machine.** The serial appears under the item name on
+success as well as on refusals, so on a pallet of identical models you can see
+at a glance which one you just moved. If it isn't the machine in your hands, the
+camera read a sticker next to it.
+
+Results stay on screen long enough to actually read — about 4 seconds for a
 successful scan, 7 for a rejection, and indefinitely for anything the worker
 must act on. This costs no speed: the next scan replaces the overlay the instant
 it lands, so nobody ever waits for it.

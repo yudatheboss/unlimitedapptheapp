@@ -95,15 +95,13 @@ export default function SlideToArm({
       <div
         role="button"
         aria-label={label}
-        tabIndex={0}
+        /**
+         * Deliberately not focusable and with no key handler. A barcode gun
+         * types its code and presses Enter into whatever holds focus — if that
+         * were this handle, the gun would arm the trash on its own. The gesture
+         * is the whole protection, so there is no keyboard path around it.
+         */
         onPointerDown={onDown}
-        onKeyDown={(e) => {
-          // Keyboard and hardware-scanner users still need a way through.
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onArm();
-          }
-        }}
         className="absolute top-1 flex h-[52px] w-[52px] cursor-grab touch-none items-center justify-center rounded-lg bg-slate-700 text-2xl active:cursor-grabbing"
         style={{
           left: 4 + x,

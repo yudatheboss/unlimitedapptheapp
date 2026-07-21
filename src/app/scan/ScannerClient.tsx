@@ -88,6 +88,8 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
     title: string;
     sub: string;
     lines?: string[];
+    /** The code that was scanned — shown on every result, right or wrong. */
+    serial?: string;
     /** Set when the machine needs a different station than the one in use. */
     fix?: { station: Station; serial: string; mine: boolean };
   } | null>(null);
@@ -107,6 +109,9 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
   const [showManual, setShowManual] = useState(false);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
+  /** The one live dismiss timer. Without this, an earlier scan's timer wipes a
+   *  later result early — errors were being erased by a preceding success. */
+  const clearTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
 
   const effectiveStation = isAdmin ? adminStation : workerStation;
@@ -195,7 +200,12 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
         setResult({
           kind: (lastKind = r.accepted ? "ok" : "bad"),
           title: r.accepted ? (r.itemName ?? s) : text,
-          sub: r.accepted ? text : s,
+          // On success the name is already the title — the subtitle carries the
+          // stage, and the serial sits under both.
+          sub: r.accepted ? stateName(dict, r.toState) : s,
+          // Always name the machine. On a pallet of identical models this is
+          // the only way to see that the camera took the sticker next door.
+          serial: s,
           fix: needs
             ? { station: needs, serial: s, mine: isAdmin || myStations.includes(needs) }
             : undefined,
@@ -204,22 +214,28 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
           [{ serial: s, ok: r.accepted, text, at: new Date().toLocaleTimeString() }, ...prev].slice(0, 8)
         );
         if (navigator.vibrate) navigator.vibrate(r.accepted ? 80 : [80, 60, 80]);
-        // One machine per arming. Leaving it on would quietly trash the next.
-        if (r.accepted && r.code === "TRASHED") {
+      } catch {
+        lastKind = "bad";
+        setResult({ kind: "bad", title: "Network error", sub: s, serial: s });
+      } finally {
+        // One arming, one scan — whatever the outcome. Disarming only on
+        // success left it live after a rejection or a dropped connection, and
+        // the next machine scanned would have been destroyed.
+        if (trashMode) {
           setTrashMode(false);
           setTrashReasonId("");
         }
-      } catch {
-        lastKind = "bad";
-        setResult({ kind: "bad", title: "Network error", sub: "" });
-      } finally {
         setBusy(false);
         setManual("");
         // Long enough to actually read at arm's length. This costs no speed:
         // the next scan replaces the overlay the moment it lands. Anything the
         // worker must act on stays until they dismiss it.
         const linger = lastKind === "ok" ? 4200 : 7000;
-        setTimeout(() => setResult((r) => (r?.fix ? r : null)), linger);
+        if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = setTimeout(
+          () => setResult((r) => (r?.fix ? r : null)),
+          linger
+        );
         // Only chase the cursor back to the box when the box is actually open —
         // otherwise every scan would pop the phone keyboard over the camera.
         if (showManual) inputRef.current?.focus();
@@ -434,6 +450,11 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
             </div>
             <div className="text-xl font-bold leading-tight">{result.title}</div>
             {result.sub && <div className="text-base font-semibold opacity-95">{result.sub}</div>}
+            {result.serial && result.sub !== result.serial && (
+              <div className="mt-1 rounded bg-black/25 px-2 py-0.5 font-mono text-sm tracking-wide">
+                {result.serial}
+              </div>
+            )}
             {result.lines?.map((l) => (
               <div key={l} className="text-xs opacity-80">{l}</div>
             ))}
@@ -444,6 +465,9 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
                   onClick={() => {
                     const { station, serial } = result.fix!;
                     setResult(null);
+                    // Never carry an armed trash into a retry.
+                    setTrashMode(false);
+                    setTrashReasonId("");
                     lastScanRef.current = { code: "", at: 0 }; // let the same code through again
                     if (isAdmin) setAdminStation(station);
                     else setWorkerStation(station);
