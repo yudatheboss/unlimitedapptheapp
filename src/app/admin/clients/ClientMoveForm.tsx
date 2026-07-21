@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { bulkMoveAction } from "./actions";
 import { inputCls, btnCls } from "@/components/ui";
-import { todayKey } from "@/lib/format";
+import { todayKey, money2 } from "@/lib/format";
 
 interface Client {
   id: number;
@@ -29,6 +29,12 @@ export default function ClientMoveForm({
   models: ModelOption[];
 }) {
   const [price, setPrice] = useState("");
+  const [qty, setQty] = useState("");
+
+  const n = Number(qty);
+  const p = Number(price);
+  const total =
+    qty !== "" && price !== "" && Number.isFinite(n) && Number.isFinite(p) && n > 0 ? n * p : null;
 
   return (
     <form action={bulkMoveAction} className="flex flex-col gap-3">
@@ -58,28 +64,43 @@ export default function ClientMoveForm({
       </select>
 
       <div className="flex gap-3">
-        <input
-          name="quantity"
-          type="number"
-          min="1"
-          placeholder="Quantity"
-          required
-          className={inputCls}
-        />
-        <div className="relative flex-1">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
+        <label className="flex flex-1 flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">How many units</span>
           <input
-            name="sale_price"
+            name="quantity"
             type="number"
-            step="0.01"
-            min="0"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder="Sale price / unit"
-            className={`${inputCls} pl-6`}
+            min="1"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            required
+            className={inputCls}
           />
-        </div>
+        </label>
+        <label className="flex flex-1 flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Price per unit</span>
+          <span className="relative block">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
+            <input
+              name="sale_price"
+              type="number"
+              step="0.01"
+              min="0"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              placeholder="0.00"
+              className={`${inputCls} pl-6`}
+            />
+          </span>
+        </label>
       </div>
+
+      {/* Spell the arithmetic out — the price is per unit, and this proves it. */}
+      {total !== null && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          {qty} × {money2(Number(price))} each ={" "}
+          <span className="font-semibold">{money2(total)}</span> total
+        </div>
+      )}
       <label className="flex flex-col gap-1">
         <span className="text-xs font-medium text-slate-500">Date of the move</span>
         <input
@@ -91,8 +112,9 @@ export default function ClientMoveForm({
         />
       </label>
       <p className="text-xs text-slate-400">
-        Price fills in from the catalog average when you pick a model — change it for this client.
-        Backdate the move to log a purchase that already happened.
+        The price is <span className="font-semibold text-slate-500">per unit</span>. It fills in
+        from the catalog when you pick a model — change it for this client. Backdate the move to
+        log a purchase that already happened.
       </p>
 
       <div>

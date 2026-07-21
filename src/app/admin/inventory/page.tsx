@@ -92,7 +92,6 @@ export default async function InventoryPage({
               {inBuildingTotal}
             </div>
           </div>
-          <div className="text-xs text-slate-400">machines you can touch right now</div>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           {IN_BUILDING.map((st) => (
