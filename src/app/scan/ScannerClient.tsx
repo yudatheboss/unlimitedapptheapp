@@ -18,6 +18,10 @@ interface RecentScan {
   at: string;
 }
 
+function stateName(dict: Dict, state?: string): string {
+  return state ? dict[`state_${state}`] ?? state : "";
+}
+
 function localize(dict: Dict, r: ScanResult): string {
   const stateName = (s?: string) => (s ? dict[`state_${s}`] ?? s : "");
   if (r.accepted) {
@@ -54,16 +58,18 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; title: string; sub: string } | null>(null);
+  const [result, setResult] = useState<{ kind: "ok" | "bad" | "info"; title: string; sub: string; lines?: string[] } | null>(null);
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [trashMode, setTrashMode] = useState(false);
   const [trashReasonId, setTrashReasonId] = useState<number | "">("");
   const [adminStation, setAdminStation] = useState<Station>("tester");
+  // Admin-only read-only mode: report where a machine is, change nothing.
+  const [verifyOnly, setVerifyOnly] = useState(false);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
 
   const effectiveStation = isAdmin ? adminStation : station;
-  const canTrash = effectiveStation === "tester" || effectiveStation === "returns";
+  const canTrash = !verifyOnly && (effectiveStation === "tester" || effectiveStation === "returns");
 
   const submitSerial = useCallback(
     async (serial: string) => {
@@ -75,12 +81,47 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
       lastScanRef.current = { code: s, at: now };
 
       if (trashMode && !trashReasonId) {
-        setResult({ ok: false, title: dict.select_reason, sub: "" });
+        setResult({ kind: "bad", title: dict.select_reason, sub: "" });
         return;
       }
 
       setBusy(true);
       try {
+        // Verify only — a read. Nothing moves, nothing is logged.
+        if (verifyOnly) {
+          const res = await fetch("/api/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ serial: s }),
+          });
+          const v = await res.json();
+          if (v.found) {
+            setResult({
+              kind: "info",
+              title: v.itemName,
+              sub: stateName(dict, v.state),
+              lines: [
+                v.shipment ? `Shipment: ${v.shipment}` : "",
+                v.track === "returns" ? "Returns track" : "",
+                v.lastScanBy ? `Last moved by ${v.lastScanBy}` : "Never scanned yet",
+                s,
+              ].filter(Boolean),
+            });
+          } else {
+            setResult({ kind: "bad", title: "Not in the system", sub: s });
+          }
+          setRecent((prev) =>
+            [{
+              serial: s,
+              ok: !!v.found,
+              text: v.found ? `${v.itemName} — ${stateName(dict, v.state)}` : "unknown code",
+              at: new Date().toLocaleTimeString(),
+            }, ...prev].slice(0, 8)
+          );
+          if (navigator.vibrate) navigator.vibrate(60);
+          return;
+        }
+
         const res = await fetch("/api/scan", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -94,7 +135,7 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
         const r: ScanResult = await res.json();
         const text = localize(dict, r);
         setResult({
-          ok: r.accepted,
+          kind: r.accepted ? "ok" : "bad",
           title: r.accepted ? (r.itemName ?? s) : text,
           sub: r.accepted ? text : s,
         });
@@ -103,7 +144,7 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
         );
         if (navigator.vibrate) navigator.vibrate(r.accepted ? 80 : [80, 60, 80]);
       } catch {
-        setResult({ ok: false, title: "Network error", sub: "" });
+        setResult({ kind: "bad", title: "Network error", sub: "" });
       } finally {
         setBusy(false);
         setManual("");
@@ -111,7 +152,7 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
         inputRef.current?.focus();
       }
     },
-    [busy, trashMode, trashReasonId, isAdmin, adminStation, dict]
+    [busy, trashMode, trashReasonId, isAdmin, adminStation, dict, verifyOnly]
   );
 
   const startCamera = useCallback(async () => {
@@ -145,25 +186,47 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 max-w-lg w-full mx-auto">
       {isAdmin && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
-          <div className="text-xs font-semibold text-amber-300 mb-1">
-            Admin test mode — scan as station:
-          </div>
-          <div className="flex gap-2 flex-wrap">
-            {(["tester", "cleaner", "fulfiller", "returns"] as Station[]).map((st) => (
-              <button
-                key={st}
-                onClick={() => setAdminStation(st)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                  adminStation === st
-                    ? "bg-amber-400 text-slate-900"
-                    : "bg-slate-800 text-slate-300"
-                }`}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
+        <div
+          className={`rounded-xl border p-3 ${
+            verifyOnly ? "border-sky-500/50 bg-sky-500/10" : "border-amber-500/40 bg-amber-500/10"
+          }`}
+        >
+          <button
+            onClick={() => setVerifyOnly((v) => !v)}
+            className={`mb-2 w-full rounded-lg px-3 py-2 text-sm font-semibold ${
+              verifyOnly ? "bg-sky-400 text-slate-900" : "bg-slate-800 text-slate-200"
+            }`}
+          >
+            {verifyOnly ? "🔍 Verify only — nothing moves" : "Switch to verify only"}
+          </button>
+
+          {verifyOnly ? (
+            <p className="text-xs text-sky-200">
+              Reads the sticker and tells you where the machine is. It does not move it and
+              records nothing — safe for checking a whole pallet of fresh labels.
+            </p>
+          ) : (
+            <>
+              <div className="mb-1 text-xs font-semibold text-amber-300">
+                Scanning as station (this DOES move machines):
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(["tester", "cleaner", "fulfiller", "returns"] as Station[]).map((st) => (
+                  <button
+                    key={st}
+                    onClick={() => setAdminStation(st)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                      adminStation === st
+                        ? "bg-amber-400 text-slate-900"
+                        : "bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -198,12 +261,21 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
         {result && (
           <div
             className={`absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center ${
-              result.ok ? "bg-green-600/95" : "bg-red-600/95"
+              result.kind === "ok"
+                ? "bg-green-600/95"
+                : result.kind === "bad"
+                  ? "bg-red-600/95"
+                  : "bg-sky-700/95"
             }`}
           >
-            <div className="text-5xl">{result.ok ? "✓" : "✕"}</div>
+            <div className="text-5xl">
+              {result.kind === "ok" ? "✓" : result.kind === "bad" ? "✕" : "🔍"}
+            </div>
             <div className="text-xl font-bold leading-tight">{result.title}</div>
-            {result.sub && <div className="text-sm opacity-90">{result.sub}</div>}
+            {result.sub && <div className="text-base font-semibold opacity-95">{result.sub}</div>}
+            {result.lines?.map((l) => (
+              <div key={l} className="text-xs opacity-80">{l}</div>
+            ))}
           </div>
         )}
       </div>

@@ -10,32 +10,58 @@ import PrintButton from "./PrintButton";
 export const dynamic = "force-dynamic";
 
 /**
- * Sticker packs: one pack per model, model name on the pack header (not on each
- * sticker). Default layout fits Avery-style sheets; adjust the grid for a
- * thermal label printer.
+ * Sticker sheets, paginated. Rendering thousands of QR images in one request
+ * times out and produces an unusable page, so a page is capped at PAGE_SIZE.
+ * Printing one model at a time is also the safest way to work — a run that
+ * contains a single model cannot end up on the wrong machine.
  */
+const PAGE_SIZE = 250;
+
 export default async function PrintPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ all?: string; since?: string }>;
+  searchParams: Promise<{ all?: string; since?: string; model?: string; page?: string }>;
 }) {
   await requireView();
   const { id } = await params;
-  const { all, since } = await searchParams;
+  const { all, since, model, page } = await searchParams;
   const conn = await db();
   const source = await conn.get<Source>("SELECT * FROM sources WHERE id = ?", [Number(id)]);
   if (!source) notFound();
 
-  // ?since=<iso> prints just the batch that was created. Otherwise: every
-  // machine in the shipment (reprints).
+  const batchOnly = Boolean(since && !all);
+  const where: string[] = ["u.source_id = ?"];
+  const args: (string | number)[] = [source!.id];
+  if (model) { where.push("u.model_number = ?"); args.push(model); }
+  if (batchOnly) { where.push("u.created_at >= ?"); args.push(since!); }
+  const whereSql = where.join(" AND ");
+
+  // Model breakdown for the "print one model at a time" picker.
+  const byModel = await conn.all<{ model_number: string; item_name: string | null; n: number }>(
+    `SELECT u.model_number, c.item_name, COUNT(*) AS n
+     FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
+     WHERE u.source_id = ? ${batchOnly ? "AND u.created_at >= ?" : ""}
+     GROUP BY u.model_number, c.item_name ORDER BY c.item_name`,
+    batchOnly ? [source!.id, since!] : [source!.id]
+  );
+
+  const totalRow = await conn.get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM units u WHERE ${whereSql}`,
+    args
+  );
+  const total = Number(totalRow?.n ?? 0);
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const current = Math.min(Math.max(1, Number(page ?? 1)), pageCount);
+
   const units = await conn.all<{ serial: string; model_number: string; item_name: string | null }>(
     `SELECT u.serial, u.model_number, c.item_name
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-     WHERE u.source_id = ? ${since && !all ? "AND u.created_at >= ?" : ""}
-     ORDER BY u.model_number, u.serial`,
-    since && !all ? [source!.id, since] : [source!.id]
+     WHERE ${whereSql}
+     ORDER BY u.model_number, u.serial
+     LIMIT ? OFFSET ?`,
+    [...args, PAGE_SIZE, (current - 1) * PAGE_SIZE]
   );
 
   const packs = new Map<string, { itemName: string; stickers: { serial: string; qr: string }[] }>();
@@ -47,34 +73,101 @@ export default async function PrintPage({
     packs.get(u.model_number)!.stickers.push({ serial: u.serial, qr });
   }
 
+  const qs = (over: Record<string, string | undefined>) => {
+    const merged: Record<string, string | undefined> = { all, since, model, page: String(current), ...over };
+    const parts = Object.entries(merged)
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`);
+    return `/admin/intake/${source!.id}/print${parts.length ? "?" + parts.join("&") : ""}`;
+  };
+  const zplHref =
+    `/api/labels?source=${source!.id}` +
+    (model ? `&model=${encodeURIComponent(model)}` : "") +
+    (batchOnly ? `&since=${encodeURIComponent(since!)}` : "&all=1");
+
   return (
     <div className="bg-white text-black">
-      <div className="no-print mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <Link href={`/admin/intake/${source.id}`} className={btnSecondary}>← Back</Link>
-        <PrintButton className={btnCls} />
-        <span className="text-sm text-slate-600">
-          {units.length} stickers in {packs.size} pack(s) — {since && !all ? "the batch you just added" : "every machine in this shipment"}
-        </span>
-        <Link
-          href={`/admin/intake/${source.id}/print${since && !all ? "?all=1" : ""}`}
-          className="text-sm text-sky-700 underline"
-        >
-          {since && !all ? "Print every machine instead" : "Reprint all"}
-        </Link>
+      <div className="no-print mb-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={`/admin/intake/${source!.id}`} className={btnSecondary}>← Back</Link>
+          <PrintButton className={btnCls} />
+          <a href={zplHref} className={btnSecondary}>⬇ Zebra file (.zpl)</a>
+          <span className="text-sm text-slate-600">
+            {total} sticker{total === 1 ? "" : "s"} ·{" "}
+            {batchOnly ? "the batch you just added" : "every machine in this shipment"}
+            {model ? ` · ${model} only` : ""}
+          </span>
+          <Link href={qs({ all: batchOnly ? "1" : undefined, since: batchOnly ? undefined : since, page: "1" })}
+            className="text-sm text-sky-700 underline">
+            {batchOnly ? "Show every machine" : "Show latest batch only"}
+          </Link>
+        </div>
+
+        {byModel.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Print one model at a time:
+            </span>
+            <Link
+              href={qs({ model: undefined, page: "1" })}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                !model ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-600"
+              }`}
+            >
+              All models
+            </Link>
+            {byModel.map((m) => (
+              <Link
+                key={m.model_number}
+                href={qs({ model: m.model_number, page: "1" })}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                  model === m.model_number
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-300 bg-white text-slate-600"
+                }`}
+              >
+                {m.item_name ?? m.model_number} · {Number(m.n)}
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {pageCount > 1 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Page {current} of {pageCount} — print each page separately:
+            </span>
+            {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+              <Link
+                key={n}
+                href={qs({ page: String(n) })}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                  n === current
+                    ? "bg-slate-900 text-white"
+                    : "border border-slate-300 bg-white text-slate-600"
+                }`}
+              >
+                {n}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
-      {packs.size === 0 && (
+      {total === 0 && (
         <p className="p-8 text-center text-slate-500">
-          No stickers to print. Enter quantities on the source page first (or switch to “Reprint all units”).
+          Nothing to print for this shipment yet.
         </p>
       )}
 
-      {[...packs.entries()].map(([model, pack]) => (
-        <section key={model} className="print-pack mb-8">
-          {/* Pack header: the model name goes on TOP of the pack */}
+      {[...packs.entries()].map(([modelNo, pack]) => (
+        <section key={modelNo} className="print-pack mb-8">
           <header className="mb-3 border-b-4 border-black pb-2">
             <div className="text-2xl font-black">{pack.itemName}</div>
-            <div className="font-mono text-sm">{model} · {pack.stickers.length} stickers · {source.name}</div>
+            <div className="font-mono text-sm">
+              {modelNo} · {pack.stickers.length} stickers · {source!.name}
+              {pageCount > 1 ? ` · page ${current}/${pageCount}` : ""}
+            </div>
           </header>
           <div className="grid grid-cols-4 gap-3">
             {pack.stickers.map((s) => (
