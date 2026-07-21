@@ -6,6 +6,7 @@ import type {
   Station,
   Unit,
   UnitState,
+  UnitCondition,
 } from "./types";
 
 /**
@@ -189,7 +190,9 @@ export async function processScan(
       // rewrite a sale that already happened.
       await c.run(
         `UPDATE units SET state = ?, sold_price = COALESCE(
-           (SELECT c.avg_price FROM catalog c WHERE c.model_number = units.model_number), 0
+           (SELECT CASE WHEN units.condition = 'NEW' AND c.price_new IS NOT NULL
+                        THEN c.price_new ELSE c.avg_price END
+              FROM catalog c WHERE c.model_number = units.model_number), 0
          ) WHERE serial = ?`,
         [target, serial]
       );
@@ -229,7 +232,8 @@ export async function createUnits(
   sourceId: number,
   modelNumber: string,
   quantity: number,
-  startStage: UnitState = "UNPROCESSED"
+  startStage: UnitState = "UNPROCESSED",
+  condition: UnitCondition = "REFURBISHED"
 ): Promise<string[]> {
   const conn = await db();
   const source = await conn.get<{ id: number; track: string }>(
@@ -256,9 +260,9 @@ export async function createUnits(
       // Units are in inventory the moment they're created — no separate
       // "add to inventory" step. untested_at anchors the time-to-ship clock.
       await c.run(
-        `INSERT INTO units (serial, model_number, source_id, track, state, untested_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [serial, modelNumber, sourceId, source.track, startStage, nowIso(), nowIso()]
+        `INSERT INTO units (serial, model_number, source_id, track, state, condition, untested_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [serial, modelNumber, sourceId, source.track, startStage, condition, nowIso(), nowIso()]
       );
       serials.push(serial);
     }

@@ -7,6 +7,7 @@ import { Card, StateBadge, btnCls, btnSecondary, tdCls, thCls } from "@/componen
 import { addUnitsAction } from "../actions";
 import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
 import StartStagePicker from "@/components/StartStagePicker";
+import ConditionPicker from "@/components/ConditionPicker";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,7 @@ export default async function SourceDetailPage({
             <ModelQuantityGrid catalog={catalog} />
             <div className="mt-4">
               <StartStagePicker />
+              <ConditionPicker />
             </div>
             <div className="mt-4">
               <button className={btnCls}>Add machines &amp; print stickers</button>

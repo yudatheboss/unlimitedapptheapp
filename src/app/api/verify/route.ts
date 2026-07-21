@@ -26,9 +26,10 @@ export async function POST(req: NextRequest) {
     track: string;
     item_name: string | null;
     source_name: string | null;
+    condition: string;
     created_at: string;
   }>(
-    `SELECT u.serial, u.model_number, u.state, u.track, u.created_at,
+    `SELECT u.serial, u.model_number, u.state, u.track, u.condition, u.created_at,
             c.item_name, src.name AS source_name
      FROM units u
      LEFT JOIN catalog c ON c.model_number = u.model_number
@@ -57,6 +58,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     found: true,
     serial: unit.serial,
+    condition: unit.condition,
     itemName: unit.item_name ?? unit.model_number,
     modelNumber: unit.model_number,
     state: unit.state,

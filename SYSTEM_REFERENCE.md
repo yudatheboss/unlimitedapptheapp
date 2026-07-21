@@ -64,7 +64,8 @@ created_at      text NOT NULL            -- ISO-8601 UTC
 ```
 model_number    text PK                  -- uppercased, whitespace stripped
 item_name       text NOT NULL            -- "DeLonghi La Specialista Maestro"
-avg_price       double precision NOT NULL DEFAULT 0   -- CUSTOMER price
+avg_price       double precision NOT NULL DEFAULT 0   -- CUSTOMER price, refurbished
+price_new       double precision                      -- price when sold new; null = use avg_price
 is_demo         integer NOT NULL DEFAULT 0
 ```
 
@@ -89,6 +90,7 @@ state           text NOT NULL DEFAULT 'UNPROCESSED'
 buyer_id        integer → buyers(id)     -- set when sold to a client
 untested_at     text                     -- anchors the time-to-ship clock
 sold_price      double precision         -- stamped at FULFILLED; frozen thereafter
+condition       text NOT NULL DEFAULT 'REFURBISHED'  CHECK IN ('REFURBISHED','NEW')
 created_at      text NOT NULL
 ```
 
@@ -164,6 +166,7 @@ also run manually against production and inspected before deploying.
 | v7 | `catalog.skip_testing` and `catalog.avg_shipping_cost` dropped |
 | v8 | `units.sold_price` added; existing FULFILLED units backfilled from the catalog |
 | v9 | `password_resets` table added for emailed reset links |
+| v10 | `units.condition` + `catalog.price_new`; condition chosen per shipment at intake |
 
 ---
 
@@ -195,13 +198,18 @@ These are the things that must stay true. Breaking one is a bug.
     `COALESCE(units.sold_price, catalog.avg_price)`, so editing a catalog price
     never moves a month that has already closed. `catalog.avg_price` is only the
     default for sales that have not happened yet.
-14. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
+14. **Condition lives on the unit, never in the model number.** It is picked
+    once per shipment at intake and defaults to REFURBISHED. There is exactly
+    one catalog row per product; a product is never duplicated to represent a
+    condition. A NEW unit is priced at `catalog.price_new` when that is set,
+    otherwise at `avg_price`.
+15. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
     The catalog importer updates the name but leaves a stored price untouched,
     so the master list stays safe to re-upload while prices are filled in.
-15. **Verify-only mode is read-only by construction.** `/api/verify` performs
+16. **Verify-only mode is read-only by construction.** `/api/verify` performs
     SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
     fresh stickers cannot advance a unit or distort hours/leaderboards.
-16. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+17. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
     an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 
 ---

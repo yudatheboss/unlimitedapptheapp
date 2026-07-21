@@ -45,8 +45,8 @@ export async function GET(req: NextRequest) {
   const source = await conn.get<{ name: string }>("SELECT name FROM sources WHERE id = ?", [sourceId]);
   if (!source) return NextResponse.json({ error: "shipment not found" }, { status: 404 });
 
-  const units = await conn.all<{ serial: string; model_number: string; item_name: string | null }>(
-    `SELECT u.serial, u.model_number, c.item_name
+  const units = await conn.all<{ serial: string; model_number: string; item_name: string | null; condition: string }>(
+    `SELECT u.serial, u.model_number, c.item_name, u.condition
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
      WHERE ${where.join(" AND ")}
      ORDER BY u.model_number, u.serial`,
@@ -55,6 +55,8 @@ export async function GET(req: NextRequest) {
 
   const labels = units.map((u) => {
     const name = zplSafe(u.item_name ?? u.model_number, 44);
+    // Refurbished is the norm and needs no ink; NEW is what must be obvious.
+    const badge = u.condition === "NEW" ? "NEW  " : "";
     return [
       "^XA",
       "^CI28",
@@ -62,7 +64,7 @@ export async function GET(req: NextRequest) {
       `^LL${H}`,
       `^FO16,26^BQN,2,${MAG}^FDMA,${u.serial}^FS`,
       `^FO${textX},26^A0N,24,24^FB${W - textX - 12},2,3,L^FD${name}^FS`,
-      `^FO${textX},92^A0N,20,20^FD${zplSafe(u.model_number, 22)}^FS`,
+      `^FO${textX},92^A0N,20,20^FD${badge}${zplSafe(u.model_number, 22)}^FS`,
       `^FO${textX},124^A0N,17,17^FD${u.serial}^FS`,
       "^XZ",
     ].join("\n");

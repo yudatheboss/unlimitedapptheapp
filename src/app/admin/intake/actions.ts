@@ -5,12 +5,18 @@ import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { createUnits } from "@/lib/scan";
-import { START_STAGES, type UnitState } from "@/lib/types";
+import { START_STAGES, CONDITIONS, type UnitState, type UnitCondition } from "@/lib/types";
 
 /** Only the three declared entry points are accepted. */
 function startStage(formData: FormData): UnitState {
   const raw = String(formData.get("start_stage") ?? "UNPROCESSED");
   return (START_STAGES.some((s) => s.value === raw) ? raw : "UNPROCESSED") as UnitState;
+}
+
+/** Refurbished unless the form explicitly says otherwise. */
+function unitCondition(formData: FormData): UnitCondition {
+  const raw = String(formData.get("condition") ?? "REFURBISHED");
+  return (CONDITIONS.some((c) => c.value === raw) ? raw : "REFURBISHED") as UnitCondition;
 }
 
 /** Pull qty_<model> fields off the form. */
@@ -52,8 +58,9 @@ export async function createShipmentAction(formData: FormData) {
   }
 
   const stage = startStage(formData);
+  const condition = unitCondition(formData);
   const since = nowIso();
-  for (const { model, qty } of picked) await createUnits(id!, model, qty, stage);
+  for (const { model, qty } of picked) await createUnits(id!, model, qty, stage, condition);
 
   revalidatePath("/admin/intake");
   redirect(`/admin/intake/${id!}/print?since=${encodeURIComponent(since)}`);
@@ -68,8 +75,9 @@ export async function addUnitsAction(formData: FormData) {
     redirect(`/admin/intake/${sourceId}?error=${encodeURIComponent("Enter a quantity for at least one model.")}`);
   }
   const stage = startStage(formData);
+  const condition = unitCondition(formData);
   const since = nowIso();
-  for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage);
+  for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage, condition);
   revalidatePath(`/admin/intake/${sourceId}`);
   redirect(`/admin/intake/${sourceId}/print?since=${encodeURIComponent(since)}`);
 }

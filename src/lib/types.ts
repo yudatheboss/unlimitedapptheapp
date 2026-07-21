@@ -24,6 +24,25 @@ export const START_STAGES = [
 ] as const;
 export type StartStage = (typeof START_STAGES)[number]["value"];
 
+/**
+ * What a machine is sold as. Practically everything through this building is
+ * refurbished; NEW is for stock that goes out in the box it arrived in.
+ */
+export type UnitCondition = "REFURBISHED" | "NEW";
+
+export const CONDITIONS = [
+  {
+    value: "REFURBISHED",
+    label: "Refurbished",
+    hint: "Everything you take in and work on. This is the normal choice.",
+  },
+  {
+    value: "NEW",
+    label: "New in box",
+    hint: "Sold as new, never used. Only for stock that genuinely arrives new.",
+  },
+] as const;
+
 export interface Employee {
   id: number;
   name: string;
@@ -43,7 +62,10 @@ export interface Employee {
 export interface CatalogModel {
   model_number: string;
   item_name: string;
+  /** Sale price refurbished — the normal price. */
   avg_price: number;
+  /** Sale price when sold new. Null means new units are worth the normal price. */
+  price_new: number | null;
   is_demo: number;
 }
 
@@ -64,6 +86,8 @@ export interface Unit {
   state: UnitState;
   buyer_id: number | null;
   untested_at: string | null;
+  sold_price: number | null;
+  condition: UnitCondition;
   created_at: string;
 }
 

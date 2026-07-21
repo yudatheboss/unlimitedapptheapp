@@ -296,6 +296,30 @@ Settings → Site settings → Camera.
   **once** and expires in **one hour**, and using it signs you out everywhere
   else. Requires `RESEND_API_KEY` to be set (§3).
 
+### Refurbished vs new
+
+Everything through this building is **refurbished** — that is the default and it
+is already selected. You never have to think about it.
+
+When a batch genuinely arrives new in the box, pick **New in box** on the intake
+screen, right under the starting-stage choice. It applies to that batch. Those
+machines then:
+
+- print **NEW** on their stickers, so nobody mixes them into refurbished stock;
+- show as a separate line in Inventory (e.g. *Aeroccino 3 — NEW*), so you can
+  see at a glance how much new stock you hold;
+- say **NEW IN BOX** when scanned in verify mode;
+- sell at the **New price** if the catalog has one for that product.
+
+**Prices.** Each product has a *Refurbished price* (the normal one) and an
+optional *New price*. Leave the New price blank and new units are simply worth
+the normal price — which is right for most things. Fill it in only where being
+new genuinely changes what you get, like the Aeroccinos. Set both on the Catalog
+tab.
+
+There is no separate "used" option. Everything you take in and work on is
+refurbished; only stock sold in its original box is new.
+
 ### Updating prices — re-uploading the master list
 
 The master sheet is meant to be uploaded over and over as prices get filled in.

@@ -103,6 +103,7 @@ export default function ScannerClient({ dict, station, isAdmin, trashReasons }: 
               title: v.itemName,
               sub: stateName(dict, v.state),
               lines: [
+                v.condition === "NEW" ? "NEW IN BOX" : "Refurbished",
                 v.shipment ? `Shipment: ${v.shipment}` : "",
                 v.track === "returns" ? "Returns track" : "",
                 v.lastScanBy ? `Last moved by ${v.lastScanBy}` : "Never scanned yet",

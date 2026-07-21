@@ -59,12 +59,13 @@ export default async function CatalogPage({
             <tr className="border-b border-slate-200">
               <th className={thCls}>Item name</th>
               <th className={thCls}>Model number</th>
-              <th className={thCls}>Avg sale price</th>
+              <th className={thCls}>Refurbished price</th>
+              <th className={thCls}>New price</th>
             </tr>
           </thead>
           <tbody>
             {models.length === 0 && (
-              <tr><td colSpan={3} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              <tr><td colSpan={4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
             )}
             {models.map((m) => (
               <tr key={m.model_number} className="border-b border-slate-100">
@@ -72,6 +73,9 @@ export default async function CatalogPage({
                 <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
                 <td className={`${tdCls} ${m.avg_price === 0 ? "font-semibold text-amber-600" : ""}`}>
                   {money2(m.avg_price)}
+                </td>
+                <td className={`${tdCls} text-slate-500`}>
+                  {m.price_new === null || m.price_new === undefined ? "—" : money2(Number(m.price_new))}
                 </td>
               </tr>
             ))}
@@ -87,7 +91,8 @@ export default async function CatalogPage({
         <form action={upsertModelAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
           <input name="model" placeholder="Model number (e.g. SMB5000A)" required className={inputCls} />
           <input name="name" placeholder='Item name (e.g. "Specialista")' required className={inputCls} />
-          <input name="price" type="number" step="0.01" placeholder="Avg sale price $" className={inputCls} />
+          <input name="price" type="number" step="0.01" placeholder="Refurbished price $" className={inputCls} />
+          <input name="price_new" type="number" step="0.01" placeholder="New price $ (optional)" className={inputCls} />
           <div>
             <button className={btnCls}>Save model</button>
           </div>

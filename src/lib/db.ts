@@ -87,6 +87,8 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       buyer_id INTEGER REFERENCES buyers(id),
       untested_at TEXT,
       sold_price DOUBLE PRECISION,
+      condition TEXT NOT NULL DEFAULT 'REFURBISHED'
+        CHECK (condition IN ('REFURBISHED','NEW')),
       created_at TEXT NOT NULL`),
     t("scans", `
       __ID__,
@@ -184,6 +186,30 @@ async function migrate(c: Conn) {
     );
   } catch {
     // nothing to backfill
+  }
+
+  // v9: everything in the building is refurbished unless someone says otherwise.
+  // Condition is chosen per shipment at intake and stamped on each machine;
+  // price_new is the sale price for the handful of products that are worth more
+  // when they go out new (Aeroccinos, say). Left null, a new unit is simply
+  // worth the normal price.
+  try {
+    await c.run("ALTER TABLE units ADD COLUMN condition TEXT NOT NULL DEFAULT 'REFURBISHED'");
+  } catch {
+    // column already exists — nothing to do
+  }
+  try {
+    await c.run(
+      `ALTER TABLE units ADD CONSTRAINT units_condition_check
+       CHECK (condition IN ('REFURBISHED','NEW'))`
+    );
+  } catch {
+    // SQLite, or the constraint is already there
+  }
+  try {
+    await c.run("ALTER TABLE catalog ADD COLUMN price_new DOUBLE PRECISION");
+  } catch {
+    // column already exists — nothing to do
   }
 
   // v6: LABELED and UNTESTED collapse into one state, UNPROCESSED.

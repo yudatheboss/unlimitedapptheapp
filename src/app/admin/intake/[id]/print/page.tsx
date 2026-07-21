@@ -55,8 +55,8 @@ export default async function PrintPage({
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const current = Math.min(Math.max(1, Number(page ?? 1)), pageCount);
 
-  const units = await conn.all<{ serial: string; model_number: string; item_name: string | null }>(
-    `SELECT u.serial, u.model_number, c.item_name
+  const units = await conn.all<{ serial: string; model_number: string; item_name: string | null; condition: string }>(
+    `SELECT u.serial, u.model_number, c.item_name, u.condition
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
      WHERE ${whereSql}
      ORDER BY u.model_number, u.serial
@@ -64,13 +64,13 @@ export default async function PrintPage({
     [...args, PAGE_SIZE, (current - 1) * PAGE_SIZE]
   );
 
-  const packs = new Map<string, { itemName: string; stickers: { serial: string; qr: string }[] }>();
+  const packs = new Map<string, { itemName: string; stickers: { serial: string; qr: string; isNew: boolean }[] }>();
   for (const u of units) {
     if (!packs.has(u.model_number)) {
       packs.set(u.model_number, { itemName: u.item_name ?? u.model_number, stickers: [] });
     }
     const qr = await QRCode.toDataURL(u.serial, { margin: 0, width: 220, errorCorrectionLevel: "M" });
-    packs.get(u.model_number)!.stickers.push({ serial: u.serial, qr });
+    packs.get(u.model_number)!.stickers.push({ serial: u.serial, qr, isNew: u.condition === "NEW" });
   }
 
   const qs = (over: Record<string, string | undefined>) => {
@@ -178,6 +178,11 @@ export default async function PrintPage({
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={s.qr} alt={s.serial} className="h-28 w-28" />
+                {s.isNew && (
+                  <div className="mt-1 rounded bg-black px-1.5 text-[9px] font-bold tracking-wide text-white">
+                    NEW
+                  </div>
+                )}
                 <div className="mt-1 text-center font-mono text-[9px] leading-tight">{s.serial}</div>
               </div>
             ))}

@@ -430,20 +430,29 @@ export async function inventoryCounts(track?: string, sourceId?: number) {
   if (track) { where.push("u.track = ?"); params.push(track); }
   if (sourceId) { where.push("u.source_id = ?"); params.push(sourceId); }
   const conn = await db();
-  const rows = await conn.all<{ model_number: string; item_name: string | null; state: string; n: number }>(
-    `SELECT u.model_number, c.item_name, u.state, COUNT(*) AS n
+  // New stock is listed on its own line — it is a different thing to sell, at a
+  // different price, often to a different buyer.
+  const rows = await conn.all<{ model_number: string; item_name: string | null; condition: string; state: string; n: number }>(
+    `SELECT u.model_number, c.item_name, u.condition, u.state, COUNT(*) AS n
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
      ${where.length ? "WHERE " + where.join(" AND ") : ""}
-     GROUP BY u.model_number, c.item_name, u.state`,
+     GROUP BY u.model_number, c.item_name, u.condition, u.state`,
     params
   );
   const perModel = new Map<string, { itemName: string; model: string; counts: Record<string, number>; total: number }>();
   for (const r of rows) {
-    if (!perModel.has(r.model_number)) {
-      perModel.set(r.model_number, { itemName: r.item_name ?? r.model_number, model: r.model_number, counts: {}, total: 0 });
+    const key = `${r.model_number}|${r.condition}`;
+    if (!perModel.has(key)) {
+      const base = r.item_name ?? r.model_number;
+      perModel.set(key, {
+        itemName: r.condition === "NEW" ? `${base} — NEW` : base,
+        model: r.model_number,
+        counts: {},
+        total: 0,
+      });
     }
-    const m = perModel.get(r.model_number)!;
-    m.counts[r.state] = Number(r.n);
+    const m = perModel.get(key)!;
+    m.counts[r.state] = (m.counts[r.state] ?? 0) + Number(r.n);
     m.total += Number(r.n);
   }
   return [...perModel.values()].sort((a, b) => b.total - a.total);

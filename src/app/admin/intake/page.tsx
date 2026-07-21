@@ -6,6 +6,7 @@ import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
 import StartStagePicker from "@/components/StartStagePicker";
+import ConditionPicker from "@/components/ConditionPicker";
 import { createShipmentAction } from "./actions";
 import { fmtDateTime } from "@/lib/format";
 
@@ -74,6 +75,7 @@ export default async function IntakePage({
                 <ModelQuantityGrid catalog={catalog} />
               </div>
               <StartStagePicker />
+              <ConditionPicker />
               <div>
                 <button className={btnCls}>Create shipment &amp; print stickers</button>
               </div>

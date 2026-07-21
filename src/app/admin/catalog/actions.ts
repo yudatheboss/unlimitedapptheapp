@@ -20,14 +20,21 @@ function normalizeModel(value: unknown): string {
  * uploaded repeatedly while prices are still being filled in, and a blank must
  * never wipe a real number.
  */
-async function upsertModel(conn: Conn, model: string, name: string, price: number | null) {
+async function upsertModel(
+  conn: Conn,
+  model: string,
+  name: string,
+  price: number | null,
+  priceNew: number | null = null
+) {
   await conn.run(
-    `INSERT INTO catalog (model_number, item_name, avg_price)
-     VALUES (?, ?, ?)
+    `INSERT INTO catalog (model_number, item_name, avg_price, price_new)
+     VALUES (?, ?, ?, ?)
      ON CONFLICT (model_number) DO UPDATE SET
        item_name = excluded.item_name,
-       avg_price = CASE WHEN ? = 1 THEN excluded.avg_price ELSE catalog.avg_price END`,
-    [model, name, price ?? 0, price === null ? 0 : 1]
+       avg_price = CASE WHEN ? = 1 THEN excluded.avg_price ELSE catalog.avg_price END,
+       price_new = CASE WHEN ? = 1 THEN excluded.price_new ELSE catalog.price_new END`,
+    [model, name, price ?? 0, priceNew, price === null ? 0 : 1, priceNew === null ? 0 : 1]
   );
 }
 
@@ -36,11 +43,16 @@ export async function upsertModelAction(formData: FormData) {
   const model = normalizeModel(formData.get("model"));
   const name = String(formData.get("name") ?? "").trim();
   const price = Number(formData.get("price") ?? 0);
+  const rawNew = String(formData.get("price_new") ?? "").trim();
+  const priceNew = rawNew === "" ? null : Number(rawNew);
   if (!model || !name || !MODEL_NUMBER.test(model) || !Number.isFinite(price) || price < 0) {
     redirect("/admin/catalog?error=1");
   }
+  if (priceNew !== null && (!Number.isFinite(priceNew) || priceNew < 0)) {
+    redirect("/admin/catalog?error=1");
+  }
   const conn = await db();
-  await upsertModel(conn, model, name, price);
+  await upsertModel(conn, model, name, price, priceNew);
   revalidatePath("/admin/catalog");
   redirect("/admin/catalog");
 }
