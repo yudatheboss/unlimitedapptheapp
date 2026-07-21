@@ -7,6 +7,7 @@ import Link from "next/link";
 export function SettingsTabs({ active }: { active: string }) {
   const tabs = [
     { href: "/admin/catalog", label: "Catalog" },
+    { href: "/admin/pricing", label: "Price sold items" },
     { href: "/admin/trash-reasons", label: "Trash reasons" },
     ...(process.env.DATABASE_URL ? [] : [{ href: "/admin/test", label: "Test Lab" }]),
   ];

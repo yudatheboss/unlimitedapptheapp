@@ -320,6 +320,34 @@ tab.
 There is no separate "used" option. Everything you take in and work on is
 refurbished; only stock sold in its original box is new.
 
+### Pricing things you already sold — Settings → Price sold items
+
+You never have to price a machine before it ships. When one is fulfilled it
+records whatever the catalog said at that moment; if there was no price, it
+records **$0**. This page is where you fix that afterwards.
+
+It lists every model that has actually gone out, how many sold, over what dates,
+and how many recorded $0. Type what the model sells for and it tells you what
+will happen before you commit — *"14 past sales go from $0 to $699.00 each —
+sales up $9,786.00. $699.00 applies from now on too."* Save, and both the old
+sales and every future sale use that number.
+
+**Changing a price later only affects things from that day forward.** Put a date
+in *Apply from* and earlier sales are untouched. Sell 6 in May at $699, raise it
+to $750 from July 1, and May stays $699 while July becomes $750 — your closed
+months never move on their own.
+
+Two safety rules:
+
+- By default it **only fills in $0 sales**. A sale that already recorded a real
+  number is never quietly restated.
+- To correct a genuinely wrong price you must tick *"Also change sales that
+  already recorded a price"* **and** give a date. It then shows exactly how much
+  money moves before you confirm.
+
+Use it or ignore it. Keep prices current on the Catalog tab and this page will
+never have anything to fix.
+
 ### Updating prices — re-uploading the master list
 
 **Only the model number column is required.** Item name and price are optional —

@@ -198,18 +198,23 @@ These are the things that must stay true. Breaking one is a bug.
     `COALESCE(units.sold_price, catalog.avg_price)`, so editing a catalog price
     never moves a month that has already closed. `catalog.avg_price` is only the
     default for sales that have not happened yet.
-14. **Condition lives on the unit, never in the model number.** It is picked
+14. **A price change applies forward, never backward.** `/admin/pricing`
+    restamps `units.sold_price` only for sales on or after the chosen date, and
+    only for $0 sales unless `overwrite` is explicitly requested (which itself
+    requires a date). There is no price-history table: the stamp on each unit
+    *is* the history.
+15. **Condition lives on the unit, never in the model number.** It is picked
     once per shipment at intake and defaults to REFURBISHED. There is exactly
     one catalog row per product; a product is never duplicated to represent a
     condition. A NEW unit is priced at `catalog.price_new` when that is set,
     otherwise at `avg_price`.
-15. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
+16. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
     The catalog importer updates the name but leaves a stored price untouched,
     so the master list stays safe to re-upload while prices are filled in.
-16. **Verify-only mode is read-only by construction.** `/api/verify` performs
+17. **Verify-only mode is read-only by construction.** `/api/verify` performs
     SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
     fresh stickers cannot advance a unit or distort hours/leaderboards.
-17. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+18. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
     an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 
 ---
@@ -294,6 +299,7 @@ leaderboard credit for the skipped steps.
 | `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin |
 | `/api/labels` | GET — ZPL download for Zebra (`?source=&model=&since=&all=&dpi=`) | admin, partner |
 | `/api/backup` | GET — nightly cron or admin-triggered | cron secret or admin |
+| `/admin/pricing` | price already-fulfilled units; effective-dated | admin (view: partner) |
 | `/forgot` | request a password reset link by email | public |
 | `/reset/[token]` | set a new password from a link | one-time token |
 
