@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { requireView } from "@/lib/auth";
-import { periodRange, type Period } from "@/lib/format";
+import { canWrite, requireView } from "@/lib/auth";
+import { money2, periodRange, type Period } from "@/lib/format";
 import { itemsProcessed, scansInRange } from "@/lib/metrics";
+import { salesByDay } from "@/lib/pricing";
 import { Card, PeriodToggle, StateBadge, tdCls, thCls } from "@/components/ui";
+import DayPrice from "./DayPrice";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +19,10 @@ const STAGE_INFO: Record<string, { title: string }> = {
 export default async function ProcessedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string; p?: string }>;
+  searchParams: Promise<{ stage?: string; p?: string; msg?: string; error?: string }>;
 }) {
-  await requireView();
+  const me = await requireView();
+  const writable = canWrite(me);
   const sp = await searchParams;
   const stage = STAGE_INFO[sp.stage ?? ""] ? sp.stage! : "FULFILLED";
   const period: Period = sp.p === "week" ? "week" : sp.p === "month" ? "month" : "day";
@@ -27,6 +30,16 @@ export default async function ProcessedPage({
   const scans = await scansInRange(range.start, range.end);
   const processed = itemsProcessed(scans);
   const days = period === "day" ? 1 : period === "week" ? 7 : 30;
+
+  // Sales are grouped by the day they shipped so a day's price can be set from
+  // here — the price then holds for every day after it.
+  const sales = stage === "FULFILLED" ? await salesByDay() : [];
+  const byDay = new Map<string, typeof sales>();
+  for (const r of sales) {
+    if (!byDay.has(r.day)) byDay.set(r.day, []);
+    byDay.get(r.day)!.push(r);
+  }
+  const params = `p=${period}`;
 
   const stageScans = scans.filter((s) => s.to_state === stage);
   const perPerson = new Map<number, { name: string; n: number }>();
@@ -46,6 +59,13 @@ export default async function ProcessedPage({
         <PeriodToggle current={period} basePath={`/admin/processed?stage=${stage}&`} />
       </div>
 
+      {sp.msg && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sp.msg}</div>
+      )}
+      {sp.error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{sp.error}</div>
+      )}
+
       {/* Stage tabs */}
       <div className="flex flex-wrap gap-2">
         {Object.entries(STAGE_INFO).map(([key, info]) => (
@@ -60,6 +80,61 @@ export default async function ProcessedPage({
           </Link>
         ))}
       </div>
+
+      {stage === "FULFILLED" && (
+        <Card title="What each day sold for">
+          <p className="mb-3 text-sm text-slate-500">
+            Set the price for a day and it holds for{" "}
+            <span className="font-semibold text-slate-700">that day and every day after it</span>,
+            until you set a different price on a later day. Sell five at $100 on Tuesday and
+            Wednesday&apos;s are $100 too — you only come back here when the price actually changes.
+          </p>
+          {sales.length === 0 ? (
+            <p className="text-sm text-slate-500">Nothing has shipped yet.</p>
+          ) : (
+            <div className="flex flex-col gap-5">
+              {[...byDay.entries()].map(([day, rows]) => {
+                const units = rows.reduce((n, r) => n + Number(r.units), 0);
+                const total = rows.reduce((n, r) => n + Number(r.total), 0);
+                return (
+                  <div key={day}>
+                    <div className="mb-1 flex items-baseline justify-between gap-2 border-b border-slate-200 pb-1">
+                      <div className="text-sm font-semibold text-slate-700">
+                        {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
+                          weekday: "long", month: "short", day: "numeric",
+                        })}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {units} unit{units === 1 ? "" : "s"} · {money2(total)}
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <tbody>
+                          {rows.map((r) => (
+                            <DayPrice
+                              key={r.model_number}
+                              day={r.day}
+                              model={r.model_number}
+                              itemName={r.item_name ?? r.model_number}
+                              units={Number(r.units)}
+                              price={Number(r.price ?? 0)}
+                              mixed={Number(r.mixed) === 1}
+                              pinned={Number(r.pinned) === 1}
+                              params={params}
+                              writable={writable}
+                            />
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title={`${STAGE_INFO[stage].title} per model`}>

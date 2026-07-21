@@ -89,7 +89,7 @@ state           text NOT NULL DEFAULT 'UNPROCESSED'
                 CHECK IN ('UNPROCESSED','REPAIRED','CLEANED','TRASH','FULFILLED','BUYER')
 buyer_id        integer → buyers(id)     -- set when sold to a client
 untested_at     text                     -- anchors the time-to-ship clock
-sold_price      double precision         -- stamped at FULFILLED; frozen thereafter
+sold_price      double precision         -- the price in force on the day it shipped
 condition       text NOT NULL DEFAULT 'REFURBISHED'  CHECK IN ('REFURBISHED','NEW')
 created_at      text NOT NULL
 ```
@@ -133,6 +133,7 @@ entered_by → employees(id), is_demo, created_at
 
 ### sessions / settings / trash_reasons
 ```
+catalog_prices: (model_number, effective_from) PK, price, set_by, set_at
 sessions:       token PK, employee_id, created_at, expires_at   (30-day cookie)
 password_resets: token_hash PK (sha256), employee_id, created_at, expires_at, used_at
 settings:       key PK, value                                    (demo seed flag)
@@ -167,6 +168,7 @@ also run manually against production and inspected before deploying.
 | v8 | `units.sold_price` added; existing FULFILLED units backfilled from the catalog |
 | v9 | `password_resets` table added for emailed reset links |
 | v10 | `units.condition` + `catalog.price_new`; condition chosen per shipment at intake |
+| v11 | `catalog_prices` — the price timeline (model, effective_from, price) |
 
 ---
 
@@ -198,11 +200,12 @@ These are the things that must stay true. Breaking one is a bug.
     `COALESCE(units.sold_price, catalog.avg_price)`, so editing a catalog price
     never moves a month that has already closed. `catalog.avg_price` is only the
     default for sales that have not happened yet.
-14. **A price change applies forward, never backward.** `/admin/pricing`
-    restamps `units.sold_price` only for sales on or after the chosen date, and
-    only for $0 sales unless `overwrite` is explicitly requested (which itself
-    requires a date). There is no price-history table: the stamp on each unit
-    *is* the history.
+14. **A price holds from its day until the next one supersedes it.**
+    `catalog_prices` is the timeline; `units.sold_price` is a cache of it.
+    Setting any price triggers a full recompute of every fulfilled unit of that
+    model from the timeline, so entering prices out of order can never corrupt
+    it, and `catalog.avg_price` is resynced to the price in force today so new
+    fulfil scans stamp correctly.
 15. **Condition lives on the unit, never in the model number.** It is picked
     once per shipment at intake and defaults to REFURBISHED. There is exactly
     one catalog row per product; a product is never duplicated to represent a
@@ -299,7 +302,7 @@ leaderboard credit for the skipped steps.
 | `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin |
 | `/api/labels` | GET — ZPL download for Zebra (`?source=&model=&since=&all=&dpi=`) | admin, partner |
 | `/api/backup` | GET — nightly cron or admin-triggered | cron secret or admin |
-| `/admin/pricing` | price already-fulfilled units; effective-dated | admin (view: partner) |
+| `/admin/processed?stage=FULFILLED` | sales by day; set a day's price (holds forward) | admin (view: partner) |
 | `/forgot` | request a password reset link by email | public |
 | `/reset/[token]` | set a new password from a link | one-time token |
 

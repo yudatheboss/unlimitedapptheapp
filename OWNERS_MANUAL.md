@@ -320,33 +320,25 @@ tab.
 There is no separate "used" option. Everything you take in and work on is
 refurbished; only stock sold in its original box is new.
 
-### Pricing things you already sold — Settings → Price sold items
+### Setting what things sold for — Inventory ▸ Items processed ▸ Fulfilled
 
-You never have to price a machine before it ships. When one is fulfilled it
-records whatever the catalog said at that moment; if there was no price, it
-records **$0**. This page is where you fix that afterwards.
+You never have to price anything before it ships. Sell five Pixies on Tuesday,
+then open the **Fulfilled** tab: every day's sales are listed, grouped by day and
+model. Type $100 against Tuesday's Pixies and that is the price **from Tuesday
+onward** — Wednesday's, Thursday's and every future sale are $100 too, with
+nothing more to enter.
 
-It lists every model that has actually gone out, how many sold, over what dates,
-and how many recorded $0. Type what the model sells for and it tells you what
-will happen before you commit — *"14 past sales go from $0 to $699.00 each —
-sales up $9,786.00. $699.00 applies from now on too."* Save, and both the old
-sales and every future sale use that number.
+Come back only when the price actually changes. Put $120 on a later day and that
+day forward becomes $120, while the days before it stay $100. A price is saved
+forever until a newer one supersedes it, so the story of what each period was
+worth never changes on its own.
 
-**Changing a price later only affects things from that day forward.** Put a date
-in *Apply from* and earlier sales are untouched. Sell 6 in May at $699, raise it
-to $750 from July 1, and May stays $699 while July becomes $750 — your closed
-months never move on their own.
-
-Two safety rules:
-
-- By default it **only fills in $0 sales**. A sale that already recorded a real
-  number is never quietly restated.
-- To correct a genuinely wrong price you must tick *"Also change sales that
-  already recorded a price"* **and** give a date. It then shows exactly how much
-  money moves before you confirm.
-
-Use it or ignore it. Keep prices current on the Catalog tab and this page will
-never have anything to fix.
+- A day with a price change carries a small **SET** tag. Prices before your first
+  entry show as *not priced* — those sales count as $0 until you say otherwise.
+- Entering an older price after a newer one is safe: it fills only the stretch up
+  to the next change and leaves later prices alone.
+- *Remove this price change* on a day deletes just that change; the stretch it
+  covered falls back to whatever came before it.
 
 ### Updating prices — re-uploading the master list
 

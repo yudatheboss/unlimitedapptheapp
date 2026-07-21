@@ -1,104 +1,174 @@
-import { db } from "./db";
+import { db, nowIso } from "./db";
 
 /**
- * Prices for machines that already went out the door.
+ * What a model sells for, and from when.
  *
- * A unit stamps `sold_price` the moment it is fulfilled. If no price was in the
- * catalog yet, that stamp is 0 and the sale is recorded as worth nothing. This
- * is the way to go back and say what those sales were actually worth, and to
- * set the price everything from here on gets stamped with.
+ * `catalog_prices` is a timeline: each row says "from this day, this model sells
+ * for this much". A price holds until the next row supersedes it, so saying
+ * "we sold Pixies for $100 on Tuesday" prices Tuesday *and every day after it*
+ * until the day you say something different. Nothing has to be re-entered.
+ *
+ * Every fulfilled unit still carries its own `sold_price` stamp — that is what
+ * the dashboard and Finance read. Changing the timeline recomputes those stamps
+ * from scratch, so the stamps can never drift out of step with the timeline no
+ * matter what order prices are entered in.
  */
 
 /** The fulfilment scan is what dates a sale. */
-const FULFILLED_AT = `(SELECT MAX(s.scanned_at) FROM scans s
+const SOLD_ON = `(SELECT MAX(s.scanned_at) FROM scans s
    WHERE s.serial = units.serial AND s.accepted = 1 AND s.to_state = 'FULFILLED')`;
 
-export interface SoldModelRow {
+export interface PricePoint {
   model_number: string;
-  item_name: string | null;
-  /** The catalog price future sales will be stamped with. */
-  catalog_price: number;
-  sold: number;
-  /** Fulfilled units recorded as $0 because no price existed at the time. */
-  unpriced: number;
-  first_sale: string | null;
-  last_sale: string | null;
-  /** What the priced ones were stamped at, when they all agree. */
-  priced_at: number | null;
+  effective_from: string;
+  price: number;
 }
 
-export async function soldModels(): Promise<SoldModelRow[]> {
+/** Every price change for a model, oldest first. */
+export async function priceHistory(modelNumber: string): Promise<PricePoint[]> {
   const conn = await db();
-  return conn.all<SoldModelRow>(
-    `SELECT u.model_number,
-            c.item_name,
-            COALESCE(c.avg_price, 0) AS catalog_price,
-            COUNT(*) AS sold,
-            SUM(CASE WHEN COALESCE(u.sold_price, 0) = 0 THEN 1 ELSE 0 END) AS unpriced,
-            MIN(f.at) AS first_sale,
-            MAX(f.at) AS last_sale,
-            CASE WHEN MIN(NULLIF(u.sold_price, 0)) = MAX(NULLIF(u.sold_price, 0))
-                 THEN MIN(NULLIF(u.sold_price, 0)) END AS priced_at
-     FROM units u
-     LEFT JOIN catalog c ON c.model_number = u.model_number
-     LEFT JOIN (
-       SELECT serial, MAX(scanned_at) AS at FROM scans
-       WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial
-     ) f ON f.serial = u.serial
-     WHERE u.state = 'FULFILLED'
-     GROUP BY u.model_number, c.item_name, c.avg_price
-     ORDER BY SUM(CASE WHEN COALESCE(u.sold_price, 0) = 0 THEN 1 ELSE 0 END) DESC, COUNT(*) DESC`
+  return conn.all<PricePoint>(
+    "SELECT model_number, effective_from, price FROM catalog_prices WHERE model_number = ? ORDER BY effective_from",
+    [modelNumber]
   );
 }
 
-export interface ApplyPriceResult {
-  updated: number;
-  delta: number;
+/**
+ * Set what a model sells for, starting on `day` (YYYY-MM-DD) and continuing
+ * until the next price change.
+ */
+export async function setPriceFrom(
+  modelNumber: string,
+  day: string,
+  price: number,
+  employeeId: number
+): Promise<{ restamped: number; delta: number }> {
+  const conn = await db();
+  return conn.tx(async (c) => {
+    await c.run(
+      `INSERT INTO catalog_prices (model_number, effective_from, price, set_by, set_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (model_number, effective_from) DO UPDATE SET
+         price = excluded.price, set_by = excluded.set_by, set_at = excluded.set_at`,
+      [modelNumber, day, price, employeeId, nowIso()]
+    );
+    return recomputeStamps(c, modelNumber);
+  });
+}
+
+/** Drop a price change. The period it covered falls back to the one before it. */
+export async function removePrice(
+  modelNumber: string,
+  day: string
+): Promise<{ restamped: number; delta: number }> {
+  const conn = await db();
+  return conn.tx(async (c) => {
+    await c.run("DELETE FROM catalog_prices WHERE model_number = ? AND effective_from = ?", [
+      modelNumber,
+      day,
+    ]);
+    return recomputeStamps(c, modelNumber);
+  });
+}
+
+type Runner = {
+  get: <T>(q: string, p?: unknown[]) => Promise<T | undefined>;
+  run: (q: string, p?: unknown[]) => Promise<{ changes: number }>;
+};
+
+/**
+ * Re-stamp every fulfilled unit of this model from the price timeline, and
+ * point the catalog at the price in force today so new sales stamp correctly.
+ *
+ * Deliberately a full recompute rather than a targeted update: entering an old
+ * price after a newer one must not clobber the newer one.
+ */
+async function recomputeStamps(c: Runner, modelNumber: string) {
+  const before = await c.get<{ total: number }>(
+    "SELECT COALESCE(SUM(COALESCE(sold_price, 0)), 0) AS total FROM units WHERE model_number = ? AND state = 'FULFILLED'",
+    [modelNumber]
+  );
+
+  // The price in force on the day each unit shipped. Units that shipped before
+  // the earliest price change keep whatever they already had.
+  const priceOnSaleDay = `(
+    SELECT p.price FROM catalog_prices p
+     WHERE p.model_number = units.model_number
+       AND p.effective_from <= substr(${SOLD_ON}, 1, 10)
+     ORDER BY p.effective_from DESC LIMIT 1)`;
+
+  const res = await c.run(
+    `UPDATE units SET sold_price = ${priceOnSaleDay}
+      WHERE model_number = ? AND state = 'FULFILLED' AND ${priceOnSaleDay} IS NOT NULL`,
+    [modelNumber]
+  );
+
+  // Today's price becomes the catalog price, so the fulfil scan stamps it.
+  const current = await c.get<{ price: number }>(
+    `SELECT price FROM catalog_prices
+      WHERE model_number = ? AND effective_from <= ?
+      ORDER BY effective_from DESC LIMIT 1`,
+    [modelNumber, nowIso().slice(0, 10)]
+  );
+  if (current) {
+    await c.run("UPDATE catalog SET avg_price = ? WHERE model_number = ?", [
+      current.price,
+      modelNumber,
+    ]);
+  }
+
+  const after = await c.get<{ total: number }>(
+    "SELECT COALESCE(SUM(COALESCE(sold_price, 0)), 0) AS total FROM units WHERE model_number = ? AND state = 'FULFILLED'",
+    [modelNumber]
+  );
+  return {
+    restamped: res.changes,
+    delta: Number(after?.total ?? 0) - Number(before?.total ?? 0),
+  };
+}
+
+export interface SaleDayRow {
+  day: string;
+  model_number: string;
+  item_name: string | null;
+  units: number;
+  /** Distinct stamped prices on that day — normally one. */
+  price: number | null;
+  mixed: number;
+  total: number;
+  /** True when a price change is pinned to exactly this day for this model. */
+  pinned: number;
 }
 
 /**
- * Set what a model sells for.
- *
- * `from` (ISO date, optional) limits the change to sales on or after that day —
- * this is what makes a price change take effect "from here on" without
- * disturbing the months before it.
- *
- * With `overwrite` false only $0 sales are filled in, so a sale that already
- * booked a real number is never quietly restated.
+ * Fulfilled units grouped by the day they shipped and the model, newest first.
+ * This is the view prices are set from: you see a day's sales and say what they
+ * were worth.
  */
-export async function applyPrice(
-  modelNumber: string,
-  price: number,
-  opts: { from?: string | null; overwrite?: boolean; setCatalog?: boolean } = {}
-): Promise<ApplyPriceResult> {
-  const { from = null, overwrite = false, setCatalog = true } = opts;
+export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
   const conn = await db();
-
-  const where: string[] = ["model_number = ?", "state = 'FULFILLED'"];
-  const args: (string | number)[] = [modelNumber];
-  if (!overwrite) where.push("COALESCE(sold_price, 0) = 0");
-  if (from) {
-    where.push(`${FULFILLED_AT} >= ?`);
-    args.push(from);
-  }
-  const whereSql = where.join(" AND ");
-
-  return conn.tx(async (c) => {
-    // Measure the effect before changing anything, so the caller can report it.
-    const before = await c.get<{ n: number; total: number }>(
-      `SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(sold_price, 0)), 0) AS total
-       FROM units WHERE ${whereSql}`,
-      args
-    );
-    const n = Number(before?.n ?? 0);
-
-    if (n > 0) {
-      await c.run(`UPDATE units SET sold_price = ? WHERE ${whereSql}`, [price, ...args]);
-    }
-    if (setCatalog) {
-      // Everything fulfilled from now on stamps this.
-      await c.run("UPDATE catalog SET avg_price = ? WHERE model_number = ?", [price, modelNumber]);
-    }
-    return { updated: n, delta: n * price - Number(before?.total ?? 0) };
-  });
+  return conn.all<SaleDayRow>(
+    `SELECT substr(f.at, 1, 10) AS day,
+            u.model_number,
+            c.item_name,
+            COUNT(*) AS units,
+            MIN(COALESCE(u.sold_price, 0)) AS price,
+            CASE WHEN MIN(COALESCE(u.sold_price, 0)) = MAX(COALESCE(u.sold_price, 0)) THEN 0 ELSE 1 END AS mixed,
+            COALESCE(SUM(COALESCE(u.sold_price, 0)), 0) AS total,
+            CASE WHEN EXISTS (
+              SELECT 1 FROM catalog_prices p
+               WHERE p.model_number = u.model_number
+                 AND p.effective_from = substr(f.at, 1, 10)
+            ) THEN 1 ELSE 0 END AS pinned
+       FROM units u
+       JOIN (SELECT serial, MAX(scanned_at) AS at FROM scans
+              WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
+         ON f.serial = u.serial
+       LEFT JOIN catalog c ON c.model_number = u.model_number
+      WHERE u.state = 'FULFILLED'
+      GROUP BY substr(f.at, 1, 10), u.model_number, c.item_name
+      ORDER BY day DESC, COUNT(*) DESC
+      LIMIT ?`,
+    [limitDays * 20]
+  );
 }

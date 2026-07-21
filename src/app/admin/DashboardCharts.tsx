@@ -22,19 +22,26 @@ export const STAGE_COLORS = {
   trashed: "#e34948",
 } as const;
 
-const SALES_DARK = "#0ca30c"; // single sales series on the dark hero surface
+const UNITS_DARK = "#38bdf8"; // single throughput series on the dark hero surface
 
-/** Sales trend rendered on the dark hero panel. Single series — no legend. */
-export function SalesAreaDark({ data }: { data: DayPoint[] }) {
-  const last = data.length ? data[data.length - 1] : null;
+/**
+ * Machines handled, on the dark hero panel. Deliberately units and not money —
+ * the dashboard is the floor's scoreboard; money lives on Finance.
+ */
+export function UnitsAreaDark({ data }: { data: DayPoint[] }) {
+  const points = data.map((d) => ({
+    ...d,
+    units: d.tested + d.cleaned + d.packed + d.trashed,
+  }));
+  const last = points.length ? points[points.length - 1] : null;
   return (
     <div className="h-full w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 10, right: 12, bottom: 0, left: 0 }}>
+        <AreaChart data={points} margin={{ top: 10, right: 12, bottom: 0, left: 0 }}>
           <defs>
-            <linearGradient id="salesWash" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={SALES_DARK} stopOpacity={0.18} />
-              <stop offset="100%" stopColor={SALES_DARK} stopOpacity={0.02} />
+            <linearGradient id="unitsWash" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={UNITS_DARK} stopOpacity={0.18} />
+              <stop offset="100%" stopColor={UNITS_DARK} stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="#2c2c2a" strokeWidth={1} />
@@ -49,7 +56,7 @@ export function SalesAreaDark({ data }: { data: DayPoint[] }) {
             width={42}
             tickCount={3}
             tick={{ fontSize: 10, fill: "#898781" }}
-            tickFormatter={(v) => `$${Number(v).toLocaleString()}`}
+            allowDecimals={false}
             axisLine={false}
             tickLine={false}
           />
@@ -63,24 +70,24 @@ export function SalesAreaDark({ data }: { data: DayPoint[] }) {
               color: "#fff",
             }}
             labelStyle={{ color: "#94a3b8" }}
-            formatter={(v) => [`$${Number(v).toLocaleString()}`, "Sales"]}
+            formatter={(v) => [Number(v).toLocaleString(), "Machines handled"]}
           />
           <Area
             type="monotone"
-            dataKey="money"
-            stroke={SALES_DARK}
+            dataKey="units"
+            stroke={UNITS_DARK}
             strokeWidth={2}
             strokeLinejoin="round"
             strokeLinecap="round"
-            fill="url(#salesWash)"
+            fill="url(#unitsWash)"
             activeDot={{ r: 4, strokeWidth: 2, stroke: "#0f172a" }}
           />
           {last && (
             <ReferenceDot
               x={last.label}
-              y={last.money}
+              y={last.units}
               r={4}
-              fill={SALES_DARK}
+              fill={UNITS_DARK}
               stroke="#0f172a"
               strokeWidth={2}
             />

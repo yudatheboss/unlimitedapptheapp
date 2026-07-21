@@ -121,6 +121,16 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     t("settings", `
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL`),
+    // What each model sells for, and from when. One row per price change:
+    // a price holds from its effective_from until the next row supersedes it,
+    // which is what makes "we sold these at $100 on Tuesday" stay true forever.
+    t("catalog_prices", `
+      model_number TEXT NOT NULL REFERENCES catalog(model_number),
+      effective_from TEXT NOT NULL,
+      price DOUBLE PRECISION NOT NULL,
+      set_by INTEGER REFERENCES employees(id),
+      set_at TEXT NOT NULL,
+      PRIMARY KEY (model_number, effective_from)`),
     // Password reset links. Only the SHA-256 of the token is stored, so a copy
     // of this table cannot be used to take over an account.
     t("password_resets", `

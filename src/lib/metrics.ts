@@ -53,8 +53,15 @@ export function itemsProcessed(scans: ScanJoined[]) {
   return { byStage, perModel: [...perModel.values()].sort((a, b) => b.FULFILLED - a.FULFILLED) };
 }
 
-/** Average time between stage scans (repair->clean, clean->pack) for scans in range. */
-export async function avgStageTimes(scans: ScanJoined[]) {
+/**
+ * The three averages an operator actually asks about:
+ *   time to repair — arrived  → tested
+ *   time to clean  — tested   → cleaned
+ *   time to ship   — arrived  → shipped   (the whole journey)
+ *
+ * Each is measured over units that completed that step inside the period.
+ */
+export async function stageAverages(scans: ScanJoined[]) {
   const conn = await db();
   const prevScan = (serial: string, toState: string, before: string) =>
     conn.get<{ scanned_at: string }>(
@@ -62,22 +69,32 @@ export async function avgStageTimes(scans: ScanJoined[]) {
        ORDER BY scanned_at DESC LIMIT 1`,
       [serial, toState, before]
     );
-  const repairToClean: number[] = [];
-  const cleanToPack: number[] = [];
+  const arrivedAt = (serial: string) =>
+    conn.get<{ untested_at: string | null }>("SELECT untested_at FROM units WHERE serial = ?", [serial]);
+
+  const toRepair: number[] = [];
+  const toClean: number[] = [];
+  const toShip: number[] = [];
+
   for (const s of scans) {
-    if (s.to_state === "CLEANED") {
+    if (s.to_state === "REPAIRED") {
+      const u = await arrivedAt(s.serial);
+      if (u?.untested_at) toRepair.push(+new Date(s.scanned_at) - +new Date(u.untested_at));
+    } else if (s.to_state === "CLEANED") {
       const prev = await prevScan(s.serial, "REPAIRED", s.scanned_at);
-      if (prev) repairToClean.push(+new Date(s.scanned_at) - +new Date(prev.scanned_at));
+      if (prev) toClean.push(+new Date(s.scanned_at) - +new Date(prev.scanned_at));
     } else if (s.to_state === "FULFILLED") {
-      const prev = await prevScan(s.serial, "CLEANED", s.scanned_at);
-      if (prev) cleanToPack.push(+new Date(s.scanned_at) - +new Date(prev.scanned_at));
+      const u = await arrivedAt(s.serial);
+      if (u?.untested_at) toShip.push(+new Date(s.scanned_at) - +new Date(u.untested_at));
     }
   }
+
   const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
   return {
-    repairToCleanMs: avg(repairToClean),
-    cleanToPackMs: avg(cleanToPack),
-    samples: { repairToClean: repairToClean.length, cleanToPack: cleanToPack.length },
+    repairMs: avg(toRepair),
+    cleanMs: avg(toClean),
+    shipMs: avg(toShip),
+    samples: { repair: toRepair.length, clean: toClean.length, ship: toShip.length },
   };
 }
 

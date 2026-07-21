@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { requireView } from "@/lib/auth";
-import { duration, money, periodRange, type Period } from "@/lib/format";
+import { duration, periodRange, type Period } from "@/lib/format";
 import {
-  avgStageTimes, avgTimeToShip, clientRevenueInRange, clientTotals, dailySeries, hourlySeriesToday, itemsProcessed,
-  leaderboard, lossPerSource, moneyMade, scansInRange,
+  clientTotals, dailySeries, hourlySeriesToday, itemsProcessed,
+  leaderboard, lossPerSource, scansInRange, stageAverages,
 } from "@/lib/metrics";
 import { Card, KpiCard, PeriodToggle } from "@/components/ui";
-import { ProcessedChart, SalesAreaDark } from "./DashboardCharts";
+import { ProcessedChart, UnitsAreaDark } from "./DashboardCharts";
 import type { Station } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -38,40 +38,35 @@ export default async function DashboardPage({
   const scans = await scansInRange(range.start, range.end);
 
   const processed = itemsProcessed(scans);
-  const stageTimes = await avgStageTimes(scans);
-  const timeToShip = await avgTimeToShip(scans);
+  const times = await stageAverages(scans);
   const board = leaderboard(scans);
-  // Sales = machines shipped to customers (catalog price)
-  //       + machines moved to clients (the price that client actually paid).
-  const customerSales = moneyMade(scans);
-  const clientSales = await clientRevenueInRange(range.start, range.end);
-  const sales = {
-    total: customerSales.total + clientSales.revenue,
-    units: customerSales.units + clientSales.units,
-  };
   const losses = await lossPerSource();
   const clients = await clientTotals();
   // The chart matches the selected period: today = by hour, 7d / 30d = by day.
   const series =
     period === "day" ? await hourlySeriesToday() : await dailySeries(period === "week" ? 7 : 30);
 
-  const totalLoss = [...losses.values()].reduce((a, l) => a + l.loss, 0);
+  const trashedAllTime = [...losses.values()].reduce((a, l) => a + l.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
+  const handled =
+    processed.byStage.REPAIRED + processed.byStage.CLEANED +
+    processed.byStage.FULFILLED + processed.byStage.TRASH;
 
   const days = period === "day" ? 1 : period === "week" ? 7 : 30;
   const drill = (stage: string) => `/admin/processed?stage=${stage}&p=${period}`;
 
   const stageStats = [
-    { label: "Tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested },
-    { label: "Cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned },
-    { label: "Fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed },
-    { label: "Thrown out", value: String(processed.byStage.TRASH), href: "/admin/losses", dot: DARK_DOTS.trashed },
-    {
-      label: "Time to ship",
-      value: isNaN(timeToShip.ms) ? "—" : duration(timeToShip.ms),
-      href: `/admin/scans?stage=FULFILLED&days=${days}`,
-      dot: null,
-    },
+    { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested },
+    { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned },
+    { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed },
+    { label: "Units thrown out", value: String(processed.byStage.TRASH), href: "/admin/losses", dot: DARK_DOTS.trashed },
+  ];
+
+  // The three averages, plainly named: how long each step takes on average.
+  const timeStats = [
+    { label: "Time to repair", ms: times.repairMs, n: times.samples.repair, sub: "arrived → tested", href: drill("REPAIRED"), dot: "#2a78d6" },
+    { label: "Time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "tested → cleaned", href: drill("CLEANED"), dot: "#1baf7a" },
+    { label: "Time to ship", ms: times.shipMs, n: times.samples.ship, sub: "arrived → shipped", href: drill("FULFILLED"), dot: "#4a3aa7" },
   ];
 
   return (
@@ -84,22 +79,22 @@ export default async function DashboardPage({
       {/* Hero: sales + trend + the stage strip, one panel */}
       <section className="rounded-2xl bg-slate-900 p-5 text-white shadow-lg sm:p-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-stretch">
-          <Link href={`/admin/finance?p=${period}`} className="group shrink-0 lg:w-56">
+          <Link href={drill("FULFILLED")} className="group shrink-0 lg:w-56">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Sales · {range.label}
+              Machines handled · {range.label}
             </div>
-            <div className="mt-2 text-5xl font-bold tracking-tight">{money(sales.total)}</div>
+            <div className="mt-2 text-5xl font-bold tracking-tight">{handled}</div>
             <div className="mt-2 text-sm text-slate-400">
-              {sales.units} units sold
+              {processed.byStage.FULFILLED} fulfilled
               <span className="ml-1 inline-block transition group-hover:translate-x-0.5">→</span>
             </div>
           </Link>
           <div className="h-40 min-w-0 lg:h-44 lg:flex-1">
-            <SalesAreaDark data={series} />
+            <UnitsAreaDark data={series} />
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-white/10 sm:grid-cols-5">
+        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-white/10 sm:grid-cols-4">
           {stageStats.map((s) => (
             <Link
               key={s.label}
@@ -115,6 +110,29 @@ export default async function DashboardPage({
           ))}
         </div>
       </section>
+
+      {/* The three averages */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {timeStats.map((t) => (
+          <Link
+            key={t.label}
+            href={t.href}
+            className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <span className="h-2 w-2 rounded-full" style={{ background: t.dot }} />
+              {t.label}
+            </div>
+            <div className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+              {isNaN(t.ms) ? "—" : duration(t.ms)}
+            </div>
+            <div className="mt-0.5 text-xs text-slate-400">
+              {t.sub}
+              {t.n > 0 ? ` · ${t.n} unit${t.n === 1 ? "" : "s"}` : ""}
+            </div>
+          </Link>
+        ))}
+      </div>
 
       {/* Throughput + leaderboard */}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -163,11 +181,11 @@ export default async function DashboardPage({
       </div>
 
       {/* Secondary tiles */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-2">
         <KpiCard
-          label="Losses"
-          value={money(totalLoss)}
-          sub="all-time"
+          label="Thrown out"
+          value={String(trashedAllTime)}
+          sub="units, all-time"
           href="/admin/losses"
           dot="#e34948"
         />
@@ -177,20 +195,6 @@ export default async function DashboardPage({
           sub="units moved"
           href="/admin/clients"
           dot="#eda100"
-        />
-        <KpiCard
-          label="Repair → Clean"
-          value={isNaN(stageTimes.repairToCleanMs) ? "—" : duration(stageTimes.repairToCleanMs)}
-          sub="avg"
-          href={drill("CLEANED")}
-          dot="#1baf7a"
-        />
-        <KpiCard
-          label="Clean → Pack"
-          value={isNaN(stageTimes.cleanToPackMs) ? "—" : duration(stageTimes.cleanToPackMs)}
-          sub="avg"
-          href={drill("FULFILLED")}
-          dot="#4a3aa7"
         />
       </div>
 
