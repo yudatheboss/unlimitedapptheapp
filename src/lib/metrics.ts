@@ -54,47 +54,52 @@ export function itemsProcessed(scans: ScanJoined[]) {
 }
 
 /**
- * The three averages an operator actually asks about:
- *   time to repair — arrived  → tested
- *   time to clean  — tested   → cleaned
- *   time to ship   — arrived  → shipped   (the whole journey)
+ * How fast the floor is actually moving: the average gap between one unit and
+ * the next at each station.
  *
- * Each is measured over units that completed that step inside the period.
+ * "Ships fifteen products" → the average time between those fifteen shipments.
+ * Gaps are measured within one employee's own day, so two people working at
+ * once don't make each other look fast, and last night's close doesn't count
+ * as this morning's gap.
+ *
+ * Anything longer than BREAK_MS is a break, not work, and is left out —
+ * otherwise one lunch would swamp the average.
  */
-export async function stageAverages(scans: ScanJoined[]) {
-  const conn = await db();
-  const prevScan = (serial: string, toState: string, before: string) =>
-    conn.get<{ scanned_at: string }>(
-      `SELECT scanned_at FROM scans WHERE serial = ? AND accepted = 1 AND to_state = ? AND scanned_at < ?
-       ORDER BY scanned_at DESC LIMIT 1`,
-      [serial, toState, before]
-    );
-  const arrivedAt = (serial: string) =>
-    conn.get<{ untested_at: string | null }>("SELECT untested_at FROM units WHERE serial = ?", [serial]);
+const BREAK_MS = 60 * 60 * 1000;
 
-  const toRepair: number[] = [];
-  const toClean: number[] = [];
-  const toShip: number[] = [];
+export function stageAverages(scans: ScanJoined[]) {
+  const stages = ["REPAIRED", "CLEANED", "FULFILLED"] as const;
+  type Stage = (typeof stages)[number];
 
+  // stage → employee → day → the times they scanned
+  const runs = new Map<string, number[]>();
   for (const s of scans) {
-    if (s.to_state === "REPAIRED") {
-      const u = await arrivedAt(s.serial);
-      if (u?.untested_at) toRepair.push(+new Date(s.scanned_at) - +new Date(u.untested_at));
-    } else if (s.to_state === "CLEANED") {
-      const prev = await prevScan(s.serial, "REPAIRED", s.scanned_at);
-      if (prev) toClean.push(+new Date(s.scanned_at) - +new Date(prev.scanned_at));
-    } else if (s.to_state === "FULFILLED") {
-      const u = await arrivedAt(s.serial);
-      if (u?.untested_at) toShip.push(+new Date(s.scanned_at) - +new Date(u.untested_at));
+    if (!s.to_state || !stages.includes(s.to_state as Stage)) continue;
+    const key = `${s.to_state}|${s.employee_id}|${dayKey(s.scanned_at)}`;
+    if (!runs.has(key)) runs.set(key, []);
+    runs.get(key)!.push(+new Date(s.scanned_at));
+  }
+
+  const gaps: Record<Stage, number[]> = { REPAIRED: [], CLEANED: [], FULFILLED: [] };
+  for (const [key, times] of runs) {
+    const stage = key.split("|")[0] as Stage;
+    times.sort((a, b) => a - b);
+    for (let i = 1; i < times.length; i++) {
+      const gap = times[i] - times[i - 1];
+      if (gap > 0 && gap <= BREAK_MS) gaps[stage].push(gap);
     }
   }
 
   const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
   return {
-    repairMs: avg(toRepair),
-    cleanMs: avg(toClean),
-    shipMs: avg(toShip),
-    samples: { repair: toRepair.length, clean: toClean.length, ship: toShip.length },
+    repairMs: avg(gaps.REPAIRED),
+    cleanMs: avg(gaps.CLEANED),
+    shipMs: avg(gaps.FULFILLED),
+    samples: {
+      repair: gaps.REPAIRED.length,
+      clean: gaps.CLEANED.length,
+      ship: gaps.FULFILLED.length,
+    },
   };
 }
 

@@ -320,6 +320,24 @@ tab.
 There is no separate "used" option. Everything you take in and work on is
 refurbished; only stock sold in its original box is new.
 
+### The three averages on the dashboard
+
+**Time to repair · Time to clean · Time to ship** are *pace* — the average gap
+between one unit and the next at that station. If someone ships fifteen machines
+in a shift, "time to ship" is the average time between those fifteen shipments.
+Lower is faster.
+
+Two rules keep the number honest:
+
+- Gaps are measured **within one person's own day**. Two people working at once
+  don't make each other look quick, and last night's last scan is not counted as
+  this morning's gap.
+- A gap longer than **an hour** is a break, not work, and is left out — otherwise
+  one lunch would swamp the whole average.
+
+Each card shows how many gaps went into it, so you can see whether the number is
+based on real volume or two scans.
+
 ### Setting what things sold for — Inventory ▸ Items processed ▸ Fulfilled
 
 You never have to price anything before it ships. Sell five Pixies on Tuesday,

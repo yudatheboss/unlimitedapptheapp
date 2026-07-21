@@ -38,7 +38,7 @@ export default async function DashboardPage({
   const scans = await scansInRange(range.start, range.end);
 
   const processed = itemsProcessed(scans);
-  const times = await stageAverages(scans);
+  const times = stageAverages(scans);
   const board = leaderboard(scans);
   const losses = await lossPerSource();
   const clients = await clientTotals();
@@ -64,9 +64,9 @@ export default async function DashboardPage({
 
   // The three averages, plainly named: how long each step takes on average.
   const timeStats = [
-    { label: "Time to repair", ms: times.repairMs, n: times.samples.repair, sub: "arrived → tested", href: drill("REPAIRED"), dot: "#2a78d6" },
-    { label: "Time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "tested → cleaned", href: drill("CLEANED"), dot: "#1baf7a" },
-    { label: "Time to ship", ms: times.shipMs, n: times.samples.ship, sub: "arrived → shipped", href: drill("FULFILLED"), dot: "#4a3aa7" },
+    { label: "Time to repair", ms: times.repairMs, n: times.samples.repair, sub: "between each unit tested", href: drill("REPAIRED"), dot: "#2a78d6" },
+    { label: "Time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "between each unit cleaned", href: drill("CLEANED"), dot: "#1baf7a" },
+    { label: "Time to ship", ms: times.shipMs, n: times.samples.ship, sub: "between each shipment", href: drill("FULFILLED"), dot: "#4a3aa7" },
   ];
 
   return (
@@ -128,7 +128,7 @@ export default async function DashboardPage({
             </div>
             <div className="mt-0.5 text-xs text-slate-400">
               {t.sub}
-              {t.n > 0 ? ` · ${t.n} unit${t.n === 1 ? "" : "s"}` : ""}
+              {t.n > 0 ? ` · ${t.n} gap${t.n === 1 ? "" : "s"}` : ""}
             </div>
           </Link>
         ))}

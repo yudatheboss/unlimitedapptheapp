@@ -216,10 +216,14 @@ These are the things that must stay true. Breaking one is a bug.
 16. **A blank or $0 price in an uploaded sheet means "unknown", not "zero".**
     The catalog importer updates the name but leaves a stored price untouched,
     so the master list stays safe to re-upload while prices are filled in.
-17. **Verify-only mode is read-only by construction.** `/api/verify` performs
+17. **The dashboard averages are pace, not journey time.** `stageAverages()`
+    measures the gap between consecutive scans of the same stage, grouped per
+    employee per day, discarding gaps over one hour as breaks. It is pure
+    computation over the scans already loaded — no extra queries.
+18. **Verify-only mode is read-only by construction.** `/api/verify` performs
     SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
     fresh stickers cannot advance a unit or distort hours/leaderboards.
-18. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
+19. **Serial format:** `S{sourceId}-{MODEL}-{seq:0000}-{4 random chars}`, using
     an unambiguous alphabet (no O/0/I/1 confusion): `ABCDEFGHJKMNPQRSTUVWXYZ23456789`.
 
 ---
