@@ -92,7 +92,7 @@ command from you.
 
 | What | Where | How often | Covers |
 |---|---|---|---|
-| Nightly database dump | Supabase Storage, `backups` bucket | daily, 3am ET | a bad edit, a deleted row |
+| Database dump | Supabase Storage, `backups` bucket | daily, 6pm ET | a bad edit, a deleted row |
 | **Local database dump** | `~/UnlimitedAppBackups` | every 4h *once enabled* | Supabase itself going away |
 | Code bundle | `~/UnlimitedAppBackups/unlimitedapp-code.bundle` | manual | this Mac's disk |
 

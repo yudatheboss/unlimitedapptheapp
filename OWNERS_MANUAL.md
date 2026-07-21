@@ -147,9 +147,13 @@ local job is where real frequency comes from without paying for Pro.
 
 ### The nightly server-side backup
 
-- **Automatic:** once deployed, `/api/backup` runs **nightly at 07:00 UTC**
+- **Automatic:** `/api/backup` runs **daily at 6pm East Coast** — end of the
+  working day, so it captures everything that happened
   (Vercel Cron, see `vercel.json`), dumping every table to a JSON file in the
-  **private `backups` bucket** in Supabase Storage. View: Supabase → Storage → backups.
+  **private `backups` bucket** in Supabase Storage. The schedule is written in
+  UTC as `0 22 * * *`, which is 6pm while daylight saving is in effect and 5pm
+  in winter — Vercel cron has no timezone setting, so it shifts by an hour twice
+  a year. It stays after the working day either way. View: Supabase → Storage → backups.
 - **Manual backup:** log in as admin and open `https://unlimitedapp.net/api/backup`.
 - **List / download:**
   ```bash
