@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { db, type Conn } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -14,17 +14,28 @@ export const dynamic = "force-dynamic";
  */
 
 /**
- * Every table that holds business truth.
+ * Tables NOT worth backing up. Everything else is discovered from the database
+ * itself at run time.
  *
- * `sessions` and `password_resets` are deliberately absent: both are transient
- * and short-lived, and restoring them would restore stale logins. Everything
- * else must be here — a table added to the schema and forgotten here is data
- * that quietly stops being backed up.
+ * This used to be a hand-written list of tables to include, and it drifted
+ * twice: catalog_prices and then returns were both added to the schema and
+ * silently stopped being backed up. A list of exclusions cannot drift the same
+ * way — a new table is backed up automatically, and only a deliberate decision
+ * leaves one out.
  */
-const TABLES = [
-  "employees", "catalog", "catalog_prices", "sources", "units", "scans",
-  "trash_reasons", "buyers", "bulk_moves", "expenses", "print_runs", "settings",
-];
+const SKIP = new Set([
+  "sessions",         // transient; restoring stale logins would be wrong
+  "password_resets",  // transient, and short-lived by design
+]);
+
+async function tablesToBackup(conn: Conn): Promise<string[]> {
+  const rows = await conn.all<{ name: string }>(
+    process.env.DATABASE_URL
+      ? `SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`
+      : `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`
+  );
+  return rows.map((r) => r.name).filter((n) => !SKIP.has(n));
+}
 
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
@@ -39,6 +50,7 @@ export async function GET(req: NextRequest) {
   const conn = await db();
   const tables: Record<string, unknown[]> = {};
   let rowCount = 0;
+  const TABLES = await tablesToBackup(conn);
   for (const t of TABLES) {
     tables[t] = await conn.all(`SELECT * FROM ${t}`);
     rowCount += tables[t].length;

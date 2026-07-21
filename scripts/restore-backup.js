@@ -25,10 +25,10 @@ function loadEnv() {
 // Insert order respects foreign keys.
 const TABLE_ORDER = [
   "employees", "catalog", "catalog_prices", "sources", "trash_reasons", "buyers",
-  "units", "scans", "bulk_moves", "expenses", "print_runs", "settings",
+  "units", "scans", "returns", "bulk_moves", "expenses", "print_runs", "settings",
 ];
 // Tables with a serial `id` whose sequence must be bumped after explicit-id inserts.
-const SERIAL_TABLES = ["employees", "sources", "trash_reasons", "buyers", "scans", "bulk_moves", "expenses", "print_runs"];
+const SERIAL_TABLES = ["employees", "sources", "trash_reasons", "buyers", "scans", "returns", "bulk_moves", "expenses", "print_runs"];
 
 async function main() {
   const file = process.argv[2];

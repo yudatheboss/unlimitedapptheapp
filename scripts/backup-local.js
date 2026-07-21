@@ -20,11 +20,9 @@ const os = require("os");
 const KEEP = 60;
 
 // Every table that holds business truth. Must match api/backup/route.ts.
-const TABLES = [
-  "employees", "catalog", "catalog_prices", "sources", "units", "scans",
-  "returns", "trash_reasons", "buyers", "bulk_moves", "expenses",
-  "print_runs", "settings",
-];
+// Discovered from the database, minus the transient ones — so a table added
+// later is backed up without anyone remembering to edit this file.
+const SKIP = new Set(["sessions", "password_resets"]);
 
 function loadEnv() {
   const file = path.join(__dirname, "..", ".env.local");
@@ -40,6 +38,11 @@ async function main() {
 
   const postgres = require(path.join(__dirname, "..", "node_modules", "postgres"));
   const sql = postgres(loadEnv(), { prepare: false, max: 1 });
+
+  const found = await sql.unsafe(
+    "SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
+  );
+  const TABLES = found.map((r) => r.name).filter((n) => !SKIP.has(n));
 
   const tables = {};
   let rows = 0;
