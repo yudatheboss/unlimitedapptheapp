@@ -107,8 +107,44 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
 
+  /**
+   * Throwing a machine out is rare and permanent, so it takes a deliberate
+   * press-and-hold rather than a tap that a sleeve could catch. Turning it back
+   * off is instant — friction belongs on the dangerous direction only.
+   */
+  const HOLD_MS = 900;
+  const [arming, setArming] = useState(0); // 0-100, how far through the hold
+  const holdRef = useRef<{ timer?: ReturnType<typeof setInterval>; start: number }>({ start: 0 });
+
+  const cancelArming = useCallback(() => {
+    if (holdRef.current.timer) clearInterval(holdRef.current.timer);
+    holdRef.current.timer = undefined;
+    setArming(0);
+  }, []);
+
+  const startArming = useCallback(() => {
+    cancelArming();
+    holdRef.current.start = Date.now();
+    holdRef.current.timer = setInterval(() => {
+      const pct = Math.min(100, ((Date.now() - holdRef.current.start) / HOLD_MS) * 100);
+      setArming(pct);
+      if (pct >= 100) {
+        cancelArming();
+        setTrashMode(true);
+        if (navigator.vibrate) navigator.vibrate(30);
+      }
+    }, 30);
+  }, [cancelArming]);
+
+  useEffect(() => () => cancelArming(), [cancelArming]);
+
   const effectiveStation = isAdmin ? adminStation : workerStation;
-  const canTrash = !verifyOnly && (effectiveStation === "tester" || effectiveStation === "returns");
+  // Cleaners plug machines in, so they find dead ones too.
+  const canTrash =
+    !verifyOnly &&
+    (effectiveStation === "tester" ||
+      effectiveStation === "cleaner" ||
+      effectiveStation === "returns");
 
   const submitSerial = useCallback(
     /**
@@ -131,6 +167,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       }
 
       setBusy(true);
+      let lastKind: "ok" | "bad" | "info" = "ok";
       try {
         // Verify only — a read. Nothing moves, nothing is logged.
         if (verifyOnly) {
@@ -142,7 +179,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
           const v = await res.json();
           if (v.found) {
             setResult({
-              kind: "info",
+              kind: (lastKind = "info"),
               title: v.itemName,
               sub: stateName(dict, v.state),
               lines: [
@@ -154,7 +191,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
               ].filter(Boolean),
             });
           } else {
-            setResult({ kind: "bad", title: "Not in the system", sub: s });
+            setResult({ kind: (lastKind = "bad"), title: "Not in the system", sub: s });
           }
           setRecent((prev) =>
             [{
@@ -185,7 +222,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
         const needs =
           !r.accepted && r.nextStation && r.nextStation !== scanningAs ? r.nextStation : null;
         setResult({
-          kind: r.accepted ? "ok" : "bad",
+          kind: (lastKind = r.accepted ? "ok" : "bad"),
           title: r.accepted ? (r.itemName ?? s) : text,
           sub: r.accepted ? text : s,
           fix: needs
@@ -196,13 +233,22 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
           [{ serial: s, ok: r.accepted, text, at: new Date().toLocaleTimeString() }, ...prev].slice(0, 8)
         );
         if (navigator.vibrate) navigator.vibrate(r.accepted ? 80 : [80, 60, 80]);
+        // One machine per arming. Leaving it on would quietly trash the next.
+        if (r.accepted && r.code === "TRASHED") {
+          setTrashMode(false);
+          setTrashReasonId("");
+        }
       } catch {
+        lastKind = "bad";
         setResult({ kind: "bad", title: "Network error", sub: "" });
       } finally {
         setBusy(false);
         setManual("");
-        // A result that asks the worker to do something stays until dealt with.
-        setTimeout(() => setResult((r) => (r?.fix ? r : null)), 2600);
+        // Long enough to actually read at arm's length. This costs no speed:
+        // the next scan replaces the overlay the moment it lands. Anything the
+        // worker must act on stays until they dismiss it.
+        const linger = lastKind === "ok" ? 4200 : 7000;
+        setTimeout(() => setResult((r) => (r?.fix ? r : null)), linger);
         // Only chase the cursor back to the box when the box is actually open —
         // otherwise every scan would pop the phone keyboard over the camera.
         if (showManual) inputRef.current?.focus();
@@ -457,37 +503,59 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
         )}
       </div>
 
-      {/* Trash mode */}
+      {/* Trash mode — armed by holding, never by a stray tap. */}
       {canTrash && (
         <div
           className={`rounded-xl border p-3 ${
             trashMode ? "border-red-500 bg-red-500/10" : "border-slate-800 bg-slate-900"
           }`}
         >
-          <label className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              checked={trashMode}
-              onChange={(e) => setTrashMode(e.target.checked)}
-              className="h-5 w-5 accent-red-500"
-            />
-            <span className={`text-sm font-semibold ${trashMode ? "text-red-300" : "text-slate-300"}`}>
-              {trashMode ? dict.trash_mode_on : dict.trash_mode}
-            </span>
-          </label>
-          {trashMode && (
-            <select
-              value={trashReasonId}
-              onChange={(e) => setTrashReasonId(e.target.value ? Number(e.target.value) : "")}
-              className="mt-2 w-full rounded-lg border border-red-400/50 bg-slate-950 px-3 py-2.5 text-base text-white"
+          {!trashMode ? (
+            <button
+              onPointerDown={startArming}
+              onPointerUp={cancelArming}
+              onPointerLeave={cancelArming}
+              onPointerCancel={cancelArming}
+              onContextMenu={(e) => e.preventDefault()}
+              className="relative w-full select-none overflow-hidden rounded-lg border border-slate-700 px-3 py-3 text-left"
             >
-              <option value="">{dict.reason}…</option>
-              {trashReasons.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
+              {/* the hold filling up */}
+              <span
+                className="pointer-events-none absolute inset-y-0 left-0 bg-red-600/40 transition-[width] ease-linear"
+                style={{ width: `${arming}%`, transitionDuration: arming === 0 ? "150ms" : "60ms" }}
+              />
+              <span className="relative text-sm font-semibold text-slate-300">
+                🗑 {dict.trash_hold}
+              </span>
+            </button>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-bold text-red-300">{dict.trash_mode_on}</span>
+                <button
+                  onClick={() => {
+                    setTrashMode(false);
+                    setTrashReasonId("");
+                  }}
+                  className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200"
+                >
+                  {dict.trash_off}
+                </button>
+              </div>
+              <select
+                value={trashReasonId}
+                onChange={(e) => setTrashReasonId(e.target.value ? Number(e.target.value) : "")}
+                className="mt-2 w-full rounded-lg border border-red-400/50 bg-slate-950 px-3 py-2.5 text-base text-white"
+              >
+                <option value="">{dict.reason}…</option>
+                {trashReasons.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-2 text-xs text-red-200/80">{dict.trash_one_shot}</p>
+            </>
           )}
         </div>
       )}

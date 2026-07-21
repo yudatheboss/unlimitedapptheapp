@@ -12,7 +12,7 @@ import type { Station } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 const STATION_LABELS: Record<Station, string> = {
-  tester: "Testers",
+  tester: "Technicians",
   cleaner: "Cleaners",
   fulfiller: "Packers",
   returns: "Returns",

@@ -5,7 +5,7 @@ export type Track = "main" | "returns";
 export type Language = "en" | "es";
 
 export const STATIONS = [
-  { value: "tester", label: "Tester / repair", emoji: "🔧" },
+  { value: "tester", label: "Technician", emoji: "🔧" },
   { value: "cleaner", label: "Cleaner", emoji: "🧼" },
   { value: "fulfiller", label: "Fulfiller / packer", emoji: "📦" },
   { value: "returns", label: "Returns", emoji: "↩️" },

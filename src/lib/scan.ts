@@ -145,8 +145,10 @@ export async function processScan(
 
     // Trash: reason mandatory, only from repair-side states, before cleaning.
     if (opts.trashMode) {
-      if (station !== "tester" && station !== "returns") {
-        return reject("TRASH_NOT_ALLOWED", "Only repair / returns staff can trash units.");
+      // Cleaners plug every machine in, so they are often the ones who find a
+      // dead or filthy unit. Packers never trash — by then it has passed twice.
+      if (station !== "tester" && station !== "cleaner" && station !== "returns") {
+        return reject("TRASH_NOT_ALLOWED", "Packers can't throw machines out.");
       }
       if (unit.state !== "UNPROCESSED" && unit.state !== "REPAIRED" && unit.state !== "NEW") {
         return reject(

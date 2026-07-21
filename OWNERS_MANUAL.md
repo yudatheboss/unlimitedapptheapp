@@ -317,7 +317,25 @@ the whole session, with a **Change** button beside it. Switching stops the
 camera and asks again, so it cannot drift without them noticing.
 
 Each station has its own symbol so the mode is readable at a glance across the
-room: 🔧 tester · 🧼 cleaner · 📦 packer · ↩️ returns.
+room: 🔧 technician · 🧼 cleaner · 📦 packer · ↩️ returns.
+
+**The technician is the one who actually works on machines** — rigorous testing,
+stress tests, repairing or replacing parts. The cleaner also plugs every machine
+in, which is a test of a kind, which is why cleaners can throw machines out too
+(see below).
+
+### Throwing a machine out
+
+Technicians, cleaners and returns staff can trash a machine; packers cannot — by
+that point it has already passed two people.
+
+It takes a **press and hold** (about a second, with a bar filling up) rather than
+a tap, so a sleeve or a thumb in a pocket can't arm it. Turning it back off is a
+single tap — the friction belongs only on the dangerous direction.
+
+Once armed you pick a reason and scan the machine, and then **it switches itself
+off again**. One arming, one machine. A trash mode left on by accident would
+quietly eat the next machine scanned, and that cannot happen.
 
 **Scans that land in the wrong mode explain themselves.** The machine's state
 decides what needs to happen next, and the message says it plainly:
@@ -332,8 +350,10 @@ decides what needs to happen next, and the message says it plainly:
   this one."* No button, because there is nothing to do.
 
 If the person does *not* cover the station that's needed, there is no button —
-just who to hand it to. These messages stay on screen until dismissed instead of
-fading, so a rejection can't be missed.
+just who to hand it to. Results stay on screen long enough to actually read — about 4 seconds for a
+successful scan, 7 for a rejection, and indefinitely for anything the worker
+must act on. This costs no speed: the next scan replaces the overlay the instant
+it lands, so nobody ever waits for it.
 
 Someone with a single station never sees any of this — their camera opens
 straight away, exactly as before.
