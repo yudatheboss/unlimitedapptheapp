@@ -184,7 +184,14 @@ export default async function PrintPage({
         <>
           {/* The page itself becomes 2in x 1in, so the Zebra driver feeds
               exactly one label per sticker. Scoped to roll mode only. */}
-          <style>{`@media print { @page { size: 2in 1in; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; } }`}</style>
+          <style>{`@media print {
+            @page { size: 2in 1in; margin: 0; }
+            /* Zero every wrapper the admin layout adds. The main element's
+               py-6 padding was printing as a quarter-inch lead-in, which
+               pushed the FIRST label across two physical labels. */
+            html, body, main { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+            .label-2x1:first-of-type { break-before: avoid; page-break-before: avoid; }
+          }`}</style>
           <div className="no-print mb-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
             <span className="font-semibold">Printing on the Zebra:</span> hit Print, choose the
             Zebra, and make sure the print dialog says <span className="font-semibold">scale 100%</span>{" "}
