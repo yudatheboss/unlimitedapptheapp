@@ -375,7 +375,7 @@ export async function moneySeries(nDays: number) {
     index.set(k, days.length);
     days.push({
       day: k,
-      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric" }),
+      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "America/New_York" }),
       revenue: 0,
       expenses: 0,
     });
@@ -530,7 +530,7 @@ export async function dailySeries(nDays: number) {
     index.set(k, days.length);
     days.push({
       day: k,
-      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric" }),
+      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "America/New_York" }),
       money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0,
     });
   }
@@ -569,8 +569,10 @@ export async function hourlySeriesToday() {
   // 6 AM through 8 PM covers the workday; extend if scans fall outside it.
   let minH = 6;
   let maxH = 20;
+  const etHour = (iso: string) =>
+    Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }).format(new Date(iso))) % 24;
   for (const s of scans) {
-    const h = new Date(s.scanned_at).getHours();
+    const h = etHour(s.scanned_at);
     if (h < minH) minH = h;
     if (h > maxH) maxH = h;
   }
@@ -578,7 +580,7 @@ export async function hourlySeriesToday() {
     hours.push({ label: fmt(h), money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0 });
   }
   for (const s of scans) {
-    const h = new Date(s.scanned_at).getHours() - minH;
+    const h = etHour(s.scanned_at) - minH;
     const row = hours[h];
     if (!row) continue;
     if (s.to_state === "REPAIRED" || s.to_state === "NEW") row.tested += 1;
