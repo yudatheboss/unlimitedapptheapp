@@ -17,37 +17,53 @@ body {
   height: 1in;
   box-sizing: border-box;
   display: flex;
-  align-items: center;
-  gap: 0.06in;
-  padding: 0.06in;
+  flex-direction: column;
+  padding: 0.05in 0.06in 0.045in;
   overflow: hidden;
   background: white;
   color: black;
 }
+.label-2x1-top {
+  display: flex;
+  align-items: center;
+  gap: 0.07in;
+  flex: 1 1 auto;
+  min-height: 0;
+}
 .label-2x1-qr {
-  width: 0.84in;
-  height: 0.84in;
+  width: 0.70in;
+  height: 0.70in;
   flex: 0 0 auto;
 }
 .label-2x1-text {
   min-width: 0;
-  line-height: 1.18;
+  flex: 1 1 auto;
+  line-height: 1.16;
 }
 .label-2x1-name {
-  font-size: 7.5pt;
+  font-size: 6.8pt;
   font-weight: 700;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .label-2x1-model {
   font-size: 7pt;
+  margin-top: 0.02in;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .label-2x1-serial {
+  flex: 0 0 auto;
+  width: 100%;
+  text-align: center;
   font-family: var(--font-mono), monospace;
-  font-size: 5.6pt;
+  font-size: 7pt;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   white-space: nowrap;
+  overflow: hidden;
 }
 @media screen {
   /* preview: show the label edges and stack them */

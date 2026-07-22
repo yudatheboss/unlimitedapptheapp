@@ -212,13 +212,17 @@ export default async function PrintPage({
         [...packs.entries()].flatMap(([modelNo, pack]) =>
           pack.stickers.map((st) => (
             <div key={st.serial} className="label-2x1">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={st.qr} alt={st.serial} className="label-2x1-qr" />
-              <div className="label-2x1-text">
-                <div className="label-2x1-name">{pack.itemName}</div>
-                <div className="label-2x1-model">{st.isNew ? <b>NEW </b> : null}{modelNo}</div>
-                <div className="label-2x1-serial">{st.serial}</div>
+              <div className="label-2x1-top">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={st.qr} alt={st.serial} className="label-2x1-qr" />
+                <div className="label-2x1-text">
+                  <div className="label-2x1-name">{pack.itemName}</div>
+                  <div className="label-2x1-model">{st.isNew ? <b>NEW · </b> : null}{modelNo}</div>
+                </div>
               </div>
+              {/* The serial is the longest single line, so it gets the longest
+                  dimension: the full width of the label, centered. */}
+              <div className="label-2x1-serial">{st.serial}</div>
             </div>
           ))
         )}
