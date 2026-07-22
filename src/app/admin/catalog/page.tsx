@@ -6,6 +6,7 @@ import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { upsertModelAction } from "./actions";
 import { CatalogUpload } from "./CatalogUpload";
+import ItemPricing from "./ItemPricing";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export default async function CatalogPage({
               <th className={thCls}>Item name</th>
               <th className={thCls}>Model number</th>
               <th className={thCls}>UPC</th>
-              <th className={thCls}>Refurbished price</th>
+              <th className={thCls}>Sale price (Amazon / eBay)</th>
               <th className={thCls}>New price</th>
             </tr>
           </thead>
@@ -79,8 +80,16 @@ export default async function CatalogPage({
                 <td className={`${tdCls} font-medium`}>{m.item_name}</td>
                 <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
                 <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.upc || "—"}</td>
-                <td className={`${tdCls} ${m.avg_price === 0 ? "font-semibold text-amber-600" : ""}`}>
-                  {money2(m.avg_price)}
+                <td className={tdCls}>
+                  <ItemPricing
+                    model={m.model_number}
+                    avgPrice={Number(m.avg_price)}
+                    amazon={m.price_amazon ?? null}
+                    ebay={m.price_ebay ?? null}
+                    single={m.price_single ?? null}
+                    channel={m.price_channel ?? "single"}
+                    writable={writable}
+                  />
                 </td>
                 <td className={`${tdCls} text-slate-500`}>
                   {m.price_new === null || m.price_new === undefined ? "—" : money2(Number(m.price_new))}

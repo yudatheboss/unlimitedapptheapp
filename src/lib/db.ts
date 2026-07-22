@@ -214,6 +214,29 @@ const INDEXES = [
 ];
 
 async function migrate(c: Conn) {
+  // v20: channel pricing. A model can hold an Amazon price and an eBay price
+  // with a switch for which is live, or a single merged price. The live one is
+  // fed into the price timeline (pricing.ts) so it applies from today, backfills
+  // earlier $0 sales, and holds until changed. price_single seeds from whatever
+  // the model was already priced at, so nothing shifts for existing models.
+  for (const ddl of [
+    "ALTER TABLE catalog ADD COLUMN price_amazon DOUBLE PRECISION",
+    "ALTER TABLE catalog ADD COLUMN price_ebay DOUBLE PRECISION",
+    "ALTER TABLE catalog ADD COLUMN price_single DOUBLE PRECISION",
+    "ALTER TABLE catalog ADD COLUMN price_channel TEXT NOT NULL DEFAULT 'single'",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // column already exists — nothing to do
+    }
+  }
+  try {
+    await c.run("UPDATE catalog SET price_single = avg_price WHERE price_single IS NULL AND avg_price > 0");
+  } catch {
+    // fresh install with no rows yet — nothing to seed
+  }
+
   // v2: the money math runs on average SALE PRICE, not net profit.
   try {
     await c.run("ALTER TABLE catalog RENAME COLUMN avg_net_profit TO avg_price");

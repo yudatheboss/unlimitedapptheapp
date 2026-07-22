@@ -4,9 +4,22 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, type Conn } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
+import { setPriceFrom } from "@/lib/pricing";
+import { todayKey, money2 } from "@/lib/format";
 
 const MAX_CATALOG_ROWS = 2_000;
 const MODEL_NUMBER = /^[A-Z0-9][A-Z0-9._/-]{0,79}$/;
+const CHANNELS = ["amazon", "ebay", "single"] as const;
+type Channel = (typeof CHANNELS)[number];
+const CHANNEL_LABEL: Record<Channel, string> = { amazon: "Amazon", ebay: "eBay", single: "single price" };
+
+/** A price field: "" → null (not set), a number → validated, anything else → NaN. */
+function priceField(value: unknown): number | null | typeof NaN {
+  const s = String(value ?? "").trim();
+  if (s === "") return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
 
 function normalizeModel(value: unknown): string {
   return String(value ?? "").trim().toUpperCase().replace(/\s+/g, "");
@@ -38,6 +51,68 @@ async function upsertModel(
        upc       = CASE WHEN ? = 1 THEN excluded.upc       ELSE catalog.upc       END`,
     [model, name, price ?? 0, priceNew, upc,
      price === null ? 0 : 1, priceNew === null ? 0 : 1, upc === null ? 0 : 1]
+  );
+}
+
+/**
+ * Set a model's channel prices and which channel is live. The two channels the
+ * switch is not on are still saved, so flipping back and forth is lossless. The
+ * live price is pushed into the price timeline effective today, which applies it
+ * from today forward, backfills every earlier $0 sale of this model, and leaves
+ * already-priced sales alone — holding until the next change.
+ */
+export async function setItemPricingAction(formData: FormData) {
+  const me = await requireAdmin();
+  const model = normalizeModel(formData.get("model"));
+  const channel = String(formData.get("channel") ?? "single") as Channel;
+  const amazon = priceField(formData.get("price_amazon"));
+  const ebay = priceField(formData.get("price_ebay"));
+  const single = priceField(formData.get("price_single"));
+
+  if (!MODEL_NUMBER.test(model) || !CHANNELS.includes(channel)) {
+    redirect("/admin/catalog?error=1");
+  }
+  if ([amazon, ebay, single].some((v) => Number.isNaN(v))) {
+    redirect("/admin/catalog?error=" + encodeURIComponent("Prices must be zero or more."));
+  }
+
+  const active = channel === "amazon" ? amazon : channel === "ebay" ? ebay : single;
+  // Blocked on purpose: switching to a channel with no price would silently set
+  // the model to $0. Make them enter that channel's price first.
+  if (active === null) {
+    redirect(
+      "/admin/catalog?error=" +
+        encodeURIComponent(`Enter ${channel === "single" ? "a price" : "an " + CHANNEL_LABEL[channel] + " price"} before switching to it.`)
+    );
+  }
+
+  const conn = await db();
+  const existing = await conn.get<{ model_number: string }>(
+    "SELECT model_number FROM catalog WHERE model_number = ?",
+    [model]
+  );
+  if (!existing) redirect("/admin/catalog?error=" + encodeURIComponent(`${model} is not in the catalog.`));
+
+  await conn.run(
+    "UPDATE catalog SET price_amazon = ?, price_ebay = ?, price_single = ?, price_channel = ? WHERE model_number = ?",
+    [amazon, ebay, single, channel, model]
+  );
+  // active is non-null here (guarded above); the timeline engine does the rest.
+  const { restamped, delta } = await setPriceFrom(model, todayKey(), active as number, me.id);
+
+  revalidatePath("/admin/catalog");
+  revalidatePath("/admin/finance");
+  revalidatePath("/admin");
+
+  const moved =
+    delta === 0
+      ? restamped > 0
+        ? ` ${restamped} past sale${restamped === 1 ? "" : "s"} re-priced.`
+        : ""
+      : ` ${restamped} past sale${restamped === 1 ? "" : "s"} re-priced · revenue ${delta > 0 ? "up" : "down"} ${money2(Math.abs(delta))}.`;
+  redirect(
+    "/admin/catalog?msg=" +
+      encodeURIComponent(`${model} is ${money2(active as number)} (${CHANNEL_LABEL[channel]}), today onward.${moved}`)
   );
 }
 

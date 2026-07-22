@@ -93,12 +93,19 @@ export interface Employee {
 export interface CatalogModel {
   model_number: string;
   item_name: string;
-  /** Sale price refurbished — the normal price. */
+  /** The live sale price refurbished, stamped onto each sale. Derived: it is the
+   *  channel price the switch points at, pushed through the price timeline. */
   avg_price: number;
   /** Sale price when sold new. Null means new units are worth the normal price. */
   price_new: number | null;
   /** Barcode, for looking the model up. Reference only — nothing reads it. */
   upc: string | null;
+  /** Channel prices. The switch (`price_channel`) picks which one is live; the
+   *  other two are kept so flipping back and forth loses nothing. */
+  price_amazon: number | null;
+  price_ebay: number | null;
+  price_single: number | null;
+  price_channel: "amazon" | "ebay" | "single";
   is_demo: number;
 }
 
