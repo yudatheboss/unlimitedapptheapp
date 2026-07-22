@@ -67,7 +67,7 @@ export default async function CatalogPage({
               <th className={thCls}>Item name</th>
               <th className={thCls}>Model number</th>
               <th className={thCls}>UPC</th>
-              <th className={thCls}>Sale price (Amazon / eBay)</th>
+              <th className={thCls}>Sale price</th>
               <th className={thCls}>New price</th>
             </tr>
           </thead>
@@ -83,6 +83,7 @@ export default async function CatalogPage({
                 <td className={tdCls}>
                   <ItemPricing
                     model={m.model_number}
+                    itemName={m.item_name}
                     avgPrice={Number(m.avg_price)}
                     amazon={m.price_amazon ?? null}
                     ebay={m.price_ebay ?? null}
