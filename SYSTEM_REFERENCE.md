@@ -296,23 +296,110 @@ This identical formula backs the **Dashboard hero**, the **sales chart**, and th
 
 ---
 
-## 6. The state machine (`src/lib/scan.ts`)
+## 6. The state machine — the full train track (`src/lib/scan.ts`)
+
+This is **every possible worker scan** and exactly what it does. A scan is the
+only thing that moves a machine; nothing here can be undone. Two conditions run
+on **different tracks of the same rails**:
 
 ```
-UNPROCESSED ──tester──→ REPAIRED ──cleaner──→ CLEANED ──fulfiller──→ FULFILLED
-     │                      │                    │
-     └───tester (trash)─────┴──→ TRASH           └──admin bulk move──→ BUYER (shown CLIENT)
+REFURBISHED   UNPROCESSED ─tester→ REPAIRED ─cleaner→ CLEANED ─fulfiller→ FULFILLED
+                   │                                      │
+                   └──────────── cleaner ────────────────┘   (mug: skips the technician)
 
-Returns track: identical chart, worked only by the returns station.
+NEW-IN-BOX    UNPROCESSED ─tester OR cleaner→ NEW ─fulfiller→ FULFILLED
+                                                    (never repaired, never cleaned)
+
+Off-ramps     UNPROCESSED / REPAIRED / NEW ─trash→ TRASH      (reason required)
+              CLEANED / NEW ─admin bulk move→ BUYER           (not via scanner)
+              FULFILLED / BUYER ─admin return intake→ UNPROCESSED on the RETURNS track
 ```
 
-Every scan runs inside **one database transaction** that: looks up the unit,
-resolves the actor's station, validates the transition, updates `units.state`,
-and inserts the scan row. Accept or reject, a row is always written.
+Every scan runs inside **one transaction**: look up the unit, resolve the
+actor's station, validate, update `units.state`, insert the scan row. **Accept
+or reject, a row is always written** — the log is the complete history.
 
-Rejection codes: `UNKNOWN_CODE`, `ALREADY_PAST`, `NEEDS_TESTING`, `NOT_READY`,
-`WRONG_TRACK`, `TRASH_REASON_REQUIRED`, `TRASH_NOT_ALLOWED`, `NO_STATION`.
-Each maps to a localized message (EN/ES) in `src/lib/i18n.ts`.
+### 6a. The truth table — station × unit state × condition
+
+`✅ = moves` · `⛔ = rejected` (unit unchanged, rejection logged). The station is
+the worker's role (admins pick one in Test Lab). Only the **main** track here;
+returns is §6c.
+
+| Unit is → | tester 🔧 | cleaner 🧼 | fulfiller 📦 |
+|---|---|---|---|
+| **UNPROCESSED**, refurb | ✅ → REPAIRED | ✅ → CLEANED | ⛔ NOT_READY (needs cleaning first) |
+| **UNPROCESSED**, new-in-box | ✅ → NEW | ✅ → NEW | ⛔ NOT_READY |
+| **REPAIRED** | ⛔ ALREADY_PAST (tested; needs cleaning) | ✅ → CLEANED | ⛔ NOT_READY (not cleaned yet) |
+| **CLEANED** | ⛔ ALREADY_PAST | ⛔ ALREADY_PAST (needs shipping) | ✅ → FULFILLED |
+| **NEW** (in box) | ⛔ ALREADY_PAST | ⛔ ALREADY_PAST (needs shipping) | ✅ → FULFILLED |
+| **FULFILLED** | ⛔ ALREADY_PAST (already shipped) | ⛔ ALREADY_PAST | ⛔ ALREADY_PAST |
+| **TRASH** | ⛔ ALREADY_PAST | ⛔ ALREADY_PAST | ⛔ ALREADY_PAST |
+| **BUYER** (sold) | ⛔ ALREADY_PAST | ⛔ ALREADY_PAST | ⛔ ALREADY_PAST |
+
+Key facts the table encodes:
+- **Cleaning is mandatory; repair is optional.** A cleaner may take an
+  UNPROCESSED refurb straight to CLEANED (the coffee-mug case) — the technician
+  is never a required gate.
+- **New-in-box skips both work stages.** Tester *or* cleaner checks it in as
+  NEW; nobody is credited for repair/clean it never had.
+- On FULFILLED, the sale price is stamped onto the unit (`price_new` for
+  new-in-box, else `avg_price`). Correcting a catalog price later never rewrites
+  a sale already made.
+
+### 6b. Trash (only when the scanner is in trash mode)
+
+| Guardrail | Result |
+|---|---|
+| Station is **fulfiller** | ⛔ TRASH_NOT_ALLOWED — packers never trash |
+| Unit is CLEANED / FULFILLED / BUYER / TRASH | ⛔ ALREADY_PAST — too far along to trash |
+| No reason given | ⛔ TRASH_REASON_REQUIRED |
+| tester/cleaner/returns · state UNPROCESSED/REPAIRED/NEW · reason given | ✅ → TRASH |
+| the worker who cleaned it · state CLEANED · within 15 min · reason given | ✅ → TRASH (self-clean undo) |
+
+So a unit can be trashed **before it is cleaned** (UNPROCESSED, REPAIRED, or
+new-in-box NEW), by a tester, cleaner, or returns worker, only with a reason.
+Once CLEANED it can no longer be trashed by scan — **with one exception**: the
+worker who *just* cleaned it may still scrap it for **15 minutes**
+(`SELF_CLEAN_UNDO_MS` in `scan.ts`), to undo a clean that was meant to be a
+trash. After the window it is locked; only an admin editing the database can
+change it. When a worker re-scans a unit they cleaned inside that window and the
+scan is rejected, the result carries `canScrap` so the scanner offers a one-tap
+"you just cleaned this — throw it out instead?" recovery (with a reason).
+
+### 6c. Returns track
+
+A returned machine (see §return-intake) re-enters on the **returns** track and
+is worked start-to-finish by the single **returns** station, which does every
+transition itself: UNPROCESSED→REPAIRED (or →NEW), REPAIRED→CLEANED,
+CLEANED/NEW→FULFILLED. Cross-track scans are refused:
+- Main-track unit scanned by returns → ⛔ WRONG_TRACK.
+- Returns-track unit scanned by tester/cleaner/fulfiller → ⛔ WRONG_TRACK.
+
+### 6d. Guardrails that fire before any transition
+
+1. **Serial not in DB** → ⛔ UNKNOWN_CODE (logged with no unit).
+2. **Account has no station** → ⛔ NO_STATION.
+3. **Track mismatch** (§6c) → ⛔ WRONG_TRACK.
+4. Then trash mode (§6b) or the normal move (§6a) is evaluated.
+
+Complete rejection-code set actually emitted by `scan.ts`: `UNKNOWN_CODE`,
+`NO_STATION`, `WRONG_TRACK`, `TRASH_NOT_ALLOWED`, `TRASH_REASON_REQUIRED`,
+`ALREADY_PAST`, `NOT_READY`. Accept codes: `MOVED`, `TRASHED`. Each maps to a
+localized EN/ES message in `src/lib/i18n.ts`. On any rejection the result also
+carries `nextStation` — the station that *would* accept the unit — so the
+scanner can offer to switch modes.
+
+### 6e. Moves that are NOT worker scans (admin only)
+
+- **Bulk sale to a client:** CLEANED/NEW units on the main track → BUYER, at a
+  per-move price (`bulkMoveToBuyer`). Never happens on the scanner.
+- **Return intake:** a FULFILLED or BUYER unit → back to UNPROCESSED on the
+  returns track; its sale price is taken back off the books, and a `returns` row
+  records who tested/cleaned/packed it (`intakeReturn`). Only FULFILLED or BUYER
+  units can be returned — nothing still in the building can be "returned" (this
+  guard is what stops a loss being booked twice).
+- **Verify-only lookup** (`/api/verify`): reports state + last mover, **writes
+  nothing**. Admins open the scanner in this mode by default.
 
 **Entry stages** (`START_STAGES` in `types.ts`), chosen at intake:
 `UNPROCESSED` (default) · `REPAIRED` ("Already tested") · `CLEANED` ("Already

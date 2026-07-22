@@ -1,172 +1,217 @@
 # Handoff — Unlimited Appliances Inventory System
 
-**Live: https://unlimitedapp.net**
+**Live: https://unlimitedapp.net** · Next.js 16 · Supabase Postgres · Vercel Hobby
 
-Start here. This page tells you what the system is, what state it is in, what to
-do first, and where everything else is written down.
+Read this first, then the docs in §8. It is the whole system in one page.
 
 | | |
 |---|---|
-| Live site | https://unlimitedapp.net |
-| Hosting | Vercel — team `judalapidus-gmailcoms-projects`, project `unlimited-appliances`, **Hobby plan** |
-| Database | Supabase Postgres — project ref `aptndtjesdiaezxzeync`, region us-east-1 |
-| Domain | unlimitedapp.net, registered at Dynadot, nameservers → Vercel |
-| Timezone | **America/New_York** — every date, hour and day boundary in the app |
-| Source code | **only on this Mac**, at `~/Desktop/unlimitedapptheapp` — see *Risks*, below |
+| Hosting | Vercel — team `judalapidus-gmailcoms-projects`, project `unlimited-appliances`, **Hobby** |
+| Database | Supabase Postgres — ref `aptndtjesdiaezxzeync`, us-east-1 |
+| Domain | unlimitedapp.net (Dynadot → Vercel nameservers) |
+| Timezone | **America/New_York** for every date, hour, and day boundary. Timestamps are stored UTC; display/grouping convert to ET explicitly (`src/lib/format.ts`). Never store local time. |
+| Source code | **only on this Mac**, `~/Desktop/unlimitedapptheapp` — see *Risks* |
+| Deploy | `npx vercel deploy --prod --token <VERCEL_TOKEN>` (token in `.env.local`, **expires 2026-08-18**) |
 
 ---
 
-## 1. What it does, in one paragraph
+## 1. The idea in one paragraph
 
-Every appliance gets a QR sticker with its own serial. From then on the machine's
-life is scans: workers scan it on their phones as they test, clean and ship it.
-The scan is the only thing that moves a machine, and every scan is kept forever.
-Everything else — inventory counts, who did what, hours worked, sales, losses,
-returns — is worked out from that one table. Nothing is entered twice.
+Every appliance gets a QR sticker carrying its own serial. From then on the
+machine's whole life is **scans**: workers scan it on their phones as they test,
+clean, and ship it. A scan is the only thing that moves a machine, and every
+scan is kept forever. Everything else — inventory counts, who did what, hours,
+sales, losses, returns, payroll — is derived from that one `scans` table.
+Nothing is entered twice.
 
 ---
 
-## 2. The flow
+## 2. The QR / scan system (the core — understand this)
 
-**Refurbished** — cleaning is the only step every machine must pass. Repair is a
-detour for the ones that need it:
+**The serial** is generated at intake: `S{batch}-{MODEL}-{seq}-{rand}`, e.g.
+`S19-ECP3220-0001-DE6Q` (uppercased). The QR image encodes that plain serial
+string — nothing else. `src/lib/scan.ts:308`.
 
-    a mug                UNPROCESSED → CLEANED → FULFILLED
-                                       cleaner    packer
+**The label** is generated per unit in `admin/intake/[id]/print` using the
+`qrcode` package. Two layouts (see §5):
+- **4×6 cut-out sheet** — many stickers on one page, cut with scissors.
+- **2×1 roll** (`?layout=roll`) — one sticker per physical label, `@page 2in 1in`.
 
-    a broken machine     UNPROCESSED → REPAIRED → CLEANED → FULFILLED
-                                       technician  cleaner   packer
+**Scanning** happens on `/scan` (`ScannerClient.tsx`, camera via `@zxing/browser`).
+Two paths, and the difference is everything:
+- **`POST /api/scan`** — the real move. Writes a `scans` row and updates the
+  unit's `state`. All state-machine logic is in `src/lib/scan.ts`.
+- **`POST /api/verify`** — **read-only, zero writes.** Just reports where a unit
+  is. Used by "verify-only" mode. Admins open the scanner in verify-only by
+  default (`verifyOnly = useState(isAdmin)`), so a look never moves a machine.
+  This was added after an admin scan accidentally advanced a unit.
+
+**A worker's `station` decides what a scan does.** A scan never asks "what
+next?" — the worker's role fixes the transition, and any illegal move is refused
+with a message. This is the rulebook (§3). Workers only ever see the scanner;
+they cannot reach `/admin`.
+
+**Nothing can be undone.** There is no reverse-scan, no unit delete, no batch
+delete in the UI. A wrong scan or a wrong intake is permanent without direct
+database access. This is the single largest gap — see *Risks*.
+
+---
+
+## 3. The flow (state machine)
+
+**Refurbished** — cleaning is the only mandatory step; repair is a detour:
+
+    a mug          UNPROCESSED → CLEANED → FULFILLED
+                                cleaner    packer
+    broken         UNPROCESSED → REPAIRED → CLEANED → FULFILLED
+                                technician  cleaner   packer
 
 **New in box** — sealed, sold as-is, never repaired or cleaned:
 
-    UNPROCESSED → NEW → FULFILLED
-                  technician or cleaner, then packer
+    UNPROCESSED → NEW → FULFILLED   (technician OR cleaner → packer)
 
-Every other combination is refused. Verified by running all of them:
+Cleaners are also testers: a cleaner may take an **unprocessed** unit straight to
+CLEANED (or NEW, if new-in-box). Only what the table allows is accepted:
 
 | unit is | technician 🔧 | cleaner 🧼 | packer 📦 |
 |---|---|---|---|
-| Unprocessed | **→ Repaired** | **→ Cleaned** | blocked |
-| Repaired | blocked | **→ Cleaned** | blocked |
-| Cleaned | blocked | blocked | **→ Fulfilled** |
-| New (in box) | blocked | blocked | **→ Fulfilled** |
+| Unprocessed | → Repaired | → Cleaned (or → New) | blocked |
+| Repaired | blocked | → Cleaned | blocked |
+| Cleaned | blocked | blocked | → Fulfilled |
+| New (in box) | blocked | blocked | → Fulfilled |
 | Fulfilled / Trash / Sold | blocked | blocked | blocked |
 
-Either track can go to **Trash** (reason required, technician/cleaner/returns
-only) or be sold in bulk to a **Client**. A machine that comes back becomes a
-**Return**, re-runs the flow on its own track, and takes its sale price back off
-the books.
+Either track can go to **Trash** (reason required; technician/cleaner/returns
+only, and only *before* cleaning — except the cleaner who just cleaned a machine
+has a 15-minute window to still scrap it, to undo a misclick) or be sold in bulk
+to a **Client/buyer**. A
+machine that comes back becomes a **Return**, re-runs its track from UNPROCESSED
+on the returns rail, and its sale price comes back off the books.
+
+**The complete train track — every station × every unit state × every
+condition, plus trash and the guardrails — is enumerated in
+`SYSTEM_REFERENCE.md` §6 ("the full train track").** That is the exact,
+code-accurate rulebook; read it to know precisely what each scan does and where
+every guardrail sits.
 
 ---
 
-## 3. Current state
+## 4. Features, screen by screen
 
-    catalog        60 models      (uploaded, 26 still without prices)
-    employees       2             Yehuda67 (admin) · brenda (worker/cleaner)
-    clients         1             VIPLiquidations
+Top nav: **Dashboard · Inventory · Clients · Team · Finance**. Account menu:
+**Scans · Settings**.
+
+- **Dashboard** (`/admin`) — throughput charts, loss tiles, quick links.
+- **Inventory** (`/admin/inventory`) — sub-tabs **Stock / Intake / Returns**.
+  - *Stock* — live unit list by model/state; shows **UPC** (reference only).
+  - *Intake* — create a batch → generates serials + units → print labels.
+    **No quantity cap:** typing `99999` makes 99,999 permanent units.
+  - *Returns* — log a returned machine; re-enters the flow, reverses its sale.
+- **Clients** (`/admin/clients`) — buyers; bulk-sell units to a buyer.
+- **Team** (`/admin/employees`, `/[id]`) — workers, stations, and pay. Each
+  worker has an **hourly wage** and a **per-machine bonus** (one worker is paid
+  per machine, not hourly). **Wages read backwards**: set a wage today and it
+  values all of that worker's past work retroactively. Per-worker timeline &
+  pace charts already exist here — don't rebuild them.
+- **Finance** (`/admin/finance`) — three sub-tabs:
+  - *Sales* — revenue by model/day. **Prices are set here, per day, and read
+    backwards**: type a price on a day and it prices that day and every later
+    day until the next change (`catalog_prices`, `DayPrice.tsx`). Catalog has no
+    standing price; this is where money is assigned.
+  - *Payroll* — per-worker cost = hourly pay + per-machine pay, over a period.
+  - *Profit & loss* — revenue − expenses − payroll.
+- **Scans** (`/admin/scans`) — full immutable scan log.
+- **Processed / Losses** — throughput and trashed/lost units.
+- **Settings** (`/admin/settings`) — sub-tabs **Catalog / Trash reasons / Test Lab**.
+  - *Catalog* — the model master list. Upload via spreadsheet (SheetJS). A blank
+    cell **never overwrites** an existing value; UPCs and prices can be added in
+    separate uploads. UPC is reference-only (for looking a model up online).
+- **Hours & lunch** — a worker's hours are first-scan-to-last-scan of the day.
+  **Lunch is currently paid** (no break is subtracted from pay; the 1-hour
+  `BREAK_MS` only affects the pace metric, not wages). *Open question the owner
+  flagged for later: whether/how to handle breaks.*
+
+---
+
+## 5. Printing labels (Zebra ZD450, from Windows)
+
+Print from the browser — **no ZPL files**. On the intake print page, a toggle
+picks the layout:
+- **✂️ Cut-out sheet (4×6)** — default; many stickers per page, cut by hand.
+- **🏷 2×1 labels** (`?layout=roll`) — one sticker per physical label for the
+  2×1 roll. `@page { size: 2in 1in; margin: 0 }`, one label per page.
+
+Fixed bug (shipped): the first 2×1 label used to split across two stickers,
+because the admin layout's `<main>` padding printed as a lead-in. Roll-mode
+print CSS now zeroes `html/body/main` and pins the first label to y=0. If labels
+slowly *drift* instead, that's the printer — hold its feed button until it
+double-flashes to recalibrate to the gaps.
+
+---
+
+## 6. Current state (production)
+
+    catalog        64 models    (no standing prices — priced per-day in Finance)
+    employees       6           admin "Yehuda67" + 5 workers
+                                cleaners: brenda, Iris, Magaly(+fulfiller)
+                                testers:  Domingo, jancinto
+    buyers          1
     trash reasons   3
-    units           0             nothing taken in yet
-    scans           0
+    units         142           ENV120 ×100 · ECP3220 ×18 · CAM51025MB ×14 · EC9255M ×10
+    scans          62
+    print runs      9
 
-There is **no test or demo data** in production. Everything created while
-building and testing was deleted afterwards.
-
----
-
-## 4. Do this first
-
-1. **Get the code off this Mac.** It exists nowhere else. See *Risks*.
-2. **Turn on the local backups** — one command, in *Backups*.
-3. **Change the admin password** if you have not already.
-4. **Connect Resend** so password-reset emails actually send (§3 of the manual).
-5. **Add each worker's phone to the home screen** — on iPhone that is the only
-   way the camera permission sticks. See the manual.
-6. Take in your first batch: Inventory → Intake.
+No demo/test data in production; everything built with was deleted after. Wages
+are still $0 — set them in Team when ready (they apply retroactively).
 
 ---
 
-## 5. Backups
+## 7. Risks worth knowing
 
-Three independent copies. The first two exist and run; the third needs one
-command from you.
+- **Code is on one disk** — no remote. If this Mac dies the site keeps running
+  but nothing can be changed. Bundle in `~/UnlimitedAppBackups` is a stopgap; a
+  private GitHub repo is the real fix (and makes deploys automatic).
+- **No undo** — see §2. Largest gap.
+- **Intake has no quantity cap.**
+- **Partners can write to scan/print logs** despite being documented view-only.
+- **Known-soft numbers** — "value produced" per employee counts the full sale
+  price at each stage (one $200 machine can read as $600); "machines handled"
+  counts scans, not machines; one scan in a day reads as zero hours.
 
-| What | Where | How often | Covers |
-|---|---|---|---|
-| Database dump | Supabase Storage, `backups` bucket | daily, 6pm ET | a bad edit, a deleted row |
-| **Local database dump** | `~/UnlimitedAppBackups` | every 4h *once enabled* | Supabase itself going away |
-| Code bundle | `~/UnlimitedAppBackups/unlimitedapp-code.bundle` | manual | this Mac's disk |
+---
 
-**Turn on the local backups (do this):**
+## 8. Backups & docs
 
+**Three copies.** DB dump → Supabase Storage `backups` bucket, daily 6pm ET.
+Local DB dump → `~/UnlimitedAppBackups` every 4h *once enabled*. Code bundle →
+`~/UnlimitedAppBackups/unlimitedapp-code.bundle`, manual.
+
+Enable local backups (do this):
 ```bash
 cp scripts/com.unlimitedapp.backup.plist ~/Library/LaunchAgents/
 launchctl load ~/Library/LaunchAgents/com.unlimitedapp.backup.plist
 ```
+Why it matters: the nightly dump lives *inside the same Supabase project*; if
+that project is deleted or suspended, the DB and its backups go together — the
+local copy is the only one that survives. Run by hand: `node scripts/backup-local.js`.
+Restore: `node scripts/restore-backup.js <file.json>` (type `restore` to confirm;
+one transaction). Refresh bundle after real work:
+`git bundle create ~/UnlimitedAppBackups/unlimitedapp-code.bundle --all`.
 
-Then it runs itself every 4 hours and at login. Check with
-`launchctl list | grep unlimitedapp`; the log is `~/UnlimitedAppBackups/backup.log`.
+Hobby plan = one cron/day; the 4-hourly local job covers the gap for free while
+the Mac is on.
 
-Run one by hand any time: `node scripts/backup-local.js`
-Or to a external drive: `node scripts/backup-local.js /Volumes/YourDrive`
-
-**Why the local one matters.** The nightly backup is stored *inside the same
-Supabase project as the database*. If that project is deleted, suspended for
-billing, or its key is compromised, the database and every backup go together.
-The local copy is the only one that survives that.
-
-**Restore:** `node scripts/restore-backup.js <file.json>` — shows what is in the
-file, makes you type `restore`, then replaces the database inside one
-transaction. If anything fails, nothing changes.
-
-**Refresh the code bundle** after significant work:
-`git bundle create ~/UnlimitedAppBackups/unlimitedapp-code.bundle --all`
-
-**Vercel is on the Hobby plan, which allows one cron per day.** More frequent
-server-side backups need Vercel Pro ($20/mo). The 4-hourly local job covers this
-for free, as long as the Mac is on.
-
----
-
-## 6. Risks worth knowing
-
-**The code is on one disk.** 40 commits, no remote. If this Mac dies, the
-application is gone — the site keeps running, but nothing can be changed or
-rebuilt. The bundle in `~/UnlimitedAppBackups` is a stopgap; a private GitHub
-repo is the real fix, and it also makes deploys automatic instead of needing the
-Vercel token that **expires 2026-08-18**.
-
-**There is no undo.** Nothing can reverse a scan, delete a unit, remove a batch,
-or fix a condition set wrong at intake. A mistake is permanent without direct
-database access. This is the largest known gap.
-
-**Intake has no quantity cap.** Typing `99999` creates 99,999 permanent units.
-
-**Partners can write in three places** (scan log, print log) despite being
-documented as view-only.
-
-**Known-wrong numbers.** "Value produced" per employee counts the full sale price
-at every stage, so one $200 machine reads as $600. "Machines handled" counts
-scans, not machines. Hours are first-scan-to-last-scan, so one scan in a day
-reads as zero hours. These are on the fix list, not fixed.
-
----
-
-## 7. Where everything else is
-
-| Document | What is in it |
+| Doc | What's in it |
 |---|---|
-| **OWNERS_MANUAL.md** | How to run it day to day — every screen, every workflow, credentials, roles, printing 6,000 stickers, pricing, returns |
-| **SYSTEM_REFERENCE.md** | Exact database schema, every migration, the rules the system must never break, file map |
-| **BUILD_LOG.md** | Every decision made and why, in order |
-| **README.md** | One-page index |
+| **OWNERS_MANUAL.md** | Day-to-day: every screen, workflow, credentials, roles, printing, pricing, returns |
+| **SYSTEM_REFERENCE.md** | Exact schema, migrations, invariants, file map |
+| **BUILD_LOG.md** | Every decision and why, in order |
 
 ---
 
-## 8. Getting in
+## 9. Getting in
 
-Admin: `unlimitedapp.net` → username `admin`. Forgot it? **Forgot your password?**
-on the login screen (needs Resend connected). Locked out entirely and email not
-working? A developer can mint a one-time link straight into the
-`password_resets` table — see the manual.
-
-Workers only ever see the scanner. They cannot reach the admin area at all.
+Admin at `unlimitedapp.net` → username **`admin`**. Forgot password → link on
+login (needs **Resend** connected to actually send). Locked out with email down:
+a developer mints a one-time link into `password_resets` — see the manual.
+Workers only ever see the scanner. **Change the admin password if you haven't.**

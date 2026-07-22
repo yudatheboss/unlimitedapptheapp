@@ -92,10 +92,14 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
     serial?: string;
     /** Set when the machine needs a different station than the one in use. */
     fix?: { station: Station; serial: string; mine: boolean };
+    /** Set when the worker just cleaned this and can still scrap it. */
+    scrap?: { serial: string };
   } | null>(null);
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [trashMode, setTrashMode] = useState(false);
   const [trashReasonId, setTrashReasonId] = useState<number | "">("");
+  // Reason picked in the "you just cleaned this — trash it instead?" recovery.
+  const [recoverReasonId, setRecoverReasonId] = useState<number | "">("");
   const [adminStation, setAdminStation] = useState<Station>("tester");
   // A worker who covers several stations must say which one before the camera
   // opens. One station: chosen already, nothing to ask.
@@ -134,7 +138,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
      * React has not re-rendered yet, so reading it from state here would send
      * the station the worker just left.
      */
-    async (serial: string, asStation?: Station) => {
+    async (serial: string, asStation?: Station, trashReasonOverride?: number) => {
       const s = serial.trim();
       if (!s || busy) return;
       const scanningAs = asStation ?? (isAdmin ? adminStation : workerStation);
@@ -143,7 +147,12 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       if (lastScanRef.current.code === s && now - lastScanRef.current.at < 3000) return;
       lastScanRef.current = { code: s, at: now };
 
-      if (trashMode && !trashReasonId) {
+      // The scrap-recovery passes its reason straight in, since it forces a
+      // trash without the armed trash-mode UI.
+      const useTrash = trashReasonOverride != null || trashMode;
+      const useReason = trashReasonOverride != null ? trashReasonOverride : trashReasonId;
+
+      if (useTrash && !useReason) {
         setResult({ kind: "bad", title: dict.select_reason, sub: "" });
         return;
       }
@@ -151,8 +160,9 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       setBusy(true);
       let lastKind: "ok" | "bad" | "info" = "ok";
       try {
-        // Verify only — a read. Nothing moves, nothing is logged.
-        if (verifyOnly) {
+        // Verify only — a read. Nothing moves, nothing is logged. (A forced
+        // scrap always moves, so it skips this even for an admin.)
+        if (verifyOnly && trashReasonOverride == null) {
           const res = await fetch("/api/verify", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -192,8 +202,8 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             serial: s,
-            trashMode,
-            trashReasonId: trashMode ? trashReasonId : null,
+            trashMode: useTrash,
+            trashReasonId: useTrash ? useReason : null,
             stationOverride: scanningAs,
           }),
         });
@@ -215,6 +225,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
           fix: needs
             ? { station: needs, serial: s, mine: isAdmin || myStations.includes(needs) }
             : undefined,
+          scrap: r.canScrap ? { serial: s } : undefined,
         });
         setRecent((prev) =>
           [{ serial: s, ok: r.accepted, text, at: new Date().toLocaleTimeString() }, ...prev].slice(0, 8)
@@ -239,7 +250,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
         const linger = lastKind === "ok" ? 4200 : 7000;
         if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
         clearTimerRef.current = setTimeout(
-          () => setResult((r) => (r?.fix ? r : null)),
+          () => setResult((r) => (r?.fix || r?.scrap ? r : null)),
           linger
         );
         // Only chase the cursor back to the box when the box is actually open —
@@ -499,6 +510,49 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
               >
                 {dict.dismiss}
               </button>
+            )}
+
+            {/* Undo an accidental clean: turn it into a trash, reason and all,
+                without leaving the result overlay. */}
+            {result.scrap && (
+              <div className="mt-3 flex w-full max-w-xs flex-col gap-2">
+                <div className="text-sm font-semibold">{dict.scrap_recover_title}</div>
+                <select
+                  value={recoverReasonId}
+                  onChange={(e) => setRecoverReasonId(e.target.value ? Number(e.target.value) : "")}
+                  className="w-full rounded-lg border border-white/40 bg-black/30 px-3 py-2.5 text-base text-white"
+                >
+                  <option value="">{dict.reason}…</option>
+                  {trashReasons.map((r) => (
+                    <option key={r.id} value={r.id} className="text-slate-900">
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  disabled={!recoverReasonId || busy}
+                  onClick={() => {
+                    const { serial } = result.scrap!;
+                    const reasonId = Number(recoverReasonId);
+                    setResult(null);
+                    setRecoverReasonId("");
+                    lastScanRef.current = { code: "", at: 0 }; // same code, on purpose
+                    submitSerial(serial, undefined, reasonId);
+                  }}
+                  className="rounded-xl bg-white px-5 py-3 text-base font-bold text-red-700 disabled:opacity-50"
+                >
+                  🗑 {dict.scrap_recover_btn}
+                </button>
+                <button
+                  onClick={() => {
+                    setRecoverReasonId("");
+                    setResult(null);
+                  }}
+                  className="text-xs underline opacity-80"
+                >
+                  {dict.dismiss}
+                </button>
+              </div>
             )}
           </div>
         )}

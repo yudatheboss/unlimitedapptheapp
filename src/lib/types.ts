@@ -239,5 +239,12 @@ export interface ScanResult {
    * switch when the worker already covers that station.
    */
   nextStation?: Station | null;
+  /**
+   * Set on a rejection when the same worker cleaned this unit within the last
+   * few minutes and could still scrap it. The scanner turns the dead-end
+   * "already cleaned" into a one-tap "you just cleaned this — trash it instead?"
+   * so an accidental clean can be corrected without an admin.
+   */
+  canScrap?: boolean;
   message: string; // english message, also stored in the log
 }

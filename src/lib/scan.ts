@@ -77,6 +77,32 @@ export interface ProcessScanOptions {
   stationOverride?: Station | null;
 }
 
+/**
+ * A cleaner who means to trash a machine but forgets to arm trash mode instead
+ * *cleans* it — a cleaner's default move on an unprocessed unit — and cleaning
+ * can't normally be undone by scan. This window lets that exact mistake be
+ * caught: within it, the worker who just cleaned a unit may still scrap it.
+ * After it passes, the clean is locked in — the machine can no longer be
+ * trashed by scan (only an admin editing the database could change it).
+ */
+const SELF_CLEAN_UNDO_MS = 15 * 60 * 1000;
+
+/**
+ * True when THIS worker set THIS unit to CLEANED within the undo window and it
+ * has not moved since. The unit still being CLEANED means their clean is the
+ * last accepted move, so a fresh timestamp on their CLEANED scan is enough.
+ */
+async function cleanedThisRecently(c: Conn, serial: string, employeeId: number): Promise<boolean> {
+  const row = await c.get<{ scanned_at: string }>(
+    `SELECT scanned_at FROM scans
+      WHERE serial = ? AND employee_id = ? AND accepted = 1 AND to_state = 'CLEANED'
+      ORDER BY scanned_at DESC LIMIT 1`,
+    [serial, employeeId]
+  );
+  if (!row) return false;
+  return Date.now() - new Date(row.scanned_at).getTime() <= SELF_CLEAN_UNDO_MS;
+}
+
 async function logScan(
   c: Conn,
   serial: string,
@@ -125,7 +151,11 @@ export async function processScan(
     ]);
     const itemName = model?.item_name ?? unit.model_number;
 
-    const reject = async (code: ScanResult["code"], message: string): Promise<ScanResult> => {
+    const reject = async (
+      code: ScanResult["code"],
+      message: string,
+      extra?: Partial<ScanResult>
+    ): Promise<ScanResult> => {
       await logScan(c, serial, unit.model_number, employee.id, unit.state, null, false, message);
       return {
         accepted: false,
@@ -136,6 +166,7 @@ export async function processScan(
         state: unit.state,
         nextStation: stationThatWants(unit.state, unit.track, unit.condition === "NEW"),
         message,
+        ...extra,
       };
     };
 
@@ -158,7 +189,17 @@ export async function processScan(
       if (station !== "tester" && station !== "cleaner" && station !== "returns") {
         return reject("TRASH_NOT_ALLOWED", "Packers can't throw machines out.");
       }
-      if (unit.state !== "UNPROCESSED" && unit.state !== "REPAIRED" && unit.state !== "NEW") {
+      // Normally a machine can only be trashed before it is cleaned. The one
+      // exception: the worker who *just* cleaned it can still scrap it, to undo
+      // a clean that was meant to be a trash (see SELF_CLEAN_UNDO_MS).
+      const undoOwnClean =
+        unit.state === "CLEANED" && (await cleanedThisRecently(c, serial, employee.id));
+      if (
+        unit.state !== "UNPROCESSED" &&
+        unit.state !== "REPAIRED" &&
+        unit.state !== "NEW" &&
+        !undoOwnClean
+      ) {
         return reject(
           "ALREADY_PAST",
           `This item is already ${unit.state}. It cannot be trashed from there.`
@@ -221,9 +262,16 @@ export async function processScan(
           TRASH: "It's in the trash.",
           BUYER: "It was sold to a client.",
         };
+        // If this worker just cleaned it, they may have meant to trash it. Offer
+        // the fix instead of a dead end, so a misclick doesn't need an admin.
+        const canScrap =
+          unit.state === "CLEANED" &&
+          (station === "cleaner" || station === "returns") &&
+          (await cleanedThisRecently(c, serial, employee.id));
         return reject(
           "ALREADY_PAST",
-          `Already done: ${itemName}. ${doneHint[unit.state] ?? ""}`.trim()
+          `Already done: ${itemName}. ${doneHint[unit.state] ?? ""}`.trim(),
+          canScrap ? { canScrap: true } : undefined
         );
       }
       const todoHint: Partial<Record<UnitState, string>> = {
