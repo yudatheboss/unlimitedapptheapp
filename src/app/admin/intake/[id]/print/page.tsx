@@ -22,11 +22,15 @@ export default async function PrintPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ all?: string; since?: string; model?: string; page?: string }>;
+  searchParams: Promise<{ all?: string; since?: string; model?: string; page?: string; layout?: string }>;
 }) {
   await requireView();
   const { id } = await params;
-  const { all, since, model, page } = await searchParams;
+  const { all, since, model, page, layout } = await searchParams;
+  // "sheet" = the letter-size cut-out grid. "roll" = one label per 2"x1" page,
+  // for a Zebra loaded with 2x1 stock — the browser's print dialog does the
+  // printing, so no ZPL knowledge is needed.
+  const roll = layout === "roll";
   const conn = await db();
   const source = await conn.get<Source>("SELECT * FROM sources WHERE id = ?", [Number(id)]);
   if (!source) notFound();
@@ -74,7 +78,7 @@ export default async function PrintPage({
   }
 
   const qs = (over: Record<string, string | undefined>) => {
-    const merged: Record<string, string | undefined> = { all, since, model, page: String(current), ...over };
+    const merged: Record<string, string | undefined> = { all, since, model, page: String(current), layout, ...over };
     const parts = Object.entries(merged)
       .filter(([, v]) => v)
       .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`);
@@ -99,6 +103,20 @@ export default async function PrintPage({
             page={pageCount > 1 ? current : null}
             serials={units.map((u) => u.serial)}
           />
+          <span className="inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white text-sm">
+            <Link
+              href={qs({ layout: undefined })}
+              className={`px-3 py-1.5 font-medium ${!roll ? "bg-slate-900 text-white" : "text-slate-600"}`}
+            >
+              ✂️ Cut-out sheet
+            </Link>
+            <Link
+              href={qs({ layout: "roll" })}
+              className={`px-3 py-1.5 font-medium ${roll ? "bg-slate-900 text-white" : "text-slate-600"}`}
+            >
+              🏷 2×1 labels
+            </Link>
+          </span>
           <a href={zplHref} className={btnSecondary}>⬇ Zebra file (.zpl)</a>
           <span className="text-sm text-slate-600">
             {total} sticker{total === 1 ? "" : "s"} ·{" "}
@@ -162,13 +180,43 @@ export default async function PrintPage({
         )}
       </div>
 
+      {roll && (
+        <>
+          {/* The page itself becomes 2in x 1in, so the Zebra driver feeds
+              exactly one label per sticker. Scoped to roll mode only. */}
+          <style>{`@media print { @page { size: 2in 1in; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; } }`}</style>
+          <div className="no-print mb-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+            <span className="font-semibold">Printing on the Zebra:</span> hit Print, choose the
+            Zebra, and make sure the print dialog says <span className="font-semibold">scale 100%</span>{" "}
+            and <span className="font-semibold">margins: none</span>. In the Zebra&apos;s Windows
+            driver the stock size should be set once to <span className="font-semibold">2.00 × 1.00 in</span>.
+            Each sticker prints as its own label — no cutting.
+          </div>
+        </>
+      )}
+
       {total === 0 && (
         <p className="p-8 text-center text-slate-500">
           Nothing to print for this shipment yet.
         </p>
       )}
 
-      {[...packs.entries()].map(([modelNo, pack]) => (
+      {roll &&
+        [...packs.entries()].flatMap(([modelNo, pack]) =>
+          pack.stickers.map((st) => (
+            <div key={st.serial} className="label-2x1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={st.qr} alt={st.serial} className="label-2x1-qr" />
+              <div className="label-2x1-text">
+                <div className="label-2x1-name">{pack.itemName}</div>
+                <div className="label-2x1-model">{st.isNew ? <b>NEW </b> : null}{modelNo}</div>
+                <div className="label-2x1-serial">{st.serial}</div>
+              </div>
+            </div>
+          ))
+        )}
+
+      {!roll && [...packs.entries()].map(([modelNo, pack]) => (
         <section key={modelNo} className="print-pack mb-8">
           <header className="mb-3 border-b-4 border-black pb-2">
             <div className="text-2xl font-black">{pack.itemName}</div>

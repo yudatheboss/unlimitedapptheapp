@@ -637,7 +637,13 @@ sales use the new price. Client bulk moves have always worked this way.
   containing a single model makes it *impossible* to sticker the wrong machine.
 - **Pages are capped at 250 stickers.** Rendering thousands of QR images in one
   request times out; use the page buttons and print each separately.
-- **For a Zebra, use the `.zpl` download**, not browser printing. The printer
+- **For 2"×1" labels on the Zebra, use the 🏷 2×1 labels view** on the print
+  page — each sticker becomes its own exactly-2×1 page, so you just hit Print
+  in the browser on the Windows PC, pick the Zebra, scale 100%, margins none.
+  Set the driver's stock size once to 2.00 × 1.00 in. No ZPL knowledge needed.
+- The ✂️ cut-out sheet view stays for printing many stickers on big stock
+  (4×6 or letter) and cutting them out.
+- **Alternatively, the `.zpl` download** skips the browser entirely. The printer
   renders the QR natively (`^BQ`) — sharper and far faster. Defaults to 2"x1" at
   203 dpi; add `&dpi=300` for a 300 dpi printer. Send it with
   `lpr -o raw file.zpl`, Zebra Setup Utilities, or by dragging it to the queue.
