@@ -49,6 +49,15 @@ export default async function InventoryPage({
   const leftTotal = LEFT_BUILDING.reduce((a, st) => a + totals[st], 0);
   const allStates = [...IN_BUILDING, ...LEFT_BUILDING];
 
+  // The per-model table answers "what do I actually have", so it counts only
+  // what is still in the building. A fulfilled unit has shipped — it is not
+  // inventory — so it is left to the pipeline graph and the "left the building"
+  // summary, not added into a stock count. Models with nothing left in the
+  // building drop off the list entirely (they live on the graph).
+  const stockRows = rows
+    .map((r) => ({ ...r, inBuilding: IN_BUILDING.reduce((a, st) => a + (r.counts[st] ?? 0), 0) }))
+    .filter((r) => r.inBuilding > 0);
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -135,10 +144,10 @@ export default async function InventoryPage({
         </Card>
       )}
 
-      <Card title="Per model">
-        {rows.length === 0 ? (
+      <Card title="In the building, per model">
+        {stockRows.length === 0 ? (
           <p className="text-sm text-slate-500">
-            Nothing here yet.{" "}
+            Nothing in the building.{" "}
             <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">
               Log a batch
             </Link>{" "}
@@ -150,14 +159,14 @@ export default async function InventoryPage({
               <thead>
                 <tr className="border-b border-slate-200">
                   <th className={thCls}>Item</th>
-                  {allStates.map((st) => (
+                  {IN_BUILDING.map((st) => (
                     <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
                   ))}
-                  <th className={`${thCls} text-center`}>Total</th>
+                  <th className={`${thCls} text-center`}>In stock</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {stockRows.map((r) => (
                   <tr key={r.model} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className={tdCls}>
                       <div className="font-medium">{r.itemName}</div>
@@ -166,12 +175,12 @@ export default async function InventoryPage({
                       )}
                       <div className="font-mono text-xs text-slate-400">{r.model}</div>
                     </td>
-                    {allStates.map((st) => (
+                    {IN_BUILDING.map((st) => (
                       <td key={st} className={`${tdCls} text-center ${r.counts[st] ? "font-semibold" : "text-slate-300"}`}>
                         {r.counts[st] ?? 0}
                       </td>
                     ))}
-                    <td className={`${tdCls} text-center font-bold`}>{r.total}</td>
+                    <td className={`${tdCls} text-center font-bold`}>{r.inBuilding}</td>
                   </tr>
                 ))}
               </tbody>
