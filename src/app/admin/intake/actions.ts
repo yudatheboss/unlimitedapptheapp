@@ -19,6 +19,16 @@ function unitCondition(formData: FormData): UnitCondition {
   return (CONDITIONS.some((c) => c.value === raw) ? raw : "REFURBISHED") as UnitCondition;
 }
 
+/**
+ * The state a freshly intaken unit enters at. New-in-box needs no work — it is
+ * sealed and sold as-is — so choosing "New in box" drops it straight into NEW,
+ * ready to fulfill, with no check-in scan. The start-stage radios only apply to
+ * refurbished stock (unprocessed / already-tested / already-cleaned).
+ */
+function entryState(formData: FormData, condition: UnitCondition): UnitState {
+  return condition === "NEW" ? "NEW" : startStage(formData);
+}
+
 /** Pull qty_<model> fields off the form. */
 function quantities(formData: FormData): { model: string; qty: number }[] {
   const out: { model: string; qty: number }[] = [];
@@ -64,8 +74,8 @@ export async function createShipmentAction(formData: FormData) {
     redirect("/admin/intake?error=" + encodeURIComponent(`"${name}" already exists — pick another name.`));
   }
 
-  const stage = startStage(formData);
   const condition = unitCondition(formData);
+  const stage = entryState(formData, condition);
   const since = nowIso();
   for (const { model, qty } of picked) await createUnits(id!, model, qty, stage, condition);
 
@@ -81,8 +91,8 @@ export async function addUnitsAction(formData: FormData) {
   if (picked.length === 0) {
     redirect(`/admin/intake/${sourceId}?error=${encodeURIComponent("Enter a quantity for at least one model.")}`);
   }
-  const stage = startStage(formData);
   const condition = unitCondition(formData);
+  const stage = entryState(formData, condition);
   const since = nowIso();
   for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage, condition);
   revalidatePath(`/admin/intake/${sourceId}`);

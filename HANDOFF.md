@@ -66,9 +66,11 @@ database access. This is the single largest gap — see *Risks*.
     broken         UNPROCESSED → REPAIRED → CLEANED → FULFILLED
                                 technician  cleaner   packer
 
-**New in box** — sealed, sold as-is, never repaired or cleaned:
+**New in box** — sealed, sold as-is, never repaired or cleaned. Choosing "New in
+box" at intake creates it **already in the NEW state, ready to fulfill** — no
+check-in scan; the only scan left is the packer shipping it:
 
-    UNPROCESSED → NEW → FULFILLED   (technician OR cleaner → packer)
+    (intake as New in box) → NEW → FULFILLED   (packer)
 
 Cleaners are also testers: a cleaner may take an **unprocessed** unit straight to
 CLEANED (or NEW, if new-in-box). Only what the table allows is accepted:

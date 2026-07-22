@@ -406,6 +406,13 @@ scanner can offer to switch modes.
 cleaned"). Non-default choices show an amber warning noting that no worker earns
 leaderboard credit for the skipped steps.
 
+**New-in-box enters at NEW.** Choosing the "New in box" *condition* at intake
+overrides the start-stage entirely — the units are created directly in the
+**NEW** state, ready to fulfill, with no check-in scan (`entryState()` in
+`admin/intake/actions.ts`). A sealed box needs no work, so the only remaining
+scan is the packer shipping it (NEW → FULFILLED). The start-stage radios only
+apply to refurbished stock.
+
 ---
 
 ## 7. Routes
