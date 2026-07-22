@@ -128,13 +128,20 @@ export interface LeaderboardRow {
   units: number;
 }
 
-/** Which station a scan was: the move itself says so, not the person's job title. */
+/**
+ * Which station a scan was: the move itself says so, not the person's job title.
+ *
+ * Trash is deliberately absent. Throwing a machine out is a loss, not a
+ * station's production — and cleaners and returns workers trash things too, not
+ * only testers. Mapping TRASH to "tester" made a cleaner's trashed units show
+ * up as repair work on the leaderboard. Unmapped states are skipped below, so
+ * trashes now count toward no station's ranking; they live on the Losses page.
+ */
 const STATION_OF_MOVE: Record<string, Station> = {
   REPAIRED: "tester",
   NEW: "tester",
   CLEANED: "cleaner",
   FULFILLED: "fulfiller",
-  TRASH: "tester",
 };
 
 /**
