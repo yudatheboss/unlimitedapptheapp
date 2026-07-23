@@ -237,6 +237,15 @@ async function migrate(c: Conn) {
     // fresh install with no rows yet — nothing to seed
   }
 
+  // v21: average shipping cost per unit, per model. Reporting only — it is
+  // subtracted in the finance math (net = gross − platform fee − shipping),
+  // never stamped onto a sale. NULL means "not set" and counts as $0.
+  try {
+    await c.run("ALTER TABLE catalog ADD COLUMN ship_avg DOUBLE PRECISION");
+  } catch {
+    // column already exists — nothing to do
+  }
+
   // v2: the money math runs on average SALE PRICE, not net profit.
   try {
     await c.run("ALTER TABLE catalog RENAME COLUMN avg_net_profit TO avg_price");

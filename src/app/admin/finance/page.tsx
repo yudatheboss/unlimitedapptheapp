@@ -6,11 +6,12 @@ import { dayKey, money, money2, periodRange, todayKey, duration, type Period } f
 import {
   clientRevenueInRange, expensesByCategory, moneySeries, moneyMade, scansInRange,
   returnsInRange, returnRateByPerson, payrollInRange,
+  platformCostsInRange, getPlatformFees, type PlatformCosts, type PlatformFees,
 } from "@/lib/metrics";
 import { Card, PeriodToggle, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import FinanceChart from "./FinanceChart";
 import { FinanceTabs, type FinanceView } from "./FinanceTabs";
-import { addExpenseAction, deleteExpenseAction } from "./actions";
+import { addExpenseAction, deleteExpenseAction, setPlatformFeesAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -43,8 +44,13 @@ export default async function FinancePage({
   const payroll = await payrollInRange(range.start, range.end);
   const totalPayroll = payroll.reduce((a, r) => a + r.total, 0);
 
+  // What the platforms take out of shipped sales: fee % by each model's
+  // channel switch, plus the model's average shipping. Reporting math only.
+  const costs = await platformCostsInRange(range.start, range.end);
+  const fees = await getPlatformFees();
+
   // Bottom line: what is left after everything you pay out.
-  const profit = revenue - totalExpenses - totalPayroll;
+  const profit = revenue - costs.fees - costs.shipping - totalExpenses - totalPayroll;
 
   return (
     <div className="flex flex-col gap-6">
@@ -67,6 +73,10 @@ export default async function FinancePage({
           returned={returned}
           series={await moneySeries(days)}
           blame={returned.units > 0 ? await returnRateByPerson(range.start, range.end) : []}
+          costs={costs}
+          fees={fees}
+          writable={writable}
+          period={period}
         />
       )}
 
@@ -150,7 +160,7 @@ export default async function FinancePage({
               <div className={`mt-1 text-2xl font-bold ${profit >= 0 ? "text-emerald-700" : "text-red-700"}`}>
                 {money(profit)}
               </div>
-              <div className="mt-0.5 text-xs text-slate-500">revenue − payroll − expenses</div>
+              <div className="mt-0.5 text-xs text-slate-500">revenue − platform costs − payroll − expenses</div>
             </div>
           </div>
 
@@ -165,6 +175,18 @@ export default async function FinancePage({
                   <tr className="border-b border-slate-100 text-slate-400">
                     <td className={`${tdCls} pl-6 text-xs`}>after {money(returned.refund)} of returns</td>
                     <td className={tdCls}></td>
+                  </tr>
+                )}
+                {costs.fees > 0 && (
+                  <tr className="border-b border-slate-100">
+                    <td className={tdCls}>− Platform fees <span className="text-xs text-slate-400">(Amazon {fees.amazonPct}% · eBay {fees.ebayPct}%)</span></td>
+                    <td className={`${tdCls} text-right font-semibold text-red-700`}>−{money(costs.fees)}</td>
+                  </tr>
+                )}
+                {costs.shipping > 0 && (
+                  <tr className="border-b border-slate-100">
+                    <td className={tdCls}>− Shipping <span className="text-xs text-slate-400">(avg per unit)</span></td>
+                    <td className={`${tdCls} text-right font-semibold text-red-700`}>−{money(costs.shipping)}</td>
                   </tr>
                 )}
                 <tr className="border-b border-slate-100">
@@ -200,7 +222,7 @@ export default async function FinancePage({
 /* ---------------------------------------------------------------- Sales --- */
 
 function SalesView({
-  range, revenue, gross, shipped, clientSales, returned, series, blame,
+  range, revenue, gross, shipped, clientSales, returned, series, blame, costs, fees, writable, period,
 }: {
   range: { label: string };
   revenue: number; gross: number;
@@ -209,6 +231,10 @@ function SalesView({
   returned: { refund: number; units: number };
   series: Parameters<typeof FinanceChart>[0]["data"];
   blame: { employee_id: number; name: string; station: string; returns: number; handled: number; rate: number; refund: number }[];
+  costs: PlatformCosts;
+  fees: PlatformFees;
+  writable: boolean;
+  period: Period;
 }) {
   return (
     <>
@@ -222,6 +248,67 @@ function SalesView({
         <Stat label="Sold to clients" value={money(clientSales.revenue)} sub={`${clientSales.units} machines`} />
         <Stat label="Returned" value={money(returned.refund)} sub={`${returned.units} machines`} />
       </div>
+
+      {/* What the platforms take. Calculation only — stored sale prices never
+          change, so these percentages read backwards over all history. */}
+      <Card title={`Net from platforms — ${range.label.toLowerCase()}`}>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+            <span>
+              <span className="text-slate-500">Shipped gross</span>{" "}
+              <span className="font-semibold tabular-nums">{money2(costs.gross)}</span>
+            </span>
+            <span>
+              <span className="text-slate-500">− fees</span>{" "}
+              <span className="font-semibold tabular-nums text-red-700">{money2(costs.fees)}</span>
+            </span>
+            <span>
+              <span className="text-slate-500">− shipping</span>{" "}
+              <span className="font-semibold tabular-nums text-red-700">{money2(costs.shipping)}</span>
+            </span>
+            <span className="rounded-lg bg-emerald-50 px-2.5 py-1">
+              <span className="text-slate-600">= net</span>{" "}
+              <span className="font-bold tabular-nums text-emerald-700">{money2(costs.net)}</span>
+            </span>
+          </div>
+          {writable && (
+            <form action={setPlatformFeesAction} className="flex flex-wrap items-center gap-2 text-sm">
+              <input type="hidden" name="view" value="sales" />
+              <input type="hidden" name="p" value={period} />
+              <label className="flex items-center gap-1.5 text-slate-500">
+                Amazon
+                <span className="relative">
+                  <input
+                    name="amazon_pct" type="number" step="0.1" min="0" max="100"
+                    defaultValue={fees.amazonPct || ""}
+                    className="w-20 rounded-lg border border-slate-300 py-1.5 pl-2 pr-6 text-sm tabular-nums focus:border-sky-500 focus:outline-none"
+                  />
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
+                </span>
+              </label>
+              <label className="flex items-center gap-1.5 text-slate-500">
+                eBay
+                <span className="relative">
+                  <input
+                    name="ebay_pct" type="number" step="0.1" min="0" max="100"
+                    defaultValue={fees.ebayPct || ""}
+                    className="w-20 rounded-lg border border-slate-300 py-1.5 pl-2 pr-6 text-sm tabular-nums focus:border-sky-500 focus:outline-none"
+                  />
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
+                </span>
+              </label>
+              <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">
+                Save fees
+              </button>
+            </form>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-slate-400">
+          Each sale is charged its model&apos;s live channel — the Amazon/eBay switch in the catalog.
+          Single-price models carry no platform fee. Shipping is each model&apos;s average per unit,
+          set in the catalog. Changing any of these recalculates every period; nothing stored changes.
+        </p>
+      </Card>
 
       <Card title="Revenue vs expenses">
         <FinanceChart data={series} />

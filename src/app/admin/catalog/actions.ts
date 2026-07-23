@@ -68,11 +68,12 @@ export async function setItemPricingAction(formData: FormData) {
   const amazon = priceField(formData.get("price_amazon"));
   const ebay = priceField(formData.get("price_ebay"));
   const single = priceField(formData.get("price_single"));
+  const shipAvg = priceField(formData.get("ship_avg"));
 
   if (!MODEL_NUMBER.test(model) || !CHANNELS.includes(channel)) {
     redirect("/admin/catalog?error=1");
   }
-  if ([amazon, ebay, single].some((v) => Number.isNaN(v))) {
+  if ([amazon, ebay, single, shipAvg].some((v) => Number.isNaN(v))) {
     redirect("/admin/catalog?error=" + encodeURIComponent("Prices must be zero or more."));
   }
 
@@ -94,8 +95,8 @@ export async function setItemPricingAction(formData: FormData) {
   if (!existing) redirect("/admin/catalog?error=" + encodeURIComponent(`${model} is not in the catalog.`));
 
   await conn.run(
-    "UPDATE catalog SET price_amazon = ?, price_ebay = ?, price_single = ?, price_channel = ? WHERE model_number = ?",
-    [amazon, ebay, single, channel, model]
+    "UPDATE catalog SET price_amazon = ?, price_ebay = ?, price_single = ?, price_channel = ?, ship_avg = ? WHERE model_number = ?",
+    [amazon, ebay, single, channel, shipAvg, model]
   );
   // active is non-null here (guarded above); the timeline engine does the rest.
   const { restamped, delta } = await setPriceFrom(model, todayKey(), active as number, me.id);

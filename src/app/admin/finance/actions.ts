@@ -5,6 +5,30 @@ import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { EXPENSE_CATEGORIES } from "@/lib/types";
+import { setPlatformFees } from "@/lib/metrics";
+
+/**
+ * Save the platform fee percentages. Reporting math only — the stored sale
+ * prices never change, so the percentages read backwards over all history and
+ * can be corrected any time.
+ */
+export async function setPlatformFeesAction(formData: FormData) {
+  await requireAdmin();
+  const amazonPct = Number(formData.get("amazon_pct"));
+  const ebayPct = Number(formData.get("ebay_pct"));
+  const view = String(formData.get("view") ?? "sales");
+  const p = String(formData.get("p") ?? "day");
+  if (
+    !Number.isFinite(amazonPct) || amazonPct < 0 || amazonPct > 100 ||
+    !Number.isFinite(ebayPct) || ebayPct < 0 || ebayPct > 100
+  ) {
+    redirect(`/admin/finance?view=${view}&p=${p}&error=` + encodeURIComponent("Fees must be between 0 and 100 percent."));
+  }
+  await setPlatformFees({ amazonPct, ebayPct });
+  revalidatePath("/admin/finance");
+  revalidatePath("/admin");
+  redirect(`/admin/finance?view=${view}&p=${p}`);
+}
 
 export async function addExpenseAction(formData: FormData) {
   const admin = await requireAdmin();

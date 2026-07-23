@@ -68,12 +68,13 @@ export default async function CatalogPage({
               <th className={thCls}>Model number</th>
               <th className={thCls}>UPC</th>
               <th className={thCls}>Sale price</th>
+              <th className={thCls}>Shipping avg</th>
               <th className={thCls}>New price</th>
             </tr>
           </thead>
           <tbody>
             {models.length === 0 && (
-              <tr><td colSpan={5} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              <tr><td colSpan={6} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
             )}
             {models.map((m) => (
               <tr key={m.model_number} className="border-b border-slate-100">
@@ -89,8 +90,12 @@ export default async function CatalogPage({
                     ebay={m.price_ebay ?? null}
                     single={m.price_single ?? null}
                     channel={m.price_channel ?? "single"}
+                    shipAvg={m.ship_avg ?? null}
                     writable={writable}
                   />
+                </td>
+                <td className={`${tdCls} tabular-nums text-slate-500`}>
+                  {m.ship_avg == null ? "—" : money2(Number(m.ship_avg))}
                 </td>
                 <td className={`${tdCls} text-slate-500`}>
                   {m.price_new === null || m.price_new === undefined ? "—" : money2(Number(m.price_new))}

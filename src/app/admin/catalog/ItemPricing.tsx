@@ -15,6 +15,8 @@ interface Props {
   ebay: number | null;
   single: number | null;
   channel: Channel;
+  /** Average shipping cost per unit — reporting only, same for every platform. */
+  shipAvg: number | null;
   writable: boolean;
 }
 
@@ -34,11 +36,13 @@ export default function ItemPricing({
   ebay,
   single,
   channel,
+  shipAvg,
   writable,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [ch, setCh] = useState<Channel>(channel);
   const [values, setValues] = useState<Record<Channel, string>>({ amazon: "", ebay: "", single: "" });
+  const [ship, setShip] = useState("");
 
   const seed = (): Record<Channel, string> => ({
     amazon: amazon != null ? String(amazon) : "",
@@ -53,6 +57,7 @@ export default function ItemPricing({
   const openDialog = () => {
     setCh(channel);
     setValues(seed());
+    setShip(shipAvg != null ? String(shipAvg) : "");
     setOpen(true);
   };
 
@@ -110,6 +115,7 @@ export default function ItemPricing({
             <input type="hidden" name="price_amazon" value={values.amazon} />
             <input type="hidden" name="price_ebay" value={values.ebay} />
             <input type="hidden" name="price_single" value={values.single} />
+            <input type="hidden" name="ship_avg" value={ship} />
 
             <div className="font-semibold text-slate-900">{itemName}</div>
             <div className="font-mono text-xs text-slate-400">{model}</div>
@@ -160,6 +166,28 @@ export default function ItemPricing({
                 {ch === "single" ? "Enter a price." : `Enter a price to sell on ${LABEL[ch]}.`}
               </div>
             )}
+
+            <label className="mt-3 block">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Avg shipping $ per unit
+              </span>
+              <span className="relative mt-1.5 block">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                  $
+                </span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={ship}
+                  onChange={(e) => setShip(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 py-2 pl-7 pr-3 text-sm tabular-nums focus:border-sky-500 focus:outline-none"
+                />
+              </span>
+              <span className="mt-1 block text-[11px] text-slate-400">
+                Same for every platform. Only changes the finance math — never a stored sale.
+              </span>
+            </label>
 
             <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500">
               Applies from today onward and holds until you change it. Past sales still at $0 get this

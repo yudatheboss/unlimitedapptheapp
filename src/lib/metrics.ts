@@ -640,3 +640,81 @@ export async function inventoryCounts(track?: string, sourceId?: number) {
   }
   return [...perModel.values()].sort((a, b) => b.total - a.total);
 }
+
+/* ------------------------------------------------- platform costs (net) --- */
+
+export interface PlatformFees {
+  /** Percent the platform keeps, e.g. 12 means 12%. */
+  amazonPct: number;
+  ebayPct: number;
+}
+
+const FEE_KEYS = { amazonPct: "fee_pct_amazon", ebayPct: "fee_pct_ebay" } as const;
+
+/** The platform fee percentages, as set in Finance. Missing = 0%. */
+export async function getPlatformFees(): Promise<PlatformFees> {
+  const conn = await db();
+  const rows = await conn.all<{ key: string; value: string }>(
+    "SELECT key, value FROM settings WHERE key IN (?, ?)",
+    [FEE_KEYS.amazonPct, FEE_KEYS.ebayPct]
+  );
+  const get = (k: string) => {
+    const n = Number(rows.find((r) => r.key === k)?.value ?? 0);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  return { amazonPct: get(FEE_KEYS.amazonPct), ebayPct: get(FEE_KEYS.ebayPct) };
+}
+
+export async function setPlatformFees(fees: PlatformFees): Promise<void> {
+  const conn = await db();
+  for (const [prop, key] of Object.entries(FEE_KEYS) as [keyof PlatformFees, string][]) {
+    await conn.run(
+      `INSERT INTO settings (key, value) VALUES (?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+      [key, String(fees[prop])]
+    );
+  }
+}
+
+export interface PlatformCosts {
+  gross: number;
+  fees: number;
+  shipping: number;
+  net: number;
+  units: number;
+}
+
+/**
+ * What the platforms take out of the units shipped to customers in a range.
+ *
+ * Reporting math only — nothing stored on the sale. The fee percent follows
+ * each model's channel switch (Amazon % or eBay %; single-price models carry
+ * no platform fee), and shipping is the model's flat per-unit average. Both
+ * read backwards: change a percentage or a shipping average and every past
+ * period recomputes. Client bulk sales are direct deals — no platform, no fee.
+ */
+export async function platformCostsInRange(start: string, end: string): Promise<PlatformCosts> {
+  const { amazonPct, ebayPct } = await getPlatformFees();
+  const conn = await db();
+  // Same price fallback as moneyMade (the revenue tile): a sale with no
+  // stamped price counts at the model's live price, so gross here always
+  // agrees with "Shipped to customers" above it.
+  const row = await conn.get<{ gross: number; fees: number; shipping: number; units: number }>(
+    `SELECT COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0)), 0) AS gross,
+            COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0) *
+              CASE c.price_channel WHEN 'amazon' THEN ? WHEN 'ebay' THEN ? ELSE 0 END / 100.0), 0) AS fees,
+            COALESCE(SUM(COALESCE(c.ship_avg, 0)), 0) AS shipping,
+            COUNT(*) AS units
+       FROM units u
+       JOIN (SELECT serial, MAX(scanned_at) AS at FROM scans
+              WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
+         ON f.serial = u.serial
+       LEFT JOIN catalog c ON c.model_number = u.model_number
+      WHERE u.state = 'FULFILLED' AND f.at >= ? AND f.at < ?`,
+    [amazonPct, ebayPct, start, end]
+  );
+  const gross = Number(row?.gross ?? 0);
+  const fees = Number(row?.fees ?? 0);
+  const shipping = Number(row?.shipping ?? 0);
+  return { gross, fees, shipping, net: gross - fees - shipping, units: Number(row?.units ?? 0) };
+}

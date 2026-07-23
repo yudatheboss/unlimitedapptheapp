@@ -106,6 +106,9 @@ export interface CatalogModel {
   price_ebay: number | null;
   price_single: number | null;
   price_channel: "amazon" | "ebay" | "single";
+  /** Average shipping cost per unit (same for every platform). Reporting only:
+   *  subtracted in the finance math, never stamped onto a sale. Null = $0. */
+  ship_avg: number | null;
   is_demo: number;
 }
 
