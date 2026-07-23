@@ -20,6 +20,19 @@ const STATE_SERIES = [
   { key: "TRASH", label: "Trash", color: "#e34948" },
 ] as const;
 
+/** Axis tick: item name with its model number in small mono underneath. */
+function NameTick({ x, y, payload }: { x?: number; y?: number; payload?: { value?: string } }) {
+  const [name, model] = String(payload?.value ?? "").split("\n");
+  return (
+    <text x={x} y={y} textAnchor="end" fill="#52514e" fontSize={12}>
+      <tspan x={x} dy="-1">{name}</tspan>
+      <tspan x={x} dy="12" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace">
+        {model}
+      </tspan>
+    </text>
+  );
+}
+
 /** Horizontal stacked bar per model — where every machine sits in the pipeline. */
 export default function InventoryChart({
   rows,
@@ -30,7 +43,7 @@ export default function InventoryChart({
 }) {
   const series = STATE_SERIES.filter((s) => states.includes(s.key));
   const data = rows.map((r) => {
-    const d: Record<string, string | number> = { name: r.itemName };
+    const d: Record<string, string | number> = { name: `${r.itemName}\n${r.model}` };
     for (const s of series) d[s.key] = r.counts[s.key] ?? 0;
     return d;
   });
@@ -52,13 +65,15 @@ export default function InventoryChart({
             <YAxis
               type="category"
               dataKey="name"
-              width={116}
-              tick={{ fontSize: 12, fill: "#52514e" }}
+              width={132}
+              tick={<NameTick />}
+              interval={0}
               axisLine={false}
               tickLine={false}
             />
             <Tooltip
               cursor={{ fill: "rgba(15,23,42,0.04)" }}
+              labelFormatter={(l) => String(l).replace("\n", " · ")}
               contentStyle={{
                 background: "#ffffff",
                 border: "1px solid rgba(11,11,11,0.10)",
@@ -76,6 +91,10 @@ export default function InventoryChart({
                 fill={s.color}
                 stroke="#ffffff"
                 strokeWidth={1}
+                // Draw at full size immediately. The grow-from-zero entry
+                // animation runs on animation frames, which throttled or
+                // backgrounded tabs may never grant — leaving invisible bars.
+                isAnimationActive={false}
               />
             ))}
           </BarChart>

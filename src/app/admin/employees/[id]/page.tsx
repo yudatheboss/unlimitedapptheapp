@@ -3,7 +3,7 @@ import Link from "next/link";
 import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
-import { dayKey, duration, fmtDate, fmtTime, money2, periodRange } from "@/lib/format";
+import { dayKey, duration, etDayStart, etMinutesOfDay, fmtDate, fmtTime, money2, periodRange } from "@/lib/format";
 import { employeeProfit, hoursWorkedByDay } from "@/lib/metrics";
 import { Card, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { updateEmployeeAction } from "../actions";
@@ -30,11 +30,14 @@ export default async function EmployeePage({
 
   // ----- graph range -----
   const refDay = d ?? dayKey(new Date().toISOString());
-  const dayStart = new Date(`${refDay}T00:00:00`);
-  const rangeStart = new Date(dayStart);
-  if (view === "week") rangeStart.setDate(rangeStart.getDate() - 6);
-  const rangeEnd = new Date(dayStart);
-  rangeEnd.setDate(rangeEnd.getDate() + 1);
+  // Anchor at noon UTC — always the same East Coast calendar day — then take
+  // ET midnights. Parsing the day in server-local time put the whole window a
+  // day off on Vercel (UTC): today's scans missed their bucket and the plot
+  // came up empty while the ET-based stats next to it stayed right.
+  const anchor = new Date(`${refDay}T12:00:00Z`);
+  const dayStart = etDayStart(anchor, 0);
+  const rangeStart = etDayStart(anchor, view === "week" ? 6 : 0);
+  const rangeEnd = etDayStart(new Date(anchor.getTime() + 86_400_000), 0);
 
   const scans = await conn.all<{
     scanned_at: string; to_state: string | null; serial: string; item_name: string | null;
@@ -49,17 +52,18 @@ export default async function EmployeePage({
   const nDays = view === "week" ? 7 : 1;
   const days: DayScans[] = [];
   for (let i = 0; i < nDays; i++) {
-    const dd = new Date(rangeStart);
-    dd.setDate(dd.getDate() + i);
+    // Each bucket anchored to its own ET midnight, so its key matches the ET
+    // dayKey the scans below are grouped by.
+    const dd = etDayStart(anchor, nDays - 1 - i);
     days.push({ day: dayKey(dd.toISOString()), label: fmtDate(dd.toISOString()), points: [] });
   }
   const dayIndex = new Map(days.map((x, i) => [x.day, i]));
   for (const s of scans) {
     const i = dayIndex.get(dayKey(s.scanned_at));
     if (i === undefined) continue;
-    const t = new Date(s.scanned_at);
     days[i].points.push({
-      minutes: t.getHours() * 60 + t.getMinutes(),
+      // ET minutes, not the server's clock — a 10:32 AM scan plots at 10:32.
+      minutes: etMinutesOfDay(s.scanned_at),
       cum: days[i].points.length + 1,
       time: fmtTime(s.scanned_at),
       text: `${s.item_name ?? s.serial} → ${s.to_state}`,

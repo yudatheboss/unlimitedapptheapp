@@ -23,6 +23,13 @@ export default function EmployeeTimeline({ days }: { days: DayScans[] }) {
   if (days.every((d) => d.points.length === 0)) {
     return <div className="py-10 text-center text-sm text-slate-400">No scans in this range.</div>;
   }
+  // 6 AM – 6 PM covers the normal workday; stretch to whole hours when scans
+  // fall outside it, so an early or late scan is plotted instead of clipped.
+  const all = days.flatMap((d) => d.points.map((p) => p.minutes));
+  const lo = Math.min(6 * 60, Math.floor(Math.min(...all) / 60) * 60);
+  const hi = Math.max(18 * 60, Math.ceil(Math.max(...all) / 60) * 60);
+  const ticks: number[] = [];
+  for (let t = lo; t <= hi; t += 120) ticks.push(t);
   return (
     <div className={`grid gap-4 ${days.length > 1 ? "sm:grid-cols-2 lg:grid-cols-3" : ""}`}>
       {days.map((d) => (
@@ -38,8 +45,8 @@ export default function EmployeeTimeline({ days }: { days: DayScans[] }) {
                 <XAxis
                   type="number"
                   dataKey="minutes"
-                  domain={[6 * 60, 18 * 60]}
-                  ticks={[360, 480, 600, 720, 840, 960, 1080]}
+                  domain={[lo, hi]}
+                  ticks={ticks}
                   tickFormatter={(m) => `${Math.floor(m / 60)}`}
                   tick={{ fontSize: 10, fill: "#94a3b8" }}
                   label={undefined}
@@ -64,7 +71,9 @@ export default function EmployeeTimeline({ days }: { days: DayScans[] }) {
                     );
                   }}
                 />
-                <Scatter data={d.points} fill="#0284c7" shape="circle" />
+                {/* No entry animation: it runs on animation frames, which a
+                    throttled or backgrounded tab may never grant. */}
+                <Scatter data={d.points} fill="#0284c7" shape="circle" isAnimationActive={false} />
               </ScatterChart>
             </ResponsiveContainer>
           </div>

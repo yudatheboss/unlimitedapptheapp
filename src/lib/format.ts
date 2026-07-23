@@ -53,6 +53,16 @@ export function todayKey(): string {
   return dayKey(new Date().toISOString());
 }
 
+/** Minutes since East Coast midnight for an ISO timestamp (0–1439). */
+export function etMinutesOfDay(iso: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric", minute: "numeric", hour12: false, timeZone: TZ,
+  }).formatToParts(new Date(iso));
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return h * 60 + m;
+}
+
 export type Period = "day" | "week" | "month";
 
 /**
