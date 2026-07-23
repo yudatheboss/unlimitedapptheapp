@@ -47,13 +47,11 @@ export default async function InventoryPage({
 
   const inBuildingTotal = IN_BUILDING.reduce((a, st) => a + totals[st], 0);
   const leftTotal = LEFT_BUILDING.reduce((a, st) => a + totals[st], 0);
-  const allStates = [...IN_BUILDING, ...LEFT_BUILDING];
 
-  // The per-model table answers "what do I actually have", so it counts only
-  // what is still in the building. A fulfilled unit has shipped — it is not
-  // inventory — so it is left to the pipeline graph and the "left the building"
-  // summary, not added into a stock count. Models with nothing left in the
-  // building drop off the list entirely (they live on the graph).
+  // Both the graph and the per-model table answer "what do I actually have",
+  // so they count only what is still in the building. A fulfilled, sold, or
+  // trashed unit is not inventory — those live in the "left the building"
+  // tiles only. Models with nothing left in the building drop off both.
   const stockRows = rows
     .map((r) => ({ ...r, inBuilding: IN_BUILDING.reduce((a, st) => a + (r.counts[st] ?? 0), 0) }))
     .filter((r) => r.inBuilding > 0);
@@ -135,11 +133,11 @@ export default async function InventoryPage({
         </div>
       </section>
 
-      {rows.length > 0 && (
-        <Card title="Pipeline by model">
+      {stockRows.length > 0 && (
+        <Card title="In the building, by model">
           <InventoryChart
-            rows={rows.map((r) => ({ itemName: r.itemName, model: r.model, counts: r.counts }))}
-            states={allStates}
+            rows={stockRows.map((r) => ({ itemName: r.itemName, model: r.model, counts: r.counts }))}
+            states={IN_BUILDING}
           />
         </Card>
       )}
@@ -166,8 +164,11 @@ export default async function InventoryPage({
                 </tr>
               </thead>
               <tbody>
+                {/* Keyed by model + name: one model can appear twice —
+                    refurbished and new-in-box — so the model number alone is
+                    not a unique key. */}
                 {stockRows.map((r) => (
-                  <tr key={r.model} className="border-b border-slate-100 hover:bg-slate-50">
+                  <tr key={`${r.model}|${r.itemName}`} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className={tdCls}>
                       <div className="font-medium">{r.itemName}</div>
                       {r.upc && (

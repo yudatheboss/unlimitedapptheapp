@@ -10,14 +10,18 @@ export interface ModelRow {
   counts: Record<string, number>;
 }
 
-/** Pipeline order, left → right. Colors are validated categorical slots. */
+/**
+ * Pipeline order, left → right — in-building states only. A fulfilled, sold,
+ * or trashed machine is not inventory, so it has no bar here (it lives in the
+ * "Left the building" tiles). NEW is drawn like CLEANED: ready to sell —
+ * omitting it hid every new-in-box unit from the graph.
+ * Colors are validated categorical slots.
+ */
 const STATE_SERIES = [
   { key: "UNPROCESSED", label: "Unprocessed", color: "#eda100" },
   { key: "REPAIRED", label: "Repaired", color: "#2a78d6" },
   { key: "CLEANED", label: "Cleaned", color: "#1baf7a" },
-  { key: "FULFILLED", label: "Fulfilled", color: "#4a3aa7" },
-  { key: "BUYER", label: "Client", color: "#e87ba4" },
-  { key: "TRASH", label: "Trash", color: "#e34948" },
+  { key: "NEW", label: "New in box", color: "#4a3aa7" },
 ] as const;
 
 /** Axis tick: item name with its model number in small mono underneath. */
