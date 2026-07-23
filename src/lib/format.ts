@@ -63,7 +63,7 @@ export type Period = "day" | "week" | "month";
  * saving) and returns the matching UTC moment. Storage is untouched — this only
  * decides which stored rows fall inside "today", "this week", etc.
  */
-function etDayStart(ref: Date, daysBack: number): Date {
+export function etDayStart(ref: Date, daysBack: number): Date {
   const shifted = new Date(ref.getTime() - daysBack * 86_400_000);
   const ymd = shifted.toLocaleDateString("en-CA", { timeZone: "America/New_York" }); // YYYY-MM-DD in ET
   const [y, m, d] = ymd.split("-").map(Number);

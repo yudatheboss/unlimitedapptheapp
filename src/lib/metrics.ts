@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { dayKey } from "./format";
+import { dayKey, etDayStart } from "./format";
 import type { Employee, Scan, Station } from "./types";
 
 /** Everything on the dashboard is a view over the scans table. */
@@ -367,17 +367,16 @@ export async function expensesByCategory(startDay: string, endDay: string) {
 
 /** Daily money series: revenue (fulfilled + client moves) vs expenses. */
 export async function moneySeries(nDays: number) {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - (nDays - 1));
+  // ET day boundaries throughout — see hourlySeriesToday for why.
+  const now = new Date();
+  const start = etDayStart(now, nDays - 1);
   const startIso = start.toISOString();
-  const endIso = new Date().toISOString();
+  const endIso = now.toISOString();
 
   const days: { day: string; label: string; revenue: number; expenses: number }[] = [];
   const index = new Map<string, number>();
   for (let i = 0; i < nDays; i++) {
-    const d = new Date(start);
-    d.setDate(d.getDate() + i);
+    const d = etDayStart(now, nDays - 1 - i);
     const k = dayKey(d.toISOString());
     index.set(k, days.length);
     days.push({
@@ -522,17 +521,18 @@ async function clientMovesByDay(startIso: string, endIso: string) {
 }
 
 export async function dailySeries(nDays: number) {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - (nDays - 1));
-  const endIso = new Date().toISOString();
+  // ET day boundaries throughout — see hourlySeriesToday for why.
+  const now = new Date();
+  const start = etDayStart(now, nDays - 1);
+  const endIso = now.toISOString();
   const scans = await scansInRange(start.toISOString(), endIso);
   const clientDays = await clientMovesByDay(start.toISOString(), endIso);
   const days: { day: string; label: string; money: number; tested: number; cleaned: number; packed: number; trashed: number }[] = [];
   const index = new Map<string, number>();
   for (let i = 0; i < nDays; i++) {
-    const d = new Date(start);
-    d.setDate(d.getDate() + i);
+    // Each bucket anchored to its own ET midnight (not start + i*24h, which
+    // drifts an hour across a DST change).
+    const d = etDayStart(now, nDays - 1 - i);
     const k = dayKey(d.toISOString());
     index.set(k, days.length);
     days.push({
@@ -562,8 +562,10 @@ export async function dailySeries(nDays: number) {
 
 /** Hourly series for the "Today" view: sales + processed counts per hour. */
 export async function hourlySeriesToday() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
+  // East Coast midnight, not the server's. Vercel runs UTC, where local
+  // midnight is 8 PM ET — an evening view of "today" was dropping the whole
+  // workday and drawing a flat chart while the ET-based tiles stayed right.
+  const start = etDayStart(new Date(), 0);
   const endIsoToday = new Date().toISOString();
   const scans = await scansInRange(start.toISOString(), endIsoToday);
   const clientToday = await clientMovesByDay(start.toISOString(), endIsoToday);

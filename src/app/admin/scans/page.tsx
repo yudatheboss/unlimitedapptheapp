@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { fmtDateTime } from "@/lib/format";
+import { etDayStart, fmtDateTime } from "@/lib/format";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
 import { NavDate, NavSelect } from "@/components/NavFilters";
 
@@ -39,15 +39,16 @@ export default async function ScanLogPage({
   if (sp.stage) { where.push("s.to_state = ?"); params.push(sp.stage); }
   if (sp.source) { where.push("u.source_id = ?"); params.push(Number(sp.source)); }
   if (sp.date) {
-    const start = new Date(`${sp.date}T00:00:00`);
-    const end = new Date(start); end.setDate(end.getDate() + 1);
+    // The chosen East Coast calendar day, not the server's. Noon UTC always
+    // falls on the same ET calendar date, so it anchors etDayStart safely.
+    const ref = new Date(`${sp.date}T12:00:00Z`);
+    const start = etDayStart(ref, 0);
+    const end = etDayStart(new Date(ref.getTime() + 86_400_000), 0);
     where.push("s.scanned_at >= ? AND s.scanned_at < ?");
     params.push(start.toISOString(), end.toISOString());
   } else if (sp.days) {
-    // "last N days" — used by the dashboard drill-downs
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - (Math.max(1, Number(sp.days)) - 1));
+    // "last N days" on ET day boundaries — used by the dashboard drill-downs
+    const start = etDayStart(new Date(), Math.max(1, Number(sp.days)) - 1);
     where.push("s.scanned_at >= ?");
     params.push(start.toISOString());
   }
