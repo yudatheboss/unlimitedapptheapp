@@ -164,8 +164,13 @@ export interface SaleDayRow {
  */
 export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
   const conn = await db();
+  // The sale day is computed as a plain column (f.day) in the inner query.
+  // Postgres cannot match a localDay(...) *expression* between the GROUP BY
+  // and the pinned-EXISTS subquery — it errors with "subquery uses ungrouped
+  // column" — while SQLite accepts it, so the sandbox passed and production
+  // 500'd. A simple grouped column is legal on both.
   return conn.all<SaleDayRow>(
-    `SELECT ${localDay('f.at')} AS day,
+    `SELECT f.day AS day,
             u.model_number,
             c.item_name,
             c.upc,
@@ -176,15 +181,16 @@ export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
             CASE WHEN EXISTS (
               SELECT 1 FROM catalog_prices p
                WHERE p.model_number = u.model_number
-                 AND p.effective_from = ${localDay('f.at')}
+                 AND p.effective_from = f.day
             ) THEN 1 ELSE 0 END AS pinned
        FROM units u
-       JOIN (SELECT serial, MAX(scanned_at) AS at FROM scans
+       JOIN (SELECT serial, MAX(scanned_at) AS at, ${localDay("MAX(scanned_at)")} AS day
+               FROM scans
               WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
          ON f.serial = u.serial
        LEFT JOIN catalog c ON c.model_number = u.model_number
       WHERE u.state = 'FULFILLED'
-      GROUP BY ${localDay('f.at')}, u.model_number, c.item_name, c.upc
+      GROUP BY f.day, u.model_number, c.item_name, c.upc
       ORDER BY day DESC, COUNT(*) DESC
       LIMIT ?`,
     [limitDays * 20]
