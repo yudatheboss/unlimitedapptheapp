@@ -121,8 +121,8 @@ export default async function EmployeesPage({
       <Card title="Value produced by person">
         <div className="-mt-1 mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">
-            Value each person produced ({(spanRange?.label ?? "All time").toLowerCase()}), split by station. Each bar&apos;s
-            total is that person&apos;s &ldquo;value produced&rdquo; for the window — click a name to open their page.
+            Retail value of the machines each person <strong>fixed or cleaned</strong> ({(spanRange?.label ?? "All time").toLowerCase()}) —
+            shipping and new-in-box don&apos;t count. Ties out to &ldquo;value produced&rdquo; on each page; click a name to open it.
           </p>
           <div className="flex items-center gap-1 text-xs">
             {SPANS.map((s) => (

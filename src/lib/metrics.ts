@@ -460,7 +460,15 @@ export async function hoursWorkedByDay(employeeId: number, start: string, end: s
   return result;
 }
 
-/** Employee output: (units x avg sale price) - (wage x hours). */
+/**
+ * Employee output: refurbishing value produced − pay.
+ *
+ * This is a cleaning/refurbishing business, so a person's value is the machines
+ * they FIXED or CLEANED — nothing else. Shipping a unit or marking it new-in-box
+ * moves it forward but adds no refurbishing value, so neither counts toward what
+ * they produced. (`units` still tallies every forward move as raw throughput,
+ * and `machines` still drives piece pay unchanged — only the value differs.)
+ */
 export async function employeeProfit(employee: Employee, start: string, end: string) {
   const conn = await db();
   const scans = await conn.all<{ scanned_at: string; to_state: string | null; avg_price: number | null }>(
@@ -478,6 +486,9 @@ export async function employeeProfit(employee: Employee, start: string, end: str
   for (const s of scans) {
     if (s.to_state && s.to_state !== "BUYER" && s.to_state !== "TRASH") {
       units += 1;
+    }
+    // Value = refurbishing work only: fixed (REPAIRED) or cleaned (CLEANED).
+    if (s.to_state === "REPAIRED" || s.to_state === "CLEANED") {
       produced += s.avg_price ?? 0;
     }
     const k = dayKey(s.scanned_at);
@@ -645,35 +656,31 @@ export async function inventoryCounts(track?: string, sourceId?: number) {
 
 /**
  * Value each worker produced, split by station — the SAME number their own page
- * shows as "value produced", just broken into the jobs that made it up. It has
- * to tie out exactly, so the definition is copied from employeeProfit: every
- * accepted forward scan (not BUYER, not TRASH) valued at the unit's sale price
- * or, failing that, the model's average. The same unit can credit a tester and
- * a cleaner both — this is value added at each station, not a headcount.
+ * shows as "value produced", just broken into the two jobs that make it up.
  *
- * Pass a window (start/end ISO) to scope it; omit both for all-time. Buckets:
- * tested (REPAIRED), cleaned (CLEANED), newBox (NEW), shipped (FULFILLED). Any
- * other forward state lands in `other` so the stack always sums to the total.
+ * This is a refurbishing business: value is only the machines a person FIXED
+ * (REPAIRED) or CLEANED. Shipping and marking-new move a unit forward but add no
+ * refurbishing value, so they're excluded here exactly as in employeeProfit —
+ * the bar total ties out to "value produced" on the page it links to. Valuation
+ * and joins mirror employeeProfit (catalog on the scan's model, unit on its
+ * serial, sold_price then avg_price). The same unit can credit a tester and a
+ * cleaner both — this is value added at each station, not a headcount.
+ *
+ * Pass a window (start/end ISO) to scope it; omit both for all-time.
  */
 export interface ValueProducedRow {
   employeeId: number;
   name: string;
   tested: number;
   cleaned: number;
-  newBox: number;
-  shipped: number;
-  other: number;
   total: number;
 }
 
 export async function valueProducedByPerson(start?: string, end?: string): Promise<ValueProducedRow[]> {
   const conn = await db();
-  const where = ["s.accepted = 1", "s.to_state IS NOT NULL", "s.to_state NOT IN ('BUYER', 'TRASH')"];
+  const where = ["s.accepted = 1", "s.to_state IN ('REPAIRED', 'CLEANED')"];
   const params: (string | number)[] = [];
   if (start && end) { where.push("s.scanned_at >= ?", "s.scanned_at < ?"); params.push(start, end); }
-  // Valuation and joins mirror employeeProfit exactly (catalog on the scan's
-  // model, unit on its serial, sold_price then avg_price) so each person's bar
-  // total equals the "value produced" on their page for the same window.
   const rows = await conn.all<{ employee_id: number; name: string; to_state: string; value: number }>(
     `SELECT s.employee_id, e.name, s.to_state,
             COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0)), 0) AS value
@@ -688,14 +695,11 @@ export async function valueProducedByPerson(start?: string, end?: string): Promi
   const per = new Map<number, ValueProducedRow>();
   for (const r of rows) {
     const row = per.get(r.employee_id) ?? {
-      employeeId: r.employee_id, name: r.name, tested: 0, cleaned: 0, newBox: 0, shipped: 0, other: 0, total: 0,
+      employeeId: r.employee_id, name: r.name, tested: 0, cleaned: 0, total: 0,
     };
     const v = Number(r.value);
     if (r.to_state === "REPAIRED") row.tested += v;
     else if (r.to_state === "CLEANED") row.cleaned += v;
-    else if (r.to_state === "NEW") row.newBox += v;
-    else if (r.to_state === "FULFILLED") row.shipped += v;
-    else row.other += v;
     row.total += v;
     per.set(r.employee_id, row);
   }

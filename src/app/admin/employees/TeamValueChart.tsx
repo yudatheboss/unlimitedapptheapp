@@ -9,25 +9,18 @@ export interface ValueRow {
   name: string;
   tested: number;
   cleaned: number;
-  newBox: number;
-  shipped: number;
-  other: number;
   total: number;
 }
 
 /**
- * Same order and colors as each person's scan timeline, so a job reads the same
- * everywhere. Cleaning leads because that's the station the boss watches; the
- * stack's total is that person's "value produced" for the window — it ties out
- * to their own page exactly. Shipped is included for that reason: leaving it out
- * would make the bar disagree with the number on the page it links to.
+ * A refurbishing business: value is only the machines a person fixed or cleaned.
+ * Two segments, same colors as their scan timeline so a job reads the same
+ * everywhere. The stack's total is that person's "value produced" for the
+ * window — it ties out to their own page exactly.
  */
 const SERIES = [
   { key: "cleaned", label: "Cleaned", color: "#1baf7a" },
-  { key: "tested", label: "Tested / repaired", color: "#2a78d6" },
-  { key: "newBox", label: "New in box", color: "#4a3aa7" },
-  { key: "shipped", label: "Shipped", color: "#eda100" },
-  { key: "other", label: "Other", color: "#94a3b8" },
+  { key: "tested", label: "Fixed / repaired", color: "#2a78d6" },
 ] as const;
 
 const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -66,7 +59,7 @@ export default function TeamValueChart({ rows }: { rows: ValueRow[] }) {
   }
   const meta = new Map(active.map((r) => [r.name, { id: r.employeeId, total: r.total }]));
   const data = active.map((r) => ({
-    name: r.name, cleaned: r.cleaned, tested: r.tested, newBox: r.newBox, shipped: r.shipped, other: r.other,
+    name: r.name, cleaned: r.cleaned, tested: r.tested,
   }));
   // Drop any series that's zero across everyone, so the legend stays honest.
   const series = SERIES.filter((s) => active.some((r) => (r[s.key] as number) > 0));
