@@ -52,9 +52,14 @@ export default async function FinancePage({
 
   const blame = returned.units > 0 ? await returnRateByPerson(range.start, range.end) : [];
 
-  const plus = "text-right font-semibold tabular-nums text-emerald-700";
-  const minus = "text-right font-semibold tabular-nums text-red-700";
-  const sub = "pl-6 text-xs text-slate-400";
+  // Cost composition for the horizontal breakdown bar (inventory-style).
+  const costParts = [
+    { label: "Platform fees", value: costs.fees, color: "#e87ba4" },
+    { label: "Shipping", value: costs.shipping, color: "#eda100" },
+    { label: "Payroll", value: totalPayroll, color: "#2a78d6" },
+    { label: "Expenses", value: totalExpenses, color: "#4a3aa7" },
+  ].filter((p) => p.value > 0);
+  const costTotal = costParts.reduce((a, p) => a + p.value, 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -63,119 +68,89 @@ export default async function FinancePage({
         <PeriodToggle current={period} basePath="/admin/finance?" />
       </div>
 
-      {/* ============================ THE LEDGER ========================== */}
-      <Card title={`The ledger — ${range.label.toLowerCase()}`}>
-        <table className="w-full max-w-2xl">
-          <tbody>
-            <tr className="border-b border-slate-100">
-              <td className={tdCls}>
-                Shipped to customers
-                <span className="ml-2 text-xs text-slate-400">{costs.units} machines</span>
-              </td>
-              <td className={`${tdCls} ${plus}`}>{money2(costs.gross)}</td>
-            </tr>
-            <tr className="border-b border-slate-100">
-              <td className={tdCls}>
-                Sold to clients
-                <span className="ml-2 text-xs text-slate-400">{clientSales.units} machines</span>
-              </td>
-              <td className={`${tdCls} ${plus}`}>{money2(clientSales.revenue)}</td>
-            </tr>
+      {/* ===================== HERO: chart + ledger side by side ========= */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card title={`Profit — ${range.label.toLowerCase()}`} className="lg:col-span-2">
+          <FinanceChart data={await financeDailySeries(days)} />
+        </Card>
+
+        {/* The ledger, as a clean right-hand summary. */}
+        <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            The ledger — {range.label.toLowerCase()}
+          </div>
+
+          <div className="mt-3 space-y-2 text-sm">
+            <Row label="Revenue" value={money2(revenue)} strong tone="up" />
             {returned.refund > 0 && (
-              <tr className="border-b border-slate-100">
-                <td className={tdCls}>
-                  − Returns
-                  <span className="ml-2 text-xs text-slate-400">{returned.units} machines came back</span>
-                </td>
-                <td className={`${tdCls} ${minus}`}>−{money2(returned.refund)}</td>
-              </tr>
+              <Row label="after returns" value={`−${money2(returned.refund)}`} tone="muted" indent />
             )}
-            <tr className="border-b-2 border-slate-200 bg-slate-50/60">
-              <td className={`${tdCls} font-semibold`}>Revenue</td>
-              <td className={`${tdCls} text-right font-bold tabular-nums`}>{money2(revenue)}</td>
-            </tr>
+            <Row label="Platform fees" value={`−${money2(costs.fees)}`} tone="down" />
+            <Row label="Shipping" value={`−${money2(costs.shipping)}`} tone="down" />
+            <Row label="Payroll" value={`−${money2(totalPayroll)}`} tone="down" />
+            <Row label="Expenses" value={`−${money2(totalExpenses)}`} tone="down" />
+          </div>
 
-            <tr className="border-b border-slate-100">
-              <td className={tdCls}>
-                − Platform fees
-                <span className="ml-2 text-xs text-slate-400">
-                  Amazon {fees.amazonPct}% · eBay {fees.ebayPct}% — by each model&apos;s channel switch
+          <div className="mt-3 border-t-2 border-slate-200 pt-3">
+            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Profit</div>
+            <div className={`text-3xl font-bold tabular-nums ${profit >= 0 ? "text-emerald-700" : "text-red-700"}`}>
+              {money2(profit)}
+            </div>
+          </div>
+
+          {writable && (
+            <form action={setPlatformFeesAction} className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm">
+              <input type="hidden" name="p" value={period} />
+              <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-slate-500">Platform fees</span>
+              <label className="flex items-center gap-1 text-slate-500">
+                Amazon
+                <span className="relative">
+                  <input name="amazon_pct" type="number" step="0.1" min="0" max="100" defaultValue={fees.amazonPct || ""}
+                    className="w-16 rounded-lg border border-slate-300 py-1 pl-2 pr-5 text-sm tabular-nums focus:border-sky-500 focus:outline-none" />
+                  <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
                 </span>
-              </td>
-              <td className={`${tdCls} ${minus}`}>−{money2(costs.fees)}</td>
-            </tr>
-            <tr className="border-b border-slate-100">
-              <td className={tdCls}>
-                − Shipping
-                <span className="ml-2 text-xs text-slate-400">each model&apos;s average per unit, set in the catalog</span>
-              </td>
-              <td className={`${tdCls} ${minus}`}>−{money2(costs.shipping)}</td>
-            </tr>
-            <tr className="border-b border-slate-100">
-              <td className={tdCls}>
-                − Payroll
-                <span className="ml-2 text-xs text-slate-400">{payroll.length} people — table below</span>
-              </td>
-              <td className={`${tdCls} ${minus}`}>−{money2(totalPayroll)}</td>
-            </tr>
-            <tr className="border-b border-slate-100">
-              <td className={tdCls}>
-                − Expenses
-                <span className="ml-2 text-xs text-slate-400">
-                  {categories.reduce((a, c) => a + c.count, 0)} entries — list below
+              </label>
+              <label className="flex items-center gap-1 text-slate-500">
+                eBay
+                <span className="relative">
+                  <input name="ebay_pct" type="number" step="0.1" min="0" max="100" defaultValue={fees.ebayPct || ""}
+                    className="w-16 rounded-lg border border-slate-300 py-1 pl-2 pr-5 text-sm tabular-nums focus:border-sky-500 focus:outline-none" />
+                  <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
                 </span>
-              </td>
-              <td className={`${tdCls} ${minus}`}>−{money2(totalExpenses)}</td>
-            </tr>
+              </label>
+              <button className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white">Save</button>
+            </form>
+          )}
+        </div>
+      </div>
 
-            <tr className="border-t-2 border-slate-300">
-              <td className={`${tdCls} text-base font-bold`}>Profit</td>
-              <td className={`${tdCls} text-right text-xl font-bold tabular-nums ${profit >= 0 ? "text-emerald-700" : "text-red-700"}`}>
-                {money2(profit)}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        {writable && (
-          <form action={setPlatformFeesAction} className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm">
-            <input type="hidden" name="view" value="sales" />
-            <input type="hidden" name="p" value={period} />
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Platform fees</span>
-            <label className="flex items-center gap-1.5 text-slate-500">
-              Amazon
-              <span className="relative">
-                <input
-                  name="amazon_pct" type="number" step="0.1" min="0" max="100"
-                  defaultValue={fees.amazonPct || ""}
-                  className="w-20 rounded-lg border border-slate-300 py-1.5 pl-2 pr-6 text-sm tabular-nums focus:border-sky-500 focus:outline-none"
-                />
-                <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
+      {/* ===================== COST BREAKDOWN (one bar) ================== */}
+      <Card title={`Where the money goes — ${range.label.toLowerCase()}`}>
+        {costTotal === 0 ? (
+          <p className="text-sm text-slate-500">No costs recorded in this period.</p>
+        ) : (
+          <>
+            <div className="flex h-6 w-full overflow-hidden rounded-lg">
+              {costParts.map((p) => (
+                <div key={p.label} style={{ width: `${(p.value / costTotal) * 100}%`, background: p.color }} title={`${p.label} ${money2(p.value)}`} />
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              {costParts.map((p) => (
+                <span key={p.label} className="inline-flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} />
+                  <span className="text-slate-600">{p.label}</span>
+                  <span className="font-semibold tabular-nums text-slate-800">{money2(p.value)}</span>
+                  <span className="text-xs text-slate-400">{Math.round((p.value / costTotal) * 100)}%</span>
+                </span>
+              ))}
+              <span className="ml-auto inline-flex items-center gap-2 border-l border-slate-200 pl-6">
+                <span className="text-slate-600">Total costs</span>
+                <span className="font-bold tabular-nums text-slate-900">{money2(costTotal)}</span>
               </span>
-            </label>
-            <label className="flex items-center gap-1.5 text-slate-500">
-              eBay
-              <span className="relative">
-                <input
-                  name="ebay_pct" type="number" step="0.1" min="0" max="100"
-                  defaultValue={fees.ebayPct || ""}
-                  className="w-20 rounded-lg border border-slate-300 py-1.5 pl-2 pr-6 text-sm tabular-nums focus:border-sky-500 focus:outline-none"
-                />
-                <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
-              </span>
-            </label>
-            <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">Save fees</button>
-            <span className="text-[11px] text-slate-400">
-              Calculation only — stored sale prices never change, so a correction reads backwards over all history.
-            </span>
-          </form>
+            </div>
+          </>
         )}
-      </Card>
-
-      {/* ============================ THE GRAPH ========================== */}
-      {/* Same daily rows as the ledger, three lenses via the toggle. */}
-      <Card title="The picture, by day">
-        <FinanceChart data={await financeDailySeries(days)} />
       </Card>
 
       {/* ============================ PAYROLL ============================ */}
@@ -394,5 +369,24 @@ async function ExpensesSection({
         </tbody>
       </table>
     </Card>
+  );
+}
+
+/** One line in the right-rail ledger summary. */
+function Row({
+  label, value, tone = "plain", strong = false, indent = false,
+}: {
+  label: string; value: string;
+  tone?: "up" | "down" | "muted" | "plain"; strong?: boolean; indent?: boolean;
+}) {
+  const color =
+    tone === "up" ? "text-emerald-700" : tone === "down" ? "text-red-700" : tone === "muted" ? "text-slate-400" : "text-slate-700";
+  return (
+    <div className="flex items-baseline justify-between">
+      <span className={`${indent ? "pl-3 text-xs" : ""} ${tone === "muted" ? "text-slate-400" : "text-slate-600"} ${strong ? "font-semibold text-slate-800" : ""}`}>
+        {label}
+      </span>
+      <span className={`tabular-nums ${strong ? "font-bold" : "font-medium"} ${color}`}>{value}</span>
+    </div>
   );
 }
