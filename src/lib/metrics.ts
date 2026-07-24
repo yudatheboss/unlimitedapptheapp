@@ -702,7 +702,14 @@ export async function platformCostsInRange(start: string, end: string): Promise<
   const row = await conn.get<{ gross: number; fees: number; shipping: number; units: number }>(
     `SELECT COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0)), 0) AS gross,
             COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0) *
-              CASE c.price_channel WHEN 'amazon' THEN ? WHEN 'ebay' THEN ? ELSE 0 END / 100.0), 0) AS fees,
+              /* CAST both fee params: with bare placeholders Postgres locks the
+                 CASE's type to the first value's — an integer Amazon 0 made a
+                 decimal eBay 19.4 throw "invalid input syntax for type
+                 integer" and 500 the whole finance tab. */
+              CASE c.price_channel
+                WHEN 'amazon' THEN CAST(? AS DOUBLE PRECISION)
+                WHEN 'ebay' THEN CAST(? AS DOUBLE PRECISION)
+                ELSE 0 END / 100.0), 0) AS fees,
             COALESCE(SUM(COALESCE(c.ship_avg, 0)), 0) AS shipping,
             COUNT(*) AS units
        FROM units u
