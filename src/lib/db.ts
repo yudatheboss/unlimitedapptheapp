@@ -30,6 +30,15 @@ export function nowIso(): string {
 export const BUSINESS_TZ = "America/New_York";
 
 /**
+ * Bump this whenever migrate() gains a new statement. On Postgres the whole
+ * schema pass (creates + alters) runs only when the stored version differs —
+ * not on every serverless cold start. Before the gate, every cold start
+ * replayed ~30 idempotent statements whose expected failures flooded the
+ * Supabase error log (340/hour) and buried real errors.
+ */
+const SCHEMA_VERSION = 21;
+
+/**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
  * day. This has to agree with dayKey() in format.ts — if SQL groups by the UTC
  * day while the dashboard groups by the local one, an evening sale is filed
@@ -522,9 +531,26 @@ function pgDb(url: string): Promise<DB> {
   };
 
   return (async () => {
+    // Schema work runs once per SCHEMA_VERSION, not on every cold start.
+    try {
+      const v = await conn.get<{ value: string }>(
+        "SELECT value FROM settings WHERE key = 'schema_version'"
+      );
+      if (v && Number(v.value) === SCHEMA_VERSION) {
+        await bootstrap(conn);
+        return db;
+      }
+    } catch {
+      // first boot — settings table doesn't exist yet; run the full pass
+    }
     for (const t of TABLES) await conn.run(t.pg);
     for (const i of INDEXES) await conn.run(i);
     await migrate(conn);
+    await conn.run(
+      `INSERT INTO settings (key, value) VALUES ('schema_version', ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+      [String(SCHEMA_VERSION)]
+    );
     await bootstrap(conn);
     return db;
   })();

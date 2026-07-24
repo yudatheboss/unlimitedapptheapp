@@ -115,13 +115,13 @@ Top nav: **Dashboard · Inventory · Clients · Team · Finance**. Account menu:
   per machine, not hourly). **Wages read backwards**: set a wage today and it
   values all of that worker's past work retroactively. Per-worker timeline &
   pace charts already exist here — don't rebuild them.
-- **Finance** (`/admin/finance`) — three sub-tabs:
-  - *Sales* — revenue by model/day. **Prices are set here, per day, and read
-    backwards**: type a price on a day and it prices that day and every later
-    day until the next change (`catalog_prices`, `DayPrice.tsx`). Catalog has no
-    standing price; this is where money is assigned.
-  - *Payroll* — per-worker cost = hourly pay + per-machine pay, over a period.
-  - *Profit & loss* — revenue − expenses − payroll.
+- **Finance** (`/admin/finance`) — one page, one ledger:
+  Revenue (shipped + clients − returns) − platform fees (Amazon/eBay %, set
+  inline) − shipping (per-model averages) − payroll − expenses = profit, each
+  deduction backed by a plain table below it (payroll per person with hours ×
+  wage visible; expenses with add-form and category bars). All figures share
+  one definition — shipped revenue, fees and shipping come from the same query.
+  Day-by-day prices are still set on the Processed page (`catalog_prices`).
 - **Scans** (`/admin/scans`) — full immutable scan log.
 - **Processed / Losses** — throughput and trashed/lost units.
 - **Settings** (`/admin/settings`) — sub-tabs **Catalog / Trash reasons / Test Lab**.
