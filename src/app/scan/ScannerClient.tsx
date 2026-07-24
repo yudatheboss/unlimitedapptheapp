@@ -602,9 +602,10 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
               </div>
             )}
 
-            {/* Packer confirms a NEW unit before it ships. "Yes" is the whole
-                point and gets the big button; "not new" is a quiet cop-out that
-                sends the machine back to be cleaned. */}
+            {/* Packer confirms a NEW unit before it ships. One action only —
+                confirm and ship. (A "not new — send back" cop-out used to sit
+                here; it silently turned new stock into refurb when tapped by
+                mistake, so it was removed.) */}
             {result.confirmNew && (
               <div className="mt-3 flex w-full max-w-xs flex-col items-center gap-2">
                 <button
@@ -619,17 +620,8 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
                 >
                   ✓ {dict.confirm_new_yes}
                 </button>
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    const { serial } = result.confirmNew!;
-                    setResult(null);
-                    lastScanRef.current = { code: "", at: 0 };
-                    submitSerial(serial, undefined, undefined, { demoteNew: true });
-                  }}
-                  className="text-xs underline opacity-70"
-                >
-                  {dict.confirm_new_no}
+                <button onClick={() => setResult(null)} className="text-xs underline opacity-70">
+                  {dict.dismiss}
                 </button>
               </div>
             )}

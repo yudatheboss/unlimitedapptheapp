@@ -612,22 +612,23 @@ export async function inventoryCounts(track?: string, sourceId?: number) {
   if (track) { where.push("u.track = ?"); params.push(track); }
   if (sourceId) { where.push("u.source_id = ?"); params.push(sourceId); }
   const conn = await db();
-  // New stock is listed on its own line — it is a different thing to sell, at a
-  // different price, often to a different buyer.
-  const rows = await conn.all<{ model_number: string; item_name: string | null; upc: string | null; condition: string; state: string; n: number }>(
-    `SELECT u.model_number, c.item_name, c.upc, u.condition, u.state, COUNT(*) AS n
+  // One row per model. New-in-box isn't split onto its own line — the New
+  // state is already a column, and a unit's condition is fully determined by
+  // whether it is in that state, so splitting by condition just duplicated the
+  // column and fractured each model across two rows.
+  const rows = await conn.all<{ model_number: string; item_name: string | null; upc: string | null; state: string; n: number }>(
+    `SELECT u.model_number, c.item_name, c.upc, u.state, COUNT(*) AS n
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
      ${where.length ? "WHERE " + where.join(" AND ") : ""}
-     GROUP BY u.model_number, c.item_name, c.upc, u.condition, u.state`,
+     GROUP BY u.model_number, c.item_name, c.upc, u.state`,
     params
   );
   const perModel = new Map<string, { itemName: string; model: string; upc: string | null; counts: Record<string, number>; total: number }>();
   for (const r of rows) {
-    const key = `${r.model_number}|${r.condition}`;
+    const key = r.model_number;
     if (!perModel.has(key)) {
-      const base = r.item_name ?? r.model_number;
       perModel.set(key, {
-        itemName: r.condition === "NEW" ? `${base} — NEW` : base,
+        itemName: r.item_name ?? r.model_number,
         model: r.model_number,
         upc: r.upc ?? null,
         counts: {},
