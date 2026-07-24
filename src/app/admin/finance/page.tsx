@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
 import { dayKey, duration, money, money2, periodRange, todayKey, type Period } from "@/lib/format";
 import {
-  clientRevenueInRange, expensesByCategory, moneySeries,
+  clientRevenueInRange, expensesByCategory, financeDailySeries,
   returnsInRange, returnRateByPerson, payrollInRange,
   platformCostsInRange, getPlatformFees,
 } from "@/lib/metrics";
@@ -172,6 +172,12 @@ export default async function FinancePage({
         )}
       </Card>
 
+      {/* ============================ THE GRAPH ========================== */}
+      {/* Same daily rows as the ledger, three lenses via the toggle. */}
+      <Card title="The picture, by day">
+        <FinanceChart data={await financeDailySeries(days)} />
+      </Card>
+
       {/* ============================ PAYROLL ============================ */}
       <Card title={`Payroll — ${range.label.toLowerCase()}`}>
         <p className="mb-3 text-sm text-slate-500">
@@ -268,10 +274,6 @@ export default async function FinancePage({
         </Card>
       )}
 
-      {/* ============================ TREND ============================== */}
-      <Card title="Revenue vs expenses, by day">
-        <FinanceChart data={await moneySeries(days)} />
-      </Card>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, localDay } from "./db";
 import { dayKey, etDayStart } from "./format";
 import type { Employee, Scan, Station } from "./types";
 
@@ -724,4 +724,144 @@ export async function platformCostsInRange(start: string, end: string): Promise<
   const fees = Number(row?.fees ?? 0);
   const shipping = Number(row?.shipping ?? 0);
   return { gross, fees, shipping, net: gross - fees - shipping, units: Number(row?.units ?? 0) };
+}
+
+/* ---------------------------------------------- finance chart (one graph) --- */
+
+export interface FinanceDayRow {
+  day: string;
+  label: string;
+  revenue: number;
+  fees: number;
+  shipping: number;
+  payroll: number;
+  expenses: number;
+  profit: number;
+}
+
+/**
+ * The finance page's one graph: every ledger line, per East Coast day, from
+ * the same definitions the ledger itself uses — shipped gross/fees/shipping
+ * from the platform-costs query, client sales from bulk moves, refunds from
+ * returns, payroll mirroring employeeProfit (hours × wage + machines × bonus),
+ * expenses by their entered date. The chart can therefore never disagree with
+ * the ledger above it.
+ */
+export async function financeDailySeries(nDays: number): Promise<FinanceDayRow[]> {
+  const { amazonPct, ebayPct } = await getPlatformFees();
+  const conn = await db();
+  const now = new Date();
+  const start = etDayStart(now, nDays - 1);
+  const startIso = start.toISOString();
+  const endIso = now.toISOString();
+
+  const rows: FinanceDayRow[] = [];
+  const index = new Map<string, number>();
+  for (let i = 0; i < nDays; i++) {
+    const d = etDayStart(now, nDays - 1 - i);
+    const k = dayKey(d.toISOString());
+    index.set(k, rows.length);
+    rows.push({
+      day: k,
+      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "America/New_York" }),
+      revenue: 0, fees: 0, shipping: 0, payroll: 0, expenses: 0, profit: 0,
+    });
+  }
+  const at = (k: string) => {
+    const i = index.get(k);
+    return i === undefined ? null : rows[i];
+  };
+
+  // Shipped gross, fees and shipping — one query, grouped by ET sale day. The
+  // day is a plain column in the inner query (see salesByDay for why).
+  const shipped = await conn.all<{ day: string; gross: number; fees: number; shipping: number }>(
+    `SELECT f.day AS day,
+            COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0)), 0) AS gross,
+            COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0) *
+              CASE c.price_channel
+                WHEN 'amazon' THEN CAST(? AS DOUBLE PRECISION)
+                WHEN 'ebay' THEN CAST(? AS DOUBLE PRECISION)
+                ELSE 0 END / 100.0), 0) AS fees,
+            COALESCE(SUM(COALESCE(c.ship_avg, 0)), 0) AS shipping
+       FROM units u
+       JOIN (SELECT serial, MAX(scanned_at) AS at, ${localDay("MAX(scanned_at)")} AS day
+               FROM scans WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
+         ON f.serial = u.serial
+       LEFT JOIN catalog c ON c.model_number = u.model_number
+      WHERE u.state = 'FULFILLED' AND f.at >= ? AND f.at < ?
+      GROUP BY f.day`,
+    [amazonPct, ebayPct, startIso, endIso]
+  );
+  for (const s of shipped) {
+    const r = at(s.day);
+    if (!r) continue;
+    r.revenue += Number(s.gross);
+    r.fees += Number(s.fees);
+    r.shipping += Number(s.shipping);
+  }
+
+  // Client bulk sales add to revenue on the day of the deal.
+  for (const [k, v] of await clientMovesByDay(startIso, endIso)) {
+    const r = at(k);
+    if (r) r.revenue += v.revenue;
+  }
+
+  // Returns take their refund back off the day the machine came back.
+  const refunds = await conn.all<{ returned_at: string; refund: number }>(
+    "SELECT returned_at, refund FROM returns WHERE returned_at >= ? AND returned_at < ?",
+    [startIso, endIso]
+  );
+  for (const ret of refunds) {
+    const r = at(dayKey(ret.returned_at));
+    if (r) r.revenue -= Number(ret.refund ?? 0);
+  }
+
+  // Payroll per day, mirroring employeeProfit: hours are first-to-last accepted
+  // scan within each ET day; machines are productive moves only.
+  const workScans = await conn.all<{
+    employee_id: number; scanned_at: string; to_state: string | null;
+    hourly_wage: number; per_machine: number | null;
+  }>(
+    `SELECT s.employee_id, s.scanned_at, s.to_state, e.hourly_wage, e.per_machine
+       FROM scans s JOIN employees e ON e.id = s.employee_id
+      WHERE e.role = 'worker' AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
+      ORDER BY s.scanned_at`,
+    [startIso, endIso]
+  );
+  const perWorkerDay = new Map<string, { first: string; last: string; machines: number; wage: number; bonus: number }>();
+  for (const s of workScans) {
+    const k = `${s.employee_id}|${dayKey(s.scanned_at)}`;
+    const d = perWorkerDay.get(k);
+    const productive =
+      s.to_state === "REPAIRED" || s.to_state === "CLEANED" || s.to_state === "NEW" || s.to_state === "FULFILLED";
+    if (!d) {
+      perWorkerDay.set(k, {
+        first: s.scanned_at, last: s.scanned_at, machines: productive ? 1 : 0,
+        wage: Number(s.hourly_wage ?? 0), bonus: Number(s.per_machine ?? 0),
+      });
+    } else {
+      d.last = s.scanned_at;
+      if (productive) d.machines += 1;
+    }
+  }
+  for (const [k, d] of perWorkerDay) {
+    const r = at(k.split("|")[1]);
+    if (!r) continue;
+    const hours = (+new Date(d.last) - +new Date(d.first)) / 3_600_000;
+    r.payroll += hours * d.wage + d.machines * d.bonus;
+  }
+
+  // Expenses land on their entered date (already a YYYY-MM-DD business day).
+  const startDay = dayKey(startIso);
+  const exp = await conn.all<{ date: string; total: number }>(
+    "SELECT date, COALESCE(SUM(amount), 0) AS total FROM expenses WHERE date >= ? GROUP BY date",
+    [startDay]
+  );
+  for (const e of exp) {
+    const r = at(e.date);
+    if (r) r.expenses += Number(e.total);
+  }
+
+  for (const r of rows) r.profit = r.revenue - r.fees - r.shipping - r.payroll - r.expenses;
+  return rows;
 }
