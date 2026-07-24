@@ -5,6 +5,7 @@ import { inventoryCounts } from "@/lib/metrics";
 import { Card, StateBadge, stateLabel, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
+import { money } from "@/lib/format";
 import { returnIntakeAction } from "../returns/actions";
 import InventoryChart from "./InventoryChart";
 
@@ -56,6 +57,14 @@ export default async function InventoryPage({
     .map((r) => ({ ...r, inBuilding: IN_BUILDING.reduce((a, st) => a + (r.counts[st] ?? 0), 0) }))
     .filter((r) => r.inBuilding > 0);
 
+  // Dollars sitting in the building: each model's retail value (avg_price) times
+  // how many of it are still here, totalled and split by pipeline stage.
+  const stockValue = stockRows.reduce((a, r) => a + r.inBuilding * r.avgPrice, 0);
+  const valueByState: Record<string, number> = {};
+  for (const st of IN_BUILDING) {
+    valueByState[st] = stockRows.reduce((a, r) => a + (r.counts[st] ?? 0) * r.avgPrice, 0);
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -98,6 +107,15 @@ export default async function InventoryPage({
             </div>
             <div className="mt-1 text-4xl font-bold tracking-tight text-slate-900">
               {inBuildingTotal}
+              <span className="ml-1 text-lg font-semibold text-slate-400">units</span>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Inventory value on hand
+            </div>
+            <div className="mt-1 text-4xl font-bold tracking-tight text-emerald-700">
+              {money(stockValue)}
             </div>
           </div>
         </div>
@@ -107,6 +125,7 @@ export default async function InventoryPage({
               <StateBadge state={st} />
               <div className="mt-1 text-2xl font-bold">{totals[st]}</div>
               <div className="text-[11px] text-slate-400">{BLURB[st]}</div>
+              <div className="mt-1 text-xs font-semibold text-emerald-700">{money(valueByState[st])}</div>
             </div>
           ))}
         </div>
@@ -161,6 +180,7 @@ export default async function InventoryPage({
                     <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
                   ))}
                   <th className={`${thCls} text-center`}>In stock</th>
+                  <th className={`${thCls} text-right`}>Value</th>
                 </tr>
               </thead>
               <tbody>
@@ -182,6 +202,7 @@ export default async function InventoryPage({
                       </td>
                     ))}
                     <td className={`${tdCls} text-center font-bold`}>{r.inBuilding}</td>
+                    <td className={`${tdCls} text-right font-semibold text-emerald-700`}>{money(r.inBuilding * r.avgPrice)}</td>
                   </tr>
                 ))}
               </tbody>

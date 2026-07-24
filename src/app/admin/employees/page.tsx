@@ -3,9 +3,10 @@ import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
 import { money2, periodRange } from "@/lib/format";
-import { employeeProfit } from "@/lib/metrics";
+import { employeeProfit, valueProducedByPerson } from "@/lib/metrics";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import RoleStationFields from "@/components/RoleStationFields";
+import TeamValueChart from "./TeamValueChart";
 import { createEmployeeAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,8 @@ export default async function EmployeesPage({
       todayProfit: e.role === "worker" ? await employeeProfit(e, today.start, today.end) : null,
     }))
   );
+
+  const valueProduced = await valueProducedByPerson();
 
   return (
     <div className="flex flex-col gap-6">
@@ -100,6 +103,14 @@ export default async function EmployeesPage({
             ))}
           </tbody>
         </table>
+      </Card>
+
+      <Card title="Value added in product (not sales)">
+        <p className="-mt-1 mb-3 text-xs text-slate-500">
+          Retail worth of everything each person cleaned, tested, or marked new-in-box — the value they put into
+          inventory at their station. Shipping/sales aren&apos;t counted here.
+        </p>
+        <TeamValueChart rows={valueProduced} />
       </Card>
 
       {writable && (

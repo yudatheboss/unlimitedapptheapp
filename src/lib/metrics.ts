@@ -616,14 +616,14 @@ export async function inventoryCounts(track?: string, sourceId?: number) {
   // state is already a column, and a unit's condition is fully determined by
   // whether it is in that state, so splitting by condition just duplicated the
   // column and fractured each model across two rows.
-  const rows = await conn.all<{ model_number: string; item_name: string | null; upc: string | null; state: string; n: number }>(
-    `SELECT u.model_number, c.item_name, c.upc, u.state, COUNT(*) AS n
+  const rows = await conn.all<{ model_number: string; item_name: string | null; upc: string | null; avg_price: number | null; state: string; n: number }>(
+    `SELECT u.model_number, c.item_name, c.upc, c.avg_price, u.state, COUNT(*) AS n
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
      ${where.length ? "WHERE " + where.join(" AND ") : ""}
-     GROUP BY u.model_number, c.item_name, c.upc, u.state`,
+     GROUP BY u.model_number, c.item_name, c.upc, c.avg_price, u.state`,
     params
   );
-  const perModel = new Map<string, { itemName: string; model: string; upc: string | null; counts: Record<string, number>; total: number }>();
+  const perModel = new Map<string, { itemName: string; model: string; upc: string | null; avgPrice: number; counts: Record<string, number>; total: number }>();
   for (const r of rows) {
     const key = r.model_number;
     if (!perModel.has(key)) {
@@ -631,6 +631,7 @@ export async function inventoryCounts(track?: string, sourceId?: number) {
         itemName: r.item_name ?? r.model_number,
         model: r.model_number,
         upc: r.upc ?? null,
+        avgPrice: Number(r.avg_price ?? 0),
         counts: {},
         total: 0,
       });
@@ -640,6 +641,52 @@ export async function inventoryCounts(track?: string, sourceId?: number) {
     m.total += Number(r.n);
   }
   return [...perModel.values()].sort((a, b) => b.total - a.total);
+}
+
+/**
+ * Value each worker put INTO product — not sales, the retail worth of what they
+ * moved through their station. Cleaning a $200 machine is $200 of value added
+ * at the cleaning bench, whoever eventually sells it. Fulfillment is left out
+ * on purpose: shipping a unit is the sale, counted on the money side, not here.
+ *
+ * Value is the model's avg_price at each accepted processing scan, so the same
+ * unit can credit a tester and a cleaner both — this is throughput per station,
+ * not a sum that ties back to inventory value.
+ */
+export interface ValueProducedRow {
+  employeeId: number;
+  name: string;
+  cleaned: number;
+  tested: number;
+  newBox: number;
+  total: number;
+}
+
+export async function valueProducedByPerson(): Promise<ValueProducedRow[]> {
+  const conn = await db();
+  const rows = await conn.all<{ employee_id: number; name: string; to_state: string; value: number }>(
+    `SELECT s.employee_id, e.name, s.to_state,
+            COALESCE(SUM(COALESCE(c.avg_price, 0)), 0) AS value
+       FROM scans s
+       JOIN employees e ON e.id = s.employee_id AND e.role = 'worker'
+       JOIN units u ON u.serial = s.serial
+       LEFT JOIN catalog c ON c.model_number = u.model_number
+      WHERE s.accepted = 1 AND s.to_state IN ('CLEANED', 'REPAIRED', 'NEW')
+      GROUP BY s.employee_id, e.name, s.to_state`
+  );
+  const per = new Map<number, ValueProducedRow>();
+  for (const r of rows) {
+    const row = per.get(r.employee_id) ?? {
+      employeeId: r.employee_id, name: r.name, cleaned: 0, tested: 0, newBox: 0, total: 0,
+    };
+    const v = Number(r.value);
+    if (r.to_state === "CLEANED") row.cleaned += v;
+    else if (r.to_state === "REPAIRED") row.tested += v;
+    else if (r.to_state === "NEW") row.newBox += v;
+    row.total += v;
+    per.set(r.employee_id, row);
+  }
+  return [...per.values()].sort((a, b) => b.total - a.total);
 }
 
 /* ------------------------------------------------- platform costs (net) --- */
