@@ -67,6 +67,7 @@ export default async function EmployeePage({
       cum: days[i].points.length + 1,
       time: fmtTime(s.scanned_at),
       text: `${s.item_name ?? s.serial} → ${s.to_state}`,
+      state: s.to_state ?? "",
     });
   }
 
