@@ -644,45 +644,58 @@ export async function inventoryCounts(track?: string, sourceId?: number) {
 }
 
 /**
- * Value each worker put INTO product — not sales, the retail worth of what they
- * moved through their station. Cleaning a $200 machine is $200 of value added
- * at the cleaning bench, whoever eventually sells it. Fulfillment is left out
- * on purpose: shipping a unit is the sale, counted on the money side, not here.
+ * Value each worker produced, split by station — the SAME number their own page
+ * shows as "value produced", just broken into the jobs that made it up. It has
+ * to tie out exactly, so the definition is copied from employeeProfit: every
+ * accepted forward scan (not BUYER, not TRASH) valued at the unit's sale price
+ * or, failing that, the model's average. The same unit can credit a tester and
+ * a cleaner both — this is value added at each station, not a headcount.
  *
- * Value is the model's avg_price at each accepted processing scan, so the same
- * unit can credit a tester and a cleaner both — this is throughput per station,
- * not a sum that ties back to inventory value.
+ * Pass a window (start/end ISO) to scope it; omit both for all-time. Buckets:
+ * tested (REPAIRED), cleaned (CLEANED), newBox (NEW), shipped (FULFILLED). Any
+ * other forward state lands in `other` so the stack always sums to the total.
  */
 export interface ValueProducedRow {
   employeeId: number;
   name: string;
-  cleaned: number;
   tested: number;
+  cleaned: number;
   newBox: number;
+  shipped: number;
+  other: number;
   total: number;
 }
 
-export async function valueProducedByPerson(): Promise<ValueProducedRow[]> {
+export async function valueProducedByPerson(start?: string, end?: string): Promise<ValueProducedRow[]> {
   const conn = await db();
+  const where = ["s.accepted = 1", "s.to_state IS NOT NULL", "s.to_state NOT IN ('BUYER', 'TRASH')"];
+  const params: (string | number)[] = [];
+  if (start && end) { where.push("s.scanned_at >= ?", "s.scanned_at < ?"); params.push(start, end); }
+  // Valuation and joins mirror employeeProfit exactly (catalog on the scan's
+  // model, unit on its serial, sold_price then avg_price) so each person's bar
+  // total equals the "value produced" on their page for the same window.
   const rows = await conn.all<{ employee_id: number; name: string; to_state: string; value: number }>(
     `SELECT s.employee_id, e.name, s.to_state,
-            COALESCE(SUM(COALESCE(c.avg_price, 0)), 0) AS value
+            COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0)), 0) AS value
        FROM scans s
        JOIN employees e ON e.id = s.employee_id AND e.role = 'worker'
-       JOIN units u ON u.serial = s.serial
-       LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE s.accepted = 1 AND s.to_state IN ('CLEANED', 'REPAIRED', 'NEW')
-      GROUP BY s.employee_id, e.name, s.to_state`
+       LEFT JOIN catalog c ON c.model_number = s.model_number
+       LEFT JOIN units u ON u.serial = s.serial
+      WHERE ${where.join(" AND ")}
+      GROUP BY s.employee_id, e.name, s.to_state`,
+    params
   );
   const per = new Map<number, ValueProducedRow>();
   for (const r of rows) {
     const row = per.get(r.employee_id) ?? {
-      employeeId: r.employee_id, name: r.name, cleaned: 0, tested: 0, newBox: 0, total: 0,
+      employeeId: r.employee_id, name: r.name, tested: 0, cleaned: 0, newBox: 0, shipped: 0, other: 0, total: 0,
     };
     const v = Number(r.value);
-    if (r.to_state === "CLEANED") row.cleaned += v;
-    else if (r.to_state === "REPAIRED") row.tested += v;
+    if (r.to_state === "REPAIRED") row.tested += v;
+    else if (r.to_state === "CLEANED") row.cleaned += v;
     else if (r.to_state === "NEW") row.newBox += v;
+    else if (r.to_state === "FULFILLED") row.shipped += v;
+    else row.other += v;
     row.total += v;
     per.set(r.employee_id, row);
   }

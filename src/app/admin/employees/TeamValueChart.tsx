@@ -7,49 +7,70 @@ import {
 export interface ValueRow {
   employeeId: number;
   name: string;
-  cleaned: number;
   tested: number;
+  cleaned: number;
   newBox: number;
+  shipped: number;
+  other: number;
   total: number;
 }
 
 /**
- * Cleaning is the headline the boss asked for, so it leads and gets the biggest
- * color; testing and new-in-box stack behind it. Fulfillment is deliberately
- * absent — that value is the sale, shown on the money side, not here. Colors
- * match the per-employee timeline so a job reads the same everywhere.
+ * Same order and colors as each person's scan timeline, so a job reads the same
+ * everywhere. Cleaning leads because that's the station the boss watches; the
+ * stack's total is that person's "value produced" for the window — it ties out
+ * to their own page exactly. Shipped is included for that reason: leaving it out
+ * would make the bar disagree with the number on the page it links to.
  */
 const SERIES = [
   { key: "cleaned", label: "Cleaned", color: "#1baf7a" },
   { key: "tested", label: "Tested / repaired", color: "#2a78d6" },
   { key: "newBox", label: "New in box", color: "#4a3aa7" },
+  { key: "shipped", label: "Shipped", color: "#eda100" },
+  { key: "other", label: "Other", color: "#94a3b8" },
 ] as const;
 
 const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
-/** Axis tick: name on top, that person's total value in small mono underneath. */
-function NameTick({ x, y, payload, totals }: { x?: number; y?: number; payload?: { value?: string }; totals: Map<string, number> }) {
+/**
+ * Name on top, that person's total underneath — and the whole tick is a link to
+ * their page, so the boss can jump from the bar straight to the detail. An SVG
+ * <a> is used because the tick renders inside the chart's SVG; a plain anchor
+ * navigates fine.
+ */
+function NameTick({
+  x, y, payload, meta,
+}: {
+  x?: number; y?: number; payload?: { value?: string };
+  meta: Map<string, { id: number; total: number }>;
+}) {
   const name = String(payload?.value ?? "");
+  const m = meta.get(name);
   return (
-    <text x={x} y={y} textAnchor="end" fill="#52514e" fontSize={12}>
-      <tspan x={x} dy="-1">{name}</tspan>
-      <tspan x={x} dy="12" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace">
-        {usd0(totals.get(name) ?? 0)}
-      </tspan>
-    </text>
+    <a href={m ? `/admin/employees/${m.id}` : undefined} style={{ cursor: "pointer" }}>
+      <text x={x} y={y} textAnchor="end" fill="#0369a1" fontSize={12} style={{ textDecoration: "underline" }}>
+        <tspan x={x} dy="-1">{name}</tspan>
+        <tspan x={x} dy="12" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace" style={{ textDecoration: "none" }}>
+          {usd0(m?.total ?? 0)}
+        </tspan>
+      </text>
+    </a>
   );
 }
 
-/** Horizontal stacked bar per person — retail value of product they processed. */
+/** Horizontal stacked bar per person — value produced in the chosen window. */
 export default function TeamValueChart({ rows }: { rows: ValueRow[] }) {
-  if (rows.length === 0) {
-    return <div className="py-8 text-center text-sm text-slate-400">No processing work recorded yet.</div>;
+  const active = rows.filter((r) => r.total > 0);
+  if (active.length === 0) {
+    return <div className="py-8 text-center text-sm text-slate-400">No work recorded in this period.</div>;
   }
-  const totals = new Map(rows.map((r) => [r.name, r.total]));
-  const data = rows.map((r) => ({
-    name: r.name, cleaned: r.cleaned, tested: r.tested, newBox: r.newBox,
+  const meta = new Map(active.map((r) => [r.name, { id: r.employeeId, total: r.total }]));
+  const data = active.map((r) => ({
+    name: r.name, cleaned: r.cleaned, tested: r.tested, newBox: r.newBox, shipped: r.shipped, other: r.other,
   }));
-  const height = Math.max(140, rows.length * 44 + 40);
+  // Drop any series that's zero across everyone, so the legend stays honest.
+  const series = SERIES.filter((s) => active.some((r) => (r[s.key] as number) > 0));
+  const height = Math.max(140, active.length * 44 + 40);
 
   return (
     <div>
@@ -68,7 +89,7 @@ export default function TeamValueChart({ rows }: { rows: ValueRow[] }) {
               type="category"
               dataKey="name"
               width={132}
-              tick={<NameTick totals={totals} />}
+              tick={<NameTick meta={meta} />}
               interval={0}
               axisLine={false}
               tickLine={false}
@@ -84,7 +105,7 @@ export default function TeamValueChart({ rows }: { rows: ValueRow[] }) {
                 boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
               }}
             />
-            {SERIES.map((s) => (
+            {series.map((s) => (
               <Bar
                 key={s.key}
                 dataKey={s.key}
@@ -102,7 +123,7 @@ export default function TeamValueChart({ rows }: { rows: ValueRow[] }) {
         </ResponsiveContainer>
       </div>
       <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
-        {SERIES.map((s) => (
+        {series.map((s) => (
           <span key={s.key} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
             <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
             {s.label}

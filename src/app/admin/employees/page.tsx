@@ -11,14 +11,25 @@ import { createEmployeeAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
+type Span = "day" | "week" | "month" | "all";
+const SPANS: { key: Span; label: string }[] = [
+  { key: "day", label: "Today" },
+  { key: "week", label: "7 days" },
+  { key: "month", label: "30 days" },
+  { key: "all", label: "All time" },
+];
+
 export default async function EmployeesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; span?: string }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
-  const { error } = await searchParams;
+  const { error, span: spanParam } = await searchParams;
+  const span: Span = (["day", "week", "month", "all"] as const).includes(spanParam as Span)
+    ? (spanParam as Span)
+    : "day";
   const conn = await db();
   const employees = await conn.all<Employee>(
     "SELECT * FROM employees ORDER BY active DESC, role, name"
@@ -32,7 +43,9 @@ export default async function EmployeesPage({
     }))
   );
 
-  const valueProduced = await valueProducedByPerson();
+  // Same window the toggle names, so the bars tie out to each person's page.
+  const spanRange = span === "all" ? null : periodRange(span);
+  const valueProduced = await valueProducedByPerson(spanRange?.start, spanRange?.end);
 
   return (
     <div className="flex flex-col gap-6">
@@ -105,11 +118,26 @@ export default async function EmployeesPage({
         </table>
       </Card>
 
-      <Card title="Value added in product (not sales)">
-        <p className="-mt-1 mb-3 text-xs text-slate-500">
-          Retail worth of everything each person cleaned, tested, or marked new-in-box — the value they put into
-          inventory at their station. Shipping/sales aren&apos;t counted here.
-        </p>
+      <Card title="Value produced by person">
+        <div className="-mt-1 mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">
+            Value each person produced ({(spanRange?.label ?? "All time").toLowerCase()}), split by station. Each bar&apos;s
+            total is that person&apos;s &ldquo;value produced&rdquo; for the window — click a name to open their page.
+          </p>
+          <div className="flex items-center gap-1 text-xs">
+            {SPANS.map((s) => (
+              <Link
+                key={s.key}
+                href={`/admin/employees?span=${s.key}`}
+                className={`rounded-lg px-2.5 py-1 font-medium ${
+                  span === s.key ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-600"
+                }`}
+              >
+                {s.label}
+              </Link>
+            ))}
+          </div>
+        </div>
         <TeamValueChart rows={valueProduced} />
       </Card>
 
