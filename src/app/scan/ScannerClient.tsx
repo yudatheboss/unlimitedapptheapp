@@ -94,9 +94,13 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
     fix?: { station: Station; serial: string; mine: boolean };
     /** Set when the worker just cleaned this and can still scrap it. */
     scrap?: { serial: string };
+    /** Set when a packer must confirm a NEW unit before it ships. */
+    confirmNew?: { serial: string };
   } | null>(null);
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [trashMode, setTrashMode] = useState(false);
+  // Cleaner "mark new in box" — armed by a slide, one shot, like trash.
+  const [newMode, setNewMode] = useState(false);
   const [trashReasonId, setTrashReasonId] = useState<number | "">("");
   // Reason picked in the "you just cleaned this — trash it instead?" recovery.
   const [recoverReasonId, setRecoverReasonId] = useState<number | "">("");
@@ -131,6 +135,8 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
     (effectiveStation === "tester" ||
       effectiveStation === "cleaner" ||
       effectiveStation === "returns");
+  // Only cleaners separate new-in-box stock out of the untested batches.
+  const canMarkNew = !verifyOnly && effectiveStation === "cleaner";
 
   const submitSerial = useCallback(
     /**
@@ -138,7 +144,12 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
      * React has not re-rendered yet, so reading it from state here would send
      * the station the worker just left.
      */
-    async (serial: string, asStation?: Station, trashReasonOverride?: number) => {
+    async (
+      serial: string,
+      asStation?: Station,
+      trashReasonOverride?: number,
+      extra?: { markNew?: boolean; confirmNew?: boolean; demoteNew?: boolean }
+    ) => {
       const s = serial.trim();
       if (!s || busy) return;
       const scanningAs = asStation ?? (isAdmin ? adminStation : workerStation);
@@ -151,6 +162,12 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       // trash without the armed trash-mode UI.
       const useTrash = trashReasonOverride != null || trashMode;
       const useReason = trashReasonOverride != null ? trashReasonOverride : trashReasonId;
+      // Mark-new is armed by its slide; the confirm/demote come straight from
+      // the packer's ship-as-new dialog.
+      const useMarkNew = !!extra?.markNew || (newMode && !useTrash);
+      const confirmNew = !!extra?.confirmNew;
+      const demoteNew = !!extra?.demoteNew;
+      const moves = useTrash || useMarkNew || confirmNew || demoteNew;
 
       if (useTrash && !useReason) {
         setResult({ kind: "bad", title: dict.select_reason, sub: "" });
@@ -160,9 +177,9 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       setBusy(true);
       let lastKind: "ok" | "bad" | "info" = "ok";
       try {
-        // Verify only — a read. Nothing moves, nothing is logged. (A forced
-        // scrap always moves, so it skips this even for an admin.)
-        if (verifyOnly && trashReasonOverride == null) {
+        // Verify only — a read. Nothing moves, nothing is logged. Any action
+        // that actually moves a unit skips this even for an admin.
+        if (verifyOnly && trashReasonOverride == null && !moves) {
           const res = await fetch("/api/verify", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -205,9 +222,28 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
             trashMode: useTrash,
             trashReasonId: useTrash ? useReason : null,
             stationOverride: scanningAs,
+            markNew: useMarkNew,
+            confirmNew,
+            demoteNew,
           }),
         });
         const r: ScanResult = await res.json();
+
+        // A NEW unit needs the packer to confirm it before it ships — show the
+        // ship-as-new prompt instead of a normal result.
+        if (r.code === "CONFIRM_NEW") {
+          lastKind = "info";
+          setResult({
+            kind: "info",
+            title: r.itemName ?? s,
+            sub: dict.confirm_new_title,
+            serial: s,
+            confirmNew: { serial: s },
+          });
+          if (navigator.vibrate) navigator.vibrate(60);
+          return;
+        }
+
         const text = localize(dict, r);
         // A rejection where a *different* station would have taken it: say which
         // one, and if this person covers it, offer to switch and try again.
@@ -242,6 +278,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
           setTrashMode(false);
           setTrashReasonId("");
         }
+        if (newMode) setNewMode(false);
         setBusy(false);
         setManual("");
         // Long enough to actually read at arm's length. This costs no speed:
@@ -250,7 +287,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
         const linger = lastKind === "ok" ? 4200 : 7000;
         if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
         clearTimerRef.current = setTimeout(
-          () => setResult((r) => (r?.fix || r?.scrap ? r : null)),
+          () => setResult((r) => (r?.fix || r?.scrap || r?.confirmNew ? r : null)),
           linger
         );
         // Only chase the cursor back to the box when the box is actually open —
@@ -258,7 +295,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
         if (showManual) inputRef.current?.focus();
       }
     },
-    [busy, trashMode, trashReasonId, isAdmin, adminStation, workerStation, myStations, dict, verifyOnly, showManual]
+    [busy, trashMode, trashReasonId, newMode, isAdmin, adminStation, workerStation, myStations, dict, verifyOnly, showManual]
   );
 
   const startCamera = useCallback(async () => {
@@ -554,9 +591,64 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
                 </button>
               </div>
             )}
+
+            {/* Packer confirms a NEW unit before it ships. "Yes" is the whole
+                point and gets the big button; "not new" is a quiet cop-out that
+                sends the machine back to be cleaned. */}
+            {result.confirmNew && (
+              <div className="mt-3 flex w-full max-w-xs flex-col items-center gap-2">
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    const { serial } = result.confirmNew!;
+                    setResult(null);
+                    lastScanRef.current = { code: "", at: 0 }; // same code, on purpose
+                    submitSerial(serial, undefined, undefined, { confirmNew: true });
+                  }}
+                  className="w-full rounded-xl bg-white px-5 py-3 text-base font-bold text-slate-900 disabled:opacity-50"
+                >
+                  ✓ {dict.confirm_new_yes}
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    const { serial } = result.confirmNew!;
+                    setResult(null);
+                    lastScanRef.current = { code: "", at: 0 };
+                    submitSerial(serial, undefined, undefined, { demoteNew: true });
+                  }}
+                  className="text-xs underline opacity-70"
+                >
+                  {dict.confirm_new_no}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {/* Mark New in box — cleaners only, armed by a slide like trash. */}
+      {canMarkNew && (
+        <div
+          className={`rounded-xl border p-3 ${
+            newMode ? "border-sky-500 bg-sky-500/10" : "border-slate-800 bg-slate-900"
+          }`}
+        >
+          {!newMode ? (
+            <SlideToArm label={dict.new_slide} icon="🆕" tone="sky" onArm={() => setNewMode(true)} />
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-bold text-sky-300">🆕 {dict.new_mode_on}</span>
+              <button
+                onClick={() => setNewMode(false)}
+                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200"
+              >
+                {dict.new_off}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Trash mode — armed by holding, never by a stray tap. */}
       {canTrash && (

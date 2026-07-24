@@ -231,7 +231,11 @@ export type ScanResultCode =
   | "WRONG_TRACK"
   | "TRASH_REASON_REQUIRED"
   | "TRASH_NOT_ALLOWED"
-  | "NO_STATION";
+  | "NO_STATION"
+  /** Fulfiller scanned a NEW unit — confirm it's new-in-box before shipping. */
+  | "CONFIRM_NEW"
+  /** A mark-new / not-new action couldn't apply (wrong station or state). */
+  | "MARK_NEW_BAD";
 
 export interface ScanResult {
   accepted: boolean;

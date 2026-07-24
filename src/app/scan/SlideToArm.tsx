@@ -16,9 +16,15 @@ import { useCallback, useRef, useState } from "react";
 export default function SlideToArm({
   label,
   onArm,
+  icon = "🗑",
+  tone = "red",
 }: {
   label: string;
   onArm: () => void;
+  /** The handle glyph — trash for scrapping, something else for other arms. */
+  icon?: string;
+  /** Fill color as the handle travels: matches what the slide arms. */
+  tone?: "red" | "sky";
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [x, setX] = useState(0);
@@ -75,9 +81,9 @@ export default function SlideToArm({
       onPointerCancel={onUp}
       onPointerLeave={onUp}
     >
-      {/* red fills in behind the handle as it travels */}
+      {/* fill grows behind the handle as it travels */}
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 bg-red-600/30"
+        className={`pointer-events-none absolute inset-y-0 left-0 ${tone === "sky" ? "bg-sky-600/30" : "bg-red-600/30"}`}
         style={{
           width: `${x + KNOB}px`,
           transition: dragging ? "none" : "width 180ms ease-out",
@@ -106,7 +112,7 @@ export default function SlideToArm({
           transition: dragging ? "none" : "left 180ms ease-out",
         }}
       >
-        🗑
+        {icon}
       </div>
     </div>
   );
