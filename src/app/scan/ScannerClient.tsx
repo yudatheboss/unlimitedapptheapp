@@ -298,6 +298,16 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
     [busy, trashMode, trashReasonId, newMode, isAdmin, adminStation, workerStation, myStations, dict, verifyOnly, showManual]
   );
 
+  // The camera is started once and its decode callback lives for the whole
+  // session, so it must NOT close over submitSerial directly — that would
+  // freeze the arming state (trash / mark-new) at camera-start time, and a
+  // slide armed later would never reach a camera scan. Call through a ref that
+  // always points at the latest submitSerial instead.
+  const submitSerialRef = useRef(submitSerial);
+  useEffect(() => {
+    submitSerialRef.current = submitSerial;
+  }, [submitSerial]);
+
   const startCamera = useCallback(async () => {
     setCameraError(null);
     try {
@@ -307,7 +317,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
         undefined,
         videoRef.current!,
         (res) => {
-          if (res) submitSerial(res.getText());
+          if (res) submitSerialRef.current(res.getText());
         }
       );
       controlsRef.current = controls;
@@ -316,7 +326,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       setCameraError(dict.camera_error);
       setCameraOn(false);
     }
-  }, [submitSerial, dict]);
+  }, [dict]);
 
   const stopCamera = useCallback(() => {
     controlsRef.current?.stop();
