@@ -72,16 +72,18 @@ export default function AccountMenu({
           </Link>
 
           {role === "admin" && (
-            <>
-              <Link href="/admin/settings" className={item} onClick={() => setOpen(false)}>
-                <IconSettings className="h-4 w-4 text-slate-400" />
-                Settings
-              </Link>
-              <Link href="/scan" className={item} onClick={() => setOpen(false)}>
-                <IconCamera className="h-4 w-4 text-slate-400" />
-                Scanner
-              </Link>
-            </>
+            <Link href="/admin/settings" className={item} onClick={() => setOpen(false)}>
+              <IconSettings className="h-4 w-4 text-slate-400" />
+              Settings
+            </Link>
+          )}
+
+          {/* Admins and managers both get the (verify-only) scanner. */}
+          {(role === "admin" || role === "manager") && (
+            <Link href="/scan" className={item} onClick={() => setOpen(false)}>
+              <IconCamera className="h-4 w-4 text-slate-400" />
+              Scanner
+            </Link>
           )}
 
           <form action={logout} className="border-t border-slate-100">
