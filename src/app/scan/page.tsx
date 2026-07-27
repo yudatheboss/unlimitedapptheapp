@@ -38,7 +38,7 @@ export default async function ScanPage() {
         <div className="flex items-center gap-3">
           {staff && (
             <Link href="/admin" className="text-xs text-sky-400 underline">
-              Admin
+              ← Dashboard
             </Link>
           )}
           <form action={logoutAction}>
