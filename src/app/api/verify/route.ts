@@ -10,7 +10,8 @@ import { db } from "@/lib/db";
  */
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  // Verify is the ONLY scanner action admins and managers get — read-only.
+  if (!user || (user.role !== "admin" && user.role !== "manager")) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 

@@ -118,7 +118,10 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
   // their own accounts. Opening in a mode that moved machines meant a scan
   // meant to *look* would advance a real unit. To actually move machines, an
   // admin now deliberately switches this off.
-  const [verifyOnly, setVerifyOnly] = useState(isAdmin);
+  // Admin and manager scanners are VERIFY-ONLY and locked: they read a unit's
+  // position and never move it (only workers move machines). Not a toggle —
+  // there is no way to switch it into a moving mode.
+  const verifyOnly = isAdmin;
   // The type-it-in box stays out of the way until a label won't scan.
   const [showManual, setShowManual] = useState(false);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
@@ -425,47 +428,14 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       )}
 
       {isAdmin && (
-        <div
-          className={`rounded-xl border p-3 ${
-            verifyOnly ? "border-sky-500/50 bg-sky-500/10" : "border-amber-500/40 bg-amber-500/10"
-          }`}
-        >
-          <button
-            onClick={() => setVerifyOnly((v) => !v)}
-            className={`mb-2 w-full rounded-lg px-3 py-2 text-sm font-semibold ${
-              verifyOnly ? "bg-sky-400 text-slate-900" : "bg-slate-800 text-slate-200"
-            }`}
-          >
-            {verifyOnly ? "🔍 Verify only — nothing moves" : "Switch to verify only"}
-          </button>
-
-          {verifyOnly ? (
-            <p className="text-xs text-sky-200">
-              Reads the sticker and tells you where the machine is. It does not move it and
-              records nothing — safe for checking a whole pallet of fresh labels.
-            </p>
-          ) : (
-            <>
-              <div className="mb-1 text-xs font-semibold text-amber-300">
-                Scanning as station (this DOES move machines):
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(["tester", "cleaner", "fulfiller", "returns"] as Station[]).map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => setAdminStation(st)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      adminStation === st
-                        ? "bg-amber-400 text-slate-900"
-                        : "bg-slate-800 text-slate-300"
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+        <div className="rounded-xl border border-sky-500/50 bg-sky-500/10 p-3">
+          <div className="mb-2 w-full rounded-lg bg-sky-400 px-3 py-2 text-center text-sm font-semibold text-slate-900">
+            🔍 Verify only — nothing moves
+          </div>
+          <p className="text-xs text-sky-200">
+            Reads the sticker and tells you the machine&apos;s position and status. It never moves a
+            unit and records nothing — safe for checking a whole pallet. Only workers move machines.
+          </p>
         </div>
       )}
 
