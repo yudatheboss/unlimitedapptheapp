@@ -4,7 +4,14 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { hashPassword, requireAdmin } from "@/lib/auth";
-import { STATIONS } from "@/lib/types";
+import { STATIONS, type Role } from "@/lib/types";
+
+/** Keep only the four real roles; anything unexpected falls back to worker. */
+function normRole(raw: string): Role {
+  return (["admin", "partner", "manager", "worker"] as const).includes(raw as Role)
+    ? (raw as Role)
+    : "worker";
+}
 
 /**
  * The stations a worker may cover. `station` stays populated with the first of
@@ -42,7 +49,7 @@ export async function createEmployeeAction(formData: FormData) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name, email, phone, username, hashPassword(password),
-        role === "admin" ? "admin" : role === "partner" ? "partner" : "worker",
+        normRole(role),
         role === "worker" ? station : null,
         role === "worker" ? stations : null,
         language === "es" ? "es" : "en",
@@ -71,7 +78,7 @@ export async function updateEmployeeAction(formData: FormData) {
   const id = Number(formData.get("id"));
   const name = String(formData.get("name") ?? "").trim();
   const rawRole = String(formData.get("role") ?? "worker");
-  const role = rawRole === "admin" ? "admin" : rawRole === "partner" ? "partner" : "worker";
+  const role = normRole(rawRole);
   const picked = parseStations(formData);
   const station = role === "worker" ? picked.station : null;
   const stations = role === "worker" ? picked.stations : null;

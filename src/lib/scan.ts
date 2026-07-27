@@ -142,7 +142,7 @@ export async function processScan(
     // Admins pick a station explicitly; workers who cover several pick theirs
     // on the scanner. The route has already checked they are allowed it.
     const station: Station | null =
-      employee.role === "admin"
+      employee.role === "admin" || employee.role === "manager"
         ? opts.stationOverride ?? null
         : opts.stationOverride ?? employee.station;
 

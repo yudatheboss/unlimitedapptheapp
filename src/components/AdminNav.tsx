@@ -20,11 +20,14 @@ const NAV = [
   { href: "/admin/finance", label: "Finance", Icon: IconCash, match: (p: string) => p.startsWith("/admin/finance") },
 ];
 
-export default function AdminNav() {
+export default function AdminNav({ showFinance = true }: { showFinance?: boolean }) {
   const pathname = usePathname() ?? "";
+  // Managers never see money, so the Finance tab is dropped for them entirely
+  // (the route redirects them out too — this just hides the door).
+  const items = showFinance ? NAV : NAV.filter((n) => n.href !== "/admin/finance");
   return (
     <nav className="flex items-center gap-1">
-      {NAV.map(({ href, label, Icon, match }) => {
+      {items.map(({ href, label, Icon, match }) => {
         const active = match(pathname);
         return (
           <Link

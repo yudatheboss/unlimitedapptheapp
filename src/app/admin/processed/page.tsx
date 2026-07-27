@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { money2, periodRange, type Period } from "@/lib/format";
 import { itemsProcessed, scansInRange } from "@/lib/metrics";
 import { salesByDay } from "@/lib/pricing";
@@ -24,6 +24,7 @@ export default async function ProcessedPage({
 }) {
   const me = await requireView();
   const writable = canWrite(me);
+  const showMoney = canSeeFinance(me); // managers see units shipped, never sale prices
   const sp = await searchParams;
   const stage = STAGE_INFO[sp.stage ?? ""] ? sp.stage! : "FULFILLED";
   const period: Period = sp.p === "week" ? "week" : sp.p === "month" ? "month" : "day";
@@ -33,8 +34,9 @@ export default async function ProcessedPage({
   const days = period === "day" ? 1 : period === "week" ? 7 : 30;
 
   // Sales are grouped by the day they shipped so a day's price can be set from
-  // here — the price then holds for every day after it.
-  const sales = stage === "FULFILLED" ? await salesByDay() : [];
+  // here — the price then holds for every day after it. Money-only, so it is
+  // never even queried for a manager.
+  const sales = showMoney && stage === "FULFILLED" ? await salesByDay() : [];
   const byDay = new Map<string, typeof sales>();
   for (const r of sales) {
     if (!byDay.has(r.day)) byDay.set(r.day, []);
@@ -82,7 +84,7 @@ export default async function ProcessedPage({
         ))}
       </div>
 
-      {stage === "FULFILLED" && (
+      {showMoney && stage === "FULFILLED" && (
         <Card title="What each day sold for">
           <p className="mb-3 text-sm text-slate-500">
             Set the price for a day and it holds for{" "}

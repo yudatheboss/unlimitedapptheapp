@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { canWrite, requireView } from "@/lib/auth";
+import { canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
 import { dayKey, duration, money, money2, periodRange, todayKey, type Period } from "@/lib/format";
@@ -25,7 +25,7 @@ export default async function FinancePage({
 }: {
   searchParams: Promise<{ p?: string; view?: string; error?: string; cat?: string }>;
 }) {
-  const me = await requireView();
+  const me = await requireFinanceView();
   const writable = canWrite(me);
   const { p, error, cat } = await searchParams;
   const period: Period = p === "week" ? "week" : p === "month" ? "month" : "day";

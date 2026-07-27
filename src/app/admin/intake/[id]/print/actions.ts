@@ -18,7 +18,7 @@ export async function logSheetPrintAction(input: {
   serials: string[];
 }) {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "admin" && user.role !== "partner")) return;
+  if (!user || (user.role !== "admin" && user.role !== "partner" && user.role !== "manager")) return;
   await logPrintRun({
     sourceId: input.sourceId,
     modelNumber: input.modelNumber,

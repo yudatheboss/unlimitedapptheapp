@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireView } from "@/lib/auth";
+import { canSeeFinance, requireView } from "@/lib/auth";
 import { logoutAction } from "../login/actions";
 import AdminNav from "@/components/AdminNav";
 import AccountMenu from "@/components/AccountMenu";
@@ -21,13 +21,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </Link>
 
           <div className="min-w-0 flex-1 overflow-x-auto">
-            <AdminNav />
+            <AdminNav showFinance={canSeeFinance(me)} />
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             {me.role === "partner" && (
               <span className="rounded-md bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-300">
                 View only
+              </span>
+            )}
+            {me.role === "manager" && (
+              <span className="rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300">
+                Manager
               </span>
             )}
             <AccountMenu name={me.name} role={me.role} logout={logoutAction} />

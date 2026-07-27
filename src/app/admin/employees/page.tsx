@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
 import { money2, periodRange } from "@/lib/format";
@@ -26,6 +26,7 @@ export default async function EmployeesPage({
 }) {
   const me = await requireView();
   const writable = canWrite(me);
+  const showMoney = canSeeFinance(me); // managers never see wages, pay, or produced value
   const { error, span: spanParam } = await searchParams;
   const span: Span = (["day", "week", "month", "all"] as const).includes(spanParam as Span)
     ? (spanParam as Span)
@@ -44,8 +45,9 @@ export default async function EmployeesPage({
   );
 
   // Same window the toggle names, so the bars tie out to each person's page.
+  // Skipped entirely for managers — the whole chart is a money metric.
   const spanRange = span === "all" ? null : periodRange(span);
-  const valueProduced = await valueProducedByPerson(spanRange?.start, spanRange?.end);
+  const valueProduced = showMoney ? await valueProducedByPerson(spanRange?.start, spanRange?.end) : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -63,8 +65,8 @@ export default async function EmployeesPage({
               <th className={thCls}>Name</th>
               <th className={thCls}>Username</th>
               <th className={thCls}>Role / Station</th>
-              <th className={thCls}>Wage</th>
-              <th className={thCls}>Today (produced − pay)</th>
+              {showMoney && <th className={thCls}>Wage</th>}
+              {showMoney && <th className={thCls}>Today (produced − pay)</th>}
               <th className={thCls}>Status</th>
             </tr>
           </thead>
@@ -88,23 +90,27 @@ export default async function EmployeesPage({
                     e.station ?? "—"
                   )}
                 </td>
-                <td className={tdCls}>
-                  {e.role === "worker" ? (
-                    <>
-                      {money2(e.hourly_wage)}/hr
-                      {e.per_machine > 0 && <span className="text-slate-400"> · {money2(e.per_machine)}/machine</span>}
-                    </>
-                  ) : "—"}
-                </td>
-                <td className={tdCls}>
-                  {e.todayProfit ? (
-                    <span className={e.todayProfit.net >= 0 ? "text-emerald-700 font-semibold" : "text-red-700 font-semibold"}>
-                      {money2(e.todayProfit.net)}
-                    </span>
-                  ) : (
-                    "—"
-                  )}
-                </td>
+                {showMoney && (
+                  <td className={tdCls}>
+                    {e.role === "worker" ? (
+                      <>
+                        {money2(e.hourly_wage)}/hr
+                        {e.per_machine > 0 && <span className="text-slate-400"> · {money2(e.per_machine)}/machine</span>}
+                      </>
+                    ) : "—"}
+                  </td>
+                )}
+                {showMoney && (
+                  <td className={tdCls}>
+                    {e.todayProfit ? (
+                      <span className={e.todayProfit.net >= 0 ? "text-emerald-700 font-semibold" : "text-red-700 font-semibold"}>
+                        {money2(e.todayProfit.net)}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                )}
                 <td className={tdCls}>
                   {e.active ? (
                     <span className="text-emerald-700">active</span>
@@ -118,6 +124,7 @@ export default async function EmployeesPage({
         </table>
       </Card>
 
+      {showMoney && (
       <Card title="Value produced by person">
         <div className="-mt-1 mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">
@@ -140,6 +147,7 @@ export default async function EmployeesPage({
         </div>
         <TeamValueChart rows={valueProduced} />
       </Card>
+      )}
 
       {writable && (
         <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!error}>

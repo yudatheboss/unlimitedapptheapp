@@ -12,6 +12,9 @@ export const dynamic = "force-dynamic";
 export default async function ScanPage() {
   const user = await requireUser();
   if (user.role === "partner") redirect("/admin");
+  // Managers run the floor: like an admin in the scanner, they can work any
+  // station and jump to the admin area.
+  const staff = user.role === "admin" || user.role === "manager";
   const dict = getDict(user.language as Language);
   const conn = await db();
   const trashReasons = await conn.all<Pick<TrashReason, "id" | "label">>(
@@ -29,11 +32,11 @@ export default async function ScanPage() {
           </div>
           <div className="text-xs text-slate-500">
             {dict.station}:{" "}
-            {user.role === "admin" ? "admin" : myStations.length ? myStations.join(" + ") : "—"}
+            {staff ? user.role : myStations.length ? myStations.join(" + ") : "—"}
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {user.role === "admin" && (
+          {staff && (
             <Link href="/admin" className="text-xs text-sky-400 underline">
               Admin
             </Link>
@@ -47,9 +50,9 @@ export default async function ScanPage() {
       </header>
       <ScannerClient
         dict={dict}
-        station={user.role === "admin" ? null : myStations[0] ?? null}
-        myStations={user.role === "admin" ? [] : myStations}
-        isAdmin={user.role === "admin"}
+        station={staff ? null : myStations[0] ?? null}
+        myStations={staff ? [] : myStations}
+        isAdmin={staff}
         trashReasons={trashReasons}
       />
     </div>

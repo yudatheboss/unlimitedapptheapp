@@ -78,10 +78,27 @@ export async function requireAdmin(): Promise<Employee> {
   return user;
 }
 
-/** VIEW access for the admin area: admins and view-only partners. */
+/** VIEW access for the admin area: admins, view-only partners, and managers. */
 export async function requireView(): Promise<Employee> {
   const user = await requireUser();
-  if (user.role !== "admin" && user.role !== "partner") redirect("/scan");
+  if (user.role !== "admin" && user.role !== "partner" && user.role !== "manager") redirect("/scan");
+  return user;
+}
+
+/**
+ * Money visibility. Admins and partners see finances; a MANAGER never does —
+ * their job is the floor (inventory, scanning, QR), not the books. Every page
+ * that renders a dollar figure gates it on this, and the Finance area redirects
+ * managers out entirely (requireFinanceView), so no money leaks to them.
+ */
+export function canSeeFinance(user: Employee): boolean {
+  return user.role === "admin" || user.role === "partner";
+}
+
+/** VIEW access to money pages (Finance): admins and partners only. */
+export async function requireFinanceView(): Promise<Employee> {
+  const user = await requireView();
+  if (!canSeeFinance(user)) redirect("/admin");
   return user;
 }
 

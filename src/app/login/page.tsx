@@ -11,7 +11,7 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const user = await getCurrentUser();
-  if (user) redirect(user.role === "admin" ? "/admin" : "/scan");
+  if (user) redirect(user.role === "worker" ? "/scan" : "/admin");
   const { error } = await searchParams;
 
   return (

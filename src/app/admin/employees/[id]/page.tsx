@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
 import { dayKey, duration, etDayStart, etMinutesOfDay, fmtDate, fmtTime, money2, periodRange } from "@/lib/format";
@@ -22,6 +22,7 @@ export default async function EmployeePage({
 }) {
   const me = await requireView();
   const writable = canWrite(me);
+  const showMoney = canSeeFinance(me); // managers see output counts, never wage/pay/value
   const { id } = await params;
   const { view = "day", d, saved, error } = await searchParams;
   const conn = await db();
@@ -94,7 +95,8 @@ export default async function EmployeePage({
         <div>
           <h1 className="text-xl font-bold">{emp.name}</h1>
           <div className="text-sm text-slate-500">
-            {emp.role === "admin" ? "Admin" : emp.role === "partner" ? "Partner · view only" : `Worker — ${emp.station}`} · {money2(emp.hourly_wage)}/hr ·{" "}
+            {emp.role === "admin" ? "Admin" : emp.role === "partner" ? "Partner · view only" : emp.role === "manager" ? "Manager" : `Worker — ${emp.station}`}
+            {showMoney ? ` · ${money2(emp.hourly_wage)}/hr` : ""} ·{" "}
             {emp.active ? "active" : "deactivated"}
           </div>
         </div>
@@ -131,6 +133,7 @@ export default async function EmployeePage({
             <Stat label="Hours today" value={pToday.hours.toFixed(1) + "h"} />
             <Stat label="Hours this week" value={weekHours.toFixed(1) + "h"} />
           </div>
+          {showMoney && (
           <Card title="Output vs pay">
             <div className="flex flex-col gap-2 text-sm">
               <div className="flex justify-between"><span className="text-slate-500">Value produced today</span><span className="font-semibold">{money2(pToday.produced)}</span></div>
@@ -153,6 +156,7 @@ export default async function EmployeePage({
               </div>
             </div>
           </Card>
+          )}
         </div>
       </div>
 

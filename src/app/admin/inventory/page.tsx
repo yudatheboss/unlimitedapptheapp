@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { inventoryCounts } from "@/lib/metrics";
 import { Card, StateBadge, stateLabel, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
@@ -33,6 +33,7 @@ export default async function InventoryPage({
 }) {
   const me = await requireView();
   const writable = canWrite(me);
+  const showMoney = canSeeFinance(me); // managers see counts, never dollar values
   const { track = "main", source, msg, error } = await searchParams;
   const isReturns = track === "returns";
   const conn = await db();
@@ -110,14 +111,16 @@ export default async function InventoryPage({
               <span className="ml-1 text-lg font-semibold text-slate-400">units</span>
             </div>
           </div>
-          <div className="text-right">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Inventory value on hand
+          {showMoney && (
+            <div className="text-right">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Inventory value on hand
+              </div>
+              <div className="mt-1 text-4xl font-bold tracking-tight text-emerald-700">
+                {money(stockValue)}
+              </div>
             </div>
-            <div className="mt-1 text-4xl font-bold tracking-tight text-emerald-700">
-              {money(stockValue)}
-            </div>
-          </div>
+          )}
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {IN_BUILDING.map((st) => (
@@ -125,7 +128,7 @@ export default async function InventoryPage({
               <StateBadge state={st} />
               <div className="mt-1 text-2xl font-bold">{totals[st]}</div>
               <div className="text-[11px] text-slate-400">{BLURB[st]}</div>
-              <div className="mt-1 text-xs font-semibold text-emerald-700">{money(valueByState[st])}</div>
+              {showMoney && <div className="mt-1 text-xs font-semibold text-emerald-700">{money(valueByState[st])}</div>}
             </div>
           ))}
         </div>
@@ -180,7 +183,7 @@ export default async function InventoryPage({
                     <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
                   ))}
                   <th className={`${thCls} text-center`}>In stock</th>
-                  <th className={`${thCls} text-right`}>Value</th>
+                  {showMoney && <th className={`${thCls} text-right`}>Value</th>}
                 </tr>
               </thead>
               <tbody>
@@ -202,7 +205,7 @@ export default async function InventoryPage({
                       </td>
                     ))}
                     <td className={`${tdCls} text-center font-bold`}>{r.inBuilding}</td>
-                    <td className={`${tdCls} text-right font-semibold text-emerald-700`}>{money(r.inBuilding * r.avgPrice)}</td>
+                    {showMoney && <td className={`${tdCls} text-right font-semibold text-emerald-700`}>{money(r.inBuilding * r.avgPrice)}</td>}
                   </tr>
                 ))}
               </tbody>

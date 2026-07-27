@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireView } from "@/lib/auth";
+import { canSeeFinance, requireView } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { lossPerSource } from "@/lib/metrics";
 import { Card, Stat, tdCls, thCls } from "@/components/ui";
@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 /** Loss per truck — the supplier negotiation number, with the reasons behind it. */
 export default async function LossesPage() {
-  await requireView();
+  const me = await requireView();
+  const showMoney = canSeeFinance(me); // managers see units trashed + reasons, not the $ lost
   const losses = await lossPerSource();
   const totalLoss = [...losses.values()].reduce((a, l) => a + l.loss, 0);
   const totalUnits = [...losses.values()].reduce((a, l) => a + l.units, 0);
@@ -27,7 +28,7 @@ export default async function LossesPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat label="Total money lost" value={money(totalLoss)} sub="all time, all sources" />
+        {showMoney && <Stat label="Total money lost" value={money(totalLoss)} sub="all time, all sources" />}
         <Stat label="Units thrown out" value={String(totalUnits)} sub="every one has a reason" />
         <Stat
           label="Top reason"
@@ -46,13 +47,13 @@ export default async function LossesPage() {
             <tr className="border-b border-slate-200">
               <th className={thCls}>Source</th>
               <th className={thCls}>Trashed</th>
-              <th className={thCls}>Money lost</th>
+              {showMoney && <th className={thCls}>Money lost</th>}
               <th className={thCls}>Reasons</th>
             </tr>
           </thead>
           <tbody>
             {losses.size === 0 && (
-              <tr><td colSpan={4} className={tdCls}>Nothing trashed yet.</td></tr>
+              <tr><td colSpan={showMoney ? 4 : 3} className={tdCls}>Nothing trashed yet.</td></tr>
             )}
             {[...losses.entries()]
               .sort((a, b) => b[1].loss - a[1].loss)
@@ -60,7 +61,7 @@ export default async function LossesPage() {
                 <tr key={id} className="border-b border-slate-100">
                   <td className={`${tdCls} font-medium`}>{l.name}</td>
                   <td className={tdCls}>{l.units}</td>
-                  <td className={`${tdCls} font-bold text-red-700`}>{money(l.loss)}</td>
+                  {showMoney && <td className={`${tdCls} font-bold text-red-700`}>{money(l.loss)}</td>}
                   <td className={`${tdCls} text-xs`}>
                     {[...l.reasons.entries()].map(([r, n]) => `${r}: ${n}`).join(" · ")}
                   </td>

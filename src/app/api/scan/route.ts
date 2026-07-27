@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
   const asked = body.stationOverride ? (String(body.stationOverride) as Station) : null;
   const allowed = stationsOf(user);
   const stationOverride =
-    user.role === "admin"
+    user.role === "admin" || user.role === "manager"
       ? asked
       : asked && allowed.includes(asked)
         ? asked

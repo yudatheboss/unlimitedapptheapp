@@ -6,6 +6,7 @@ import { STATIONS, type Role, type Station } from "@/lib/types";
 
 const ROLE_HELP: Record<Role, string> = {
   worker: "Scanner only. Never sees the admin area.",
+  manager: "Runs the floor: inventory, scanning, QR labels. Never sees any money or finances.",
   partner: "View only. Sees everything, can't change anything.",
   admin: "Full control.",
 };
@@ -44,6 +45,7 @@ export default function RoleStationFields({
           className={inputCls}
         >
           <option value="worker">Worker</option>
+          <option value="manager">Manager (no finances)</option>
           <option value="partner">Partner (view only)</option>
           <option value="admin">Admin</option>
         </select>

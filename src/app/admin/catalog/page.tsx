@@ -1,4 +1,4 @@
-import { canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
 import { money2 } from "@/lib/format";
@@ -17,6 +17,7 @@ export default async function CatalogPage({
 }) {
   const me = await requireView();
   const writable = canWrite(me);
+  const showMoney = canSeeFinance(me); // managers see the model list + UPC for QR, never prices
   const { error, msg } = await searchParams;
   const conn = await db();
   const models = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
@@ -36,7 +37,7 @@ export default async function CatalogPage({
               : error}
         </div>
       )}
-      {missingPrice.length > 0 && (
+      {showMoney && missingPrice.length > 0 && (
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
           <span className="font-medium text-slate-700">
             {missingPrice.length} model{missingPrice.length === 1 ? " has" : "s have"} no price yet.
@@ -67,39 +68,45 @@ export default async function CatalogPage({
               <th className={thCls}>Item name</th>
               <th className={thCls}>Model number</th>
               <th className={thCls}>UPC</th>
-              <th className={thCls}>Sale price</th>
-              <th className={thCls}>Shipping avg</th>
-              <th className={thCls}>New price</th>
+              {showMoney && <th className={thCls}>Sale price</th>}
+              {showMoney && <th className={thCls}>Shipping avg</th>}
+              {showMoney && <th className={thCls}>New price</th>}
             </tr>
           </thead>
           <tbody>
             {models.length === 0 && (
-              <tr><td colSpan={6} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              <tr><td colSpan={showMoney ? 6 : 3} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
             )}
             {models.map((m) => (
               <tr key={m.model_number} className="border-b border-slate-100">
                 <td className={`${tdCls} font-medium`}>{m.item_name}</td>
                 <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
                 <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.upc || "—"}</td>
-                <td className={tdCls}>
-                  <ItemPricing
-                    model={m.model_number}
-                    itemName={m.item_name}
-                    avgPrice={Number(m.avg_price)}
-                    amazon={m.price_amazon ?? null}
-                    ebay={m.price_ebay ?? null}
-                    single={m.price_single ?? null}
-                    channel={m.price_channel ?? "single"}
-                    shipAvg={m.ship_avg ?? null}
-                    writable={writable}
-                  />
-                </td>
-                <td className={`${tdCls} tabular-nums text-slate-500`}>
-                  {m.ship_avg == null ? "—" : money2(Number(m.ship_avg))}
-                </td>
-                <td className={`${tdCls} text-slate-500`}>
-                  {m.price_new === null || m.price_new === undefined ? "—" : money2(Number(m.price_new))}
-                </td>
+                {showMoney && (
+                  <td className={tdCls}>
+                    <ItemPricing
+                      model={m.model_number}
+                      itemName={m.item_name}
+                      avgPrice={Number(m.avg_price)}
+                      amazon={m.price_amazon ?? null}
+                      ebay={m.price_ebay ?? null}
+                      single={m.price_single ?? null}
+                      channel={m.price_channel ?? "single"}
+                      shipAvg={m.ship_avg ?? null}
+                      writable={writable}
+                    />
+                  </td>
+                )}
+                {showMoney && (
+                  <td className={`${tdCls} tabular-nums text-slate-500`}>
+                    {m.ship_avg == null ? "—" : money2(Number(m.ship_avg))}
+                  </td>
+                )}
+                {showMoney && (
+                  <td className={`${tdCls} text-slate-500`}>
+                    {m.price_new === null || m.price_new === undefined ? "—" : money2(Number(m.price_new))}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

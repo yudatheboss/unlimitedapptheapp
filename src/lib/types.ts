@@ -1,5 +1,5 @@
-/** admin = full control · partner = view-only · worker = scanner only */
-export type Role = "admin" | "partner" | "worker";
+/** admin = full control · partner = view-only · manager = ops, never sees money · worker = scanner only */
+export type Role = "admin" | "partner" | "manager" | "worker";
 export type Station = "tester" | "cleaner" | "fulfiller" | "returns";
 export type Track = "main" | "returns";
 export type Language = "en" | "es";
