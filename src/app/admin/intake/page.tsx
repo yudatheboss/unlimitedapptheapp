@@ -76,7 +76,7 @@ export default async function IntakePage({
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="text-xs font-medium text-slate-500">Type</span>
-                  <select name="kind" className={inputCls} defaultValue="shipment">
+                  <select name="kind" className={inputCls} defaultValue="existing">
                     {SOURCE_KINDS.map((k) => (
                       <option key={k.value} value={k.value}>{k.label}</option>
                     ))}
