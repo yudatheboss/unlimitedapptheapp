@@ -3,8 +3,33 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { requireInventoryWrite } from "@/lib/auth";
 import { createUnits } from "@/lib/scan";
+import type { Conn } from "@/lib/db";
+
+/**
+ * Which shipment this batch rolls up under. A typed-in new name wins (created if
+ * needed, reused if it already exists); otherwise an existing pick; otherwise
+ * none. Never throws on a duplicate name — it just reuses that shipment.
+ */
+async function resolveShipmentId(conn: Conn, formData: FormData, creatorId: number): Promise<number | null> {
+  const newName = String(formData.get("new_shipment") ?? "").trim();
+  if (newName) {
+    try {
+      const row = await conn.get<{ id: number }>(
+        "INSERT INTO shipments (name, created_by, created_at) VALUES (?, ?, ?) RETURNING id",
+        [newName, creatorId, nowIso()]
+      );
+      if (row) return Number(row.id);
+    } catch {
+      // name already taken — fall through and reuse it
+    }
+    const existing = await conn.get<{ id: number }>("SELECT id FROM shipments WHERE name = ?", [newName]);
+    return existing ? Number(existing.id) : null;
+  }
+  const sel = String(formData.get("shipment_id") ?? "").trim();
+  return sel && sel !== "new" && Number.isFinite(Number(sel)) ? Number(sel) : null;
+}
 import { START_STAGES, CONDITIONS, SOURCE_KINDS, type UnitState, type UnitCondition, type SourceKind } from "@/lib/types";
 
 /** Only the three declared entry points are accepted. */
@@ -51,7 +76,7 @@ function sourceKind(formData: FormData): SourceKind {
  * and go straight to the sticker sheet.
  */
 export async function createShipmentAction(formData: FormData) {
-  await requireAdmin();
+  const me = await requireInventoryWrite();
   const name = String(formData.get("name") ?? "").trim();
   const kind = sourceKind(formData);
   const track = kind === "returns" ? "returns" : "main";
@@ -63,11 +88,12 @@ export async function createShipmentAction(formData: FormData) {
   }
 
   const conn = await db();
+  const shipmentId = await resolveShipmentId(conn, formData, me.id);
   let id: number;
   try {
     const row = await conn.get<{ id: number }>(
-      "INSERT INTO sources (name, track, kind, created_at) VALUES (?, ?, ?, ?) RETURNING id",
-      [name, track, kind, nowIso()]
+      "INSERT INTO sources (name, track, kind, created_at, created_by, shipment_id) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+      [name, track, kind, nowIso(), me.id, shipmentId]
     );
     id = Number(row!.id);
   } catch {
@@ -85,7 +111,7 @@ export async function createShipmentAction(formData: FormData) {
 
 /** Add more machines to a batch that already exists. */
 export async function addUnitsAction(formData: FormData) {
-  await requireAdmin();
+  await requireInventoryWrite();
   const sourceId = Number(formData.get("source_id"));
   const picked = quantities(formData);
   if (picked.length === 0) {

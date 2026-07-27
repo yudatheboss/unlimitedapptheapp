@@ -107,6 +107,23 @@ export function canWrite(user: Employee): boolean {
   return user.role === "admin";
 }
 
+/**
+ * Operational (non-financial) write access: creating batches, adding units,
+ * printing labels. Admins and managers both run the floor; partners are
+ * view-only and workers never see the admin area. Financial writes (prices,
+ * wages, fees) stay admin-only via canWrite/requireAdmin.
+ */
+export function canManageInventory(user: Employee): boolean {
+  return user.role === "admin" || user.role === "manager";
+}
+
+/** Guard for operational write actions (intake): admins and managers only. */
+export async function requireInventoryWrite(): Promise<Employee> {
+  const user = await requireView();
+  if (!canManageInventory(user)) redirect("/admin");
+  return user;
+}
+
 // ------------------------------------------------------ password resets ----
 
 const RESET_MINUTES = 60;

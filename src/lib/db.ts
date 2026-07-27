@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 21;
+const SCHEMA_VERSION = 22;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -67,7 +67,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       phone TEXT,
       username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('admin','partner','worker')),
+      role TEXT NOT NULL CHECK (role IN ('admin','partner','manager','worker')),
       station TEXT CHECK (station IN ('tester','cleaner','fulfiller','returns')),
       stations TEXT,
       language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','es')),
@@ -99,6 +99,15 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
         CHECK (kind IN ('shipment','existing','returns')),
       excel_filename TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      -- Who logged the batch (employee id) and which shipment it rolls up under.
+      -- Both nullable: batches logged before this existed simply have neither.
+      created_by INTEGER,
+      shipment_id INTEGER`),
+    t("shipments", `
+      __ID__,
+      name TEXT NOT NULL UNIQUE,
+      created_by INTEGER,
       created_at TEXT NOT NULL`),
     t("trash_reasons", `
       __ID__,
@@ -418,6 +427,30 @@ async function migrate(c: Conn) {
     );
   } catch {
     // SQLite (can't alter CHECK) or already widened — nothing to do
+  }
+
+  // v22: "manager" role (floor + inventory + scanning, never money). Widen the
+  // same CHECK again so the role can be saved on existing databases.
+  try {
+    await c.run("ALTER TABLE employees DROP CONSTRAINT employees_role_check");
+    await c.run(
+      "ALTER TABLE employees ADD CONSTRAINT employees_role_check CHECK (role IN ('admin','partner','manager','worker'))"
+    );
+  } catch {
+    // SQLite or already widened — nothing to do
+  }
+
+  // v22: batch provenance + shipment grouping. Both columns are nullable, so
+  // every existing batch keeps working untouched (no creator, no shipment).
+  for (const ddl of [
+    "ALTER TABLE sources ADD COLUMN created_by INTEGER",
+    "ALTER TABLE sources ADD COLUMN shipment_id INTEGER",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // column already exists — nothing to do
+    }
   }
 }
 

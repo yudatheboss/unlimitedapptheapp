@@ -1,15 +1,12 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { canWrite, requireView } from "@/lib/auth";
+import { requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SOURCE_KINDS } from "@/lib/types";
-import type { CatalogModel, Source } from "@/lib/types";
-import { Card, StateBadge, btnCls, btnSecondary, tdCls, thCls } from "@/components/ui";
+import type { Source } from "@/lib/types";
+import { Card, StateBadge, btnSecondary, tdCls, thCls } from "@/components/ui";
 import { printRuns, reprintHref } from "@/lib/prints";
 import { fmtDateTime } from "@/lib/format";
-import { addUnitsAction } from "../actions";
-import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
-import BatchOptions from "@/components/BatchOptions";
 
 export const dynamic = "force-dynamic";
 
@@ -20,15 +17,22 @@ export default async function SourceDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ msg?: string; error?: string }>;
 }) {
-  const me = await requireView();
-  const writable = canWrite(me);
+  await requireView();
   const { id } = await params;
   const { msg, error } = await searchParams;
   const conn = await db();
   const source = await conn.get<Source>("SELECT * FROM sources WHERE id = ?", [Number(id)]);
   if (!source) notFound();
 
-  const catalog = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
+  // Who logged it and which shipment it rolls up under — shown, never editable.
+  const meta = await conn.get<{ creator: string | null; creator_role: string | null; shipment: string | null }>(
+    `SELECT e.name AS creator, e.role AS creator_role, sh.name AS shipment
+       FROM sources src
+       LEFT JOIN employees e ON e.id = src.created_by
+       LEFT JOIN shipments sh ON sh.id = src.shipment_id
+      WHERE src.id = ?`,
+    [source!.id]
+  );
 
   const perModel = await conn.all<{ model_number: string; item_name: string | null; state: string; n: number }>(
     `SELECT u.model_number, c.item_name, u.state, COUNT(*) AS n
@@ -55,7 +59,16 @@ export default async function SourceDetailPage({
         <div>
           <Link href="/admin/intake" className="text-xs text-sky-700 hover:underline">← All batches</Link>
           <h1 className="text-xl font-bold">{source!.name}</h1>
-          <div className="text-sm text-slate-500">{SOURCE_KINDS.find((k) => k.value === source!.kind)?.short ?? "Shipment"}</div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
+            <span>{SOURCE_KINDS.find((k) => k.value === source!.kind)?.short ?? "Shipment"}</span>
+            {meta?.shipment && <span>· Shipment: <span className="font-medium text-slate-700">{meta.shipment}</span></span>}
+            {meta?.creator && (
+              <span>· Created by <span className="font-medium text-slate-700">{meta.creator}</span>
+                <span className="text-slate-400"> · {meta.creator_role}</span>
+              </span>
+            )}
+            <span>· Logged {fmtDateTime(source!.created_at)}</span>
+          </div>
         </div>
         <Link href={`/admin/intake/${source!.id}/print`} className={btnSecondary}>
           🖨 Print stickers
@@ -64,31 +77,6 @@ export default async function SourceDetailPage({
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-
-      {writable && (
-      <Card title="Add more machines to this batch">
-        {catalog.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            Your catalog is empty.{" "}
-            <Link href="/admin/catalog" className="font-medium text-sky-700 hover:underline">
-              Add your models
-            </Link>{" "}
-            first.
-          </p>
-        ) : (
-          <form action={addUnitsAction}>
-            <input type="hidden" name="source_id" value={source!.id} />
-            <ModelQuantityGrid catalog={catalog} />
-            <div className="mt-4">
-              <BatchOptions />
-            </div>
-            <div className="mt-4">
-              <button className={btnCls}>Add machines &amp; print stickers</button>
-            </div>
-          </form>
-        )}
-      </Card>
-      )}
 
       <Card title="Sticker prints">
         <p className="mb-3 text-sm text-slate-500">
@@ -157,7 +145,7 @@ export default async function SourceDetailPage({
           </thead>
           <tbody>
             {models.size === 0 && (
-              <tr><td colSpan={4} className={tdCls}>No machines yet — add quantities above.</td></tr>
+              <tr><td colSpan={4} className={tdCls}>No machines in this batch.</td></tr>
             )}
             {[...models.entries()].map(([model, m]) => (
               <tr key={model} className="border-b border-slate-100">

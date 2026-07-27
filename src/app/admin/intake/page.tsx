@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { canWrite, requireView } from "@/lib/auth";
+import { canManageInventory, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SOURCE_KINDS, type CatalogModel } from "@/lib/types";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
 import BatchOptions from "@/components/BatchOptions";
+import ShipmentPicker from "@/components/ShipmentPicker";
 import { createShipmentAction } from "./actions";
 import { fmtDateTime } from "@/lib/format";
 
@@ -17,18 +18,25 @@ export default async function IntakePage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const me = await requireView();
-  const writable = canWrite(me);
+  const writable = canManageInventory(me); // admins and managers log batches
   const { error } = await searchParams;
   const conn = await db();
   const catalog = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
-  const shipments = await conn.all<{
+  const shipmentOptions = await conn.all<{ id: number; name: string }>(
+    "SELECT id, name FROM shipments ORDER BY name"
+  );
+  const batches = await conn.all<{
     id: number; name: string; track: string; kind: string;
-    created_at: string; total: number;
+    created_at: string; total: number; creator: string | null; creator_role: string | null; shipment: string | null;
   }>(
     `SELECT src.id, src.name, src.track, src.kind, src.created_at,
-            COUNT(u.serial) AS total
-     FROM sources src LEFT JOIN units u ON u.source_id = src.id
-     GROUP BY src.id, src.name, src.track, src.kind, src.created_at
+            COUNT(u.serial) AS total,
+            e.name AS creator, e.role AS creator_role, sh.name AS shipment
+     FROM sources src
+     LEFT JOIN units u ON u.source_id = src.id
+     LEFT JOIN employees e ON e.id = src.created_by
+     LEFT JOIN shipments sh ON sh.id = src.shipment_id
+     GROUP BY src.id, src.name, src.track, src.kind, src.created_at, e.name, e.role, sh.name
      ORDER BY src.id DESC`
   );
   const kindLabel = (k: string) =>
@@ -75,6 +83,9 @@ export default async function IntakePage({
                   </select>
                 </label>
               </div>
+              <div className="sm:max-w-sm">
+                <ShipmentPicker shipments={shipmentOptions} />
+              </div>
               <div>
                 <div className="mb-2 text-sm font-medium text-slate-600">
                   How many of each are there?
@@ -91,35 +102,50 @@ export default async function IntakePage({
       )}
 
       <Card title="Batches">
-        {shipments.length === 0 ? (
+        {batches.length === 0 ? (
           <p className="text-sm text-slate-500">
             No batches yet. {writable ? "Log the first one above." : ""}
           </p>
         ) : (
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th className={thCls}>Batch</th>
-                <th className={thCls}>Type</th>
-                <th className={thCls}>Machines</th>
-                <th className={thCls}>Logged</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shipments.map((s) => (
-                <tr key={s.id} className="border-b border-slate-100 hover:bg-slate-50">
-                  <td className={tdCls}>
-                    <Link href={`/admin/intake/${s.id}`} className="font-medium text-sky-700 hover:underline">
-                      {s.name}
-                    </Link>
-                  </td>
-                  <td className={tdCls}>{kindLabel(s.kind)}</td>
-                  <td className={tdCls}>{s.total}</td>
-                  <td className={`${tdCls} text-xs`}>{fmtDateTime(s.created_at)}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200">
+                  <th className={thCls}>Batch</th>
+                  <th className={thCls}>Shipment</th>
+                  <th className={thCls}>Type</th>
+                  <th className={thCls}>Machines</th>
+                  <th className={thCls}>Created by</th>
+                  <th className={thCls}>Logged</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {batches.map((s) => (
+                  <tr key={s.id} className="border-b border-slate-100 hover:bg-slate-50">
+                    <td className={tdCls}>
+                      <Link href={`/admin/intake/${s.id}`} className="font-medium text-sky-700 hover:underline">
+                        {s.name}
+                      </Link>
+                    </td>
+                    <td className={`${tdCls} text-slate-600`}>{s.shipment ?? <span className="text-slate-300">—</span>}</td>
+                    <td className={tdCls}>{kindLabel(s.kind)}</td>
+                    <td className={tdCls}>{s.total}</td>
+                    <td className={`${tdCls} text-xs`}>
+                      {s.creator ? (
+                        <>
+                          {s.creator}
+                          <span className="text-slate-400"> · {s.creator_role}</span>
+                        </>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
+                    </td>
+                    <td className={`${tdCls} text-xs`}>{fmtDateTime(s.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>
