@@ -30,7 +30,6 @@ export async function POST(req: NextRequest) {
     stationOverride,
     markNew: Boolean(body.markNew),
     confirmNew: Boolean(body.confirmNew),
-    demoteNew: Boolean(body.demoteNew),
   });
 
   return NextResponse.json(result);

@@ -7,6 +7,13 @@ import { IconQr } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
+/** The badge shown next to the signed-in person's name, one per role. */
+const ROLE_BADGE: Record<string, { label: string; cls: string }> = {
+  admin: { label: "Admin", cls: "bg-amber-500/15 text-amber-300" },
+  partner: { label: "Partner", cls: "bg-sky-500/15 text-sky-300" },
+  manager: { label: "Manager", cls: "bg-emerald-500/15 text-emerald-300" },
+};
+
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const me = await requireView();
   return (
@@ -25,14 +32,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {me.role === "partner" && (
-              <span className="rounded-md bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-300">
-                View only
-              </span>
-            )}
-            {me.role === "manager" && (
-              <span className="rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300">
-                Manager
+            {ROLE_BADGE[me.role] && (
+              <span className={`rounded-md px-2 py-1 text-[11px] font-semibold ${ROLE_BADGE[me.role].cls}`}>
+                {ROLE_BADGE[me.role].label}
               </span>
             )}
             <AccountMenu name={me.name} role={me.role} logout={logoutAction} />

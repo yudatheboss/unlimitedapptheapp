@@ -79,8 +79,6 @@ export interface ProcessScanOptions {
   markNew?: boolean;
   /** Fulfiller confirmed a NEW unit really is new-in-box → allow the ship. */
   confirmNew?: boolean;
-  /** Fulfiller says a NEW unit isn't actually new → back to unprocessed refurb. */
-  demoteNew?: boolean;
 }
 
 /**
@@ -249,25 +247,6 @@ export async function processScan(
       };
     }
 
-    // Fulfiller checked a NEW unit and says it is NOT actually new: it was
-    // mislabelled, so send it back to where it started — unprocessed and
-    // refurbished — to be cleaned properly instead of shipped.
-    if (opts.demoteNew) {
-      if (station !== "fulfiller") {
-        return reject("MARK_NEW_BAD", "Only the packer can send a new item back.");
-      }
-      if (unit.state !== "NEW") {
-        return reject("MARK_NEW_BAD", `This item is ${unit.state}, not new — nothing to send back.`);
-      }
-      await c.run("UPDATE units SET state = 'UNPROCESSED', condition = 'REFURBISHED' WHERE serial = ?", [serial]);
-      const msg = `${itemName}: not new — sent back to unprocessed for cleaning.`;
-      await logScan(c, serial, unit.model_number, employee.id, "NEW", "UNPROCESSED", true, msg);
-      return {
-        accepted: true, code: "MOVED", serial, itemName, modelNumber: unit.model_number,
-        fromState: "NEW", toState: "UNPROCESSED", message: msg,
-      };
-    }
-
     // New-in-box stock runs the short track and never gets repaired or cleaned.
     const isNew = unit.condition === "NEW";
 
@@ -330,8 +309,8 @@ export async function processScan(
 
     // Before a NEW unit ships, the packer confirms it really is new-in-box, so
     // a mislabelled machine is never sent to a customer as new. The scanner
-    // shows a "ship as new?" prompt and re-sends with confirmNew on yes, or
-    // demoteNew on no. Not logged — it is a prompt, not a rejection.
+    // shows a "ship as new?" prompt and re-sends with confirmNew on yes; on no
+    // it just dismisses. Not logged — it is a prompt, not a rejection.
     if (target === "FULFILLED" && unit.state === "NEW" && station === "fulfiller" && !opts.confirmNew) {
       return {
         accepted: false,

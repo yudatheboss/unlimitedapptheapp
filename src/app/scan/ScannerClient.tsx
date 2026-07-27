@@ -148,7 +148,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       serial: string,
       asStation?: Station,
       trashReasonOverride?: number,
-      extra?: { markNew?: boolean; confirmNew?: boolean; demoteNew?: boolean }
+      extra?: { markNew?: boolean; confirmNew?: boolean }
     ) => {
       const s = serial.trim();
       if (!s || busy) return;
@@ -162,12 +162,11 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
       // trash without the armed trash-mode UI.
       const useTrash = trashReasonOverride != null || trashMode;
       const useReason = trashReasonOverride != null ? trashReasonOverride : trashReasonId;
-      // Mark-new is armed by its slide; the confirm/demote come straight from
-      // the packer's ship-as-new dialog.
+      // Mark-new is armed by its slide; confirm comes straight from the
+      // packer's ship-as-new dialog.
       const useMarkNew = !!extra?.markNew || (newMode && !useTrash);
       const confirmNew = !!extra?.confirmNew;
-      const demoteNew = !!extra?.demoteNew;
-      const moves = useTrash || useMarkNew || confirmNew || demoteNew;
+      const moves = useTrash || useMarkNew || confirmNew;
 
       if (useTrash && !useReason) {
         setResult({ kind: "bad", title: dict.select_reason, sub: "" });
@@ -224,7 +223,6 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
             stationOverride: scanningAs,
             markNew: useMarkNew,
             confirmNew,
-            demoteNew,
           }),
         });
         const r: ScanResult = await res.json();
