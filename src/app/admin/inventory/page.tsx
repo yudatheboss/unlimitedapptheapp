@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { inventoryCounts } from "@/lib/metrics";
-import { Card, StateBadge, stateLabel, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { inventoryCounts, returnedUnits, returnsSummary } from "@/lib/metrics";
+import { Card, StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
-import { money } from "@/lib/format";
-import { returnIntakeAction } from "../returns/actions";
+import { fmtDateTime, money } from "@/lib/format";
 import InventoryChart from "./InventoryChart";
+import ReturnsArrivals from "./ReturnsArrivals";
 
 export const dynamic = "force-dynamic";
 
@@ -30,14 +30,15 @@ export default async function InventoryPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    track?: string; shipment?: string; msg?: string; error?: string; state?: string;
+    track?: string; shipment?: string; msg?: string; error?: string; state?: string; view?: string;
   }>;
 }) {
   const me = await requireView();
-  const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see counts, never dollar values
-  const { track = "main", shipment, msg, error, state } = await searchParams;
-  const isReturns = track === "returns";
+  const { track = "main", shipment, msg, error, state, view } = await searchParams;
+  // Returns aren't a separate inventory — this is a lens over the same stock,
+  // showing only machines that carry a "came back on" date.
+  const isReturns = view === "returns";
 
   // Clicking a stage tile filters the whole page — headline, chart and table —
   // to that stage, so "what new stock do I hold" is one click, not a new screen.
@@ -115,10 +116,15 @@ export default async function InventoryPage({
   const unpriced = showMoney ? stockRows.filter((r) => r.avgPrice <= 0) : [];
   const chartRows = showMoney ? stockRows.filter((r) => r.avgPrice > 0) : stockRows;
 
+  // The returns lens: the same stock, narrowed to machines carrying a
+  // "came back on" date, plus the ledger of what happened to each of them.
+  const rsum = isReturns ? await returnsSummary() : null;
+  const ledger = isReturns ? await returnedUnits(300) : [];
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <InventoryTabs active={isReturns ? "returns" : "stock"} />
+        <InventoryTabs active="stock" />
         {shipments.length > 0 && (
           <div className="w-52">
             <NavSelect
@@ -133,20 +139,6 @@ export default async function InventoryPage({
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-
-      {isReturns && writable && (
-        <Card title="Add a return">
-          <form action={returnIntakeAction} className="flex flex-wrap items-center gap-3">
-            <input
-              name="serial"
-              placeholder="Scan or type the unit's serial"
-              required
-              className={`${inputCls} max-w-md font-mono`}
-            />
-            <button className={btnCls}>Add to returns</button>
-          </form>
-        </Card>
-      )}
 
       {/* In the building — the number that answers "what do I have" */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -217,7 +209,122 @@ export default async function InventoryPage({
             );
           })}
         </div>
+
+        {/* Returns are the same stock seen through a different lens, so the way
+            in sits with the stage filters rather than in a tab of its own. */}
+        <div className="mt-3">
+          <Link
+            href={isReturns ? href({ view: null }) : href({ view: "returns", state: null })}
+            aria-pressed={isReturns}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition ${
+              isReturns
+                ? "border-amber-500 bg-amber-50 text-amber-900 ring-1 ring-amber-500"
+                : "border-slate-200 text-slate-600 hover:border-slate-400 hover:bg-slate-50"
+            }`}
+          >
+            <span>↩</span>
+            <span className="font-semibold">Returns</span>
+            <span className="text-xs text-slate-500">
+              {isReturns ? "showing — click to go back to all stock" : "machines that came back"}
+            </span>
+          </Link>
+        </div>
       </section>
+
+      {/* The returns lens. Same stock, narrowed to what came back, with the
+          ledger of what has happened to each one since. */}
+      {isReturns && rsum && (
+        <>
+          <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Came in today</div>
+                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.receivedToday}</div>
+              </div>
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Returns in stock</div>
+                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.inStock}</div>
+                {showMoney && <div className="text-xs font-semibold text-emerald-700">{money(rsum.inStockValue)}</div>}
+              </div>
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Sold today</div>
+                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.soldToday}</div>
+              </div>
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Resold, all time</div>
+                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.resoldAllTime}</div>
+                <div className="text-[11px] text-slate-400">of {rsum.totalReturned} returned</div>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Card title="Coming back today, by hour" className="lg:col-span-2">
+              <ReturnsArrivals data={rsum.byHourToday} />
+            </Card>
+            <Card title="Returns processed, by person">
+              {rsum.perPerson.length === 0 ? (
+                <p className="text-sm text-slate-500">Nobody has processed a return yet.</p>
+              ) : (
+                <table className="w-full">
+                  <tbody>
+                    {rsum.perPerson.map((p) => (
+                      <tr key={p.name} className="border-b border-slate-100 last:border-0">
+                        <td className={tdCls}>{p.name}</td>
+                        <td className={`${tdCls} text-right font-bold`}>{p.units}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Card>
+          </div>
+
+          <Card title={`Returns ledger (${ledger.length})`}>
+            {ledger.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                Nothing has come back yet. A machine becomes a return when the returns worker scans
+                it, or when you log a <strong>Returns batch</strong> on{" "}
+                <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">Intake</Link>.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      <th className={thCls}>Serial</th>
+                      <th className={thCls}>Item</th>
+                      <th className={thCls}>Came back</th>
+                      <th className={thCls}>Processed by</th>
+                      <th className={thCls}>Now</th>
+                      <th className={thCls}>Shipped again</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ledger.map((r) => (
+                      <tr key={r.serial} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className={`${tdCls} font-mono text-[11px]`}>{r.serial}</td>
+                        <td className={tdCls}>
+                          <div className="font-medium">{r.item_name ?? r.model_number}</div>
+                          <div className="font-mono text-[10px] text-slate-400">{r.model_number}</div>
+                        </td>
+                        <td className={`${tdCls} whitespace-nowrap text-xs`}>{fmtDateTime(r.returned_at)}</td>
+                        <td className={`${tdCls} text-xs`}>
+                          {r.processed_by ?? <span className="text-amber-700">not yet</span>}
+                        </td>
+                        <td className={tdCls}><StateBadge state={r.state} /></td>
+                        <td className={`${tdCls} whitespace-nowrap text-xs`}>
+                          {r.shipped_at ? fmtDateTime(r.shipped_at) : <span className="text-slate-300">—</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </>
+      )}
 
       {/* Left the building — historical, deliberately quieter */}
       <section>

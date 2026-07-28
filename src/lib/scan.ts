@@ -1,4 +1,5 @@
 import { db, nowIso, type Conn } from "./db";
+import { duration } from "./format";
 import type {
   CatalogModel,
   Employee,
@@ -92,6 +93,14 @@ export interface ProcessScanOptions {
 const SELF_CLEAN_UNDO_MS = 15 * 60 * 1000;
 
 /**
+ * The shortest believable round trip. A machine has to reach the customer, be
+ * unwanted, and travel back — that cannot happen in an afternoon. Anything
+ * scanned back sooner is a mistake (usually a mis-scanned fulfilment), so the
+ * scanner refuses it rather than inventing a return that never happened.
+ */
+const RETURN_MIN_MS = 2 * 24 * 60 * 60 * 1000;
+
+/**
  * True when THIS worker set THIS unit to CLEANED within the undo window and it
  * has not moved since. The unit still being CLEANED means their clean is the
  * last accepted move, so a fresh timestamp on their CLEANED scan is enough.
@@ -178,12 +187,41 @@ export async function processScan(
       return reject("NO_STATION", "No station assigned to this account.");
     }
 
-    // Returns is a separate copy of the flowchart with dedicated people.
+    // Returns are NOT a separate flow. A returned machine re-enters normal
+    // stock and anyone may work it; the returns worker simply has a station
+    // that covers the whole journey, so he never switches modes.
     if (unit.track === "returns" && station !== "returns") {
       return reject("WRONG_TRACK", `This unit is in the RETURNS flow. (${itemName})`);
     }
-    if (unit.track === "main" && station === "returns") {
-      return reject("WRONG_TRACK", `This unit is in the MAIN flow, not returns. (${itemName})`);
+
+    // Receiving a return: the machine shipped, and now it is back in our hands.
+    // Only the returns station can do this, and only after a plausible gap —
+    // a unit cannot ship and come home the same afternoon, so a too-recent
+    // scan is a mistake (or a mis-scanned fulfilment), never a real return.
+    if (unit.state === "FULFILLED" && station === "returns" && !opts.trashMode) {
+      const shipped = await c.get<{ at: string }>(
+        `SELECT MAX(scanned_at) AS at FROM scans
+          WHERE serial = ? AND accepted = 1 AND to_state = 'FULFILLED'`,
+        [serial]
+      );
+      const shippedAt = shipped?.at ? new Date(shipped.at).getTime() : null;
+      if (shippedAt && Date.now() - shippedAt < RETURN_MIN_MS) {
+        return reject(
+          "TOO_SOON",
+          `${itemName} shipped ${duration(Date.now() - shippedAt)} ago — too soon to be a return.`
+        );
+      }
+      const now = nowIso();
+      await c.run(
+        "UPDATE units SET state = 'UNPROCESSED', returned_at = ? WHERE serial = ?",
+        [now, serial]
+      );
+      const msg = `${itemName}: came back — added to unprocessed stock.`;
+      await logScan(c, serial, unit.model_number, employee.id, "FULFILLED", "UNPROCESSED", true, msg);
+      return {
+        accepted: true, code: "MOVED", serial, itemName, modelNumber: unit.model_number,
+        fromState: "FULFILLED", toState: "UNPROCESSED", message: msg,
+      };
     }
 
     // Trash: reason mandatory, only from repair-side states, before cleaning.
@@ -262,7 +300,10 @@ export async function processScan(
     } else if (station === "fulfiller") {
       if (unit.state === "CLEANED" || unit.state === "NEW") target = "FULFILLED";
     } else if (station === "returns") {
-      if (unit.state === "UNPROCESSED") target = isNew ? "NEW" : "REPAIRED";
+      // The returns worker tests AND cleans the same machine, so one scan takes
+      // it all the way to Cleaned rather than stopping at Repaired — otherwise
+      // he would scan the same unit twice for one continuous piece of work.
+      if (unit.state === "UNPROCESSED") target = isNew ? "NEW" : "CLEANED";
       else if (unit.state === "REPAIRED") target = "CLEANED";
       else if (unit.state === "CLEANED" || unit.state === "NEW") target = "FULFILLED";
     }
@@ -375,11 +416,14 @@ export async function createUnits(
   condition: UnitCondition = "REFURBISHED"
 ): Promise<string[]> {
   const conn = await db();
-  const source = await conn.get<{ id: number; track: string }>(
-    "SELECT id, track FROM sources WHERE id = ?",
+  const source = await conn.get<{ id: number; track: string; kind: string }>(
+    "SELECT id, track, kind FROM sources WHERE id = ?",
     [sourceId]
   );
   if (!source) throw new Error("Source not found");
+  // Everything logged under a returns batch is a return: it goes into normal
+  // stock like any other machine, carrying the date it came back.
+  const returnedAt = source.kind === "returns" ? nowIso() : null;
   const serials: string[] = [];
   await conn.tx(async (c) => {
     const countRow = await c.get<{ n: number }>(
@@ -399,9 +443,9 @@ export async function createUnits(
       // Units are in inventory the moment they're created — no separate
       // "add to inventory" step. untested_at anchors the time-to-ship clock.
       await c.run(
-        `INSERT INTO units (serial, model_number, source_id, track, state, condition, untested_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [serial, modelNumber, sourceId, source.track, startStage, condition, nowIso(), nowIso()]
+        `INSERT INTO units (serial, model_number, source_id, track, state, condition, untested_at, returned_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [serial, modelNumber, sourceId, source.track, startStage, condition, nowIso(), returnedAt, nowIso()]
       );
       serials.push(serial);
     }

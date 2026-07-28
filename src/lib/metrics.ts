@@ -1,5 +1,5 @@
 import { db, localDay } from "./db";
-import { dayKey, etDayStart } from "./format";
+import { dayKey, etDayStart, etMinutesOfDay } from "./format";
 import type { Employee, Scan, Station } from "./types";
 
 /** Everything on the dashboard is a view over the scans table. */
@@ -713,6 +713,113 @@ export async function valueProducedByPerson(start?: string, end?: string): Promi
     per.set(r.employee_id, row);
   }
   return [...per.values()].sort((a, b) => b.total - a.total);
+}
+
+/* ----------------------------------------------------------- returns --- */
+
+export interface ReturnedUnit {
+  serial: string;
+  model_number: string;
+  item_name: string | null;
+  state: string;
+  condition: string;
+  returned_at: string;
+  processed_by: string | null;
+  processed_at: string | null;
+  shipped_at: string | null;
+  avg_price: number | null;
+}
+
+/**
+ * The returns ledger: every machine that has come back, newest first.
+ *
+ * A return is not a separate kind of stock — it is an ordinary unit carrying
+ * the date it came home. So this is a plain read over `units`, joined to the
+ * scans that say who moved it on afterwards and whether it went out again.
+ */
+export async function returnedUnits(limit = 500): Promise<ReturnedUnit[]> {
+  const conn = await db();
+  return conn.all<ReturnedUnit>(
+    `SELECT u.serial, u.model_number, c.item_name, u.state, u.condition,
+            u.returned_at, c.avg_price,
+            (SELECT e.name FROM scans s JOIN employees e ON e.id = s.employee_id
+              WHERE s.serial = u.serial AND s.accepted = 1
+                AND s.scanned_at > u.returned_at
+                AND s.to_state IN ('REPAIRED','CLEANED','NEW')
+              ORDER BY s.scanned_at LIMIT 1) AS processed_by,
+            (SELECT MIN(s.scanned_at) FROM scans s
+              WHERE s.serial = u.serial AND s.accepted = 1
+                AND s.scanned_at > u.returned_at
+                AND s.to_state IN ('REPAIRED','CLEANED','NEW')) AS processed_at,
+            (SELECT MAX(s.scanned_at) FROM scans s
+              WHERE s.serial = u.serial AND s.accepted = 1
+                AND s.scanned_at > u.returned_at AND s.to_state = 'FULFILLED') AS shipped_at
+       FROM units u
+       LEFT JOIN catalog c ON c.model_number = u.model_number
+      WHERE u.returned_at IS NOT NULL
+      ORDER BY u.returned_at DESC
+      LIMIT ${Math.max(1, Math.floor(limit))}`
+  );
+}
+
+export interface ReturnsSummary {
+  receivedToday: number;
+  inStock: number;
+  inStockValue: number;
+  soldToday: number;
+  resoldAllTime: number;
+  totalReturned: number;
+  /** Units received per hour today, for the arrival graph. */
+  byHourToday: { label: string; units: number }[];
+  /** Who processed returned machines, and how many. */
+  perPerson: { name: string; units: number }[];
+}
+
+/** The numbers behind the returns view — all derived from `returned_at`. */
+export async function returnsSummary(): Promise<ReturnsSummary> {
+  const rows = await returnedUnits(5000);
+  const dayStart = etDayStart(new Date(), 0).getTime();
+  const isToday = (iso: string | null) => !!iso && new Date(iso).getTime() >= dayStart;
+
+  const inBuilding = (s: string) => s === "UNPROCESSED" || s === "REPAIRED" || s === "CLEANED" || s === "NEW";
+  const summary: ReturnsSummary = {
+    receivedToday: rows.filter((r) => isToday(r.returned_at)).length,
+    inStock: rows.filter((r) => inBuilding(r.state)).length,
+    inStockValue: rows.filter((r) => inBuilding(r.state)).reduce((a, r) => a + Number(r.avg_price ?? 0), 0),
+    soldToday: rows.filter((r) => isToday(r.shipped_at)).length,
+    resoldAllTime: rows.filter((r) => r.shipped_at).length,
+    totalReturned: rows.length,
+    byHourToday: [],
+    perPerson: [],
+  };
+
+  // Arrivals by hour, East Coast — "ten came in over three hours".
+  const hours = new Map<number, number>();
+  for (const r of rows) {
+    if (!isToday(r.returned_at)) continue;
+    const h = Math.floor(etMinutesOfDay(r.returned_at) / 60);
+    hours.set(h, (hours.get(h) ?? 0) + 1);
+  }
+  if (hours.size) {
+    const lo = Math.min(...hours.keys());
+    const hi = Math.max(...hours.keys());
+    for (let h = lo; h <= hi; h++) {
+      const ampm = h >= 12 ? "PM" : "AM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      summary.byHourToday.push({ label: `${h12}${ampm}`, units: hours.get(h) ?? 0 });
+    }
+  }
+
+  const per = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.processed_by) continue;
+    per.set(r.processed_by, (per.get(r.processed_by) ?? 0) + 1);
+  }
+  summary.perPerson = [...per.entries()]
+    .map(([name, units]) => ({ name, units }))
+    .sort((a, b) => b.units - a.units);
+
+  return summary;
 }
 
 /* ------------------------------------------------- platform costs (net) --- */

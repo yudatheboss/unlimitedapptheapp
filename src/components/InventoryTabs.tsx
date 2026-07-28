@@ -1,11 +1,15 @@
 import Link from "next/link";
 
-type Tab = "stock" | "intake" | "returns";
+type Tab = "stock" | "intake";
 
+/**
+ * Returns deliberately have no tab. A returned machine is ordinary stock that
+ * happens to carry the date it came back, so it lives in Stock with everything
+ * else — reachable through the Returns tile there, not a separate place.
+ */
 const TABS: { key: Tab; href: string; label: string }[] = [
   { key: "stock", href: "/admin/inventory", label: "Stock" },
   { key: "intake", href: "/admin/intake", label: "Intake" },
-  { key: "returns", href: "/admin/inventory?track=returns", label: "Returns" },
 ];
 
 /** Everything physical in the warehouse lives under one tab. */

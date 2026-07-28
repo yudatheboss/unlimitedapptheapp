@@ -79,7 +79,10 @@ export async function createShipmentAction(formData: FormData) {
   const me = await requireInventoryWrite();
   const name = String(formData.get("name") ?? "").trim();
   const kind = sourceKind(formData);
-  const track = kind === "returns" ? "returns" : "main";
+  // Returns are no longer a parallel rail: a returns batch lands in normal
+  // stock and its units simply carry the date they came back (createUnits
+  // stamps that from the batch kind). Everything is one inventory.
+  const track = "main";
   if (!name) redirect("/admin/intake?error=" + encodeURIComponent("Give the batch a name."));
 
   const picked = quantities(formData);

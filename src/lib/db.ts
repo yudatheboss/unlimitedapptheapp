@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 22;
+const SCHEMA_VERSION = 23;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -131,6 +131,10 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       sold_price DOUBLE PRECISION,
       condition TEXT NOT NULL DEFAULT 'REFURBISHED'
         CHECK (condition IN ('REFURBISHED','NEW')),
+      /* When this machine came back from a customer. NULL = never returned.
+         A returned unit lives in normal stock like any other; this is only a
+         label so the returns view can report on it. */
+      returned_at TEXT,
       created_at TEXT NOT NULL`),
     t("scans", `
       __ID__,
@@ -451,6 +455,16 @@ async function migrate(c: Conn) {
     } catch {
       // column already exists — nothing to do
     }
+  }
+
+  // v23: returns are ordinary units carrying one extra fact — when they came
+  // back. Not a separate track, not a separate inventory: a returned machine
+  // sits in normal stock and anyone may work it. The stamp only exists so the
+  // returns view can answer "what came in, who processed it, did it resell".
+  try {
+    await c.run("ALTER TABLE units ADD COLUMN returned_at TEXT");
+  } catch {
+    // column already exists — nothing to do
   }
 }
 

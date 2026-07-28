@@ -235,7 +235,9 @@ export type ScanResultCode =
   /** Fulfiller scanned a NEW unit — confirm it's new-in-box before shipping. */
   | "CONFIRM_NEW"
   /** A mark-new / not-new action couldn't apply (wrong station or state). */
-  | "MARK_NEW_BAD";
+  | "MARK_NEW_BAD"
+  /** A unit was scanned back as a return implausibly soon after it shipped. */
+  | "TOO_SOON";
 
 export interface ScanResult {
   accepted: boolean;
