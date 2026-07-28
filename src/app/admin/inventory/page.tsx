@@ -26,21 +26,17 @@ const BLURB: Record<string, string> = {
   TRASH: "written off",
 };
 
-/** How many models the chart shows before you ask for the rest. */
-const CHART_TOP_N = 12;
-
 export default async function InventoryPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    track?: string; source?: string; msg?: string; error?: string;
-    state?: string; measure?: string; all?: string;
+    track?: string; source?: string; msg?: string; error?: string; state?: string;
   }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see counts, never dollar values
-  const { track = "main", source, msg, error, state, measure, all } = await searchParams;
+  const { track = "main", source, msg, error, state } = await searchParams;
   const isReturns = track === "returns";
 
   // Clicking a stage tile filters the whole page — headline, chart and table —
@@ -49,10 +45,11 @@ export default async function InventoryPage({
     ? (state as (typeof IN_BUILDING)[number])
     : null;
   const activeStates: readonly string[] = stageFilter ? [stageFilter] : IN_BUILDING;
-  // Money is the default lens — it answers "where is my capital sitting" —
-  // but both numbers are always printed, so the toggle only re-sizes the bars.
-  const byValue = showMoney && measure !== "qty";
-  const showAll = all === "1";
+  // One lens, not two. A bar's length can only honestly encode one number, so
+  // it encodes value — the "where is my capital" question — and every row
+  // prints its unit count alongside. Managers see no money, so they get
+  // quantity-sized bars instead.
+  const byValue = showMoney;
 
   const conn = await db();
   const sources = await conn.all<{ id: number; name: string; track: string }>(
@@ -93,23 +90,26 @@ export default async function InventoryPage({
     valueByState[st] = rows.reduce((a, r) => a + (r.counts[st] ?? 0) * r.avgPrice, 0);
   }
 
-  // Filter links keep whatever else is set (batch, measure, expanded).
+  // Filter links keep whatever else is set (batch, stage).
   const href = (over: Record<string, string | null>) => {
     const p = new URLSearchParams();
     const base: Record<string, string | null> = {
       track: track === "main" ? null : track,
       source: source ?? null,
       state: stageFilter,
-      measure: byValue ? null : "qty",
-      all: showAll ? "1" : null,
       ...over,
     };
     for (const [k, v] of Object.entries(base)) if (v) p.set(k, v);
     const q = p.toString();
     return `/admin/inventory${q ? `?${q}` : ""}`;
   };
-  const chartRows = showAll ? stockRows : stockRows.slice(0, CHART_TOP_N);
-  const hidden = stockRows.length - chartRows.length;
+
+  // Stock with no price would draw a zero-length bar and read as "we have none
+  // of these" — which is the opposite of the truth. Those models are pulled out
+  // of the chart and called out as an action instead: they are real machines
+  // whose worth nobody can see until a price is set.
+  const unpriced = showMoney ? stockRows.filter((r) => r.avgPrice <= 0) : [];
+  const chartRows = showMoney ? stockRows.filter((r) => r.avgPrice > 0) : stockRows;
 
   return (
     <div className="flex flex-col gap-6">
@@ -224,51 +224,28 @@ export default async function InventoryPage({
 
       {stockRows.length > 0 && (
         <Card title={stageFilter ? `${stateLabel(stageFilter)}, by model` : "In the building, by model"}>
-          <div className="-mt-1 mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-slate-500">
-              {showAll ? `All ${stockRows.length} models` : `Top ${chartRows.length} of ${stockRows.length} models`}
-              {" · "}bars sized by <span className="font-semibold text-slate-700">{byValue ? "value" : "quantity"}</span>
-              {showMoney && " · each row shows both"}
-            </p>
-            <div className="flex items-center gap-1 text-xs">
-              {showMoney && (
-                <>
-                  <Link
-                    href={href({ measure: null })}
-                    className={`rounded-lg px-2.5 py-1 font-medium ${byValue ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-600"}`}
-                  >
-                    Value
-                  </Link>
-                  <Link
-                    href={href({ measure: "qty" })}
-                    className={`rounded-lg px-2.5 py-1 font-medium ${!byValue ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-600"}`}
-                  >
-                    Quantity
-                  </Link>
-                </>
-              )}
-              {hidden > 0 && (
-                <Link href={href({ all: "1" })} className="ml-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-medium text-sky-700">
-                  Show all {stockRows.length}
-                </Link>
-              )}
-              {showAll && stockRows.length > CHART_TOP_N && (
-                <Link href={href({ all: null })} className="ml-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-medium text-sky-700">
-                  Show top {CHART_TOP_N}
-                </Link>
-              )}
-            </div>
-          </div>
+          <p className="-mt-1 mb-3 text-xs text-slate-500">
+            {chartRows.length} model{chartRows.length === 1 ? "" : "s"}, biggest first
+            {showMoney && " · bar length is value, unit count is on every row"}
+          </p>
           <InventoryChart
             rows={chartRows.map((r) => ({ itemName: r.itemName, model: r.model, counts: r.counts, avgPrice: r.avgPrice }))}
             states={activeStates}
             measure={byValue ? "value" : "qty"}
             showMoney={showMoney}
           />
-          {hidden > 0 && (
-            <p className="mt-2 text-center text-xs text-slate-400">
-              {hidden} smaller model{hidden === 1 ? "" : "s"} not shown — all {stockRows.length} are in the table below.
-            </p>
+          {unpriced.length > 0 && (
+            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <span className="font-semibold">
+                {unpriced.reduce((a, r) => a + r.inBuilding, 0)} machines have no price set
+              </span>{" "}
+              — so they count as $0 and can&apos;t appear in the chart above:{" "}
+              {unpriced.map((r) => `${r.itemName} (${r.inBuilding})`).join(", ")}.{" "}
+              <Link href="/admin/catalog" className="font-medium underline">
+                Set their prices
+              </Link>{" "}
+              and they&apos;ll show up with everything else.
+            </div>
           )}
         </Card>
       )}
