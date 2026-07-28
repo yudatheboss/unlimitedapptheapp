@@ -30,13 +30,13 @@ export default async function InventoryPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    track?: string; source?: string; msg?: string; error?: string; state?: string;
+    track?: string; shipment?: string; msg?: string; error?: string; state?: string;
   }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see counts, never dollar values
-  const { track = "main", source, msg, error, state } = await searchParams;
+  const { track = "main", shipment, msg, error, state } = await searchParams;
   const isReturns = track === "returns";
 
   // Clicking a stage tile filters the whole page — headline, chart and table —
@@ -52,11 +52,15 @@ export default async function InventoryPage({
   const byValue = showMoney;
 
   const conn = await db();
-  const sources = await conn.all<{ id: number; name: string; track: string }>(
-    "SELECT id, name, track FROM sources ORDER BY id DESC"
+  // Batches are logged many times a day off random shelves, so filtering by one
+  // is noise. Shipments — the group a batch rolls up under — are the unit that
+  // actually means something, so that is the only filter offered, and only once
+  // some exist.
+  const shipments = await conn.all<{ id: number; name: string }>(
+    "SELECT id, name FROM shipments ORDER BY name"
   );
-  const sourceId = source ? Number(source) : undefined;
-  const rows = await inventoryCounts(track, sourceId);
+  const shipmentId = shipment ? Number(shipment) : undefined;
+  const rows = await inventoryCounts(track, undefined, shipmentId);
 
   const totals: Record<string, number> = {};
   for (const st of [...IN_BUILDING, ...LEFT_BUILDING]) totals[st] = 0;
@@ -95,7 +99,7 @@ export default async function InventoryPage({
     const p = new URLSearchParams();
     const base: Record<string, string | null> = {
       track: track === "main" ? null : track,
-      source: source ?? null,
+      shipment: shipment ?? null,
       state: stageFilter,
       ...over,
     };
@@ -115,16 +119,16 @@ export default async function InventoryPage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <InventoryTabs active={isReturns ? "returns" : "stock"} />
-        <div className="w-52">
-          <NavSelect
-            param="source"
-            value={source ?? ""}
-            allLabel="All batches"
-            options={sources
-              .filter((s) => (isReturns ? s.track === "returns" : s.track === "main"))
-              .map((s) => ({ value: String(s.id), label: s.name }))}
-          />
-        </div>
+        {shipments.length > 0 && (
+          <div className="w-52">
+            <NavSelect
+              param="shipment"
+              value={shipment ?? ""}
+              allLabel="All shipments"
+              options={shipments.map((s) => ({ value: String(s.id), label: s.name }))}
+            />
+          </div>
+        )}
       </div>
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
@@ -167,9 +171,31 @@ export default async function InventoryPage({
             </div>
           )}
         </div>
-        {/* Each tile is a filter. Clicking one narrows the whole page to that
-            stage; clicking the active one clears it. */}
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {/* Each tile is a filter, and "All stages" is one of them. Making the
+            way back a tile in the same row — rather than a button that only
+            appears once you have filtered — means the full set of choices is
+            always visible and you return by clicking where you clicked out. */}
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <Link
+            href={href({ state: null })}
+            aria-pressed={!stageFilter}
+            className={`rounded-xl border p-3 transition ${
+              !stageFilter
+                ? "border-slate-900 bg-slate-900/[0.04] ring-1 ring-slate-900"
+                : "border-slate-200 hover:border-slate-400 hover:bg-slate-50"
+            }`}
+          >
+            <span className="inline-flex items-center rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
+              All stages
+            </span>
+            <div className="mt-1 text-2xl font-bold">{inBuildingTotal}</div>
+            <div className="text-[11px] text-slate-400">everything in the building</div>
+            {showMoney && (
+              <div className="mt-1 text-xs font-semibold text-emerald-700">
+                {money(IN_BUILDING.reduce((a, st) => a + valueByState[st], 0))}
+              </div>
+            )}
+          </Link>
           {IN_BUILDING.map((st) => {
             const on = stageFilter === st;
             return (
@@ -191,14 +217,6 @@ export default async function InventoryPage({
             );
           })}
         </div>
-        {stageFilter && (
-          <div className="mt-3 text-xs text-slate-500">
-            Showing <span className="font-semibold text-slate-700">{stateLabel(stageFilter)}</span> only ·{" "}
-            <Link href={href({ state: null })} className="font-medium text-sky-700 hover:underline">
-              show all stages
-            </Link>
-          </div>
-        )}
       </section>
 
       {/* Left the building — historical, deliberately quieter */}

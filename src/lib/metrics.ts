@@ -620,11 +620,17 @@ export async function hourlySeriesToday() {
 }
 
 /** Inventory counts: state x model, optionally filtered. */
-export async function inventoryCounts(track?: string, sourceId?: number) {
+export async function inventoryCounts(track?: string, sourceId?: number, shipmentId?: number) {
   const where: string[] = [];
   const params: (string | number)[] = [];
   if (track) { where.push("u.track = ?"); params.push(track); }
   if (sourceId) { where.push("u.source_id = ?"); params.push(sourceId); }
+  // A shipment is a group of batches, so filtering by one means "every unit
+  // that came in under any of its batches".
+  if (shipmentId) {
+    where.push("u.source_id IN (SELECT id FROM sources WHERE shipment_id = ?)");
+    params.push(shipmentId);
+  }
   const conn = await db();
   // One row per model. New-in-box isn't split onto its own line — the New
   // state is already a column, and a unit's condition is fully determined by
