@@ -42,14 +42,24 @@ Two paths, and the difference is everything:
 - **`POST /api/scan`** — the real move. Writes a `scans` row and updates the
   unit's `state`. All state-machine logic is in `src/lib/scan.ts`.
 - **`POST /api/verify`** — **read-only, zero writes.** Just reports where a unit
-  is. Used by "verify-only" mode. Admins open the scanner in verify-only by
-  default (`verifyOnly = useState(isAdmin)`), so a look never moves a machine.
-  This was added after an admin scan accidentally advanced a unit.
+  is. This is the **only** scanner path admins and managers get: their scanner is
+  **verify-only and locked** (no toggle to a moving mode), and `/api/scan`
+  rejects admin/manager server-side. **Only workers move machines.** (Earlier an
+  admin toggle could switch into move mode; it was removed after it let new-in-box
+  units get knocked back and re-cleaned.)
 
 **A worker's `station` decides what a scan does.** A scan never asks "what
 next?" — the worker's role fixes the transition, and any illegal move is refused
 with a message. This is the rulebook (§3). Workers only ever see the scanner;
 they cannot reach `/admin`.
+
+**Four account types.** `worker` (scanner only, the one role that *moves*),
+`manager` (floor ops + verify-only scanner, **no money anywhere** — Finance
+hidden/blocked, all dollar figures stripped; can do inventory writes), `partner`
+(view-only, money included), `admin` (everything; verify-only scanner). Guards:
+`requireView` (admin/partner/manager), `requireInventoryWrite` (admin/manager),
+`requireFinanceView` + `canSeeFinance` (admin/partner). Role shows as a badge by
+the name (top-right).
 
 **Nothing can be undone.** There is no reverse-scan, no unit delete, no batch
 delete in the UI. A wrong scan or a wrong intake is permanent without direct
@@ -100,21 +110,30 @@ every guardrail sits.
 
 ## 4. Features, screen by screen
 
-Top nav: **Dashboard · Inventory · Clients · Team · Finance**. Account menu:
-**Scans · Settings**.
+Top nav: **Dashboard · Inventory · Clients · Team · Finance** (**managers don't
+see Finance**). Account menu: **Scans · Settings** (admin) **· Scanner**
+(admin/manager) — plus a role badge by the name.
 
 - **Dashboard** (`/admin`) — throughput charts, loss tiles, quick links.
 - **Inventory** (`/admin/inventory`) — sub-tabs **Stock / Intake / Returns**.
-  - *Stock* — live unit list by model/state; shows **UPC** (reference only).
+  - *Stock* — live unit list by model/state; shows **UPC** (reference only) and
+    **inventory value on hand** (per stage + per model; hidden from managers).
   - *Intake* — create a batch → generates serials + units → print labels.
-    **No quantity cap:** typing `99999` makes 99,999 permanent units.
+    **Type defaults to "Existing stock"** (trucks are the exception). Each batch
+    records **who created it** (name · role) and an optional **shipment** it rolls
+    up under (`shipments` table). **No quantity cap:** typing `99999` makes 99,999
+    permanent units. Opening a batch is **view-only** — no add-units/re-select
+    form; it shows shipment, creator, sticker history, and machine breakdown.
   - *Returns* — log a returned machine; re-enters the flow, reverses its sale.
 - **Clients** (`/admin/clients`) — buyers; bulk-sell units to a buyer.
 - **Team** (`/admin/employees`, `/[id]`) — workers, stations, and pay. Each
-  worker has an **hourly wage** and a **per-machine bonus** (one worker is paid
-  per machine, not hourly). **Wages read backwards**: set a wage today and it
-  values all of that worker's past work retroactively. Per-worker timeline &
-  pace charts already exist here — don't rebuild them.
+  worker has an **hourly wage** and a **per-machine bonus**. **Wages read
+  backwards**: set a wage today and it values all past work retroactively.
+  **"Value produced" = machines fixed or cleaned only** (refurb business —
+  shipping and new-in-box don't count); a **"Value produced by person" graph**
+  (fix+clean, Today/7d/30d/All toggle, names click through) sits at the bottom,
+  tying out to each person's page. The per-person scan timeline is
+  **colour-coded by job**. Money on this page is hidden from managers.
 - **Finance** (`/admin/finance`) — one page, one ledger:
   Revenue (shipped + clients − returns) − platform fees (Amazon/eBay %, set
   inline) − shipping (per-model averages) − payroll − expenses = profit, each
@@ -153,15 +172,18 @@ double-flashes to recalibrate to the gaps.
 
 ## 6. Current state (production)
 
-    catalog        64 models    (no standing prices — priced per-day in Finance)
-    employees       6           admin "Yehuda67" + 5 workers
+Snapshot (grows daily — check the DB for live figures):
+
+    catalog       ~72 models   (channel prices Amazon/eBay/Single; per-day timeline)
+    employees       8           admin "Yehuda67" · manager "Jason" · workers
                                 cleaners: brenda, Iris, Magaly(+fulfiller)
                                 testers:  Domingo, jancinto
     buyers          1
     trash reasons   3
-    units         142           ENV120 ×100 · ECP3220 ×18 · CAM51025MB ×14 · EC9255M ×10
-    scans          62
-    print runs      9
+    units         ~900
+    scans         ~500
+    print runs     ~39
+    sources        ~35 batches  (now stamped with creator + optional shipment)
 
 No demo/test data in production; everything built with was deleted after. Wages
 are still $0 — set them in Team when ready (they apply retroactively).
@@ -176,19 +198,21 @@ are still $0 — set them in Team when ready (they apply retroactively).
 - **No undo** — see §2. Largest gap.
 - **Intake has no quantity cap.**
 - **Partners can write to scan/print logs** despite being documented view-only.
-- **Known-soft numbers** — "value produced" per employee counts the full sale
-  price at each stage (one $200 machine can read as $600); "machines handled"
-  counts scans, not machines; one scan in a day reads as zero hours.
+- **Known-soft numbers** — "machines handled" counts scans, not machines; one
+  scan in a day reads as zero hours (so a verify-only manager shows 0 hours).
+  *(Resolved this session: "value produced" no longer counts the full sale price
+  at every stage — it now counts only machines fixed or cleaned.)*
 
 ---
 
 ## 8. Backups & docs
 
 **Three copies.** DB dump → Supabase Storage `backups` bucket, daily 6pm ET.
-Local DB dump → `~/UnlimitedAppBackups` every 4h *once enabled*. Code bundle →
-`~/UnlimitedAppBackups/unlimitedapp-code.bundle`, manual.
+Local DB dump → `~/UnlimitedAppBackups` every 4h — **now enabled** (launchd job
+`com.unlimitedapp.backup` loaded; check `launchctl list | grep unlimitedapp`).
+Code bundle → `~/UnlimitedAppBackups/unlimitedapp-code.bundle`, manual.
 
-Enable local backups (do this):
+Re-enable local backups if ever unloaded:
 ```bash
 cp scripts/com.unlimitedapp.backup.plist ~/Library/LaunchAgents/
 launchctl load ~/Library/LaunchAgents/com.unlimitedapp.backup.plist

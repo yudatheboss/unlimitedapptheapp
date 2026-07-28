@@ -43,19 +43,27 @@ a sale at 6pm files under that day rather than the next one.
 
 ### Tables
 
+Current schema version: **22** (stored in `settings.schema_version`; bumped
+whenever `migrate()` gains a step — see §6).
+
 | Table | What it holds |
 |---|---|
-| `employees` | name, email, phone, username, password hash, role, station, language, hourly_wage, active |
-| `catalog` | model_number (PK), item_name, avg_price |
-| `sources` | shipments and returns batches — name, track, created_at |
-| `units` | one row per physical machine: serial (PK), model_number, source_id, track, state, buyer_id, untested_at |
-| `scans` | **the heart of the system** — one row per scan, never mutated |
+| `employees` | name, email, phone, username, password hash, **role** (admin/partner/manager/worker), station, **stations** (comma list), language, hourly_wage, **per_machine**, active |
+| `catalog` | model_number (PK), item_name, **avg_price** (refurb price), **price_new**, **price_amazon**, **price_ebay**, **price_single**, **price_channel** (which of the three is live), **ship_avg** (avg shipping cost/unit), **upc** |
+| `catalog_prices` | the **price timeline** — a model's sale price *as of* a given day, so history never rewrites (see §10 "Setting what things sold for") |
+| `sources` | batches — name, track, **kind** (shipment/existing/returns), created_at, **created_by** (employee id), **shipment_id** (optional group) |
+| `shipments` | optional grouping over batches: id, name, created_by, created_at. Several batches can roll up under one shipment |
+| `units` | one row per physical machine: serial (PK), model_number, source_id, track, **state**, **condition** (REFURBISHED/NEW), buyer_id, **sold_price** (what it actually sold for, stamped at fulfilment), untested_at |
+| `scans` | **the heart of the system** — one row per scan, accepted *and* rejected, never mutated |
+| `print_runs` | every sticker run: batch, model, format, count, first/last serial, who, when (for reprints) |
 | `trash_reasons` | the editable reason list |
 | `buyers` | **this is the Clients table** — the internal name stayed `buyers` |
-| `bulk_moves` | client sales: buyer_id, model, quantity, sale_price, performed_at |
+| `bulk_moves` | client sales: buyer_id, model, quantity, sale_price, performed_at, performed_by |
+| `returns` | returned machines: serial, refund, who tested/cleaned/packed it, returned_at |
 | `expenses` | description, category, amount, date, entered_by |
+| `password_resets` | one-time reset tokens (hashed), expiry |
 | `sessions` | login sessions |
-| `settings` | key/value (demo seed flag) |
+| `settings` | key/value (schema_version, platform fee %, demo seed flag) |
 
 ---
 
@@ -91,25 +99,52 @@ Supabase SQL Editor.
 
 ## 4. Roles — who sees what
 
-| Role | Sees | Can change |
-|---|---|---|
-| **Admin** | Everything | Everything |
-| **Partner** | Everything an admin sees — dashboard, money, inventory, clients, employee performance | **Nothing.** View only |
-| **Worker** | **Only the scanner.** No money, no dashboard, no other employees | Only their own scans |
+There are **four** account types. Pick one when you add or edit a person on Team.
+
+| Role | Sees | Can change | Scanner |
+|---|---|---|---|
+| **Admin** | Everything, including all money and finances | Everything | **Verify-only** (reads position, never moves) |
+| **Partner** | Everything an admin sees — dashboard, money, inventory, clients, employee performance | **Nothing.** View only | No scanner |
+| **Manager** | The whole floor — dashboard, inventory (counts), batches, scanning, QR labels, team roster. **No money or financials of any kind** | Inventory operations: create batches, add units, print QR labels. **No financial changes** | **Verify-only** (reads position, never moves) |
+| **Worker** | **Only the scanner.** No money, no dashboard, no other employees | Only their own scans | **Moves machines** — this is the production role |
+
+Each signed-in person's role shows as a small **badge next to their name**
+(top-right): Admin (amber), Partner (blue), Manager (green).
+
+**The Manager role — the important distinction: no money, ever.** A manager runs
+operations but never sees a single dollar figure. Every page that shows money is
+gated on `canSeeFinance()` (true only for admin and partner): the Finance tab is
+hidden and the route redirects them out (`requireFinanceView()`); wages, pay,
+"value produced," sale prices, inventory value, client revenue, losses in $, and
+catalog prices are all removed from their view. They still see the operational
+side of each page — unit counts, who did what, what shipped — just no money.
+Managers *can* do inventory work (create batches, add units, print labels) via
+`requireInventoryWrite()` (admin + manager); financial writes stay admin-only.
+
+**Scanning — only workers move machines.** Admin and manager scanners are
+**verify-only and locked**: scanning reads a unit's position and status and moves
+nothing. There is no toggle to switch them into a moving mode. This is enforced
+in two places: the UI has no move mode for them, and the server rejects any move
+from an admin or manager at `/api/scan` (they read via `/api/verify` instead).
+If an admin genuinely needs to move a unit, correct it from the data/back end —
+the scanner is for looking, not production. Workers are unaffected and move
+machines exactly as before.
 
 **How worker lockout is enforced (verified):** logging in as a worker redirects
 to `/scan`. Typing `/admin` manually redirects back to `/scan` — every admin page
-calls `requireView()`, which only admits admins and partners. Their screen shows:
-their name, their station, the camera, a type-in box, trash mode (testers and
-returns only), recent scans, and Log out. Nothing else exists for them.
+calls `requireView()`, which admits admins, partners **and managers** (managers
+then have money hidden per above). A worker's screen shows: their name, their
+station, the camera, a type-in box, trash mode (testers and returns only), recent
+scans, and Log out. Nothing else exists for them.
 
-**How partner read-only is enforced:** every one of the ~17 server actions that
-writes data calls `requireAdmin()`. A partner cannot mutate anything even by
-crafting a request by hand — the buttons being hidden is cosmetic; the server
-guard is the real protection. Partners also can't reach the scanner.
+**How partner read-only is enforced:** every server action that writes data calls
+`requireAdmin()` (financial/config writes) or `requireInventoryWrite()` (batch
+intake, admin + manager). A partner cannot mutate anything even by crafting a
+request by hand — hidden buttons are cosmetic; the server guard is the real
+protection. Partners also can't reach the scanner.
 
 **Stations** (tester / cleaner / fulfiller / returns) apply **only to workers**.
-The station picker disappears when you choose Admin or Partner.
+The station picker disappears for Admin, Partner and Manager.
 
 **Safety net:** the system refuses to demote or deactivate the **last active
 admin**, so nobody can lock everyone out.
@@ -260,16 +295,32 @@ backfilling hundreds of units.
 
 There are **two different prices**, and this trips people up:
 
-1. **Customer price** — `catalog.avg_price`. Used when a machine is scanned
-   **Fulfilled** (shipped to an end customer).
+1. **Customer price** — the model's live catalog price. Used when a machine is
+   scanned **Fulfilled** (shipped to an end customer). Each model can carry three
+   channel prices — **Amazon, eBay, and Single** — and a **channel switch**
+   (`price_channel`) that says which one is live. The live price feeds the sale;
+   `avg_price` holds the currently-selected value so older reports keep working.
 2. **Client price** — `bulk_moves.sale_price`. Set **per move** on the Clients
    page. Wholesale/consignment clients pay different amounts, so this overrides
    the catalog price for those units.
 
-**Revenue = customer fulfilments (catalog price) + client moves (client price).**
-This is what the Dashboard hero, the sales chart, and the Finance tab all show.
-The Finance tab additionally splits it into "Shipped to customers" vs "Sold to
-clients" so you can see the two streams separately.
+**Platform fees and shipping (net vs gross).** A sale's *gross* is the sale
+price. Two costs come off it to reach *net*:
+- **Platform fee** — a percentage the marketplace keeps, set in Finance
+  (`fee_pct_amazon`, `fee_pct_ebay` in settings). The fee follows each model's
+  channel switch: Amazon-channel models lose the Amazon %, eBay-channel models
+  the eBay %, Single-price models carry no platform fee.
+- **Shipping** — each model's flat **average shipping cost per unit**
+  (`ship_avg`), set on the Catalog tab.
+
+Both are **reporting math only** — nothing is stamped onto the sale — and both
+**read backwards**: change a percentage or a shipping average and every past
+period recomputes. Client bulk moves are direct deals: no platform, no fee.
+
+**Revenue (gross) = customer fulfilments (channel price) + client moves (client
+price).** Net of platform costs = gross − platform fees − shipping. This is what
+the Dashboard hero, the sales line, and the Finance ledger show, split into
+"Shipped to customers" vs "Sold to clients" so you see the two streams.
 
 When you move units to a client you set: **client, model, quantity, price per
 unit, and the date**. The price pre-fills from the catalog average and is
@@ -283,16 +334,28 @@ breakdown, and clicking a category filters the expense list.
 
 **Hours worked** = first scan of the day → last scan of the day. There is no
 separate time clock; the scans *are* the timesheet. ⚠️ **Anyone who never scans
-(e.g. an office/account manager) will show zero hours** — an open item, see §12.
+(e.g. a manager, whose scanner is verify-only) will show zero hours** — see §12.
 
-**Employee profit** = (units scanned × that model's price) − (hourly wage × hours).
+**Employee value is refurbishing work only.** This is a cleaning/refurbishing
+business, so a person's *value produced* is the retail worth of the machines they
+**fixed (Repaired) or cleaned (Cleaned)** — nothing else. Shipping a unit
+(Fulfilled) or marking one new-in-box (New) moves it forward but adds no
+refurbishing value, so neither counts toward what they produced. The same unit
+can credit a tester and a cleaner both (value added at each station).
+
+**Employee profit** = (value of what they fixed or cleaned) − (hourly wage ×
+hours + per-machine bonus). Their own page and the Team roster's "produced − pay"
+column both use this same definition, so the numbers always agree. (Note: the
+per-machine *bonus* still counts every forward move a piece-rate worker makes;
+only the *value* metric is fix+clean.)
 
 ---
 
 ## 10. Day-to-day operations
 
-- **Hire:** Team → + Add employee. Pick Worker (then a station), Partner (view
-  only), or Admin. **Fire:** open them, untick Active — their login dies immediately.
+- **Hire:** Team → + Add employee. Pick Worker (then a station), Manager (floor
+  ops, no finances), Partner (view only), or Admin. **Fire:** open them, untick
+  Active — their login dies immediately.
 - **Truck arrives:** Inventory → Intake → name the shipment, enter how many of
   each model, pick the starting stage → **Create shipment & print stickers**.
   One screen, then the sticker sheet.
@@ -347,19 +410,36 @@ twice.
 ### Batches — trucks, existing stock, and returns
 
 Everything enters through **Inventory → Intake** as a *batch*. The **Type** picker
-says where it came from:
+says where it came from and **defaults to "Existing stock"** — the day-to-day case
+(warehouse stock being entered); truck shipments arrive every couple of weeks, so
+they're the deliberate choice, not the default:
 
+- **Existing stock — already in the building** *(default)*. Machines you already
+  have and are only now entering. Set the starting stage to match the work already
+  done: tested-and-cleaned stock should start at *Already cleaned*, not
+  Unprocessed, or workers get credited for work they never did.
 - **Shipment — came in on a truck.** A delivery that just arrived.
-- **Existing stock — already in the building.** Machines you already have and are
-  only now entering into the system. Set the starting stage to match the work
-  already done on them: stock that is tested and cleaned should start at
-  *Already cleaned*, not Unprocessed, or your workers get credited for work they
-  never did.
-- **Returns batch.** Customer returns. These run a separate flow that only
-  returns staff can scan.
+- **Returns batch.** Customer returns — a separate flow only returns staff scan.
 
 Shipments and existing stock behave identically once entered — the distinction is
 recorded so your paperwork doesn't call a shelf of old stock a delivery.
+
+**Every batch records who created it.** The Batches list shows a **Created by**
+column with the person's name and role (e.g. *Yehuda67 · admin*, *Jason · manager*).
+Batches logged before this feature are attributed to the admin.
+
+**Shipment grouping.** The New-batch form has an optional **Shipment** picker:
+leave it *None*, pick an existing shipment, or type a new one. Several batches can
+roll up under a single shipment (e.g. "Shipment 12") so a whole shipment can be
+tracked together, while each batch keeps its own unique name. Existing batches
+stay ungrouped unless you assign them.
+
+**Opening a batch is view-only.** Click a batch to see a read-only summary — its
+shipment, who created it and when, the sticker-print history (with serial
+ranges), and the machines in it broken down by state. There is no editing on this
+page: to add machines you create/extend a batch from the intake form, and no
+"re-select the models" box appears here. Managers can create and extend batches;
+partners cannot.
 
 ### People who work more than one station
 
@@ -431,17 +511,22 @@ as a station you aren't assigned is ignored.
 **The leaderboard follows the work, not the job title.** Clean 12 and pack 30 and
 you appear under Cleaners with 12 and under Packers with 30.
 
-### The admin scanner opens in Verify only
+### The admin & manager scanner is Verify only — and locked
 
-When you (an admin) open the scanner, it starts in **🔍 Verify only** — it reads
-a sticker and tells you where that machine is, and **moves nothing**. Scan a
-whole pallet to check it; nothing changes. This is deliberate: an admin scanning
-is almost always looking, not doing production work, and it should be impossible
-to nudge a real machine forward by accident.
+When an **admin or manager** opens the scanner, it is **🔍 Verify only** — it
+reads a sticker and tells you where that machine is and its status, and **moves
+nothing**. Scan a whole pallet to check it; nothing changes. Reach it from the
+account menu (top-right) → **Scanner**.
 
-To actually move machines as an admin, tap the band to switch off Verify only
-and pick a station — it then warns *"this DOES move machines."* Workers on their
-own accounts are always in move mode; only the admin scanner defaults to verify.
+This is now **locked** — there is no toggle to switch into a moving mode, and the
+server refuses any move from an admin or manager (they read via `/api/verify`;
+`/api/scan` rejects them). Only **workers** move machines. The reasoning: an admin
+or manager scanning is looking, not doing production work, and it must be
+impossible to nudge a real machine forward by accident. If an admin truly needs to
+move a unit, correct it from the data/back end rather than the scanner.
+
+(Earlier there was an admin toggle to switch the scanner into "move" mode; it was
+removed so admin/manager can never move a unit from the scanner.)
 
 ### Put the scanner on each worker's home screen (do this once per phone)
 
@@ -475,14 +560,50 @@ the moment you set someone's pay it values everything they have already done.
 Set a wage today and yesterday's shift is costed in immediately — you do not
 have to have set it before they worked.
 
-### Where you see it — Finance has three tabs
+### Team — value produced per person (graph at the bottom of Team)
 
-- **Sales** — revenue: shipped to customers, sold to clients, minus returns, with
-  the chart and the returns-per-person table.
-- **Payroll** — every worker's hours, machines, hourly pay, per-machine pay and
-  total, for the period.
-- **Profit & loss** — the real bottom line: revenue − payroll − expenses. This is
-  where you enter and manage expenses too.
+The Team page has a **"Value produced by person"** graph: a horizontal bar per
+worker showing the retail value of the machines they **fixed or cleaned** (§9 —
+shipping and new-in-box don't count). A **time-frame toggle** — Today / 7 days /
+30 days / All time — scopes it, and each bar's total **ties out exactly** to the
+"value produced" on that person's own page for the same window. **Click a name**
+on the graph to jump to their page. (Managers and partners: this graph is money,
+so managers don't see it.)
+
+### The employee scan timeline is colour-coded by job
+
+On a person's page, the scan timeline plots one dot per machine, **coloured by the
+job**: tested (blue), cleaned (green), new-in-box (violet), shipped (amber),
+trashed (red). The legend doubles as a tally ("Cleaned 12 · Shipped 5") so you
+read at a glance what someone actually did that day.
+
+### Inventory value on hand
+
+The Inventory (Stock) page shows the **dollar value of everything still in the
+building** — a headline "Inventory value on hand," a value under each stage tile
+(Unprocessed / Repaired / Cleaned / New), and a Value column per model
+(in-stock × price). **Managers see the unit counts but not these dollar values.**
+
+### Where you see it — Finance is one ledger + one graph
+
+Finance is a **single page that reads top to bottom**: money in at the top, every
+cost subtracted in order, profit at the bottom. Every deduction line is backed by
+a plain table lower down, so any number can be traced to how it was made, and all
+figures come from one set of definitions — nothing is computed two ways.
+
+- **Revenue** — shipped to customers (channel price) + sold to clients (client
+  price), minus returns.
+- **Platform fees** and **Shipping** — come off gross (see §9).
+- **Payroll** — every worker's hours, machines, hourly pay, per-machine pay, total.
+- **Expenses** — entered and managed here, with a category breakdown.
+- **Profit** — revenue − fees − shipping − payroll − expenses.
+
+One **graph** sits on the page with **view toggles** so you can switch what it
+plots over time (e.g. profit bars with a running-total line) instead of separate
+tab-charts. Platform fee percentages are set inline on this page.
+
+**Managers and workers never see this page** — it's admin/partner only, and the
+Finance tab is hidden for managers (§4).
 
 ### Forgotten passwords
 
@@ -650,10 +771,10 @@ sales use the new price. Client bulk moves have always worked this way.
 - **Labels:** 2"x1" beats 1"x1" (room for a readable item name), and **thermal
   transfer beats direct thermal** — direct thermal fades in heat, and Florida
   stock can sit for months.
-- **Verify without moving anything:** on the scanner, admins can switch to
-  **Verify only**. It reports the machine's current stage and does not write a
-  thing. Never test a fresh sticker with a normal scan — that would advance the
-  unit and inflate a worker's numbers.
+- **Verify without moving anything:** the admin/manager scanner is **Verify only**
+  (locked — §10). It reports the machine's current stage and writes nothing, so
+  it's the safe way to check a fresh sticker. Only workers' scans advance a unit,
+  so checking labels can never inflate anyone's numbers.
 
 ---
 
@@ -661,36 +782,46 @@ sales use the new price. Client bulk moves have always worked this way.
 
 ```
 src/lib/db.ts        one data layer, two backends (Supabase Postgres or local SQLite)
-                     + migrate(): all schema migrations, idempotent
+                     + migrate(): all schema migrations, idempotent (SCHEMA_VERSION)
 src/lib/scan.ts      THE state machine — every scan validated + logged in a transaction
-                     also createUnits(), bulkMoveToBuyer(), intakeReturn()
-src/lib/metrics.ts   every dashboard number, computed from the scans table
-src/lib/auth.ts      sessions, password hashing, requireAdmin/requireView/canWrite
-src/lib/types.ts     shared types, START_STAGES, EXPENSE_CATEGORIES
+                     also createUnits(), bulkMoveToBuyer(), intakeReturn(), markNew
+src/lib/pricing.ts   the price timeline: setPriceFrom(), recomputeStamps() (reads backwards)
+src/lib/metrics.ts   every dashboard number, computed from the scans table —
+                     inventoryCounts (+ value), valueProducedByPerson (fix+clean),
+                     employeeProfit, platformCostsInRange (fees+shipping), financeDailySeries
+src/lib/auth.ts      sessions, password hashing. Guards: requireAdmin, requireView,
+                     requireInventoryWrite (admin+manager), requireFinanceView.
+                     Helpers: canWrite, canManageInventory, canSeeFinance
+src/lib/types.ts     shared types (Role incl. 'manager'), START_STAGES, SOURCE_KINDS, EXPENSE_CATEGORIES
 src/lib/seed.ts      demo data (local practice DB only — disabled on production)
-src/lib/format.ts    money/date/duration helpers, periodRange()
+src/lib/format.ts    money/date/duration helpers, periodRange(), ET day helpers
 
-src/app/scan/        the worker's phone scanner (camera + type-it-in fallback)
+src/app/scan/        the phone scanner (workers move; admin+manager verify-only, locked)
 src/app/admin/       dashboard, inventory, intake, clients, employees, finance,
-                     catalog, trash-reasons, scans, losses, processed, test
-src/app/api/scan     the endpoint phones call
+                     catalog, trash-reasons, scans, losses, processed, test, settings
+src/app/api/scan     workers' move endpoint (rejects admin+manager)
+src/app/api/verify   read-only lookup — position/status, no write (admin+manager)
 src/app/api/backup   the nightly backup job
-src/components/      shared UI (nav, account menu, cards, pickers, icons)
-scripts/             download-backup.js, restore-backup.js
+src/components/      shared UI — AdminNav, AccountMenu (role badge + Scanner link),
+                     ShipmentPicker, TeamValueChart, InventoryChart, cards, icons
+scripts/             backup-local.js, restore-backup.js, download-backup.js,
+                     com.unlimitedapp.backup.plist (the 4-hourly local backup)
 ```
 
 **Navigation (5 tabs):** Dashboard · Inventory (Stock/Intake/Returns) · Clients ·
-Team · Finance. Scan log, Settings, Scanner and Log out live in the account menu
-(top right). Losses and the stage drill-downs are reached from the dashboard.
+Team · Finance. **Managers don't see the Finance tab.** Scan log, Settings
+(admin), Scanner (admin+manager) and Log out live in the account menu (top
+right); the signed-in role shows as a badge there. Losses and the stage
+drill-downs are reached from the dashboard.
 
 ---
 
 ## 12. Open items / decisions not yet made
 
-1. **Hours for non-scanning staff.** An Account Manager who never scans shows
-   0 hours. Options discussed: add a clock in/out button for non-scanning roles
-   (recommended), or track their pay outside the system. **Not built — awaiting
-   your decision.**
+1. **Hours for non-scanning staff.** A Manager (verify-only scanner) or anyone
+   who never does a moving scan shows 0 hours, since hours come from scans.
+   Options: a clock in/out button for non-scanning roles, or track their pay
+   outside the system. **Not built — awaiting your decision.**
 2. **Prices missing for 26 catalog models**, including both Aeroccinos and both
    capsule packs. They import at $0 and their sales won't count until filled in.
    Working file: `~/Downloads/unlimited-catalog-upload.xlsx` (60 models).

@@ -51,7 +51,7 @@ email           text
 phone           text
 username        text NOT NULL UNIQUE
 password_hash   text NOT NULL            -- bcrypt
-role            text NOT NULL            CHECK IN ('admin','partner','worker')
+role            text NOT NULL            CHECK IN ('admin','partner','manager','worker')
 station         text                     CHECK IN ('tester','cleaner','fulfiller','returns')
 stations        text                     -- comma-separated; station = the first
 language        text NOT NULL DEFAULT 'en'   CHECK IN ('en','es')
@@ -66,11 +66,19 @@ created_at      text NOT NULL            -- ISO-8601 UTC
 ```
 model_number    text PK                  -- uppercased, whitespace stripped
 item_name       text NOT NULL            -- "DeLonghi La Specialista Maestro"
-avg_price       double precision NOT NULL DEFAULT 0   -- CUSTOMER price, refurbished
+avg_price       double precision NOT NULL DEFAULT 0   -- CUSTOMER price = the live channel's price
 price_new       double precision                      -- price when sold new; null = use avg_price
+price_amazon    double precision                      -- channel price
+price_ebay      double precision                      -- channel price
+price_single    double precision                      -- channel price (seeded from old avg_price)
+price_channel   text NOT NULL DEFAULT 'single'        -- which channel is live: amazon | ebay | single
+ship_avg        double precision                      -- avg shipping cost/unit; null = $0 (reporting only)
 upc             text                                  -- reference only; nothing reads it
 is_demo         integer NOT NULL DEFAULT 0
 ```
+The platform fee % per channel lives in `settings` (`fee_pct_amazon`,
+`fee_pct_ebay`), set inline on Finance. Net = gross − fee − ship_avg (reporting
+math only, reads backwards; single-price models carry no platform fee).
 
 ### sources  (shipments and returns batches)
 ```
@@ -79,9 +87,21 @@ name            text NOT NULL UNIQUE
 track           text NOT NULL DEFAULT 'main'  CHECK IN ('main','returns')
 kind            text NOT NULL DEFAULT 'shipment'  CHECK IN ('shipment','existing','returns')
 excel_filename  text                     -- legacy, unused since intake redesign
+created_by      integer → employees(id)  -- who logged the batch (nullable; backfilled to admin)
+shipment_id     integer → shipments(id)  -- optional grouping (nullable)
 is_demo         integer NOT NULL DEFAULT 0
 created_at      text NOT NULL
 ```
+
+### shipments  (optional grouping over batches)
+```
+id              serial PK
+name            text NOT NULL UNIQUE
+created_by      integer → employees(id)
+created_at      text NOT NULL
+```
+Several `sources` can share one `shipment_id`, so a whole shipment can be tracked
+together while each batch keeps its own unique name.
 
 ### units  (one row per physical machine)
 ```
@@ -185,6 +205,9 @@ also run manually against production and inspected before deploying.
 | v17 | state CHECK declared once and applied last; `TZ` pinned to America/New_York |
 | v18 | `catalog.upc` — reference data, no behaviour attached |
 | v19 | `employees.per_machine` — piece-rate pay |
+| v20 | channel pricing: `catalog.price_amazon` / `price_ebay` / `price_single` / `price_channel`; `price_single` seeded from `avg_price` |
+| v21 | `catalog.ship_avg` — average shipping cost per unit (reporting only) |
+| v22 | `employees_role_check` widened to include `'manager'`; `sources.created_by` + `sources.shipment_id`; new `shipments` table |
 
 ---
 
@@ -253,9 +276,12 @@ These are the things that must stay true. Breaking one is a bug.
     measures the gap between consecutive scans of the same stage, grouped per
     employee per day, discarding gaps over one hour as breaks. It is pure
     computation over the scans already loaded — no extra queries.
-21. **Verify-only mode is read-only by construction.** `/api/verify` performs
-    SELECTs exclusively — no unit update, no `scans` row. Checking thousands of
-    fresh stickers cannot advance a unit or distort hours/leaderboards.
+21. **Only workers move machines; admin + manager are verify-only and locked.**
+    Their scanner has no move mode, and `POST /api/scan` rejects `admin`/`manager`
+    (403) as a server backstop — they read via `/api/verify` (SELECTs only, no
+    unit update, no `scans` row). Checking thousands of fresh stickers cannot
+    advance a unit or distort hours/leaderboards. (The old admin move-toggle and
+    the fulfiller "send back"/demote NEW→UNPROCESSED path were both removed.)
 22. **A serial is generated once and never changes.** Reprinting is therefore
     always safe: the same run regenerates the same codes, so a replacement
     sticker is the same machine, not a duplicate. `print_runs` stores the query
@@ -272,27 +298,38 @@ There are **two distinct prices**:
 
 | | Where it lives | When it applies |
 |---|---|---|
-| **Customer price** | `catalog.avg_price` | A machine is scanned **FULFILLED** (shipped to an end customer) |
+| **Customer price** | `catalog.avg_price` = the live channel's price (Amazon/eBay/Single via `price_channel`) | A machine is scanned **FULFILLED** (shipped to an end customer) |
 | **Client price** | `bulk_moves.sale_price` | A machine is **moved to a client** in bulk — set per move, pre-filled from the catalog average but editable |
 
 ```
-Revenue = (FULFILLED scans × catalog.avg_price)
-        + (bulk_moves.quantity × bulk_moves.sale_price)
+Revenue (gross) = (FULFILLED scans × live channel price)
+                + (bulk_moves.quantity × bulk_moves.sale_price)
+Net of platform costs = gross − platform fee − shipping
+    platform fee = gross × (fee_pct for the model's channel; single = 0%)
+    shipping     = Σ catalog.ship_avg over fulfilled units
 ```
 
-This identical formula backs the **Dashboard hero**, the **sales chart**, and the
-**Finance tab**. Finance additionally splits it into "Shipped to customers" vs
-"Sold to clients".
+This identical formula backs the **Dashboard hero**, the **sales line**, and the
+**Finance ledger** (one page, split into "Shipped to customers" vs "Sold to
+clients"; fees and shipping shown as deductions). Fees/shipping are reporting math
+only — never stamped on a sale — and read backwards.
 
 - Client moves are **backdatable** — the date defaults to today, is capped at
-  today, and stored at 12:00 local (converted to UTC) to avoid timezone drift
-  across the date line. Backdated revenue lands in the correct chart period, and
-  the associated scan rows are backdated to match so unit history stays coherent.
+  today, and stored at 12:00 local (converted to UTC) to avoid timezone drift.
+  Backdated revenue lands in the correct chart period; the scan rows are backdated
+  to match so unit history stays coherent.
 - **Losses** = trashed units × `catalog.avg_price`, grouped by shipment.
-- **Employee profit** = (units scanned × model price) − (hourly wage × hours).
-- **Net** = revenue − expenses.
+- **Employee "value produced" = value of machines FIXED (REPAIRED) or CLEANED
+  only** — a refurbishing business, so shipping (FULFILLED) and new-in-box (NEW)
+  add no value. `employeeProfit.produced` and `valueProducedByPerson` share this
+  definition. **Profit** = value produced − (hourly wage × hours + per-machine
+  bonus). *(Before v-this-session, produced counted every forward scan at full
+  price — ~3× overstated; corrected.)*
+- **Net** = revenue − fees − shipping − payroll − expenses.
 - Models with `avg_price = 0` are flagged amber in the Catalog; their sales
   contribute $0 until priced.
+- **Managers never see any of this** — every money figure is gated on
+  `canSeeFinance()` (admin/partner only); the Finance route redirects managers.
 
 ---
 
@@ -399,7 +436,8 @@ scanner can offer to switch modes.
   units can be returned — nothing still in the building can be "returned" (this
   guard is what stops a loss being booked twice).
 - **Verify-only lookup** (`/api/verify`): reports state + last mover, **writes
-  nothing**. Admins open the scanner in this mode by default.
+  nothing**. This is the **only** scanner mode admins and managers get — locked,
+  with `/api/scan` rejecting them server-side. Only workers move machines.
 
 **Entry stages** (`START_STAGES` in `types.ts`), chosen at intake:
 `UNPROCESSED` (default) · `REPAIRED` ("Already tested") · `CLEANED` ("Already
@@ -421,7 +459,7 @@ apply to refurbished stock.
 |---|---|---|
 | `/` | Redirects by role | any |
 | `/login` | Username + password | public |
-| `/scan` | **The worker scanner** — camera + manual entry | worker, admin |
+| `/scan` | **The scanner** — workers move; admin/manager verify-only (locked) | worker, admin, manager |
 | `/admin` | Dashboard: sales hero, charts, leaderboard, KPI tiles | admin, partner |
 | `/admin/inventory` | Stock (+ `?track=returns`) | admin, partner |
 | `/admin/intake` | New shipment, one screen | admin, partner |
@@ -436,13 +474,19 @@ apply to refurbished stock.
 | `/admin/catalog` · `/trash-reasons` · `/test` | Settings tabs | admin, partner |
 | `/admin/settings` | Redirects to catalog | admin, partner |
 | `/admin/returns` | Redirects to inventory?track=returns | admin, partner |
-| `/api/scan` | POST — the endpoint phones call | logged in |
-| `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin |
+| `/api/scan` | POST — the move endpoint phones call | **worker only** (admin/manager 403) |
+| `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin, manager |
 | `/api/labels` | GET — ZPL download for Zebra (`?source=&model=&since=&all=&dpi=`) | admin, partner |
 | `/api/backup` | GET — nightly cron or admin-triggered | cron secret or admin |
 | `/admin/processed?stage=FULFILLED` | sales by day; set a day's price (holds forward) | admin (view: partner) |
 | `/forgot` | request a password reset link by email | public |
 | `/reset/[token]` | set a new password from a link | one-time token |
+
+**Managers** (`requireView` admits them) have the same admin-area *view* access as
+partners on every row above **except `/admin/finance`, which redirects them out**
+(`requireFinanceView`) — and every dollar figure is stripped from the pages they
+can see (`canSeeFinance`). They also get `/scan` (verify-only) and can do batch
+intake writes (`requireInventoryWrite`). Partners get no `/scan`.
 
 Nav shows only 5: **Dashboard · Inventory · Clients · Team · Finance**.
 Scan log, Settings, Scanner and Log out live in the account menu.
@@ -562,11 +606,11 @@ Magnifica Start (frother vs LatteCrema), Magnifica classic (generations).
 
 ## 12. Known gaps / open decisions
 
-1. **Hours for non-scanning staff.** Hours derive purely from scans, so an
-   Account Manager who never scans shows **0 hours**. Options offered: add a
-   clock in/out for non-scanning roles (recommended), give them
-   admin/partner access and handle pay outside the system, or clock in/out for
-   everyone. **Not built — awaiting a decision.**
+1. **Hours for non-scanning staff.** Hours derive purely from scans, so anyone
+   who never does a *moving* scan shows **0 hours** — including a **Manager**
+   (verify-only scanner) or an office role. Options: a clock in/out for
+   non-scanning roles (recommended), or handle their pay outside the system.
+   **Not built — awaiting a decision.**
 2. **Catalog not yet uploaded** — the 60-model file is ready; 26 prices missing.
 3. **Admin password** — still `admin123` unless changed.
 4. **Deploy token expires 2026-08-18.** Fix properly by pushing to a private
@@ -587,7 +631,10 @@ Magnifica Start (frother vs LatteCrema), Magnifica classic (generations).
 - **SQL is written once** in a shared dialect: `?` placeholders (rewritten to
   `$n` for Postgres), `ON CONFLICT` upserts, `RETURNING id` for inserts.
 - **No SQL lives in pages** — everything goes through `src/lib/{db,scan,metrics,seed}.ts`.
-- **Server actions are the only write path**, and each begins with `requireAdmin()`.
+- **Server actions are the only write path.** Financial/config writes begin with
+  `requireAdmin()`; batch-intake writes use `requireInventoryWrite()` (admin +
+  manager). Money-bearing pages gate display on `canSeeFinance()`; the Finance
+  route uses `requireFinanceView()`.
 - **The `buyers` table is the Clients feature.** The `BUYER` unit state displays
   as `CLIENT` via `STATE_LABEL` in `ui.tsx`.
 - **Tailwind width conflicts:** `inputCls` includes `w-full`; adding `w-32`

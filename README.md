@@ -37,9 +37,18 @@ saved with the employee and timestamp.
 
 ## Accounts
 
-- **Workers** log in on their phone to the scanner only. EN/ES is set per account.
-- **Partners** can view the admin area but cannot change data.
-- **Admins** manage intake, inventory, clients, returns, catalog, team, finance, labels, and backups.
+Four account types (role shows as a badge next to the name, top-right):
+
+- **Workers** log in on their phone to the scanner only — the one role that
+  **moves** machines. EN/ES is set per account.
+- **Managers** run the floor: inventory, batches, QR labels, team roster, and a
+  **verify-only** scanner (reads a unit's position, never moves it). They see
+  **no money or financials of any kind** — the Finance tab and every dollar
+  figure are hidden.
+- **Partners** can view the whole admin area, money included, but cannot change data.
+- **Admins** manage everything — intake, inventory, clients, returns, catalog,
+  team, finance, labels, backups. Their scanner is also **verify-only** (only
+  workers move machines).
 
 ## Phone camera note
 

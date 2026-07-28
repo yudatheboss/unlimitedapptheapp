@@ -301,3 +301,96 @@ and reported numbers. Findings were verified by reproducing them, not by reading
 - Added a git bundle of the whole history, verified by cloning it back — 40
   commits restored from one 413 KB file. The code has no remote; this is the only
   copy besides the working folder.
+
+## Session 3 — the Manager role, channel money, batches, and a verify-only scanner
+
+Driven by day-to-day use in the live warehouse. Every DB change was additive and
+nullable, backed up first, run against production and inspected, then deployed.
+
+### Money model — channels, fees, shipping (schema v20–v21)
+
+- **Channel pricing.** Each model can hold an **Amazon**, **eBay** and **Single**
+  price with a switch (`price_channel`) for which is live. The live one feeds the
+  price timeline. `price_single` seeds from the old `avg_price` so nothing shifted
+  for existing models.
+- **Platform fees + shipping → net.** A per-channel platform fee % (set in
+  Finance) and a per-model average shipping cost (`ship_avg`) come off gross:
+  net = gross − fee − shipping. Reporting math only, reads backwards. Single-price
+  models carry no platform fee; client bulk moves never do.
+- **Postgres-vs-SQLite trap, twice.** Placeholders that SQLite doesn't type-check
+  but Postgres does caused two prod-only 500s (a `salesByDay` ungrouped column;
+  the fee `CASE` locking to integer). Fixed by computing the day as a plain inner
+  column and `CAST(? AS DOUBLE PRECISION)` on both fee params. Lesson re-learned:
+  test SQL verbatim against Postgres before deploying.
+- **Finance streamlined to one ledger + one graph** with view toggles, instead of
+  three separate tabs — one set of definitions, so the chart can't disagree with
+  the ledger.
+
+### Employee value = fixed + cleaned only (fixes a Session-2 finding)
+
+Session 2 flagged "value produced counts the full sale price at every stage
+(~3× overstated)." The owner's rule: this is a **refurbishing business**, so a
+person's value is only the machines they **fixed or cleaned** — shipping and
+new-in-box add no refurbishing value. `employeeProfit.produced` and the new
+`valueProducedByPerson` both use this, so every value number on Team agrees.
+
+- **Team "Value produced by person" graph** — bar per worker (fix+clean), a
+  Today/7d/30d/All time toggle, and each bar ties out to that person's own page
+  for the same window. Names click through to the person.
+- **Employee scan timeline colour-coded by job** (tested/cleaned/new/shipped/
+  trashed), legend doubling as a tally.
+- **Inventory value on hand** — dollar value of everything still in the building,
+  per stage and per model.
+
+### The Manager role (schema v22) — floor ops, zero money
+
+A fourth account type. Managers run inventory, scanning and QR, but see **no
+money anywhere**: gated on `canSeeFinance()`, Finance route blocked
+(`requireFinanceView()`), and money stripped from inventory, team, employee
+detail, losses, clients, catalog and processed. They *can* do inventory writes
+(`requireInventoryWrite()` = admin + manager); financial writes stay admin-only.
+Creating one failed at first because the live `employees.role` CHECK constraint
+didn't allow `manager` (widened in v22, same pattern as the v4 partner add) and
+the save action silently coerced unknown roles to `worker` (fixed). Role now
+shows as a **badge** next to the name for every account.
+
+### Scanner — only workers move machines
+
+Admin **and** manager scanners are now **verify-only and locked**: no toggle to a
+moving mode, and `/api/scan` rejects admin/manager server-side (they read via
+`/api/verify`). Removes the old admin move-toggle. Workers are untouched — the
+change was scoped to leave the production flow byte-for-byte identical.
+
+### Batches — provenance, grouping, view-only (schema v22)
+
+- **`sources.created_by`** stamps who logged each batch (shown as name · role;
+  existing batches backfilled to the admin).
+- **`shipments` table + `sources.shipment_id`** — optional grouping so several
+  batches roll up under one shipment, without touching the unique batch names.
+- **Batch detail page is now view-only** — removed the model-reselect / add-units
+  form; it shows shipment, creator, sticker history and machine breakdown only.
+- **Intake defaults to "Existing stock"** (the daily case; trucks are the
+  exception).
+
+### Removed the "send back" / demote path (root cause)
+
+The fulfiller "not new — send back" (NEW→UNPROCESSED) demote was removed from the
+UI earlier but the server path lived on, so new-in-box units kept getting knocked
+back and re-cleaned. Deleted the path entirely (scan.ts, /api/scan, ScannerClient,
+i18n) so it can't recur.
+
+### Data reconciliations (backed up, per-unit, approved before writing)
+
+- Reconstructed the Pixie/Aeroccino "sent back" units against ground truth
+  (18 Pixies, 5 sold today): the 5 sales were **real**, not artifacts — the units
+  were just mislabelled refurbished. Relabelled the sold ones NEW, reverted the
+  in-stock ones to new-in-box, scrubbed the bogus demote/clean scans. Batch #53
+  ended at 13 new + 5 sold = 18.
+- Kenwood new-in-box display fixed (inventory groups by model, no split "— NEW"
+  row).
+
+### Backups
+
+- **Enabled** the 4-hourly local launchd job (`com.unlimitedapp.backup.plist`
+  loaded); first run captured 1,594 rows across 14 tables. Off-site copy is the
+  only one that survives losing the Supabase project.
