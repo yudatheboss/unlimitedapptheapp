@@ -6,6 +6,19 @@ call — treat the open questions as things to confirm with them directly.
 
 ---
 
+## The three answers, up front
+
+1. **Build returns ourselves.** Goflow's returns are **UI-only — no API, no
+   webhooks** (confirmed against their full API spec). Returns would be trapped
+   in their app and could never flow back into our refurb pipeline automatically.
+2. **Serials are 100% ours.** Goflow has no serial concept at all — it counts SKU
+   quantities. It never needs to see a serial. No overlap, no conflict.
+3. **Goflow is not needed for returns.** Its value is later and elsewhere:
+   multichannel listing/orders, shipping, and finance/settlement. Revisit it for
+   *that*, not for this.
+
+---
+
 ## Verdict in one paragraph
 
 **Yes — Goflow is very likely the right "back half," and the owner's instinct
@@ -57,13 +70,19 @@ ourselves would be months of work.
 got one and order B got one. It does **not** know *which physical machine* went
 where. So Goflow alone still cannot tell us which buyer's unit came back broken.
 
-**2. No returns endpoint in the public API.** Returns exist in their UI, but the
-API spec documents orders, inventory adjustments, products and shipments —
-**no returns resource.** If we want returns data flowing into our system
-automatically, that is an open question for them.
+**2. Their returns system is UI-only — CONFIRMED, and this is decisive.**
+Full list of resources in their API spec: Orders, Purchasing, Products,
+Inventory, Listings, Transfers, Stores, Warehouses, Vendors, Tags, Reports.
+**There is no Returns resource. None.** Their returns/RMA features exist only
+inside their web app.
 
-**3. No documented webhooks.** We may have to poll their API rather than be
-pushed to. Workable, but worth confirming.
+**Consequence:** if we used Goflow for returns, a returned machine would be
+stuck in their UI. It could not flow back into our refurb pipeline automatically
+— someone would re-key it into our system by hand. That defeats the purpose.
+**→ We build returns ourselves.**
+
+**3. No webhooks at all.** Confirmed: the API is pull-only. Nothing pushes us
+when an order or return happens; we poll.
 
 ## The API, concretely
 

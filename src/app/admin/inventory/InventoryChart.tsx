@@ -8,6 +8,7 @@ export interface ModelRow {
   itemName: string;
   model: string;
   counts: Record<string, number>;
+  avgPrice: number;
 }
 
 /**
@@ -24,34 +25,72 @@ const STATE_SERIES = [
   { key: "NEW", label: "New in box", color: "#4a3aa7" },
 ] as const;
 
-/** Axis tick: item name with its model number in small mono underneath. */
-function NameTick({ x, y, payload }: { x?: number; y?: number; payload?: { value?: string } }) {
-  const [name, model] = String(payload?.value ?? "").split("\n");
+const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+/**
+ * Name on top, then both measures underneath — "$7,000 · 350 units". The bar
+ * length answers one question (where is the money / where is the volume) and
+ * the subtitle answers the other, so no toggle is needed just to read a number.
+ */
+function NameTick({
+  x, y, payload, meta, showMoney,
+}: {
+  x?: number; y?: number; payload?: { value?: string };
+  meta: Map<string, { value: number; units: number }>;
+  showMoney: boolean;
+}) {
+  const name = String(payload?.value ?? "");
+  const m = meta.get(name);
+  const sub = m
+    ? showMoney
+      ? `${usd0(m.value)} · ${m.units}`
+      : `${m.units} units`
+    : "";
   return (
     <text x={x} y={y} textAnchor="end" fill="#52514e" fontSize={12}>
-      <tspan x={x} dy="-1">{name}</tspan>
+      <tspan x={x} dy="-1">{name.length > 26 ? name.slice(0, 25) + "…" : name}</tspan>
       <tspan x={x} dy="12" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace">
-        {model}
+        {sub}
       </tspan>
     </text>
   );
 }
 
-/** Horizontal stacked bar per model — where every machine sits in the pipeline. */
+/**
+ * Horizontal stacked bar per model — where every machine sits in the pipeline.
+ * `measure` sizes the bars by dollars or by unit count; the stack always shows
+ * the pipeline split either way.
+ */
 export default function InventoryChart({
   rows,
   states,
+  measure = "value",
+  showMoney = true,
 }: {
   rows: ModelRow[];
   states: readonly string[];
+  measure?: "value" | "qty";
+  showMoney?: boolean;
 }) {
+  // Managers never see money, so the value measure isn't available to them.
+  const m: "value" | "qty" = showMoney ? measure : "qty";
   const series = STATE_SERIES.filter((s) => states.includes(s.key));
+  const meta = new Map<string, { value: number; units: number }>();
   const data = rows.map((r) => {
-    const d: Record<string, string | number> = { name: `${r.itemName}\n${r.model}` };
-    for (const s of series) d[s.key] = r.counts[s.key] ?? 0;
+    const d: Record<string, string | number> = { name: `${r.itemName}​${r.model}` };
+    let units = 0;
+    let value = 0;
+    for (const s of series) {
+      const n = r.counts[s.key] ?? 0;
+      d[s.key] = m === "value" ? n * r.avgPrice : n;
+      units += n;
+      value += n * r.avgPrice;
+    }
+    meta.set(String(d.name), { value, units });
     return d;
   });
-  const height = Math.max(120, rows.length * 44 + 40);
+  const height = Math.max(140, rows.length * 44 + 40);
+  const fmt = (n: number) => (m === "value" ? usd0(n) : String(n));
 
   return (
     <div>
@@ -65,19 +104,21 @@ export default function InventoryChart({
               axisLine={false}
               tickLine={false}
               allowDecimals={false}
+              tickFormatter={(n) => fmt(Number(n))}
             />
             <YAxis
               type="category"
               dataKey="name"
-              width={132}
-              tick={<NameTick />}
+              width={190}
+              tick={<NameTick meta={meta} showMoney={showMoney} />}
               interval={0}
               axisLine={false}
               tickLine={false}
             />
             <Tooltip
               cursor={{ fill: "rgba(15,23,42,0.04)" }}
-              labelFormatter={(l) => String(l).replace("\n", " · ")}
+              labelFormatter={(l) => String(l).replace("​", " · ")}
+              formatter={(v, key) => [fmt(Number(v)), STATE_SERIES.find((s) => s.key === key)?.label ?? String(key)]}
               contentStyle={{
                 background: "#ffffff",
                 border: "1px solid rgba(11,11,11,0.10)",
