@@ -27,29 +27,65 @@ const STATE_SERIES = [
 
 const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
+/** Invisible joiner: keeps the row key unique without showing up as text. */
+const SEP = "​";
+/** Roughly what fits in the axis gutter at 12px. */
+const WRAP_AT = 27;
+
 /**
- * Name on top, then both measures underneath — "$7,000 · 350 units". The bar
- * length answers one question (where is the money / where is the volume) and
- * the subtitle answers the other, so no toggle is needed just to read a number.
+ * Break a long item name across at most two lines on word boundaries, so
+ * "DeLonghi La Specialista Arte Evo" reads in full instead of being chopped
+ * mid-word. Only the genuinely enormous get an ellipsis.
+ */
+function wrapName(text: string, max = WRAP_AT, maxLines = 2): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= max) {
+      cur = next;
+    } else {
+      if (cur) lines.push(cur);
+      cur = w;
+      if (lines.length === maxLines) break;
+    }
+  }
+  if (lines.length < maxLines && cur) lines.push(cur);
+  // Anything that still doesn't fit gets trimmed on the last line only.
+  const joined = lines.join(" ");
+  if (joined.length < text.length && lines.length) {
+    const last = lines[lines.length - 1];
+    lines[lines.length - 1] = last.length > max - 1 ? `${last.slice(0, max - 1)}…` : `${last}…`;
+  }
+  return lines;
+}
+
+/**
+ * Item name on its own line(s), then one quiet line carrying the model number
+ * and both measures — "ENV120C · $6,520 · 326". The bar length answers where
+ * the money is; this line answers everything else, so nothing needs a hover.
  */
 function NameTick({
   x, y, payload, meta, showMoney,
 }: {
   x?: number; y?: number; payload?: { value?: string };
-  meta: Map<string, { value: number; units: number }>;
+  meta: Map<string, { itemName: string; model: string; value: number; units: number }>;
   showMoney: boolean;
 }) {
-  const name = String(payload?.value ?? "");
-  const m = meta.get(name);
-  const sub = m
-    ? showMoney
-      ? `${usd0(m.value)} · ${m.units}`
-      : `${m.units} units`
-    : "";
+  const key = String(payload?.value ?? "");
+  const m = meta.get(key);
+  if (!m) return <text />;
+  const lines = wrapName(m.itemName);
+  const sub = showMoney ? `${m.model} · ${usd0(m.value)} · ${m.units}` : `${m.model} · ${m.units} units`;
+  // Centre the block on the row: shift up by half the stack of lines drawn.
+  const startDy = -((lines.length - 1) * 12) / 2 - 3;
   return (
     <text x={x} y={y} textAnchor="end" fill="#52514e" fontSize={12}>
-      <tspan x={x} dy="-1">{name.length > 26 ? name.slice(0, 25) + "…" : name}</tspan>
-      <tspan x={x} dy="12" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace">
+      {lines.map((ln, i) => (
+        <tspan key={i} x={x} dy={i === 0 ? startDy : 12}>{ln}</tspan>
+      ))}
+      <tspan x={x} dy="13" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace">
         {sub}
       </tspan>
     </text>
@@ -75,9 +111,10 @@ export default function InventoryChart({
   // Managers never see money, so the value measure isn't available to them.
   const m: "value" | "qty" = showMoney ? measure : "qty";
   const series = STATE_SERIES.filter((s) => states.includes(s.key));
-  const meta = new Map<string, { value: number; units: number }>();
+  const meta = new Map<string, { itemName: string; model: string; value: number; units: number }>();
   const data = rows.map((r) => {
-    const d: Record<string, string | number> = { name: `${r.itemName}​${r.model}` };
+    const key = `${r.itemName}${SEP}${r.model}`;
+    const d: Record<string, string | number> = { name: key };
     let units = 0;
     let value = 0;
     for (const s of series) {
@@ -86,10 +123,12 @@ export default function InventoryChart({
       units += n;
       value += n * r.avgPrice;
     }
-    meta.set(String(d.name), { value, units });
+    meta.set(key, { itemName: r.itemName, model: r.model, value, units });
     return d;
   });
-  const height = Math.max(140, rows.length * 44 + 40);
+  // Rows are taller than a single line of text: a long name takes two lines
+  // plus the model/measures line underneath.
+  const height = Math.max(160, rows.length * 54 + 40);
   const fmt = (n: number) => (m === "value" ? usd0(n) : String(n));
 
   return (
@@ -109,7 +148,7 @@ export default function InventoryChart({
             <YAxis
               type="category"
               dataKey="name"
-              width={190}
+              width={210}
               tick={<NameTick meta={meta} showMoney={showMoney} />}
               interval={0}
               axisLine={false}
@@ -117,7 +156,7 @@ export default function InventoryChart({
             />
             <Tooltip
               cursor={{ fill: "rgba(15,23,42,0.04)" }}
-              labelFormatter={(l) => String(l).replace("​", " · ")}
+              labelFormatter={(l) => String(l).replace(SEP, " · ")}
               formatter={(v, key) => [fmt(Number(v)), STATE_SERIES.find((s) => s.key === key)?.label ?? String(key)]}
               contentStyle={{
                 background: "#ffffff",
