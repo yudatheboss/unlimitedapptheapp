@@ -50,8 +50,10 @@ export async function createEmployeeAction(formData: FormData) {
       [
         name, email, phone, username, hashPassword(password),
         normRole(role),
-        role === "worker" ? station : null,
-        role === "worker" ? stations : null,
+        // Managers may hold stations too — that is what lets one also work
+        // returns. Wage/piece-rate stay worker-only.
+        role === "worker" || role === "manager" ? station : null,
+        role === "worker" || role === "manager" ? stations : null,
         language === "es" ? "es" : "en",
         role === "worker" && isFinite(wage) ? wage : 0,
         role === "worker" && isFinite(perMachine) ? perMachine : 0,
@@ -80,8 +82,9 @@ export async function updateEmployeeAction(formData: FormData) {
   const rawRole = String(formData.get("role") ?? "worker");
   const role = normRole(rawRole);
   const picked = parseStations(formData);
-  const station = role === "worker" ? picked.station : null;
-  const stations = role === "worker" ? picked.stations : null;
+  const holdsStations = role === "worker" || role === "manager";
+  const station = holdsStations ? picked.station : null;
+  const stations = holdsStations ? picked.stations : null;
   const language = String(formData.get("language") ?? "en");
   const wage = Number(formData.get("wage") ?? 0);
   const perMachine = Number(formData.get("per_machine") ?? 0);

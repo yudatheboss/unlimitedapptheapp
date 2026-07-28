@@ -728,6 +728,8 @@ export interface ReturnedUnit {
   processed_at: string | null;
   shipped_at: string | null;
   avg_price: number | null;
+  /** What it actually fetched when it went out again, if it did. */
+  sold_price: number | null;
 }
 
 /**
@@ -741,7 +743,7 @@ export async function returnedUnits(limit = 500): Promise<ReturnedUnit[]> {
   const conn = await db();
   return conn.all<ReturnedUnit>(
     `SELECT u.serial, u.model_number, c.item_name, u.state, u.condition,
-            u.returned_at, c.avg_price,
+            u.returned_at, c.avg_price, u.sold_price,
             (SELECT e.name FROM scans s JOIN employees e ON e.id = s.employee_id
               WHERE s.serial = u.serial AND s.accepted = 1
                 AND s.scanned_at > u.returned_at
@@ -764,10 +766,16 @@ export async function returnedUnits(limit = 500): Promise<ReturnedUnit[]> {
 
 export interface ReturnsSummary {
   receivedToday: number;
+  /** Retail worth of what came back today — the value now sitting on the bench. */
+  receivedTodayValue: number;
   inStock: number;
   inStockValue: number;
   soldToday: number;
+  /** What today's resold returns actually fetched — money recovered. */
+  soldTodayValue: number;
   resoldAllTime: number;
+  /** Money recovered from returns, all time. */
+  resoldValue: number;
   totalReturned: number;
   /** Units received per hour today, for the arrival graph. */
   byHourToday: { label: string; units: number }[];
@@ -782,12 +790,23 @@ export async function returnsSummary(): Promise<ReturnsSummary> {
   const isToday = (iso: string | null) => !!iso && new Date(iso).getTime() >= dayStart;
 
   const inBuilding = (s: string) => s === "UNPROCESSED" || s === "REPAIRED" || s === "CLEANED" || s === "NEW";
+  // Stock on the bench is worth its catalog price; a resold return is worth
+  // what it actually fetched, falling back to catalog when nothing was stamped.
+  const worth = (r: ReturnedUnit) => Number(r.avg_price ?? 0);
+  const fetched = (r: ReturnedUnit) => Number(r.sold_price ?? r.avg_price ?? 0);
+  const cameInToday = rows.filter((r) => isToday(r.returned_at));
+  const onHand = rows.filter((r) => inBuilding(r.state));
+  const soldToday = rows.filter((r) => isToday(r.shipped_at));
+  const resold = rows.filter((r) => r.shipped_at);
   const summary: ReturnsSummary = {
-    receivedToday: rows.filter((r) => isToday(r.returned_at)).length,
-    inStock: rows.filter((r) => inBuilding(r.state)).length,
-    inStockValue: rows.filter((r) => inBuilding(r.state)).reduce((a, r) => a + Number(r.avg_price ?? 0), 0),
-    soldToday: rows.filter((r) => isToday(r.shipped_at)).length,
-    resoldAllTime: rows.filter((r) => r.shipped_at).length,
+    receivedToday: cameInToday.length,
+    receivedTodayValue: cameInToday.reduce((a, r) => a + worth(r), 0),
+    inStock: onHand.length,
+    inStockValue: onHand.reduce((a, r) => a + worth(r), 0),
+    soldToday: soldToday.length,
+    soldTodayValue: soldToday.reduce((a, r) => a + fetched(r), 0),
+    resoldAllTime: resold.length,
+    resoldValue: resold.reduce((a, r) => a + fetched(r), 0),
     totalReturned: rows.length,
     byHourToday: [],
     perPerson: [],

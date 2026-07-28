@@ -6,9 +6,10 @@ import { STATIONS, type Role, type Station } from "@/lib/types";
 
 const ROLE_HELP: Record<Role, string> = {
   worker: "Scanner only. Never sees the admin area.",
-  manager: "Runs the floor: inventory, scanning, QR labels. Never sees any money or finances.",
+  manager:
+    "Runs the floor: inventory, batches, QR labels. Never sees any money. Give a station below if they also work machines — leave blank and their scanner only looks.",
   partner: "View only. Sees everything, can't change anything.",
-  admin: "Full control.",
+  admin: "Full control. Their scanner is verify-only — it never moves a machine.",
 };
 
 /**
@@ -27,8 +28,10 @@ export default function RoleStationFields({
   defaultStations?: Station[];
 }) {
   const [role, setRole] = useState<Role>(defaultRole);
+  // A manager starts with no station — verify-only until you give them one.
+  // A worker needs one to do anything, so tester is the sensible default.
   const [stations, setStations] = useState<Station[]>(
-    defaultStations.length ? defaultStations : ["tester"]
+    defaultStations.length ? defaultStations : defaultRole === "manager" ? [] : ["tester"]
   );
 
   const toggle = (st: Station) =>
@@ -52,7 +55,10 @@ export default function RoleStationFields({
         <span className="text-xs text-slate-400">{ROLE_HELP[role]}</span>
       </label>
 
-      {role === "worker" ? (
+      {/* Stations are what let someone move machines, so managers get them too
+          — a manager who also works returns ticks Returns here. Admins and
+          partners never have one, which is what keeps them verify-only. */}
+      {role === "worker" || role === "manager" ? (
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Stations</span>
           <div className="flex flex-wrap gap-2">
@@ -77,9 +83,11 @@ export default function RoleStationFields({
           </div>
           <input type="hidden" name="stations" value={stations.join(",")} />
           <span className="text-xs text-slate-400">
-            {stations.length > 1
-              ? "They pick which one they're on when they open the scanner, before the camera starts."
-              : "Which scan this person performs. Pick more than one if they cover several."}
+            {role === "manager"
+              ? "Optional for a manager. Whatever you tick here is the only work their scanner can do; leave all blank and it only looks."
+              : stations.length > 1
+                ? "They pick which one they're on when they open the scanner, before the camera starts."
+                : "Which scan this person performs. Pick more than one if they cover several."}
           </span>
         </div>
       ) : (

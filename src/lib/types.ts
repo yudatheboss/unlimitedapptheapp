@@ -179,6 +179,8 @@ export interface Scan {
 export interface TrashReason {
   id: number;
   label: string;
+  /** Which station may pick it. NULL/empty = every station. */
+  station: Station | null;
   active: number;
 }
 

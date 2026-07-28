@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 23;
+const SCHEMA_VERSION = 24;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -112,6 +112,10 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     t("trash_reasons", `
       __ID__,
       label TEXT NOT NULL,
+      /* Which station may pick this reason. NULL = everyone. Lets the
+         technician have options nobody else needs (stripping for parts,
+         holding a machine back) without cluttering a cleaner's list. */
+      station TEXT,
       active INTEGER NOT NULL DEFAULT 1`),
     t("buyers", `
       __ID__,
@@ -463,6 +467,14 @@ async function migrate(c: Conn) {
   // returns view can answer "what came in, who processed it, did it resell".
   try {
     await c.run("ALTER TABLE units ADD COLUMN returned_at TEXT");
+  } catch {
+    // column already exists — nothing to do
+  }
+
+  // v24: a trash reason can belong to one station. NULL keeps the existing
+  // behaviour (everyone sees it), so nothing changes for reasons already set up.
+  try {
+    await c.run("ALTER TABLE trash_reasons ADD COLUMN station TEXT");
   } catch {
     // column already exists — nothing to do
   }

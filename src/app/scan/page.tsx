@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getDict } from "@/lib/i18n";
-import { stationsOf, type Language, type TrashReason } from "@/lib/types";
+import { stationsOf, type Language, type Station, type TrashReason } from "@/lib/types";
 import ScannerClient from "./ScannerClient";
 import { logoutAction } from "../login/actions";
 import Link from "next/link";
@@ -12,15 +12,24 @@ export const dynamic = "force-dynamic";
 export default async function ScanPage() {
   const user = await requireUser();
   if (user.role === "partner") redirect("/admin");
-  // Managers run the floor: like an admin in the scanner, they can work any
-  // station and jump to the admin area.
-  const staff = user.role === "admin" || user.role === "manager";
   const dict = getDict(user.language as Language);
   const conn = await db();
-  const trashReasons = await conn.all<Pick<TrashReason, "id" | "label">>(
-    "SELECT id, label FROM trash_reasons WHERE active = 1 ORDER BY id"
-  );
   const myStations = stationsOf(user);
+  // Reasons with no station belong to everyone; a station-specific one only
+  // shows for people who work that station, so a technician's extra options
+  // never clutter a cleaner's list.
+  const allReasons = await conn.all<TrashReason>(
+    "SELECT id, label, station, active FROM trash_reasons WHERE active = 1 ORDER BY id"
+  );
+  const trashReasons = allReasons
+    .filter((r) => !r.station || myStations.includes(r.station as Station))
+    .map((r) => ({ id: r.id, label: r.label }));
+  // One rule for everyone: your stations decide what you can move. An admin
+  // never has one, so their scanner only looks. A manager may have one — a
+  // manager who also works returns ticks Returns and scans like anyone else,
+  // limited to exactly the stations they hold. No station, no moving.
+  const verifyOnly = user.role === "admin" || myStations.length === 0;
+  const inAdminArea = user.role === "admin" || user.role === "manager";
 
   return (
     <div className="flex flex-1 flex-col bg-slate-950 text-white">
@@ -32,11 +41,11 @@ export default async function ScanPage() {
           </div>
           <div className="text-xs text-slate-500">
             {dict.station}:{" "}
-            {staff ? user.role : myStations.length ? myStations.join(" + ") : "—"}
+            {myStations.length ? myStations.join(" + ") : verifyOnly ? "verify only" : "—"}
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {staff && (
+          {inAdminArea && (
             <Link href="/admin" className="text-xs text-sky-400 underline">
               ← Dashboard
             </Link>
@@ -50,9 +59,9 @@ export default async function ScanPage() {
       </header>
       <ScannerClient
         dict={dict}
-        station={staff ? null : myStations[0] ?? null}
-        myStations={staff ? [] : myStations}
-        isAdmin={staff}
+        station={verifyOnly ? null : myStations[0] ?? null}
+        myStations={verifyOnly ? [] : myStations}
+        isAdmin={verifyOnly}
         trashReasons={trashReasons}
       />
     </div>

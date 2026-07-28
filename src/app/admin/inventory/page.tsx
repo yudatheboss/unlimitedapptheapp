@@ -240,19 +240,33 @@ export default async function InventoryPage({
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Came in today</div>
                 <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.receivedToday}</div>
+                {showMoney && (
+                  <div className="text-sm font-bold text-amber-700">{money(rsum.receivedTodayValue)}</div>
+                )}
+                <div className="text-[11px] text-slate-400">worth of product back</div>
               </div>
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Returns in stock</div>
                 <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.inStock}</div>
-                {showMoney && <div className="text-xs font-semibold text-emerald-700">{money(rsum.inStockValue)}</div>}
+                {showMoney && (
+                  <div className="text-sm font-bold text-amber-700">{money(rsum.inStockValue)}</div>
+                )}
+                <div className="text-[11px] text-slate-400">waiting to be resold</div>
               </div>
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Sold today</div>
                 <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.soldToday}</div>
+                {showMoney && (
+                  <div className="text-sm font-bold text-emerald-700">{money(rsum.soldTodayValue)}</div>
+                )}
+                <div className="text-[11px] text-slate-400">recovered today</div>
               </div>
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Resold, all time</div>
                 <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.resoldAllTime}</div>
+                {showMoney && (
+                  <div className="text-sm font-bold text-emerald-700">{money(rsum.resoldValue)}</div>
+                )}
                 <div className="text-[11px] text-slate-400">of {rsum.totalReturned} returned</div>
               </div>
             </div>
