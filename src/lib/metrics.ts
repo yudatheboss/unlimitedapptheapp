@@ -586,16 +586,19 @@ export async function hourlySeriesToday() {
     const h12 = h % 12 === 0 ? 12 : h % 12;
     return `${h12}${ampm}`;
   };
-  // 6 AM through 8 PM covers the workday; extend if scans fall outside it.
-  let minH = 6;
-  let maxH = 20;
   const etHour = (iso: string) =>
     Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }).format(new Date(iso))) % 24;
+  // The line ends at the CURRENT hour, not a fixed 8 PM — otherwise at 9 AM the
+  // chart drew flat zeros out to 8 PM and read as "the day is over." Start at
+  // 6 AM (the workday), but never plot hours that haven't happened yet.
+  const nowH = etHour(new Date().toISOString());
+  let minH = 6;
+  let maxH = nowH;
   for (const s of scans) {
     const h = etHour(s.scanned_at);
-    if (h < minH) minH = h;
-    if (h > maxH) maxH = h;
+    if (h < minH) minH = h; // an early scan pulls the start earlier
   }
+  if (minH > maxH) minH = maxH; // pre-6 AM: don't invert the range
   for (let h = minH; h <= maxH; h++) {
     hours.push({ label: fmt(h), money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0 });
   }

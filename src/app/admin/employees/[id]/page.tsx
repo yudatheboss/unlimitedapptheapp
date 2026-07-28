@@ -191,7 +191,13 @@ export default async function EmployeePage({
       </Card>
 
       {writable && (
-      <Card title="Edit account">
+      /* Collapsed by default so the edit fields can't be nudged while reading
+         the performance graph. Opens on its own after a save/error. Admin-only. */
+      <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!saved || error === "lastadmin"}>
+        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
+          Edit account — role, wage, stations, password
+        </summary>
+        <div className="border-t border-slate-100 p-4">
         {saved && (
           <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
             Saved.
@@ -237,7 +243,8 @@ export default async function EmployeePage({
             <button className={btnCls}>Save</button>
           </div>
         </form>
-      </Card>
+        </div>
+      </details>
       )}
     </div>
   );
