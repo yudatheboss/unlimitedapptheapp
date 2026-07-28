@@ -126,25 +126,19 @@ resale side.
 
 ---
 
-## P0 — Get the code off this Mac (private cloud git) `NOT STARTED`
+## P0 — Get the code off this Mac (private cloud git) `DONE`
 
-**The single largest existential risk to the business.** The database has three
-backup copies. **The code has effectively one location: this Mac.** The
-`~/UnlimitedAppBackups/unlimitedapp-code.bundle` is a stopgap sitting on the *same
-disk*. If this machine dies or is stolen, the live site keeps serving — but
-nothing can ever be changed again. As the system grows, that exposure grows with
-it.
+Was the single largest existential risk: the database had three backups, the
+**code had one location — this Mac**.
 
-**The fix: a private GitHub repository.** One-time setup, and it solves several
-problems at once:
-- An off-machine copy of every line of code and its full history.
-- **Automatic deploys** — connect the repo in Vercel and every push deploys
-  itself; the expiring deploy token (2026-08-18) stops mattering.
-- A clean shared history for future work sessions.
-- Optional: mirror the bundle to iCloud/Dropbox as belt-and-braces.
+**Done:** private GitHub repo **`yudatheboss/unlimitedapptheapp`** holds all
+history (verified `PRIVATE`; no `.env`, secrets, `data/` or `node_modules` in it —
+secrets remain only in local `.env.local`). The repo is **connected to Vercel**,
+production branch `main`, so **`git push` deploys automatically** and the expiring
+deploy token (2026-08-18) is no longer a dependency.
 
-Private, so nothing is public. **Do this early — it costs an hour and removes a
-total-loss scenario.**
+Remaining nice-to-have: mirror `~/UnlimitedAppBackups` (the DB dumps) to
+iCloud/Dropbox so the *data* backups are also off-machine.
 
 ---
 
@@ -259,8 +253,7 @@ now.
 
 ## Suggested build order
 
-0. **Private GitHub repo** — an hour, removes a total-loss scenario, and makes
-   every deploy after it automatic. Do it before the codebase grows further.
+0. ~~Private GitHub repo~~ — **DONE.**
 1. **R1 order binding** — everything in returns depends on knowing whose unit it
    is, and it's cheap: one table, one column, one extra scan at pack time.
 2. **R3 returns flow + R2 recovery** — the money. Turns returns from pure loss

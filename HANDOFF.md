@@ -10,8 +10,8 @@ Read this first, then the docs in §8. It is the whole system in one page.
 | Database | Supabase Postgres — ref `aptndtjesdiaezxzeync`, us-east-1 |
 | Domain | unlimitedapp.net (Dynadot → Vercel nameservers) |
 | Timezone | **America/New_York** for every date, hour, and day boundary. Timestamps are stored UTC; display/grouping convert to ET explicitly (`src/lib/format.ts`). Never store local time. |
-| Source code | **only on this Mac**, `~/Desktop/unlimitedapptheapp` — see *Risks* |
-| Deploy | `npx vercel deploy --prod --token <VERCEL_TOKEN>` (token in `.env.local`, **expires 2026-08-18**) |
+| Source code | **private GitHub repo** `yudatheboss/unlimitedapptheapp` (+ this Mac, + `~/UnlimitedAppBackups/unlimitedapp-code.bundle`) |
+| Deploy | **`git push`** — the repo is connected to Vercel, so every push to `main` deploys itself. (Manual fallback: `npx vercel deploy --prod --token <VERCEL_TOKEN>`.) |
 
 ---
 
@@ -192,9 +192,9 @@ are still $0 — set them in Team when ready (they apply retroactively).
 
 ## 7. Risks worth knowing
 
-- **Code is on one disk** — no remote. If this Mac dies the site keeps running
-  but nothing can be changed. Bundle in `~/UnlimitedAppBackups` is a stopgap; a
-  private GitHub repo is the real fix (and makes deploys automatic).
+- ~~**Code is on one disk**~~ — **RESOLVED.** The code now lives in a private
+  GitHub repo (`yudatheboss/unlimitedapptheapp`) with full history, connected to
+  Vercel for automatic deploys. A dead Mac no longer means a frozen system.
 - **No undo** — see §2. Largest gap.
 - **Intake has no quantity cap.**
 - **Partners can write to scan/print logs** despite being documented view-only.
