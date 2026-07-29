@@ -7,6 +7,7 @@ import { SettingsTabs } from "@/components/SettingsTabs";
 import { upsertModelAction } from "./actions";
 import { CatalogUpload } from "./CatalogUpload";
 import ItemPricing from "./ItemPricing";
+import ScrapRoute from "./ScrapRoute";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,7 @@ export default async function CatalogPage({
               <th className={thCls}>Item name</th>
               <th className={thCls}>Model number</th>
               <th className={thCls}>UPC</th>
+              <th className={thCls}>When scrapped</th>
               {showMoney && <th className={thCls}>Sale price</th>}
               {showMoney && <th className={thCls}>Shipping avg</th>}
               {showMoney && <th className={thCls}>New price</th>}
@@ -75,13 +77,16 @@ export default async function CatalogPage({
           </thead>
           <tbody>
             {models.length === 0 && (
-              <tr><td colSpan={showMoney ? 6 : 3} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              <tr><td colSpan={showMoney ? 7 : 4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
             )}
             {models.map((m) => (
               <tr key={m.model_number} className="border-b border-slate-100">
                 <td className={`${tdCls} font-medium`}>{m.item_name}</td>
                 <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
                 <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.upc || "—"}</td>
+                <td className={tdCls}>
+                  <ScrapRoute model={m.model_number} route={m.scrap_route ?? null} writable={writable} />
+                </td>
                 {showMoney && (
                   <td className={tdCls}>
                     <ItemPricing

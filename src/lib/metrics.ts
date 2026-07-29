@@ -189,7 +189,12 @@ export function moneyMade(scans: ScanJoined[]): { total: number; units: number }
   return { total, units };
 }
 
-/** Loss per truck: per source, trashed units x model value, with reason breakdown. All-time. */
+/**
+ * Loss per truck: per source, trashed units x model value, with reason
+ * breakdown. All-time. Only real trash counts — a machine set aside for parts,
+ * the bulk buyer or a warranty claim is held goods, not a write-off, so those
+ * dispositions are excluded here (they live in the disposition piles instead).
+ */
 export async function lossPerSource() {
   const conn = await db();
   const rows = await conn.all<{
@@ -203,7 +208,7 @@ export async function lossPerSource() {
      LEFT JOIN catalog c ON c.model_number = u.model_number
      LEFT JOIN scans s ON s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'TRASH'
      LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
-     WHERE u.state = 'TRASH'
+     WHERE u.state = 'TRASH' AND (u.disposition IS NULL OR u.disposition = 'trash')
      GROUP BY src.id, src.name, u.model_number, c.item_name, c.avg_price, tr.label`
   );
   const perSource = new Map<number, { name: string; units: number; loss: number; reasons: Map<string, number> }>();
@@ -218,6 +223,73 @@ export async function lossPerSource() {
     s.reasons.set(reason, (s.reasons.get(reason) ?? 0) + Number(r.n));
   }
   return perSource;
+}
+
+/**
+ * The four piles a scrapped machine can land in — trash, parts, salvage,
+ * warranty — as counts and value, filtered the same way the inventory page is
+ * (track + shipment) so the tiles always sum to that page's trash total.
+ * A NULL disposition (scrapped before this existed) counts as plain trash.
+ */
+export async function dispositionCounts(track?: string, shipmentId?: number) {
+  const where: string[] = ["u.state = 'TRASH'"];
+  const params: (string | number)[] = [];
+  if (track) { where.push("u.track = ?"); params.push(track); }
+  if (shipmentId) {
+    where.push("u.source_id IN (SELECT id FROM sources WHERE shipment_id = ?)");
+    params.push(shipmentId);
+  }
+  const conn = await db();
+  const rows = await conn.all<{ disposition: string | null; avg_price: number | null; n: number }>(
+    `SELECT u.disposition, c.avg_price, COUNT(*) AS n
+     FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
+     WHERE ${where.join(" AND ")}
+     GROUP BY u.disposition, c.avg_price`,
+    params
+  );
+  const out: Record<string, { units: number; value: number }> = {
+    trash: { units: 0, value: 0 },
+    parts: { units: 0, value: 0 },
+    salvage: { units: 0, value: 0 },
+    warranty: { units: 0, value: 0 },
+  };
+  for (const r of rows) {
+    const key = r.disposition ?? "trash";
+    const bucket = out[key] ?? out.trash;
+    bucket.units += Number(r.n);
+    bucket.value += Number(r.n) * (r.avg_price ?? 0);
+  }
+  return out;
+}
+
+/** Serial-level list of scrapped machines in one disposition pile, newest first. */
+export async function unitsByDisposition(disp: string, limit = 300, track?: string, shipmentId?: number) {
+  const where: string[] = ["u.state = 'TRASH'"];
+  const params: (string | number)[] = [];
+  // NULL disposition is plain trash, so the trash pile must also catch the old rows.
+  if (disp === "trash") where.push("(u.disposition IS NULL OR u.disposition = 'trash')");
+  else { where.push("u.disposition = ?"); params.push(disp); }
+  if (track) { where.push("u.track = ?"); params.push(track); }
+  if (shipmentId) {
+    where.push("u.source_id IN (SELECT id FROM sources WHERE shipment_id = ?)");
+    params.push(shipmentId);
+  }
+  const conn = await db();
+  return conn.all<{
+    serial: string; model_number: string; item_name: string | null;
+    avg_price: number | null; source_name: string | null; reason: string | null; scrapped_at: string | null;
+  }>(
+    `SELECT u.serial, u.model_number, c.item_name, c.avg_price, src.name AS source_name,
+            tr.label AS reason, s.scanned_at AS scrapped_at
+     FROM units u
+     LEFT JOIN catalog c ON c.model_number = u.model_number
+     LEFT JOIN sources src ON src.id = u.source_id
+     LEFT JOIN scans s ON s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'TRASH'
+     LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
+     WHERE ${where.join(" AND ")}
+     ORDER BY s.scanned_at DESC`,
+    params
+  ).then((rows) => rows.slice(0, limit));
 }
 
 /**

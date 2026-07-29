@@ -1,6 +1,6 @@
 import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { STATIONS, type TrashReason } from "@/lib/types";
+import { DISPOSITION_LABELS, STATIONS, type TrashReason } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { addReasonAction, toggleReasonAction, updateReasonAction } from "./actions";
@@ -30,6 +30,7 @@ export default async function TrashReasonsPage() {
               <th className={thCls}>Reason (English)</th>
               <th className={thCls}>Español</th>
               <th className={thCls}>Who sees it</th>
+              <th className={thCls}>Files as</th>
               <th className={thCls}>Used</th>
               <th className={thCls}>Status</th>
               <th className={thCls}></th>
@@ -53,6 +54,15 @@ export default async function TrashReasonsPage() {
                     </span>
                   ) : (
                     <span className="text-xs text-slate-400">everyone</span>
+                  )}
+                </td>
+                <td className={tdCls}>
+                  {r.disposition ? (
+                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">
+                      {DISPOSITION_LABELS[r.disposition].label}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-400">the model decides</span>
                   )}
                 </td>
                 <td className={tdCls}>{usageMap.get(r.id) ?? 0}</td>

@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { canSeeFinance, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { addedToday, inventoryCounts, returnedUnits, returnsSummary } from "@/lib/metrics";
+import {
+  addedToday,
+  dispositionCounts,
+  inventoryCounts,
+  returnedUnits,
+  returnsSummary,
+  unitsByDisposition,
+} from "@/lib/metrics";
+import { DISPOSITION_LABELS, type Disposition } from "@/lib/types";
 import { Card, StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
@@ -39,6 +47,10 @@ export default async function InventoryPage({
   // Returns aren't a separate inventory — this is a lens over the same stock,
   // showing only machines that carry a "came back on" date.
   const isReturns = view === "returns";
+  // The four piles a scrapped machine can land in. Clicking a disposition tile
+  // opens that pile as a serial-level list, the same way returns does.
+  const PILES: Disposition[] = ["parts", "salvage", "warranty", "trash"];
+  const pile = PILES.includes(view as Disposition) ? (view as Disposition) : null;
 
   // Clicking a stage tile filters the whole page — headline, chart and table —
   // to that stage, so "what new stock do I hold" is one click, not a new screen.
@@ -120,6 +132,10 @@ export default async function InventoryPage({
   // "came back on" date, plus the ledger of what happened to each of them.
   const rsum = isReturns ? await returnsSummary() : null;
   const ledger = isReturns ? await returnedUnits(300) : [];
+  // The four scrap piles, split the same way this page is filtered so the tiles
+  // always add up to the trash total shown. The pile list only loads when open.
+  const disp = await dispositionCounts(track, shipmentId);
+  const pileRows = pile ? await unitsByDisposition(pile, 300, track, shipmentId) : [];
   const intake = await addedToday();
 
   return (
@@ -370,6 +386,56 @@ export default async function InventoryPage({
         </>
       )}
 
+      {/* One scrap pile, opened as a serial-level list. */}
+      {pile && (
+        <Card
+          title={`${DISPOSITION_LABELS[pile].label} — ${DISPOSITION_LABELS[pile].blurb} (${pileRows.length})`}
+        >
+          <p className="-mt-1 mb-3 text-xs text-slate-500">
+            <Link href={href({ view: null })} className="font-medium text-sky-700 hover:underline">
+              ← back to all stock
+            </Link>
+          </p>
+          {pileRows.length === 0 ? (
+            <p className="text-sm text-slate-500">Nothing here yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    <th className={thCls}>Serial</th>
+                    <th className={thCls}>Item</th>
+                    <th className={thCls}>Batch</th>
+                    <th className={thCls}>Reason</th>
+                    <th className={thCls}>Scrapped</th>
+                    {showMoney && <th className={`${thCls} text-right`}>Value</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {pileRows.map((r) => (
+                    <tr key={r.serial} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className={`${tdCls} font-mono text-[11px]`}>{r.serial}</td>
+                      <td className={tdCls}>
+                        <div className="font-medium">{r.item_name ?? r.model_number}</div>
+                        <div className="font-mono text-[10px] text-slate-400">{r.model_number}</div>
+                      </td>
+                      <td className={`${tdCls} text-xs`}>{r.source_name ?? "—"}</td>
+                      <td className={`${tdCls} text-xs`}>{r.reason ?? "—"}</td>
+                      <td className={`${tdCls} whitespace-nowrap text-xs`}>
+                        {r.scrapped_at ? fmtDateTime(r.scrapped_at) : <span className="text-slate-300">—</span>}
+                      </td>
+                      {showMoney && (
+                        <td className={`${tdCls} text-right text-xs`}>{money(r.avg_price ?? 0)}</td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
       {/* Left the building — historical, deliberately quieter */}
       <section>
         <div className="mb-2 flex items-baseline gap-2">
@@ -378,8 +444,9 @@ export default async function InventoryPage({
           </span>
           <span className="text-xs text-slate-400">{leftTotal} all-time</span>
         </div>
-        <div className="grid grid-cols-3 gap-3">
-          {LEFT_BUILDING.map((st) => (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {/* Shipped and sold-to-clients stay flat tiles — nothing to drill into. */}
+          {(["FULFILLED", "BUYER"] as const).map((st) => (
             <div key={st} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 {stateLabel(st)}
@@ -388,6 +455,29 @@ export default async function InventoryPage({
               <div className="text-[11px] text-slate-400">{BLURB[st]}</div>
             </div>
           ))}
+          {/* Trash splits into its piles. Each is a link into that pile's list;
+              trash always shows, the rest only once something lands in them. */}
+          {PILES.filter((p) => p === "trash" || disp[p].units > 0).map((p) => {
+            const on = pile === p;
+            return (
+              <Link
+                key={p}
+                href={href({ view: p, state: null })}
+                className={`rounded-xl border p-3 transition hover:bg-slate-50 ${
+                  on ? "border-slate-400 bg-slate-100 ring-1 ring-slate-300" : "border-slate-200 bg-slate-50/60"
+                }`}
+              >
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  {DISPOSITION_LABELS[p].label}
+                </div>
+                <div className="mt-0.5 text-xl font-semibold text-slate-600">{disp[p].units}</div>
+                {showMoney && disp[p].value > 0 && (
+                  <div className="text-[11px] font-semibold text-slate-500">{money(disp[p].value)}</div>
+                )}
+                <div className="text-[11px] text-slate-400">{DISPOSITION_LABELS[p].blurb}</div>
+              </Link>
+            );
+          })}
         </div>
       </section>
 

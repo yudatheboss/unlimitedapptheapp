@@ -250,7 +250,20 @@ export async function processScan(
         return reject("TRASH_REASON_REQUIRED", "A trash reason is required. No reason, no trash.");
       }
       const from = unit.state;
-      await c.run("UPDATE units SET state = 'TRASH' WHERE serial = ?", [serial]);
+      // Where the machine actually goes. The reason can force it (a technician
+      // picking "For parts" keeps it to strip → 'parts'); otherwise the model
+      // decides (Magnifica → 'salvage' for the bulk buyer, Specialista →
+      // 'warranty'); everything else falls through to plain 'trash'. The worker
+      // never picks this — they just say it's broken and it gets filed.
+      const reasonRow = await c.get<{ disposition: string | null }>(
+        "SELECT disposition FROM trash_reasons WHERE id = ?",
+        [opts.trashReasonId]
+      );
+      const disposition = reasonRow?.disposition ?? model?.scrap_route ?? "trash";
+      await c.run("UPDATE units SET state = 'TRASH', disposition = ? WHERE serial = ?", [
+        disposition,
+        serial,
+      ]);
       const msg = `${itemName} trashed (from ${from}).`;
       await logScan(c, serial, unit.model_number, employee.id, from, "TRASH", true, msg, opts.trashReasonId);
       return {

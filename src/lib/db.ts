@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 26;
+const SCHEMA_VERSION = 27;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -90,6 +90,10 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       /* Reference only — nothing in the system reads it. It is here so a model
          can be looked up online from what is on the shelf. */
       upc TEXT,
+      /* Where a scrapped one of these goes, decided by the model rather than the
+         worker: NULL/'trash' = thrown out, 'salvage' = sell to the bulk buyer,
+         'warranty' = attempt a warranty claim. */
+      scrap_route TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0`),
     t("sources", `
       __ID__,
@@ -120,6 +124,10 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          falls back to the English label, so a reason without a translation
          behaves exactly as it always did. */
       label_es TEXT,
+      /* If set, this reason forces the scrapped unit's disposition, overriding
+         the model's route — "For parts" carries 'parts' so the technician keeps
+         it to strip. NULL = let the model decide. */
+      disposition TEXT,
       active INTEGER NOT NULL DEFAULT 1`),
     t("buyers", `
       __ID__,
@@ -143,6 +151,9 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          A returned unit lives in normal stock like any other; this is only a
          label so the returns view can report on it. */
       returned_at TEXT,
+      /* Where a scrapped unit went (see catalog.scrap_route / trash_reasons).
+         NULL = plain trash, which is also every unit scrapped before this. */
+      disposition TEXT,
       created_at TEXT NOT NULL`),
     t("scans", `
       __ID__,
@@ -503,6 +514,24 @@ async function migrate(c: Conn) {
     );
   } catch {
     // SQLite (cannot alter CHECK) or already widened — nothing to do
+  }
+
+  // v27: trash dispositions. A scrapped machine no longer just vanishes — the
+  // model decides where it goes (catalog.scrap_route), a reason can override
+  // that (trash_reasons.disposition — "For parts"), and the unit records where
+  // it actually landed (units.disposition). All three are nullable, and NULL
+  // means "plain trash", so every existing scrapped unit keeps its old meaning
+  // and the scanner behaves exactly as before until routes are set.
+  for (const ddl of [
+    "ALTER TABLE catalog ADD COLUMN scrap_route TEXT",
+    "ALTER TABLE trash_reasons ADD COLUMN disposition TEXT",
+    "ALTER TABLE units ADD COLUMN disposition TEXT",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // column already exists — nothing to do
+    }
   }
 }
 

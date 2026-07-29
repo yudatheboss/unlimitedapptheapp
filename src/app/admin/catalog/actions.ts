@@ -117,6 +117,25 @@ export async function setItemPricingAction(formData: FormData) {
   );
 }
 
+/**
+ * Where a scrapped one of this model goes. This is the rule the technician
+ * never has to think about: he marks a dead machine broken, and the model
+ * decides — trash, sell to the bulk buyer, or hold for a warranty claim.
+ */
+export async function setScrapRouteAction(formData: FormData) {
+  await requireAdmin();
+  const model = normalizeModel(formData.get("model"));
+  const raw = String(formData.get("scrap_route") ?? "").trim();
+  // 'trash' is the default, stored as NULL so the column stays empty until set.
+  const route = raw === "salvage" || raw === "warranty" ? raw : null;
+  if (model) {
+    const conn = await db();
+    await conn.run("UPDATE catalog SET scrap_route = ? WHERE model_number = ?", [route, model]);
+  }
+  revalidatePath("/admin/catalog");
+  redirect("/admin/catalog");
+}
+
 export async function upsertModelAction(formData: FormData) {
   await requireAdmin();
   const model = normalizeModel(formData.get("model"));

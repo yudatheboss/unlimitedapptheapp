@@ -51,6 +51,31 @@ export const START_STAGES = [
 export type StartStage = (typeof START_STAGES)[number]["value"];
 
 /**
+ * Where a scrapped machine of this model is meant to go. It is decided by the
+ * model, not the worker: a technician marks a dead machine "broken" and the
+ * system files it. NULL/`trash` is the default — actually thrown out.
+ *   salvage  — set aside to sell to the bulk buyer ("sell for parts")
+ *   warranty — set aside to attempt a warranty claim
+ */
+export type ScrapRoute = "trash" | "salvage" | "warranty";
+
+/**
+ * Where a scrapped unit actually ended up. Set once, when it leaves the flow.
+ * It is the model's `scrap_route`, unless the reason overrides it (a technician
+ * picking "For parts" keeps the machine for himself → `parts`). NULL = a unit
+ * scrapped before this existed, which was always plain trash.
+ */
+export type Disposition = "trash" | "parts" | "salvage" | "warranty";
+
+/** How each disposition reads on screen, and a one-line note on where it goes. */
+export const DISPOSITION_LABELS: Record<Disposition, { label: string; blurb: string }> = {
+  trash: { label: "Trash", blurb: "thrown out" },
+  parts: { label: "For parts", blurb: "kept to strip for parts" },
+  salvage: { label: "Sell for parts", blurb: "set aside for the bulk buyer" },
+  warranty: { label: "Warranty", blurb: "set aside for a warranty claim" },
+};
+
+/**
  * What a machine is sold as. Practically everything through this building is
  * refurbished; NEW is for stock that goes out in the box it arrived in.
  */
@@ -109,6 +134,8 @@ export interface CatalogModel {
   /** Average shipping cost per unit (same for every platform). Reporting only:
    *  subtracted in the finance math, never stamped onto a sale. Null = $0. */
   ship_avg: number | null;
+  /** Where a scrapped one of these goes. NULL = plain trash (the default). */
+  scrap_route: ScrapRoute | null;
   is_demo: number;
 }
 
@@ -166,6 +193,9 @@ export interface Unit {
   untested_at: string | null;
   sold_price: number | null;
   condition: UnitCondition;
+  /** For a scrapped unit (state TRASH): where it actually went. NULL = plain
+   *  trash — the value for anything scrapped before dispositions existed. */
+  disposition: Disposition | null;
   created_at: string;
 }
 
@@ -189,6 +219,9 @@ export interface TrashReason {
   label_es: string | null;
   /** Which station may pick it. NULL/empty = every station. */
   station: Station | null;
+  /** If set, picking this reason forces the unit's disposition, overriding the
+   *  model's route. "For parts" carries `parts` so the technician keeps it. */
+  disposition: Disposition | null;
   active: number;
 }
 
