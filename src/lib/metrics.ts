@@ -262,6 +262,39 @@ export async function dispositionCounts(track?: string, shipmentId?: number) {
   return out;
 }
 
+/**
+ * One disposition pile broken down by model — "what do I have to sell for
+ * parts", by machine. Count and value per model, biggest first. Same trash +
+ * track + shipment filter as the pile list so the two always agree.
+ */
+export async function dispositionByModel(disp: string, track?: string, shipmentId?: number) {
+  const where: string[] = ["u.state = 'TRASH'"];
+  const params: (string | number)[] = [];
+  if (disp === "trash") where.push("(u.disposition IS NULL OR u.disposition = 'trash')");
+  else { where.push("u.disposition = ?"); params.push(disp); }
+  if (track) { where.push("u.track = ?"); params.push(track); }
+  if (shipmentId) {
+    where.push("u.source_id IN (SELECT id FROM sources WHERE shipment_id = ?)");
+    params.push(shipmentId);
+  }
+  const conn = await db();
+  const rows = await conn.all<{ model_number: string; item_name: string | null; avg_price: number | null; n: number }>(
+    `SELECT u.model_number, c.item_name, c.avg_price, COUNT(*) AS n
+     FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
+     WHERE ${where.join(" AND ")}
+     GROUP BY u.model_number, c.item_name, c.avg_price`,
+    params
+  );
+  return rows
+    .map((r) => ({
+      model: r.model_number,
+      itemName: r.item_name ?? r.model_number,
+      units: Number(r.n),
+      value: Number(r.n) * (r.avg_price ?? 0),
+    }))
+    .sort((a, b) => b.units - a.units);
+}
+
 /** Serial-level list of scrapped machines in one disposition pile, newest first. */
 export async function unitsByDisposition(disp: string, limit = 300, track?: string, shipmentId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];

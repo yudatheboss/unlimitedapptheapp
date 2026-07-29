@@ -3,6 +3,7 @@ import { canSeeFinance, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
   addedToday,
+  dispositionByModel,
   dispositionCounts,
   inventoryCounts,
   returnedUnits,
@@ -136,6 +137,7 @@ export default async function InventoryPage({
   // always add up to the trash total shown. The pile list only loads when open.
   const disp = await dispositionCounts(track, shipmentId);
   const pileRows = pile ? await unitsByDisposition(pile, 300, track, shipmentId) : [];
+  const pileByModel = pile ? await dispositionByModel(pile, track, shipmentId) : [];
   const intake = await addedToday();
 
   return (
@@ -386,16 +388,59 @@ export default async function InventoryPage({
         </>
       )}
 
-      {/* One scrap pile, opened as a serial-level list. */}
+      {/* One scrap pile: what we have, by model, then every serial. */}
       {pile && (
-        <Card
-          title={`${DISPOSITION_LABELS[pile].label} — ${DISPOSITION_LABELS[pile].blurb} (${pileRows.length})`}
-        >
+        <>
+        <Card title={`${DISPOSITION_LABELS[pile].label} — by model`}>
           <p className="-mt-1 mb-3 text-xs text-slate-500">
+            {DISPOSITION_LABELS[pile].blurb} ·{" "}
             <Link href={href({ view: null })} className="font-medium text-sky-700 hover:underline">
               ← back to all stock
             </Link>
           </p>
+          {pileByModel.length === 0 ? (
+            <p className="text-sm text-slate-500">Nothing in this pile yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    <th className={thCls}>Model</th>
+                    <th className={`${thCls} text-right`}>How many</th>
+                    {showMoney && <th className={`${thCls} text-right`}>Retail value</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {pileByModel.map((r) => (
+                    <tr key={r.model} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className={tdCls}>
+                        <div className="font-medium">{r.itemName}</div>
+                        <div className="font-mono text-[10px] text-slate-400">{r.model}</div>
+                      </td>
+                      <td className={`${tdCls} text-right text-lg font-semibold tabular-nums`}>{r.units}</td>
+                      {showMoney && (
+                        <td className={`${tdCls} text-right tabular-nums text-slate-600`}>{money(r.value)}</td>
+                      )}
+                    </tr>
+                  ))}
+                  <tr className="border-t-2 border-slate-300 font-semibold">
+                    <td className={tdCls}>Total</td>
+                    <td className={`${tdCls} text-right text-lg tabular-nums`}>
+                      {pileByModel.reduce((a, r) => a + r.units, 0)}
+                    </td>
+                    {showMoney && (
+                      <td className={`${tdCls} text-right tabular-nums`}>
+                        {money(pileByModel.reduce((a, r) => a + r.value, 0))}
+                      </td>
+                    )}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <Card title={`Every machine in this pile (${pileRows.length})`}>
           {pileRows.length === 0 ? (
             <p className="text-sm text-slate-500">Nothing here yet.</p>
           ) : (
@@ -434,6 +479,7 @@ export default async function InventoryPage({
             </div>
           )}
         </Card>
+        </>
       )}
 
       {/* Left the building — historical, deliberately quieter */}

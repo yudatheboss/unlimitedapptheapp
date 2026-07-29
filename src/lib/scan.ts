@@ -250,16 +250,19 @@ export async function processScan(
         return reject("TRASH_REASON_REQUIRED", "A trash reason is required. No reason, no trash.");
       }
       const from = unit.state;
-      // Where the machine actually goes. The reason can force it (a technician
-      // picking "For parts" keeps it to strip → 'parts'); otherwise the model
-      // decides (Magnifica → 'salvage' for the bulk buyer, Specialista →
-      // 'warranty'); everything else falls through to plain 'trash'. The worker
-      // never picks this — they just say it's broken and it gets filed.
+      // Where the machine actually goes. Saving a machine is the technician's
+      // call: he's the one who judges a valuable unit worth stripping for parts
+      // or holding for a warranty claim. So the model routing only applies when
+      // the tester scraps — Magnifica → 'salvage' (bulk buyer), Specialista →
+      // 'warranty', and his "For parts" reason → 'parts' (he keeps it to strip).
+      // A cleaner or returns worker who throws something out just trashes it,
+      // exactly as before: they toss the cheap machines we aren't saving.
       const reasonRow = await c.get<{ disposition: string | null }>(
         "SELECT disposition FROM trash_reasons WHERE id = ?",
         [opts.trashReasonId]
       );
-      const disposition = reasonRow?.disposition ?? model?.scrap_route ?? "trash";
+      const disposition =
+        station === "tester" ? reasonRow?.disposition ?? model?.scrap_route ?? "trash" : "trash";
       await c.run("UPDATE units SET state = 'TRASH', disposition = ? WHERE serial = ?", [
         disposition,
         serial,
