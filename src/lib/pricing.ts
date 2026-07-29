@@ -162,8 +162,18 @@ export interface SaleDayRow {
  * This is the view prices are set from: you see a day's sales and say what they
  * were worth.
  */
-export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
+export async function salesByDay(
+  limitDays = 60,
+  /** Only days inside this range, as ET YYYY-MM-DD. Omit for every day. */
+  range?: { from: string; to: string }
+): Promise<SaleDayRow[]> {
   const conn = await db();
+  // Filtering on the grouped day column, for the same reason the day is a plain
+  // column at all: an expression here is illegal on Postgres.
+  const dayFilter = range ? "HAVING f.day >= ? AND f.day <= ?" : "";
+  const params: (string | number)[] = range
+    ? [range.from, range.to, limitDays * 20]
+    : [limitDays * 20];
   // The sale day is computed as a plain column (f.day) in the inner query.
   // Postgres cannot match a localDay(...) *expression* between the GROUP BY
   // and the pinned-EXISTS subquery — it errors with "subquery uses ungrouped
@@ -191,8 +201,9 @@ export async function salesByDay(limitDays = 60): Promise<SaleDayRow[]> {
        LEFT JOIN catalog c ON c.model_number = u.model_number
       WHERE u.state = 'FULFILLED'
       GROUP BY f.day, u.model_number, c.item_name, c.upc
+      ${dayFilter}
       ORDER BY day DESC, COUNT(*) DESC
       LIMIT ?`,
-    [limitDays * 20]
+    params
   );
 }

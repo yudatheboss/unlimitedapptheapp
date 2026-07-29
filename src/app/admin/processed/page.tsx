@@ -39,7 +39,10 @@ export default async function ProcessedPage({
   // Sales are grouped by the day they shipped so a day's price can be set from
   // here — the price then holds for every day after it. Money-only, so it is
   // never even queried for a manager.
-  const sales = showMoney && stage === "FULFILLED" ? await salesByDay() : [];
+  // Scoped to the chosen dates like everything else on the page — it used to
+  // list every day ever, so picking "last month" still showed this month's
+  // sales underneath last month's counts.
+  const sales = showMoney && stage === "FULFILLED" ? await salesByDay(60, range) : [];
   const byDay = new Map<string, typeof sales>();
   for (const r of sales) {
     if (!byDay.has(r.day)) byDay.set(r.day, []);
