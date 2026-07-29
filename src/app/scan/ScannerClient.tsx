@@ -228,6 +228,22 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
             confirmNew,
           }),
         });
+        // A scan that never reaches the server is invisible in the scan log —
+        // no row is written either way — so the worker must be told plainly
+        // that NOTHING was saved and to scan again, not left thinking it went
+        // through. The status code goes on screen so a failure can be diagnosed
+        // from a photo of the phone instead of guesswork.
+        if (!res.ok) {
+          lastKind = "bad";
+          setResult({
+            kind: "bad",
+            title: res.status === 401 ? "Signed out — log in again" : "Not saved — scan it again",
+            sub: `${s} · error ${res.status}`,
+            serial: s,
+          });
+          if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+          return;
+        }
         const r: ScanResult = await res.json();
 
         // A NEW unit needs the packer to confirm it before it ships — show the
@@ -269,8 +285,16 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
         );
         if (navigator.vibrate) navigator.vibrate(r.accepted ? 80 : [80, 60, 80]);
       } catch {
+        // The phone never got an answer — usually signal dropping for a moment
+        // in the warehouse. Nothing was recorded, so say so and say what to do.
         lastKind = "bad";
-        setResult({ kind: "bad", title: "Network error", sub: s, serial: s });
+        setResult({
+          kind: "bad",
+          title: "No connection — not saved",
+          sub: `${s} · scan it again`,
+          serial: s,
+        });
+        if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
       } finally {
         // One arming, one scan — whatever the outcome. Disarming only on
         // success left it live after a rejection or a dropped connection, and
