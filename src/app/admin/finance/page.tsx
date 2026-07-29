@@ -2,13 +2,14 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
-import { dayKey, duration, money, money2, periodRange, todayKey, type Period } from "@/lib/format";
+import { duration, money, money2, resolveRange, todayKey, type ResolvedRange } from "@/lib/format";
 import {
   clientRevenueInRange, expensesByCategory, financeDailySeries,
   returnsInRange, returnRateByPerson, payrollInRange,
   platformCostsInRange, getPlatformFees,
 } from "@/lib/metrics";
-import { Card, PeriodToggle, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { DateRangePicker } from "@/components/DateRangePicker";
 import FinanceChart from "./FinanceChart";
 import { addExpenseAction, deleteExpenseAction, setPlatformFeesAction } from "./actions";
 
@@ -23,14 +24,13 @@ export const dynamic = "force-dynamic";
 export default async function FinancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string; view?: string; error?: string; cat?: string }>;
+  searchParams: Promise<{ p?: string; from?: string; to?: string; view?: string; error?: string; cat?: string }>;
 }) {
   const me = await requireFinanceView();
   const writable = canWrite(me);
-  const { p, error, cat } = await searchParams;
-  const period: Period = p === "week" ? "week" : p === "month" ? "month" : "day";
-  const range = periodRange(period);
-  const days = period === "day" ? 14 : period === "week" ? 7 : 30;
+  const sp = await searchParams;
+  const { error, cat } = sp;
+  const range = resolveRange(sp);
 
   // ---- the numbers: one definition each ----
   // Shipped revenue, platform fees and shipping all come from the same query,
@@ -41,8 +41,8 @@ export default async function FinancePage({
   const returned = await returnsInRange(range.start, range.end);
   const revenue = costs.gross + clientSales.revenue - returned.refund;
 
-  const startDay = dayKey(range.start);
-  const categories = await expensesByCategory(startDay, todayKey());
+  // Expenses obey the chosen dates, not "since the range started until today".
+  const categories = await expensesByCategory(range.from, range.to);
   const totalExpenses = categories.reduce((a, c) => a + c.total, 0);
 
   const payroll = await payrollInRange(range.start, range.end);
@@ -65,13 +65,13 @@ export default async function FinancePage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold">Finance</h1>
-        <PeriodToggle current={period} basePath="/admin/finance?" />
+        <DateRangePicker range={range} basePath="/admin/finance" />
       </div>
 
       {/* ===================== HERO: chart + ledger side by side ========= */}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={`Profit — ${range.label.toLowerCase()}`} className="lg:col-span-2">
-          <FinanceChart data={await financeDailySeries(days)} />
+          <FinanceChart data={await financeDailySeries(range)} />
         </Card>
 
         {/* The ledger, as a clean right-hand summary. */}
@@ -100,7 +100,8 @@ export default async function FinancePage({
 
           {writable && (
             <form action={setPlatformFeesAction} className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm">
-              <input type="hidden" name="p" value={period} />
+              <input type="hidden" name="from" value={range.from} />
+              <input type="hidden" name="to" value={range.to} />
               <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-slate-500">Platform fees</span>
               <label className="flex items-center gap-1 text-slate-500">
                 Amazon
@@ -206,7 +207,7 @@ export default async function FinancePage({
       </Card>
 
       {/* ============================ EXPENSES =========================== */}
-      <ExpensesSection period={period} cat={cat} error={error} writable={writable} categories={categories} />
+      <ExpensesSection range={range} cat={cat} error={error} writable={writable} categories={categories} />
 
       {/* ============================ RETURNS ============================ */}
       {returned.units > 0 && (
@@ -256,19 +257,22 @@ export default async function FinancePage({
 /* ------------------------------------------------------------- Expenses --- */
 
 async function ExpensesSection({
-  period, cat, error, writable, categories,
+  range, cat, error, writable, categories,
 }: {
-  period: Period; cat?: string; error?: string; writable: boolean;
+  range: ResolvedRange; cat?: string; error?: string; writable: boolean;
   categories: { category: string; total: number; count: number }[];
 }) {
   const conn = await db();
   const filtered = cat && (EXPENSE_CATEGORIES as readonly string[]).includes(cat) ? cat : null;
+  // The list has to obey the same dates as every other number on the page.
+  // It used to show the last 100 expenses whatever range was chosen, so the
+  // category totals above it and the rows below it described different periods.
   const expenses = await conn.all<Expense & { entered_name: string }>(
     `SELECT e.*, emp.name AS entered_name FROM expenses e
      JOIN employees emp ON emp.id = e.entered_by
-     ${filtered ? "WHERE e.category = ?" : ""}
+     WHERE e.date >= ? AND e.date <= ?${filtered ? " AND e.category = ?" : ""}
      ORDER BY e.date DESC LIMIT 100`,
-    filtered ? [filtered] : []
+    filtered ? [range.from, range.to, filtered] : [range.from, range.to]
   );
   const maxCat = categories[0]?.total ?? 0;
 
@@ -311,7 +315,7 @@ async function ExpensesSection({
             return (
               <Link
                 key={c.category}
-                href={isOn ? `/admin/finance?p=${period}` : `/admin/finance?p=${period}&cat=${encodeURIComponent(c.category)}`}
+                href={isOn ? `/admin/finance?from=${range.from}&to=${range.to}` : `/admin/finance?from=${range.from}&to=${range.to}&cat=${encodeURIComponent(c.category)}`}
                 className={`block rounded-lg p-2 transition hover:bg-slate-50 ${isOn ? "bg-sky-50" : ""}`}
               >
                 <div className="flex items-baseline justify-between text-sm">
@@ -329,7 +333,7 @@ async function ExpensesSection({
 
       {filtered && (
         <div className="mb-3 text-sm">
-          <Link href={`/admin/finance?p=${period}`} className="text-sky-700 hover:underline">← Show all categories</Link>
+          <Link href={`/admin/finance?from=${range.from}&to=${range.to}`} className="text-sky-700 hover:underline">← Show all categories</Link>
         </div>
       )}
       <table className="w-full">

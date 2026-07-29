@@ -1051,23 +1051,30 @@ export interface FinanceDayRow {
  * expenses by their entered date. The chart can therefore never disagree with
  * the ledger above it.
  */
-export async function financeDailySeries(nDays: number): Promise<FinanceDayRow[]> {
+export async function financeDailySeries(r: {
+  from: string; to: string; start: string; end: string;
+}): Promise<FinanceDayRow[]> {
   const { amazonPct, ebayPct } = await getPlatformFees();
   const conn = await db();
-  const now = new Date();
-  const start = etDayStart(now, nDays - 1);
-  const startIso = start.toISOString();
-  const endIso = now.toISOString();
+  const startIso = r.start;
+  const endIso = r.end;
+
+  // "All time" reaches back to 2000. Start at the first day the business
+  // actually recorded something rather than drawing decades of empty bars.
+  let from = r.from;
+  const first = await conn.get<{ at: string | null }>("SELECT MIN(scanned_at) AS at FROM scans");
+  if (first?.at) {
+    const firstDay = dayKey(first.at);
+    if (firstDay > from) from = firstDay;
+  }
 
   const rows: FinanceDayRow[] = [];
   const index = new Map<string, number>();
-  for (let i = 0; i < nDays; i++) {
-    const d = etDayStart(now, nDays - 1 - i);
-    const k = dayKey(d.toISOString());
-    index.set(k, rows.length);
+  for (let d = from, guard = 0; d <= r.to && guard < 400; d = shiftYmd(d, 1), guard++) {
+    index.set(d, rows.length);
     rows.push({
-      day: k,
-      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "America/New_York" }),
+      day: d,
+      label: etDayStartOf(d).toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "America/New_York" }),
       revenue: 0, fees: 0, shipping: 0, payroll: 0, expenses: 0, profit: 0,
     });
   }
