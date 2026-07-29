@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { inventoryCounts, returnedUnits, returnsSummary } from "@/lib/metrics";
+import { addedToday, inventoryCounts, returnedUnits, returnsSummary } from "@/lib/metrics";
 import { Card, StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
@@ -120,6 +120,7 @@ export default async function InventoryPage({
   // "came back on" date, plus the ledger of what happened to each of them.
   const rsum = isReturns ? await returnsSummary() : null;
   const ledger = isReturns ? await returnedUnits(300) : [];
+  const intake = await addedToday();
 
   return (
     <div className="flex flex-col gap-6">
@@ -229,6 +230,35 @@ export default async function InventoryPage({
             </span>
           </Link>
         </div>
+
+        {/* What came in today. Deliberately a quiet line, not a tile — worth a
+            glance, but it isn't what this page is about. Opens in place. */}
+        {intake.total > 0 && (
+          <details className="mt-3 border-t border-slate-100 pt-3">
+            <summary className="cursor-pointer select-none text-xs text-slate-500 marker:text-slate-300">
+              <span className="font-semibold text-slate-700">+{intake.total}</span> machine
+              {intake.total === 1 ? "" : "s"} added today
+              <span className="text-slate-400">
+                {" "}· {intake.batches.length} batch{intake.batches.length === 1 ? "" : "es"} — see them
+              </span>
+            </summary>
+            <table className="mt-2 w-full">
+              <tbody>
+                {intake.batches.map((b) => (
+                  <tr key={b.sourceId} className="border-b border-slate-100 last:border-0">
+                    <td className="py-1.5 pr-2 text-sm">
+                      <Link href={`/admin/intake/${b.sourceId}`} className="font-medium text-sky-700 hover:underline">
+                        {b.name}
+                      </Link>
+                      {b.creator && <span className="ml-2 text-xs text-slate-400">{b.creator}</span>}
+                    </td>
+                    <td className="py-1.5 text-right text-sm font-semibold tabular-nums">{b.units}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
       </section>
 
       {/* The returns lens. Same stock, narrowed to what came back, with the

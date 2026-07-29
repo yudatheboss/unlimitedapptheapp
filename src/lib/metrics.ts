@@ -367,7 +367,7 @@ export async function expensesByCategory(startDay: string, endDay: string) {
 
 /** Daily money series: revenue (fulfilled + client moves) vs expenses. */
 export async function moneySeries(nDays: number) {
-  // ET day boundaries throughout — see hourlySeriesToday for why.
+  // ET day boundaries throughout.
   const now = new Date();
   const start = etDayStart(now, nDays - 1);
   const startIso = start.toISOString();
@@ -531,46 +531,6 @@ async function clientMovesByDay(startIso: string, endIso: string) {
   return byDay;
 }
 
-export async function dailySeries(nDays: number) {
-  // ET day boundaries throughout — see hourlySeriesToday for why.
-  const now = new Date();
-  const start = etDayStart(now, nDays - 1);
-  const endIso = now.toISOString();
-  const scans = await scansInRange(start.toISOString(), endIso);
-  const clientDays = await clientMovesByDay(start.toISOString(), endIso);
-  const days: { day: string; label: string; money: number; tested: number; cleaned: number; packed: number; trashed: number }[] = [];
-  const index = new Map<string, number>();
-  for (let i = 0; i < nDays; i++) {
-    // Each bucket anchored to its own ET midnight (not start + i*24h, which
-    // drifts an hour across a DST change).
-    const d = etDayStart(now, nDays - 1 - i);
-    const k = dayKey(d.toISOString());
-    index.set(k, days.length);
-    days.push({
-      day: k,
-      label: d.toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "America/New_York" }),
-      money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0,
-    });
-  }
-  for (const s of scans) {
-    const i = index.get(dayKey(s.scanned_at));
-    if (i === undefined) continue;
-    const row = days[i];
-    if (s.to_state === "REPAIRED" || s.to_state === "NEW") row.tested += 1;
-    else if (s.to_state === "CLEANED") row.cleaned += 1;
-    else if (s.to_state === "FULFILLED") {
-      row.packed += 1;
-      row.money += s.avg_price ?? 0;
-    } else if (s.to_state === "TRASH") row.trashed += 1;
-  }
-  // Client sales count toward the money line at the client's own price.
-  for (const [k, v] of clientDays) {
-    const i = index.get(k);
-    if (i !== undefined) days[i].money += v.revenue;
-  }
-  return days;
-}
-
 export interface SeriesPoint {
   day?: string;
   label: string;
@@ -675,54 +635,6 @@ async function dailySeriesBetween(r: { from: string; to: string; start: string; 
   return days;
 }
 
-/** Hourly series for the "Today" view: sales + processed counts per hour. */
-export async function hourlySeriesToday() {
-  // East Coast midnight, not the server's. Vercel runs UTC, where local
-  // midnight is 8 PM ET — an evening view of "today" was dropping the whole
-  // workday and drawing a flat chart while the ET-based tiles stayed right.
-  const start = etDayStart(new Date(), 0);
-  const endIsoToday = new Date().toISOString();
-  const scans = await scansInRange(start.toISOString(), endIsoToday);
-  const clientToday = await clientMovesByDay(start.toISOString(), endIsoToday);
-  const hours: { label: string; money: number; tested: number; cleaned: number; packed: number; trashed: number }[] = [];
-  const fmt = (h: number) => {
-    const ampm = h >= 12 ? "PM" : "AM";
-    const h12 = h % 12 === 0 ? 12 : h % 12;
-    return `${h12}${ampm}`;
-  };
-  const etHour = (iso: string) =>
-    Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }).format(new Date(iso))) % 24;
-  // The line ends at the CURRENT hour, not a fixed 8 PM — otherwise at 9 AM the
-  // chart drew flat zeros out to 8 PM and read as "the day is over." Start at
-  // 6 AM (the workday), but never plot hours that haven't happened yet.
-  const nowH = etHour(new Date().toISOString());
-  let minH = 6;
-  let maxH = nowH;
-  for (const s of scans) {
-    const h = etHour(s.scanned_at);
-    if (h < minH) minH = h; // an early scan pulls the start earlier
-  }
-  if (minH > maxH) minH = maxH; // pre-6 AM: don't invert the range
-  for (let h = minH; h <= maxH; h++) {
-    hours.push({ label: fmt(h), money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0 });
-  }
-  for (const s of scans) {
-    const h = etHour(s.scanned_at) - minH;
-    const row = hours[h];
-    if (!row) continue;
-    if (s.to_state === "REPAIRED" || s.to_state === "NEW") row.tested += 1;
-    else if (s.to_state === "CLEANED") row.cleaned += 1;
-    else if (s.to_state === "FULFILLED") {
-      row.packed += 1;
-      row.money += s.avg_price ?? 0;
-    } else if (s.to_state === "TRASH") row.trashed += 1;
-  }
-  // Bulk moves have no clock time, so today's client revenue lands on the last bar.
-  const todayClient = [...clientToday.values()].reduce((a, v) => a + v.revenue, 0);
-  if (todayClient && hours.length) hours[hours.length - 1].money += todayClient;
-  return hours;
-}
-
 /** Inventory counts: state x model, optionally filtered. */
 export async function inventoryCounts(track?: string, sourceId?: number, shipmentId?: number) {
   const where: string[] = [];
@@ -817,6 +729,40 @@ export async function valueProducedByPerson(start?: string, end?: string): Promi
     per.set(r.employee_id, row);
   }
   return [...per.values()].sort((a, b) => b.total - a.total);
+}
+
+/* --------------------------------------------------------- intake today --- */
+
+export interface AddedTodayBatch {
+  sourceId: number;
+  name: string;
+  kind: string;
+  units: number;
+  creator: string | null;
+}
+
+/**
+ * Machines entered into the system today, and which batches they came in on.
+ *
+ * A quiet line on the stock page rather than a headline: "what did we take in
+ * today" is worth a glance, but it is not the number the page is about.
+ */
+export async function addedToday(): Promise<{ total: number; batches: AddedTodayBatch[] }> {
+  const conn = await db();
+  const start = etDayStart(new Date(), 0).toISOString();
+  const batches = await conn.all<AddedTodayBatch>(
+    `SELECT u.source_id AS "sourceId", src.name, src.kind,
+            COUNT(*) AS units, e.name AS creator
+       FROM units u
+       JOIN sources src ON src.id = u.source_id
+       LEFT JOIN employees e ON e.id = src.created_by
+      WHERE u.created_at >= ?
+      GROUP BY u.source_id, src.name, src.kind, e.name
+      ORDER BY COUNT(*) DESC`,
+    [start]
+  );
+  const clean = batches.map((b) => ({ ...b, units: Number(b.units) }));
+  return { total: clean.reduce((a, b) => a + b.units, 0), batches: clean };
 }
 
 /* ----------------------------------------------------------- returns --- */
