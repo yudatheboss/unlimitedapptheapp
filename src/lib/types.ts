@@ -133,6 +133,12 @@ export const SOURCE_KINDS = [
     hint: "Machines you already have. Set the starting stage to match the work already done.",
   },
   {
+    value: "delivery",
+    label: "Delivery — stock we ordered in",
+    short: "Delivery",
+    hint: "Goods you bought to resell, arriving as an order. Handled exactly like existing stock — the label is only so you know where it came from.",
+  },
+  {
     value: "returns",
     label: "Returns batch",
     short: "Returns",

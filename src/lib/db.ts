@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 25;
+const SCHEMA_VERSION = 26;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -96,7 +96,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       name TEXT NOT NULL UNIQUE,
       track TEXT NOT NULL DEFAULT 'main' CHECK (track IN ('main','returns')),
       kind TEXT NOT NULL DEFAULT 'shipment'
-        CHECK (kind IN ('shipment','existing','returns')),
+        CHECK (kind IN ('shipment','existing','delivery','returns')),
       excel_filename TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
@@ -490,6 +490,19 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE trash_reasons ADD COLUMN label_es TEXT");
   } catch {
     // column already exists — nothing to do
+  }
+
+  // v26: a fourth batch kind, "delivery" — stock bought in to resell. It behaves
+  // exactly like existing stock; the kind is recorded only so the paperwork says
+  // where a batch came from. Widening the CHECK is all that is needed.
+  try {
+    await c.run("ALTER TABLE sources DROP CONSTRAINT sources_kind_check");
+    await c.run(
+      `ALTER TABLE sources ADD CONSTRAINT sources_kind_check
+       CHECK (kind IN ('shipment','existing','delivery','returns'))`
+    );
+  } catch {
+    // SQLite (cannot alter CHECK) or already widened — nothing to do
   }
 }
 
