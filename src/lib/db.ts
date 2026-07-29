@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 24;
+const SCHEMA_VERSION = 25;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -116,6 +116,10 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          technician have options nobody else needs (stripping for parts,
          holding a machine back) without cluttering a cleaner's list. */
       station TEXT,
+      /* Spanish wording, for the half of the floor that reads Spanish. NULL
+         falls back to the English label, so a reason without a translation
+         behaves exactly as it always did. */
+      label_es TEXT,
       active INTEGER NOT NULL DEFAULT 1`),
     t("buyers", `
       __ID__,
@@ -475,6 +479,15 @@ async function migrate(c: Conn) {
   // behaviour (everyone sees it), so nothing changes for reasons already set up.
   try {
     await c.run("ALTER TABLE trash_reasons ADD COLUMN station TEXT");
+  } catch {
+    // column already exists — nothing to do
+  }
+
+  // v25: Spanish wording per trash reason. Nullable and only used when the
+  // worker reads Spanish AND a translation exists, so an untranslated reason
+  // shows exactly what it shows today — this cannot break the scanner.
+  try {
+    await c.run("ALTER TABLE trash_reasons ADD COLUMN label_es TEXT");
   } catch {
     // column already exists — nothing to do
   }

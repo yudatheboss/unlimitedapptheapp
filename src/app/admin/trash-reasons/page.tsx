@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { STATIONS, type TrashReason } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
-import { addReasonAction, toggleReasonAction } from "./actions";
+import { addReasonAction, toggleReasonAction, updateReasonAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +27,10 @@ export default async function TrashReasonsPage() {
         <table className="w-full">
           <thead>
             <tr className="border-b border-slate-200">
-              <th className={thCls}>Reason</th>
+              <th className={thCls}>Reason (English)</th>
+              <th className={thCls}>Español</th>
               <th className={thCls}>Who sees it</th>
-              <th className={thCls}>Times used</th>
+              <th className={thCls}>Used</th>
               <th className={thCls}>Status</th>
               <th className={thCls}></th>
             </tr>
@@ -38,6 +39,13 @@ export default async function TrashReasonsPage() {
             {reasons.map((r) => (
               <tr key={r.id} className="border-b border-slate-100">
                 <td className={`${tdCls} font-medium`}>{r.label}</td>
+                <td className={tdCls}>
+                  {r.label_es ? (
+                    <span className="text-slate-700">{r.label_es}</span>
+                  ) : (
+                    <span className="text-xs text-amber-700">not translated — shows English</span>
+                  )}
+                </td>
                 <td className={tdCls}>
                   {r.station ? (
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
@@ -53,12 +61,28 @@ export default async function TrashReasonsPage() {
                 </td>
                 <td className={tdCls}>
                   {writable && (
-                  <form action={toggleReasonAction}>
-                    <input type="hidden" name="id" value={r.id} />
-                    <button className="text-xs text-sky-700 underline">
-                      {r.active ? "Deactivate" : "Reactivate"}
-                    </button>
-                  </form>
+                  <div className="flex flex-col items-end gap-1">
+                    <form action={toggleReasonAction}>
+                      <input type="hidden" name="id" value={r.id} />
+                      <button className="text-xs text-sky-700 underline">
+                        {r.active ? "Deactivate" : "Reactivate"}
+                      </button>
+                    </form>
+                    <details>
+                      <summary className="cursor-pointer select-none text-xs text-sky-700">Reword</summary>
+                      <form action={updateReasonAction} className="mt-2 flex flex-col gap-2">
+                        <input type="hidden" name="id" value={r.id} />
+                        <input name="label" defaultValue={r.label} required className={`${inputCls} text-sm`} />
+                        <input
+                          name="label_es"
+                          defaultValue={r.label_es ?? ""}
+                          placeholder="Español (blank = show English)"
+                          className={`${inputCls} text-sm`}
+                        />
+                        <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">Save</button>
+                      </form>
+                    </details>
+                  </div>
                   )}
                 </td>
               </tr>
@@ -67,7 +91,8 @@ export default async function TrashReasonsPage() {
         </table>
         {writable && (
         <form action={addReasonAction} className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-          <input name="label" placeholder="New reason" required className={`${inputCls} max-w-sm`} />
+          <input name="label" placeholder="New reason (English)" required className={`${inputCls} max-w-xs`} />
+          <input name="label_es" placeholder="Español (optional)" className={`${inputCls} max-w-xs`} />
           <select name="station" defaultValue="" className={`${inputCls} max-w-[13rem]`}>
             <option value="">Everyone sees it</option>
             {STATIONS.map((s) => (

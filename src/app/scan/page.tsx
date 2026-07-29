@@ -19,11 +19,15 @@ export default async function ScanPage() {
   // shows for people who work that station, so a technician's extra options
   // never clutter a cleaner's list.
   const allReasons = await conn.all<TrashReason>(
-    "SELECT id, label, station, active FROM trash_reasons WHERE active = 1 ORDER BY id"
+    "SELECT id, label, label_es, station, active FROM trash_reasons WHERE active = 1 ORDER BY id"
   );
+  // Show the reason in the worker's own language. A reason with no Spanish
+  // wording falls back to the English label, so an untranslated one reads
+  // exactly as it always has rather than coming out blank.
+  const speaksSpanish = user.language === "es";
   const trashReasons = allReasons
     .filter((r) => !r.station || myStations.includes(r.station as Station))
-    .map((r) => ({ id: r.id, label: r.label }));
+    .map((r) => ({ id: r.id, label: (speaksSpanish && r.label_es) || r.label }));
   // One rule for everyone: your stations decide what you can move. An admin
   // never has one, so their scanner only looks. A manager may have one — a
   // manager who also works returns ticks Returns and scans like anyone else,
