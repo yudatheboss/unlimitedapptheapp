@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { requireView } from "@/lib/auth";
-import { duration, periodRange, type Period } from "@/lib/format";
+import { duration, etDayStartOf, resolveRange } from "@/lib/format";
 import {
-  clientTotals, dailySeries, hourlySeriesToday, itemsProcessed,
-  leaderboard, lossPerSource, scansInRange, stageAverages,
+  clientTotals, itemsProcessed, leaderboard, lossPerSource,
+  scansInRange, seriesForRange, stageAverages,
 } from "@/lib/metrics";
-import { Card, KpiCard, PeriodToggle } from "@/components/ui";
+import { Card, KpiCard } from "@/components/ui";
+import { DateRangePicker } from "@/components/DateRangePicker";
 import { ProcessedChart, UnitsAreaDark } from "./DashboardCharts";
 import type { Station } from "@/lib/types";
 
@@ -29,12 +30,11 @@ const DARK_DOTS: Record<string, string> = {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string }>;
+  searchParams: Promise<{ p?: string; from?: string; to?: string }>;
 }) {
   await requireView();
-  const { p } = await searchParams;
-  const period: Period = p === "week" ? "week" : p === "month" ? "month" : "day";
-  const range = periodRange(period);
+  const sp = await searchParams;
+  const range = resolveRange(sp);
   const scans = await scansInRange(range.start, range.end);
 
   const processed = itemsProcessed(scans);
@@ -42,9 +42,8 @@ export default async function DashboardPage({
   const board = leaderboard(scans);
   const losses = await lossPerSource();
   const clients = await clientTotals();
-  // The chart matches the selected period: today = by hour, 7d / 30d = by day.
-  const series =
-    period === "day" ? await hourlySeriesToday() : await dailySeries(period === "week" ? 7 : 30);
+  // One day is drawn hour by hour; a longer span, day by day.
+  const series = await seriesForRange(range);
 
   const trashedAllTime = [...losses.values()].reduce((a, l) => a + l.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
@@ -52,15 +51,25 @@ export default async function DashboardPage({
     processed.byStage.REPAIRED + processed.byStage.CLEANED + processed.byStage.NEW +
     processed.byStage.FULFILLED + processed.byStage.TRASH;
 
-  const days = period === "day" ? 1 : period === "week" ? 7 : 30;
-  const drill = (stage: string) => `/admin/processed?stage=${stage}&p=${period}`;
+  // The raw scan log still takes a day count, so hand it the span we're showing.
+  const days = Math.max(
+    1,
+    Math.round((etDayStartOf(range.to).getTime() - etDayStartOf(range.from).getTime()) / 86_400_000) + 1
+  );
+
+  // Every tile drills into the SAME range it is counting. "Units thrown out"
+  // used to jump to all-time Losses, so a tile reading "3 today" opened a page
+  // saying 31 — the number you clicked and the page you landed on disagreed.
+  // All-time losses are still one click further, from the Losses card below.
+  const drill = (stage: string) =>
+    `/admin/processed?stage=${stage}&from=${range.from}&to=${range.to}`;
 
   const stageStats = [
     { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested },
     { label: "New checked in", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8" },
     { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned },
     { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed },
-    { label: "Units thrown out", value: String(processed.byStage.TRASH), href: "/admin/losses", dot: DARK_DOTS.trashed },
+    { label: "Units thrown out", value: String(processed.byStage.TRASH), href: drill("TRASH"), dot: DARK_DOTS.trashed },
   ];
 
   // The three averages, plainly named: how long each step takes on average.
@@ -72,9 +81,12 @@ export default async function DashboardPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Dashboard</h1>
-        <PeriodToggle current={period} basePath="/admin" />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold">Dashboard</h1>
+          <p className="text-xs text-slate-500">{range.label}</p>
+        </div>
+        <DateRangePicker range={range} basePath="/admin" />
       </div>
 
       {/* Hero: sales + trend + the stage strip, one panel */}
@@ -137,8 +149,10 @@ export default async function DashboardPage({
 
       {/* Throughput + leaderboard */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title={period === "day" ? "Items processed by hour" : "Items processed per day"}>
-          <ProcessedChart data={series} />
+        <Card title={range.from === range.to ? "Items processed by hour" : "Items processed per day"}>
+          {/* Clicking a day opens that day on its own — the quickest way to
+              ask "what actually happened on the 24th?" */}
+          <ProcessedChart data={series} basePath="/admin" />
         </Card>
 
         <Card title={`Leaderboard — ${range.label.toLowerCase()}`}>

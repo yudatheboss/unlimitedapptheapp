@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
-import { money2, periodRange, type Period } from "@/lib/format";
+import { etDayStartOf, money2, resolveRange } from "@/lib/format";
+import { DateRangePicker } from "@/components/DateRangePicker";
 import { itemsProcessed, scansInRange } from "@/lib/metrics";
 import { salesByDay } from "@/lib/pricing";
-import { Card, PeriodToggle, StateBadge, tdCls, thCls } from "@/components/ui";
+import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
 import DayPrice from "./DayPrice";
 
 export const dynamic = "force-dynamic";
@@ -20,18 +21,20 @@ const STAGE_INFO: Record<string, { title: string }> = {
 export default async function ProcessedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string; p?: string; msg?: string; error?: string }>;
+  searchParams: Promise<{ stage?: string; p?: string; from?: string; to?: string; msg?: string; error?: string }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see units shipped, never sale prices
   const sp = await searchParams;
   const stage = STAGE_INFO[sp.stage ?? ""] ? sp.stage! : "FULFILLED";
-  const period: Period = sp.p === "week" ? "week" : sp.p === "month" ? "month" : "day";
-  const range = periodRange(period);
+  const range = resolveRange(sp);
   const scans = await scansInRange(range.start, range.end);
   const processed = itemsProcessed(scans);
-  const days = period === "day" ? 1 : period === "week" ? 7 : 30;
+  const days = Math.max(
+    1,
+    Math.round((etDayStartOf(range.to).getTime() - etDayStartOf(range.from).getTime()) / 86_400_000) + 1
+  );
 
   // Sales are grouped by the day they shipped so a day's price can be set from
   // here — the price then holds for every day after it. Money-only, so it is
@@ -42,7 +45,7 @@ export default async function ProcessedPage({
     if (!byDay.has(r.day)) byDay.set(r.day, []);
     byDay.get(r.day)!.push(r);
   }
-  const params = `p=${period}`;
+  const params = `from=${range.from}&to=${range.to}`;
 
   const stageScans = scans.filter((s) => s.to_state === stage);
   const perPerson = new Map<number, { name: string; n: number }>();
@@ -54,12 +57,12 @@ export default async function ProcessedPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
           <h1 className="text-xl font-bold">Items processed — {range.label}</h1>
         </div>
-        <PeriodToggle current={period} basePath={`/admin/processed?stage=${stage}&`} />
+        <DateRangePicker range={range} basePath="/admin/processed" extra={{ stage }} />
       </div>
 
       {sp.msg && (
@@ -74,7 +77,7 @@ export default async function ProcessedPage({
         {Object.entries(STAGE_INFO).map(([key, info]) => (
           <Link
             key={key}
-            href={`/admin/processed?stage=${key}&p=${period}`}
+            href={`/admin/processed?stage=${key}&${params}`}
             className={`rounded-lg px-4 py-2 text-sm font-semibold ${
               stage === key ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
             }`}

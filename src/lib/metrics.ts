@@ -1,5 +1,5 @@
 import { db, localDay } from "./db";
-import { dayKey, etDayStart, etMinutesOfDay } from "./format";
+import { dayKey, etDayStart, etDayStartOf, etMinutesOfDay, etToday, shiftYmd } from "./format";
 import type { Employee, Scan, Station } from "./types";
 
 /** Everything on the dashboard is a view over the scans table. */
@@ -565,6 +565,110 @@ export async function dailySeries(nDays: number) {
   }
   // Client sales count toward the money line at the client's own price.
   for (const [k, v] of clientDays) {
+    const i = index.get(k);
+    if (i !== undefined) days[i].money += v.revenue;
+  }
+  return days;
+}
+
+export interface SeriesPoint {
+  day?: string;
+  label: string;
+  money: number;
+  tested: number;
+  cleaned: number;
+  packed: number;
+  trashed: number;
+}
+
+/** Add one scan into whichever bucket it belongs to. */
+function tallyScan(row: SeriesPoint, s: ScanJoined) {
+  if (s.to_state === "REPAIRED" || s.to_state === "NEW") row.tested += 1;
+  else if (s.to_state === "CLEANED") row.cleaned += 1;
+  else if (s.to_state === "FULFILLED") {
+    row.packed += 1;
+    row.money += s.avg_price ?? 0;
+  } else if (s.to_state === "TRASH") row.trashed += 1;
+}
+
+/**
+ * The chart behind any chosen date range.
+ *
+ * One day is drawn hour by hour — that is a shift, and you want to see the
+ * rhythm of it. More than one day is drawn day by day. Either way the buckets
+ * are East Coast days/hours, so they line up with the tiles beside them.
+ */
+export async function seriesForRange(r: {
+  from: string; to: string; start: string; end: string;
+}): Promise<SeriesPoint[]> {
+  return r.from === r.to ? hourlySeriesForDay(r) : dailySeriesBetween(r);
+}
+
+/** One day, hour by hour. */
+async function hourlySeriesForDay(r: { from: string; start: string; end: string }): Promise<SeriesPoint[]> {
+  const scans = await scansInRange(r.start, r.end);
+  const client = await clientMovesByDay(r.start, r.end);
+  const etHour = (iso: string) =>
+    Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }).format(new Date(iso))) % 24;
+  const fmt = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h >= 12 ? "PM" : "AM"}`;
+
+  // Today stops at the current hour so the line doesn't read as "day over".
+  // A past day runs to its last activity, or the end of a normal shift.
+  const isToday = r.from === etToday();
+  let minH = 6;
+  let maxH = isToday ? etHour(new Date().toISOString()) : 18;
+  for (const s of scans) {
+    const h = etHour(s.scanned_at);
+    if (h < minH) minH = h;
+    if (!isToday && h > maxH) maxH = h;
+  }
+  if (minH > maxH) minH = maxH;
+
+  const hours: SeriesPoint[] = [];
+  for (let h = minH; h <= maxH; h++) {
+    hours.push({ label: fmt(h), money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0 });
+  }
+  for (const s of scans) {
+    const row = hours[etHour(s.scanned_at) - minH];
+    if (row) tallyScan(row, s);
+  }
+  // Bulk moves carry no clock time, so they land on the last bar of the day.
+  const bulk = [...client.values()].reduce((a, v) => a + v.revenue, 0);
+  if (bulk && hours.length) hours[hours.length - 1].money += bulk;
+  return hours;
+}
+
+/** Several days, one bucket each. */
+async function dailySeriesBetween(r: { from: string; to: string; start: string; end: string }): Promise<SeriesPoint[]> {
+  const scans = await scansInRange(r.start, r.end);
+  const client = await clientMovesByDay(r.start, r.end);
+
+  // "All time" reaches back to 2000, which would draw thousands of empty bars.
+  // Start at the first day that actually has something in it instead.
+  let from = r.from;
+  const earliest = scans.length
+    ? scans.reduce((a, s) => (s.scanned_at < a ? s.scanned_at : a), scans[0].scanned_at)
+    : null;
+  if (earliest) {
+    const firstDay = dayKey(earliest);
+    if (firstDay > from) from = firstDay;
+  }
+
+  const days: SeriesPoint[] = [];
+  const index = new Map<string, number>();
+  for (let d = from, guard = 0; d <= r.to && guard < 400; d = shiftYmd(d, 1), guard++) {
+    index.set(d, days.length);
+    days.push({
+      day: d,
+      label: etDayStartOf(d).toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "America/New_York" }),
+      money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0,
+    });
+  }
+  for (const s of scans) {
+    const i = index.get(dayKey(s.scanned_at));
+    if (i !== undefined) tallyScan(days[i], s);
+  }
+  for (const [k, v] of client) {
     const i = index.get(k);
     if (i !== undefined) days[i].money += v.revenue;
   }

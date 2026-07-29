@@ -90,6 +90,125 @@ export function yesterdayRange(): { start: string; end: string } {
   return { start: etDayStart(now, 1).toISOString(), end: etDayStart(now, 0).toISOString() };
 }
 
+/** Today's East Coast calendar day as YYYY-MM-DD. */
+export function etToday(ref = new Date()): string {
+  return ref.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+
+/**
+ * The UTC instant of East Coast midnight starting the given calendar day.
+ * Same reasoning as etDayStart, but from a date the user picked rather than an
+ * offset from today.
+ */
+export function etDayStartOf(ymd: string): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const guess = new Date(Date.UTC(y, (m || 1) - 1, d || 1, 0, 0, 0));
+  const asTz = new Date(guess.toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const asUtc = new Date(guess.toLocaleString("en-US", { timeZone: "UTC" }));
+  return new Date(guess.getTime() + (asUtc.getTime() - asTz.getTime()));
+}
+
+/** Shift a YYYY-MM-DD by whole days, staying on calendar days. */
+export function shiftYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+export interface ResolvedRange {
+  /** Inclusive first ET day, YYYY-MM-DD — what the date inputs show. */
+  from: string;
+  /** Inclusive last ET day, YYYY-MM-DD. */
+  to: string;
+  /** [start, end) as UTC instants, for querying. */
+  start: string;
+  end: string;
+  label: string;
+  /** Which preset chip is lit, or "custom". */
+  preset: string;
+}
+
+/** The presets offered above the calendar, in the order they're shown. */
+export const RANGE_PRESETS = [
+  { key: "today", label: "Today" },
+  { key: "yesterday", label: "Yesterday" },
+  { key: "7d", label: "Last 7 days" },
+  { key: "30d", label: "Last 30 days" },
+  { key: "thismonth", label: "This month" },
+  { key: "lastmonth", label: "Last month" },
+  { key: "all", label: "All time" },
+] as const;
+
+/**
+ * Turn URL params into a date range on East Coast days.
+ *
+ * An explicit from/to always wins — that is the calendar, and clicking a bar in
+ * a chart sets both to the same day. Otherwise a named preset applies. Old links
+ * using p=day|week|month still resolve, so nothing that already exists breaks.
+ */
+export function resolveRange(
+  params: { p?: string; from?: string; to?: string },
+  ref = new Date()
+): ResolvedRange {
+  const today = etToday(ref);
+  const ymd = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
+
+  let from = ymd(params.from);
+  let to = ymd(params.to);
+  let preset = "custom";
+  let label = "";
+
+  if (from || to) {
+    // One end alone means that single day, so a click-through needs no maths.
+    from = from ?? to!;
+    to = to ?? from;
+    if (from > to) [from, to] = [to, from];
+    label = from === to ? fmtDate(etDayStartOf(from).toISOString()) : `${from} → ${to}`;
+  } else {
+    // Named preset. The legacy day/week/month values map onto the new ones.
+    const p = params.p ?? "today";
+    preset = p === "day" ? "today" : p === "week" ? "7d" : p === "month" ? "30d" : p;
+    switch (preset) {
+      case "yesterday":
+        from = to = shiftYmd(today, -1);
+        label = "Yesterday";
+        break;
+      case "7d":
+        from = shiftYmd(today, -6); to = today; label = "Last 7 days";
+        break;
+      case "30d":
+        from = shiftYmd(today, -29); to = today; label = "Last 30 days";
+        break;
+      case "thismonth":
+        from = `${today.slice(0, 7)}-01`; to = today; label = "This month";
+        break;
+      case "lastmonth": {
+        const firstOfThis = `${today.slice(0, 7)}-01`;
+        to = shiftYmd(firstOfThis, -1);
+        from = `${to.slice(0, 7)}-01`;
+        label = "Last month";
+        break;
+      }
+      case "all":
+        from = "2000-01-01"; to = today; label = "All time";
+        break;
+      default:
+        preset = "today"; from = to = today; label = "Today";
+    }
+  }
+
+  return {
+    from: from!,
+    to: to!,
+    start: etDayStartOf(from!).toISOString(),
+    // Exclusive end: midnight starting the day AFTER the last one selected.
+    end: etDayStartOf(shiftYmd(to!, 1)).toISOString(),
+    label,
+    preset,
+  };
+}
+
 /** [startIso, endIso) for the selected period, on East Coast days. */
 export function periodRange(p: Period, ref = new Date()): { start: string; end: string; label: string } {
   const daysBack = p === "week" ? 6 : p === "month" ? 29 : 0;

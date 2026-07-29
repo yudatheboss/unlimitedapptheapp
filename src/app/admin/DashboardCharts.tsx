@@ -1,11 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   ResponsiveContainer, AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip,
   CartesianGrid, ReferenceDot,
 } from "recharts";
 
 export interface DayPoint {
+  /** YYYY-MM-DD when the bucket is a whole day; absent for hourly buckets. */
+  day?: string;
   label: string;
   money: number;
   tested: number;
@@ -105,13 +108,34 @@ const PROCESSED_SERIES = [
   { key: "trashed", name: "Thrown out", color: STAGE_COLORS.trashed },
 ] as const;
 
-/** Stacked daily throughput on the light card surface. */
-export function ProcessedChart({ data }: { data: DayPoint[] }) {
+/**
+ * Stacked daily throughput on the light card surface.
+ *
+ * When the buckets are whole days, clicking one opens that day on its own —
+ * the fastest way to answer "what happened on the 24th?". Hourly buckets have
+ * no day to drill into, so they stay inert.
+ */
+export function ProcessedChart({ data, basePath }: { data: DayPoint[]; basePath?: string }) {
+  const router = useRouter();
+  const drillable = !!basePath && data.some((d) => d.day);
+  // Recharts types the click arg loosely; the clicked row is the active payload.
+  const openDay = (e: unknown) => {
+    if (!drillable) return;
+    const d = (e as { activePayload?: { payload?: DayPoint }[] } | undefined)
+      ?.activePayload?.[0]?.payload;
+    if (d?.day) router.push(`${basePath}?from=${d.day}&to=${d.day}`);
+  };
   return (
     <div>
       <div style={{ height: 210 }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -16 }} barSize={16}>
+          <BarChart
+            data={data}
+            margin={{ top: 4, right: 8, bottom: 0, left: -16 }}
+            barSize={16}
+            onClick={openDay}
+            style={drillable ? { cursor: "pointer" } : undefined}
+          >
             <CartesianGrid vertical={false} stroke="#e1e0d9" strokeWidth={1} />
             <XAxis
               dataKey="label"
