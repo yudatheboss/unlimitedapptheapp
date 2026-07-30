@@ -65,7 +65,9 @@ export default async function FinancePage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold">Finance</h1>
-        <DateRangePicker range={range} basePath="/admin/finance" />
+        {/* Carry the category filter through, or changing the dates silently
+            widened the expense list back to every category. */}
+        <DateRangePicker range={range} basePath="/admin/finance" extra={cat ? { cat } : {}} />
       </div>
 
       {/* ===================== HERO: chart + ledger side by side ========= */}

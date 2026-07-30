@@ -3,9 +3,13 @@ import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
-import { dayKey, duration, etDayStart, etMinutesOfDay, fmtDate, fmtTime, money2, periodRange } from "@/lib/format";
+import {
+  dayKey, duration, etDayStart, etDayStartOf, etMinutesOfDay, fmtDate, fmtTime,
+  money2, periodRange, resolveRange, shiftYmd,
+} from "@/lib/format";
 import { employeeProfit, hoursWorkedByDay } from "@/lib/metrics";
 import { Card, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { DateRangePicker } from "@/components/DateRangePicker";
 import { updateEmployeeAction } from "../actions";
 import RoleStationFields from "@/components/RoleStationFields";
 import { stationsOf } from "@/lib/types";
@@ -18,27 +22,44 @@ export default async function EmployeePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ view?: string; d?: string; saved?: string; error?: string }>;
+  searchParams: Promise<{
+    view?: string; d?: string; p?: string; from?: string; to?: string;
+    saved?: string; error?: string;
+  }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see output counts, never wage/pay/value
   const { id } = await params;
-  const { view = "day", d, saved, error } = await searchParams;
+  const { view, d, saved, error, ...sp } = await searchParams;
   const conn = await db();
   const emp = await conn.get<Employee>("SELECT * FROM employees WHERE id = ?", [Number(id)]);
   if (!emp) notFound();
 
   // ----- graph range -----
-  const refDay = d ?? dayKey(new Date().toISOString());
-  // Anchor at noon UTC — always the same East Coast calendar day — then take
-  // ET midnights. Parsing the day in server-local time put the whole window a
-  // day off on Vercel (UTC): today's scans missed their bucket and the plot
-  // came up empty while the ET-based stats next to it stayed right.
-  const anchor = new Date(`${refDay}T12:00:00Z`);
-  const dayStart = etDayStart(anchor, 0);
-  const rangeStart = etDayStart(anchor, view === "week" ? 6 : 0);
-  const rangeEnd = etDayStart(new Date(anchor.getTime() + 86_400_000), 0);
+  // The same picker every other page uses. This page had its own day/week
+  // toggle first; those links still resolve — `d` was the last day shown, and
+  // week meant the six days before it — so nothing already bookmarked breaks.
+  const legacy =
+    d && !sp.p && !sp.from && !sp.to
+      ? view === "week"
+        ? { from: shiftYmd(d, -6), to: d }
+        : { from: d, to: d }
+      : null;
+  const range = resolveRange(legacy ?? sp);
+
+  // One small chart per day, so a long range would try to draw hundreds of
+  // them. The timeline shows the most recent stretch and says so; the stats
+  // beside it are their own fixed windows and are unaffected.
+  const CHART_DAYS = 31;
+  const spanDays =
+    Math.round(
+      (etDayStartOf(range.to).getTime() - etDayStartOf(range.from).getTime()) / 86_400_000
+    ) + 1;
+  const nDays = Math.min(Math.max(spanDays, 1), CHART_DAYS);
+  const chartFrom = shiftYmd(range.to, -(nDays - 1));
+  const chartStart = etDayStartOf(chartFrom);
+  const chartEnd = etDayStartOf(shiftYmd(range.to, 1));
 
   const scans = await conn.all<{
     scanned_at: string; to_state: string | null; serial: string; item_name: string | null;
@@ -47,16 +68,16 @@ export default async function EmployeePage({
      FROM scans s LEFT JOIN catalog c ON c.model_number = s.model_number
      WHERE s.employee_id = ? AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
      ORDER BY s.scanned_at`,
-    [emp!.id, rangeStart.toISOString(), rangeEnd.toISOString()]
+    [emp!.id, chartStart.toISOString(), chartEnd.toISOString()]
   );
 
-  const nDays = view === "week" ? 7 : 1;
   const days: DayScans[] = [];
   for (let i = 0; i < nDays; i++) {
     // Each bucket anchored to its own ET midnight, so its key matches the ET
     // dayKey the scans below are grouped by.
-    const dd = etDayStart(anchor, nDays - 1 - i);
-    days.push({ day: dayKey(dd.toISOString()), label: fmtDate(dd.toISOString()), points: [] });
+    const key = shiftYmd(chartFrom, i);
+    const dd = etDayStartOf(key);
+    days.push({ day: key, label: fmtDate(dd.toISOString()), points: [] });
   }
   const dayIndex = new Map(days.map((x, i) => [x.day, i]));
   for (const s of scans) {
@@ -86,9 +107,6 @@ export default async function EmployeePage({
   const avgPerHour = pToday.hours > 0.05 ? pToday.units / pToday.hours : NaN;
   const avgPerDay = daysWorkedMonth ? scansMonth / daysWorkedMonth : NaN;
 
-  const prevDay = new Date(dayStart); prevDay.setDate(prevDay.getDate() - (view === "week" ? 7 : 1));
-  const nextDay = new Date(dayStart); nextDay.setDate(nextDay.getDate() + (view === "week" ? 7 : 1));
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -100,27 +118,16 @@ export default async function EmployeePage({
             {emp.active ? "active" : "deactivated"}
           </div>
         </div>
-        <div className="flex items-center gap-2 text-sm">
-          <Link href={`?view=${view}&d=${dayKey(prevDay.toISOString())}`} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5">←</Link>
-          <span className="font-medium">{view === "week" ? "Week ending " : ""}{fmtDate(dayStart.toISOString())}</span>
-          <Link href={`?view=${view}&d=${dayKey(nextDay.toISOString())}`} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5">→</Link>
-          <Link
-            href={`?view=day&d=${refDay}`}
-            className={`rounded-lg px-3 py-1.5 ${view === "day" ? "bg-slate-900 text-white" : "border border-slate-300 bg-white"}`}
-          >
-            Day
-          </Link>
-          <Link
-            href={`?view=week&d=${refDay}`}
-            className={`rounded-lg px-3 py-1.5 ${view === "week" ? "bg-slate-900 text-white" : "border border-slate-300 bg-white"}`}
-          >
-            Week
-          </Link>
-        </div>
+        <DateRangePicker range={range} basePath={`/admin/employees/${emp.id}`} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card title="Scan timeline" className="lg:col-span-2">
+        <Card title={`Scan timeline — ${range.label.toLowerCase()}`} className="lg:col-span-2">
+          {spanDays > nDays && (
+            <p className="-mt-1 mb-2 text-xs text-slate-400">
+              Showing the most recent {nDays} days of that range.
+            </p>
+          )}
           <EmployeeTimeline days={days} />
         </Card>
 

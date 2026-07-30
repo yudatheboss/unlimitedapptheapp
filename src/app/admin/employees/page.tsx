@@ -2,35 +2,29 @@ import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
-import { money2, periodRange } from "@/lib/format";
+import { money2, periodRange, resolveRange } from "@/lib/format";
 import { employeeProfit, valueProducedByPerson } from "@/lib/metrics";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
+import { DateRangePicker } from "@/components/DateRangePicker";
 import RoleStationFields from "@/components/RoleStationFields";
 import TeamValueChart from "./TeamValueChart";
 import { createEmployeeAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-type Span = "day" | "week" | "month" | "all";
-const SPANS: { key: Span; label: string }[] = [
-  { key: "day", label: "Today" },
-  { key: "week", label: "7 days" },
-  { key: "month", label: "30 days" },
-  { key: "all", label: "All time" },
-];
-
 export default async function EmployeesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; span?: string }>;
+  searchParams: Promise<{ error?: string; p?: string; from?: string; to?: string; span?: string }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers never see wages, pay, or produced value
-  const { error, span: spanParam } = await searchParams;
-  const span: Span = (["day", "week", "month", "all"] as const).includes(spanParam as Span)
-    ? (spanParam as Span)
-    : "day";
+  const { error, span, ...sp } = await searchParams;
+  // The same picker every other page uses. `span` was this page's own parameter
+  // before that existed; it is still honoured so old links keep working, and
+  // resolveRange already maps day/week/month onto today/7d/30d.
+  const range = resolveRange({ ...sp, p: sp.p ?? span });
   const conn = await db();
   const employees = await conn.all<Employee>(
     "SELECT * FROM employees ORDER BY active DESC, role, name"
@@ -44,14 +38,16 @@ export default async function EmployeesPage({
     }))
   );
 
-  // Same window the toggle names, so the bars tie out to each person's page.
+  // Same window the picker names, so the bars tie out to each person's page.
   // Skipped entirely for managers — the whole chart is a money metric.
-  const spanRange = span === "all" ? null : periodRange(span);
-  const valueProduced = showMoney ? await valueProducedByPerson(spanRange?.start, spanRange?.end) : [];
+  const valueProduced = showMoney ? await valueProducedByPerson(range.start, range.end) : [];
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-xl font-bold">Employees</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold">Employees</h1>
+        {showMoney && <DateRangePicker range={range} basePath="/admin/employees" />}
+      </div>
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error === "duplicate" ? "That username is already taken." : "Name, username and password are required."}
@@ -130,25 +126,10 @@ export default async function EmployeesPage({
 
       {showMoney && (
       <Card title="Value produced by person">
-        <div className="-mt-1 mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-slate-500">
-            Retail value of the machines each person <strong>fixed or cleaned</strong> ({(spanRange?.label ?? "All time").toLowerCase()}) —
-            shipping and new-in-box don&apos;t count. Ties out to &ldquo;value produced&rdquo; on each page; click a name to open it.
-          </p>
-          <div className="flex items-center gap-1 text-xs">
-            {SPANS.map((s) => (
-              <Link
-                key={s.key}
-                href={`/admin/employees?span=${s.key}`}
-                className={`rounded-lg px-2.5 py-1 font-medium ${
-                  span === s.key ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-600"
-                }`}
-              >
-                {s.label}
-              </Link>
-            ))}
-          </div>
-        </div>
+        <p className="-mt-1 mb-3 text-xs text-slate-500">
+          Retail value of the machines each person <strong>fixed or cleaned</strong> ({range.label.toLowerCase()}) —
+          shipping and new-in-box don&apos;t count. Ties out to &ldquo;value produced&rdquo; on each page; click a name to open it.
+        </p>
         <TeamValueChart rows={valueProduced} />
       </Card>
       )}

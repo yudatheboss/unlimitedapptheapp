@@ -123,10 +123,14 @@ export default async function PrintPage({
             {batchOnly ? "the batch you just added" : "every machine in this shipment"}
             {model ? ` · ${model} only` : ""}
           </span>
-          <Link href={qs({ all: batchOnly ? "1" : undefined, since: batchOnly ? undefined : since, page: "1" })}
-            className="text-sm text-sky-700 underline">
-            {batchOnly ? "Show every machine" : "Show latest batch only"}
-          </Link>
+          {/* Only offered when there is a batch to narrow to. Without `since`
+              this rendered a link that produced the identical view. */}
+          {since && (
+            <Link href={qs({ all: batchOnly ? "1" : undefined, since: batchOnly ? undefined : since, page: "1" })}
+              className="text-sm text-sky-700 underline">
+              {batchOnly ? "Show every machine" : "Show latest batch only"}
+            </Link>
+          )}
         </div>
 
         {byModel.length > 1 && (

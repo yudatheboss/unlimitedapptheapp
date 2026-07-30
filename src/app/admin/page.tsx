@@ -203,7 +203,7 @@ export default async function DashboardPage({
           label="Pulled from stock"
           value={String(pulledTotal)}
           sub="units, all-time · not for resale"
-          href="/admin/inventory"
+          href="/admin/inventory?lens=pulled"
           dot="#e34948"
         />
         <KpiCard
@@ -219,7 +219,10 @@ export default async function DashboardPage({
         <Link href="/admin/losses" className="text-sm text-sky-700 hover:underline">
           Losses (thrown out) →
         </Link>
-        <Link href={`/admin/scans?days=${days}`} className="text-sm text-sky-700 hover:underline">
+        <Link
+          href={`/admin/scans?from=${range.from}&to=${range.to}`}
+          className="text-sm text-sky-700 hover:underline"
+        >
           Raw scan log →
         </Link>
       </div>

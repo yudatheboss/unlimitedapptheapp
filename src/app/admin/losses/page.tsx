@@ -75,7 +75,7 @@ export default async function LossesPage() {
       </Card>
 
       <div className="text-right text-sm">
-        <Link href="/admin/scans?stage=TRASH" className="text-sky-700 hover:underline">
+        <Link href="/admin/scans?stage=TRASH&disp=trash" className="text-sky-700 hover:underline">
           See every thrown-out scan — who, when, and why →
         </Link>
       </div>

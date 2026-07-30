@@ -16,18 +16,27 @@ export async function setPlatformFeesAction(formData: FormData) {
   await requireAdmin();
   const amazonPct = Number(formData.get("amazon_pct"));
   const ebayPct = Number(formData.get("ebay_pct"));
-  const view = String(formData.get("view") ?? "sales");
-  const p = String(formData.get("p") ?? "day");
+  // Come back to the dates the page was showing. The form posts them; this used
+  // to read a `view`/`p` pair that the form never sent, so saving a fee threw
+  // you back to Today from whatever range you were studying.
+  const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const from = ymd(formData.get("from"));
+  const to = ymd(formData.get("to"));
+  const back = from && to ? `?from=${from}&to=${to}` : "";
   if (
     !Number.isFinite(amazonPct) || amazonPct < 0 || amazonPct > 100 ||
     !Number.isFinite(ebayPct) || ebayPct < 0 || ebayPct > 100
   ) {
-    redirect(`/admin/finance?view=${view}&p=${p}&error=` + encodeURIComponent("Fees must be between 0 and 100 percent."));
+    const sep = back ? "&" : "?";
+    redirect(
+      `/admin/finance${back}${sep}error=` +
+        encodeURIComponent("Fees must be between 0 and 100 percent.")
+    );
   }
   await setPlatformFees({ amazonPct, ebayPct });
   revalidatePath("/admin/finance");
   revalidatePath("/admin");
-  redirect(`/admin/finance?view=${view}&p=${p}`);
+  redirect(`/admin/finance${back}`);
 }
 
 export async function addExpenseAction(formData: FormData) {

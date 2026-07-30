@@ -244,7 +244,7 @@ export default async function ProcessedPage({
 
       <div className="text-right text-sm">
         <Link
-          href={`/admin/scans?stage=${stage}&days=${days}`}
+          href={`/admin/scans?stage=${stage}&${params}`}
           className="text-sky-700 hover:underline"
         >
           <StateBadge state={stage} /> scans in the log →

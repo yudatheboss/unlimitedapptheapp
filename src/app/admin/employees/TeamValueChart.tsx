@@ -32,21 +32,37 @@ const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", curre
  * navigates fine.
  */
 function NameTick({
-  x, y, payload, meta,
+  x, y, payload, people,
 }: {
-  x?: number; y?: number; payload?: { value?: string };
-  meta: Map<string, { id: number; total: number }>;
+  x?: number; y?: number; payload?: { value?: string; index?: number };
+  /** Same order as the bars, so a tick is matched by position. */
+  people: { employeeId: number; name: string; total: number }[];
 }) {
   const name = String(payload?.value ?? "");
-  const m = meta.get(name);
+  // Matched by row position, not by name: two people can share a name, and
+  // keying on it sent both of their bars to whichever id won the map.
+  const byIndex = typeof payload?.index === "number" ? people[payload.index] : undefined;
+  const person = byIndex ?? people.find((p) => p.name === name);
+  const label = (
+    <text
+      x={x}
+      y={y}
+      textAnchor="end"
+      fill={person ? "#0369a1" : "#898781"}
+      fontSize={12}
+      style={person ? { textDecoration: "underline" } : undefined}
+    >
+      <tspan x={x} dy="-1">{name}</tspan>
+      <tspan x={x} dy="12" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace" style={{ textDecoration: "none" }}>
+        {usd0(person?.total ?? 0)}
+      </tspan>
+    </text>
+  );
+  // Without a match there is no page to open, so it must not look clickable.
+  if (!person) return label;
   return (
-    <a href={m ? `/admin/employees/${m.id}` : undefined} style={{ cursor: "pointer" }}>
-      <text x={x} y={y} textAnchor="end" fill="#0369a1" fontSize={12} style={{ textDecoration: "underline" }}>
-        <tspan x={x} dy="-1">{name}</tspan>
-        <tspan x={x} dy="12" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace" style={{ textDecoration: "none" }}>
-          {usd0(m?.total ?? 0)}
-        </tspan>
-      </text>
+    <a href={`/admin/employees/${person.employeeId}`} style={{ cursor: "pointer" }}>
+      {label}
     </a>
   );
 }
@@ -57,7 +73,6 @@ export default function TeamValueChart({ rows }: { rows: ValueRow[] }) {
   if (active.length === 0) {
     return <div className="py-8 text-center text-sm text-slate-400">No work recorded in this period.</div>;
   }
-  const meta = new Map(active.map((r) => [r.name, { id: r.employeeId, total: r.total }]));
   const data = active.map((r) => ({
     name: r.name, cleaned: r.cleaned, tested: r.tested,
   }));
@@ -82,7 +97,7 @@ export default function TeamValueChart({ rows }: { rows: ValueRow[] }) {
               type="category"
               dataKey="name"
               width={132}
-              tick={<NameTick meta={meta} />}
+              tick={<NameTick people={active} />}
               interval={0}
               axisLine={false}
               tickLine={false}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { etDayStart, fmtDateTime } from "@/lib/format";
+import { etDayStart, fmtDateTime, resolveRange } from "@/lib/format";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
 import { NavDate, NavSelect } from "@/components/NavFilters";
 
@@ -14,6 +14,7 @@ export default async function ScanLogPage({
 }: {
   searchParams: Promise<{
     emp?: string; model?: string; stage?: string; source?: string; date?: string;
+    from?: string; to?: string; disp?: string;
     days?: string; rejected?: string; page?: string;
   }>;
 }) {
@@ -38,6 +39,12 @@ export default async function ScanLogPage({
   if (sp.model) { where.push("s.model_number = ?"); params.push(sp.model); }
   if (sp.stage) { where.push("s.to_state = ?"); params.push(sp.stage); }
   if (sp.source) { where.push("u.source_id = ?"); params.push(Number(sp.source)); }
+  // Pulled from stock splits four ways; the Losses page links here meaning only
+  // the machines actually thrown out, so it can say which pile it wants.
+  if (sp.disp) {
+    if (sp.disp === "trash") where.push("(u.disposition IS NULL OR u.disposition = 'trash')");
+    else { where.push("u.disposition = ?"); params.push(sp.disp); }
+  }
   if (sp.date) {
     // The chosen East Coast calendar day, not the server's. Noon UTC always
     // falls on the same ET calendar date, so it anchors etDayStart safely.
@@ -46,6 +53,13 @@ export default async function ScanLogPage({
     const end = etDayStart(new Date(ref.getTime() + 86_400_000), 0);
     where.push("s.scanned_at >= ? AND s.scanned_at < ?");
     params.push(start.toISOString(), end.toISOString());
+  } else if (sp.from || sp.to) {
+    // An explicit window, which is what every drill-down now sends. `days` only
+    // ever meant "the last N days ending today", so a link built from a range
+    // that ended in the past — yesterday, last month — landed on the wrong days.
+    const range = resolveRange({ from: sp.from, to: sp.to });
+    where.push("s.scanned_at >= ? AND s.scanned_at < ?");
+    params.push(range.start, range.end);
   } else if (sp.days) {
     // "last N days" on ET day boundaries — used by the dashboard drill-downs
     const start = etDayStart(new Date(), Math.max(1, Number(sp.days)) - 1);
@@ -91,8 +105,17 @@ export default async function ScanLogPage({
   return (
     <div className="flex flex-col gap-6">
       <div>
+        <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
         <h1 className="text-xl font-bold">Scan Log</h1>
-        {sp.days && <p className="mt-1 text-sm text-slate-500">Last {sp.days} days</p>}
+        {/* Name the window actually being shown, so this page and the tile that
+            opened it can be checked against each other. */}
+        {(sp.from || sp.to) ? (
+          <p className="mt-1 text-sm text-slate-500">
+            {resolveRange({ from: sp.from, to: sp.to }).label}
+          </p>
+        ) : sp.days ? (
+          <p className="mt-1 text-sm text-slate-500">Last {sp.days} days</p>
+        ) : null}
       </div>
 
       <Card>
@@ -136,7 +159,57 @@ export default async function ScanLogPage({
 
       <Card>
         <div className="mb-2 text-xs text-slate-500">{total} scans match · page {page}</div>
-        <div className="overflow-x-auto">
+
+        {/* On a phone the six-column table is twice the width of the screen, so
+            it scrolls sideways and the employee name ends up a sliver at the
+            edge — effectively untappable. Below `sm` each scan becomes a card
+            instead, with the name as a full-size link. */}
+        <div className="flex flex-col gap-2 sm:hidden">
+          {rows.length === 0 && <p className="text-sm text-slate-500">No scans match.</p>}
+          {rows.map((s) => (
+            <div
+              key={s.id}
+              className={`rounded-xl border p-3 ${
+                s.accepted ? "border-slate-200" : "border-red-200 bg-red-50/60"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{s.item_name ?? s.model_number ?? "?"}</div>
+                  <div className="truncate font-mono text-[10px] text-slate-400">{s.serial}</div>
+                </div>
+                <div className="whitespace-nowrap text-[11px] text-slate-400">
+                  {fmtDateTime(s.scanned_at)}
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                {s.accepted ? (
+                  <span className="inline-flex items-center gap-1">
+                    {s.from_state && <StateBadge state={s.from_state} />}
+                    <span className="text-slate-400">→</span>
+                    {s.to_state && <StateBadge state={s.to_state} />}
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold text-red-700">✕ REJECTED</span>
+                )}
+                {s.source_name && <span className="text-[11px] text-slate-400">{s.source_name}</span>}
+              </div>
+              <Link
+                href={`/admin/employees/${s.employee_id}`}
+                className="mt-2 inline-block rounded-lg bg-slate-50 px-3 py-1.5 text-sm font-medium text-sky-700"
+              >
+                {s.employee_name} →
+              </Link>
+              {(s.trash_reason || (!s.accepted && s.message)) && (
+                <div className="mt-2 text-xs text-slate-500">
+                  {s.trash_reason ? `Reason: ${s.trash_reason}` : s.message}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-200">
