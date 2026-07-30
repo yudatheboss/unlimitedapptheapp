@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getDict } from "@/lib/i18n";
-import { stationsOf, type Language, type Station, type TrashReason } from "@/lib/types";
+import { reasonVisibleTo, stationsOf, type Language, type Station, type TrashReason } from "@/lib/types";
 import ScannerClient from "./ScannerClient";
 import { logoutAction } from "../login/actions";
 import Link from "next/link";
@@ -15,18 +15,20 @@ export default async function ScanPage() {
   const dict = getDict(user.language as Language);
   const conn = await db();
   const myStations = stationsOf(user);
-  // Reasons with no station belong to everyone; a station-specific one only
-  // shows for people who work that station, so a technician's extra options
-  // never clutter a cleaner's list.
+  // Who sees which reason, most specific rule first: a reason aimed at named
+  // people shows only to them; otherwise a station-specific one shows to people
+  // who work that station; otherwise it belongs to everyone. Naming people
+  // matters because two technicians can have genuinely different options — one
+  // keeps machines for the parts pile, another's scrap is only ever thrown out.
   const allReasons = await conn.all<TrashReason>(
-    "SELECT id, label, label_es, station, active FROM trash_reasons WHERE active = 1 ORDER BY id"
+    "SELECT id, label, label_es, station, employee_ids, active FROM trash_reasons WHERE active = 1 ORDER BY id"
   );
   // Show the reason in the worker's own language. A reason with no Spanish
   // wording falls back to the English label, so an untranslated one reads
   // exactly as it always has rather than coming out blank.
   const speaksSpanish = user.language === "es";
   const trashReasons = allReasons
-    .filter((r) => !r.station || myStations.includes(r.station as Station))
+    .filter((r) => reasonVisibleTo(r, user))
     .map((r) => ({ id: r.id, label: (speaksSpanish && r.label_es) || r.label }));
   // One rule for everyone: your stations decide what you can move. An admin
   // never has one, so their scanner only looks. A manager may have one — a

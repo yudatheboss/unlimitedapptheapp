@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 30;
+const SCHEMA_VERSION = 31;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -128,6 +128,11 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          the model's route — "For parts" carries 'parts' so the technician keeps
          it to strip. NULL = let the model decide. */
       disposition TEXT,
+      /* Comma-separated employee ids this reason is for. NULL/empty = fall back
+         to the station column. Two technicians do not necessarily have the same
+         options: one strips machines for the parts pile, another's scrap is only
+         ever thrown out, and naming people is the only way to say that. */
+      employee_ids TEXT,
       active INTEGER NOT NULL DEFAULT 1`),
     t("buyers", `
       __ID__,
@@ -600,6 +605,14 @@ async function migrate(c: Conn) {
     } catch {
       // column already exists — nothing to do
     }
+  }
+
+  // v31: a trash reason can be aimed at named people, not just a station.
+  // Nullable, so every existing reason keeps behaving exactly as it does now.
+  try {
+    await c.run("ALTER TABLE trash_reasons ADD COLUMN employee_ids TEXT");
+  } catch {
+    // column already exists — nothing to do
   }
 
   // v28: a client sale records which shelf it came off, so selling broken

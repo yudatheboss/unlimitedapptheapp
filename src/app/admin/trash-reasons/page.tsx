@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { DISPOSITION_LABELS, STATIONS, type TrashReason } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
-import { addReasonAction, toggleReasonAction, updateReasonAction } from "./actions";
+import { addReasonAction, setReasonAudienceAction, toggleReasonAction, updateReasonAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,12 @@ export default async function TrashReasonsPage() {
   const writable = canWrite(me);
   const conn = await db();
   const reasons = await conn.all<TrashReason>("SELECT * FROM trash_reasons ORDER BY id");
+  // Only people who actually scan can be given a reason.
+  const scanners = await conn.all<{ id: number; name: string; stations: string | null; station: string | null }>(
+    `SELECT id, name, stations, station FROM employees
+      WHERE active = 1 AND role IN ('worker','manager')
+      ORDER BY name`
+  );
   const usage = await conn.all<{ trash_reason_id: number; n: number }>(
     `SELECT trash_reason_id, COUNT(*) AS n FROM scans
      WHERE accepted = 1 AND to_state = 'TRASH' AND trash_reason_id IS NOT NULL
@@ -48,13 +54,25 @@ export default async function TrashReasonsPage() {
                   )}
                 </td>
                 <td className={tdCls}>
-                  {r.station ? (
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                      {STATIONS.find((s) => s.value === r.station)?.label ?? r.station} only
-                    </span>
-                  ) : (
-                    <span className="text-xs text-slate-400">everyone</span>
-                  )}
+                  {(() => {
+                    const ids = (r.employee_ids ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+                    if (ids.length) {
+                      const names = ids
+                        .map((id) => scanners.find((e) => String(e.id) === id)?.name ?? `#${id}`);
+                      return (
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
+                          {names.join(", ")}
+                        </span>
+                      );
+                    }
+                    return r.station ? (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                        {STATIONS.find((s) => s.value === r.station)?.label ?? r.station} only
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400">everyone</span>
+                    );
+                  })()}
                 </td>
                 <td className={tdCls}>
                   {r.disposition ? (
@@ -78,6 +96,33 @@ export default async function TrashReasonsPage() {
                         {r.active ? "Deactivate" : "Reactivate"}
                       </button>
                     </form>
+                    <details>
+                      <summary className="cursor-pointer select-none text-xs text-sky-700">Who gets it</summary>
+                      <form action={setReasonAudienceAction} className="mt-2 flex flex-col gap-2 text-left">
+                        <input type="hidden" name="id" value={r.id} />
+                        <span className="text-[11px] text-slate-400">
+                          Tick people to give this reason only to them. Tick nobody to fall back
+                          to a station.
+                        </span>
+                        {scanners.map((e) => {
+                          const on = (r.employee_ids ?? "").split(",").map((x) => x.trim()).includes(String(e.id));
+                          return (
+                            <label key={e.id} className="flex items-center gap-2 text-xs">
+                              <input type="checkbox" name="employee_ids" value={e.id} defaultChecked={on} />
+                              {e.name}
+                              <span className="text-slate-400">{e.stations ?? e.station ?? "no station"}</span>
+                            </label>
+                          );
+                        })}
+                        <select name="station" defaultValue={r.station ?? ""} className={`${inputCls} text-xs`}>
+                          <option value="">…or everyone</option>
+                          {STATIONS.map((s) => (
+                            <option key={s.value} value={s.value}>{s.label} only</option>
+                          ))}
+                        </select>
+                        <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">Save</button>
+                      </form>
+                    </details>
                     <details>
                       <summary className="cursor-pointer select-none text-xs text-sky-700">Reword</summary>
                       <form action={updateReasonAction} className="mt-2 flex flex-col gap-2">

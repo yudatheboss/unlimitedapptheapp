@@ -211,8 +211,15 @@ print_runs:     id PK, source_id, model_number, format, since, all_units, page,
 sessions:       token PK, employee_id, created_at, expires_at   (30-day cookie)
 password_resets: token_hash PK (sha256), employee_id, created_at, expires_at, used_at
 settings:       key PK, value                                    (demo seed flag)
-trash_reasons:  id PK, label NOT NULL, station, label_es, disposition, active DEFAULT 1
-                -- station: which station may pick it (null = everyone)
+trash_reasons:  id PK, label NOT NULL, station, label_es, disposition,
+                employee_ids, active DEFAULT 1
+                -- Who may pick it, most specific first:
+                --   employee_ids  comma-separated ids -> only those people
+                --   station       -> people who work that station
+                --   neither       -> everyone
+                -- Naming people matters because two technicians can have
+                --   genuinely different options: one keeps machines for the
+                --   parts pile, another's scrap is only ever thrown out.
                 -- disposition: forces the pulled unit's pile, overriding the
                 --   model route. "For parts" carries 'parts'. null = model decides.
 ```
@@ -265,6 +272,7 @@ also run manually against production and inspected before deploying.
 | v28 | `bulk_moves.pool` — which shelf a client sale came off; null = working stock, which is what every earlier move was |
 | v29 | `employees_role_check` and `sources_kind_check` rewritten as `DROP … IF EXISTS` + a separately-guarded `ADD`. The old two-pair form destroyed the role constraint on Postgres and could never restore it — production was found with no role CHECK at all |
 | v30 | `return_requests` — the Amazon returns queue: what Amazon has told us is coming back, upserted from the Reports API |
+| v31 | `trash_reasons.employee_ids` — a reason can be aimed at named people, not just a station. Nullable, so every existing reason keeps its current audience |
 
 ---
 

@@ -246,7 +246,29 @@ export interface TrashReason {
   /** If set, picking this reason forces the unit's disposition, overriding the
    *  model's route. "For parts" carries `parts` so the technician keeps it. */
   disposition: Disposition | null;
+  /** Comma-separated employee ids. Empty = fall back to `station`. */
+  employee_ids: string | null;
   active: number;
+}
+
+/**
+ * Who may pick a trash reason, most specific rule first.
+ *
+ * Naming people wins over naming a station, and a reason that names neither is
+ * for everyone. Layered this way so adding people to one reason cannot change
+ * what anybody else already sees.
+ */
+export function reasonVisibleTo(
+  reason: { station: string | null; employee_ids: string | null },
+  employee: { id: number; station: Station | null; stations?: string | null }
+): boolean {
+  const ids = (reason.employee_ids ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (ids.length) return ids.includes(String(employee.id));
+  if (!reason.station) return true;
+  return stationsOf(employee).includes(reason.station as Station);
 }
 
 export interface Buyer {

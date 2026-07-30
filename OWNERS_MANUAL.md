@@ -483,6 +483,12 @@ destination. He says the machine is broken; the *model* decides:
 | Any **La Specialista / Maestro** | **Warranty** | set aside to attempt a warranty claim |
 | Everything else (Vertuo, cheap stock) | **Thrown out** | genuinely binned |
 
+**Each person's list can be different.** On **Settings ▸ Trash reasons ▸ Who
+gets it**, tick the people a reason belongs to. Tick nobody and it falls back to
+a whole station, as before. This exists because two technicians are not
+interchangeable: one strips machines for the parts pile, while another's scrap
+should only ever be thrown out — so they should not see the same options.
+
 **Only the technician can save a machine.** He is the one who tests, so he is the
 one who judges. His reason list is deliberately two items:
 
