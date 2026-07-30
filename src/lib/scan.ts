@@ -230,6 +230,18 @@ export async function processScan(
       if (station !== "tester" && station !== "cleaner" && station !== "returns") {
         return reject("TRASH_NOT_ALLOWED", "Packers can't throw machines out.");
       }
+      // Advanced machines — anything with a real scrap route (Magnifica,
+      // Specialista) — are the technician's alone to scrap. Cleaners never test
+      // these; they only clean, and only ever deal with the cheap machines. So a
+      // cleaner (or returns worker) has no right to throw one out: it goes back
+      // to the technician, who is the one who judges it dead or worth saving.
+      const protectedModel = model?.scrap_route === "salvage" || model?.scrap_route === "warranty";
+      if (protectedModel && station !== "tester") {
+        return reject(
+          "TRASH_NOT_ALLOWED",
+          `Only the technician can scrap ${itemName}. Leave it for the technician.`
+        );
+      }
       // Normally a machine can only be trashed before it is cleaned. The one
       // exception: the worker who *just* cleaned it can still scrap it, to undo
       // a clean that was meant to be a trash (see SELF_CLEAN_UNDO_MS).
@@ -267,7 +279,15 @@ export async function processScan(
         disposition,
         serial,
       ]);
-      const msg = `${itemName} trashed (from ${from}).`;
+      // The confirmation names where it actually went, so the worker sees the
+      // machine was saved (parts/warranty/bulk buyer), not just "trashed".
+      const DISPO_MSG: Record<string, string> = {
+        parts: "kept for parts",
+        salvage: "set aside to sell for parts",
+        warranty: "set aside for a warranty claim",
+        trash: "thrown out",
+      };
+      const msg = `${itemName} ${DISPO_MSG[disposition] ?? "pulled from stock"} (from ${from}).`;
       await logScan(c, serial, unit.model_number, employee.id, from, "TRASH", true, msg, opts.trashReasonId);
       return {
         accepted: true,

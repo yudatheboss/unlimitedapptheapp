@@ -57,10 +57,12 @@ export default async function DashboardPage({
     Math.round((etDayStartOf(range.to).getTime() - etDayStartOf(range.from).getTime()) / 86_400_000) + 1
   );
 
-  // Every tile drills into the SAME range it is counting. "Units thrown out"
+  // Every tile drills into the SAME range it is counting. "Pulled from stock"
   // used to jump to all-time Losses, so a tile reading "3 today" opened a page
   // saying 31 — the number you clicked and the page you landed on disagreed.
-  // All-time losses are still one click further, from the Losses card below.
+  // "Pulled from stock" counts every machine taken off the resale line (kept
+  // for parts, set aside to sell, warranty, or thrown out); real write-offs
+  // alone live on the Losses card below.
   const drill = (stage: string) =>
     `/admin/processed?stage=${stage}&from=${range.from}&to=${range.to}`;
 
@@ -69,7 +71,7 @@ export default async function DashboardPage({
     { label: "New checked in", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8" },
     { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned },
     { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed },
-    { label: "Units thrown out", value: String(processed.byStage.TRASH), href: drill("TRASH"), dot: DARK_DOTS.trashed },
+    { label: "Pulled from stock", value: String(processed.byStage.TRASH), href: drill("TRASH"), dot: DARK_DOTS.trashed },
   ];
 
   // The three averages, plainly named: how long each step takes on average.

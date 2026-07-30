@@ -16,7 +16,7 @@ const JOB: Record<string, { label: string; color: string }> = {
   CLEANED: { label: "Cleaned", color: "#1baf7a" },
   NEW: { label: "New in box", color: "#4a3aa7" },
   FULFILLED: { label: "Shipped", color: "#eda100" },
-  TRASH: { label: "Trashed", color: "#e34948" },
+  TRASH: { label: "Pulled from stock", color: "#e34948" },
   BUYER: { label: "Sold to client", color: "#e87ba4" },
 };
 const OTHER = { label: "Other", color: "#94a3b8" };

@@ -24,7 +24,10 @@ export default async function LossesPage() {
       <div>
         <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
         <h1 className="text-xl font-bold">Losses</h1>
-        <p className="mt-1 text-sm text-slate-500">Trashed units × model value, by source.</p>
+        <p className="mt-1 text-sm text-slate-500">
+          Thrown-out units × model value, by source. Machines kept for parts, set aside to sell for
+          parts, or held for a warranty claim aren&apos;t losses — they&apos;re on the Inventory page.
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -46,14 +49,14 @@ export default async function LossesPage() {
           <thead>
             <tr className="border-b border-slate-200">
               <th className={thCls}>Source</th>
-              <th className={thCls}>Trashed</th>
+              <th className={thCls}>Thrown out</th>
               {showMoney && <th className={thCls}>Money lost</th>}
               <th className={thCls}>Reasons</th>
             </tr>
           </thead>
           <tbody>
             {losses.size === 0 && (
-              <tr><td colSpan={showMoney ? 4 : 3} className={tdCls}>Nothing trashed yet.</td></tr>
+              <tr><td colSpan={showMoney ? 4 : 3} className={tdCls}>Nothing thrown out yet.</td></tr>
             )}
             {[...losses.entries()]
               .sort((a, b) => b[1].loss - a[1].loss)
@@ -73,7 +76,7 @@ export default async function LossesPage() {
 
       <div className="text-right text-sm">
         <Link href="/admin/scans?stage=TRASH" className="text-sky-700 hover:underline">
-          See every trash scan — who, when, and why →
+          See every thrown-out scan — who, when, and why →
         </Link>
       </div>
     </div>

@@ -105,7 +105,7 @@ const PROCESSED_SERIES = [
   { key: "tested", name: "Tested", color: STAGE_COLORS.tested },
   { key: "cleaned", name: "Cleaned", color: STAGE_COLORS.cleaned },
   { key: "packed", name: "Fulfilled", color: STAGE_COLORS.packed },
-  { key: "trashed", name: "Thrown out", color: STAGE_COLORS.trashed },
+  { key: "trashed", name: "Pulled from stock", color: STAGE_COLORS.trashed },
 ] as const;
 
 /**

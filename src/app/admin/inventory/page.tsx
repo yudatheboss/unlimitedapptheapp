@@ -25,6 +25,14 @@ const IN_BUILDING = ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW"] as const;
 /** Already gone — historical, kept for the record. */
 const LEFT_BUILDING = ["FULFILLED", "BUYER", "TRASH"] as const;
 
+/** Pill colours for the four scrap piles, so each reads as its own thing. */
+const PILE_ACCENT: Record<string, string> = {
+  parts: "bg-sky-100 text-sky-800",
+  salvage: "bg-violet-100 text-violet-800",
+  warranty: "bg-amber-100 text-amber-800",
+  trash: "bg-slate-200 text-slate-700",
+};
+
 const BLURB: Record<string, string> = {
   UNPROCESSED: "no work done yet",
   REPAIRED: "ready to clean",
@@ -81,7 +89,9 @@ export default async function InventoryPage({
   for (const r of rows) for (const st of Object.keys(totals)) totals[st] += r.counts[st] ?? 0;
 
   const inBuildingTotal = IN_BUILDING.reduce((a, st) => a + totals[st], 0);
-  const leftTotal = LEFT_BUILDING.reduce((a, st) => a + totals[st], 0);
+  // Sold-and-gone (shipped + client bulk) vs pulled-from-stock (everything in
+  // the four scrap piles). Kept separate so each section counts its own thing.
+  const soldGoneTotal = totals.FULFILLED + totals.BUYER;
 
   // Both the graph and the per-model table answer "what do I actually have",
   // so they count only what is still in the building (or the one stage being
@@ -482,16 +492,16 @@ export default async function InventoryPage({
         </>
       )}
 
-      {/* Left the building — historical, deliberately quieter */}
+      {/* Left the building by sale — shipped or sold to a client. Quiet flat
+          tiles: nothing to drill into. */}
       <section>
         <div className="mb-2 flex items-baseline gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Left the building
           </span>
-          <span className="text-xs text-slate-400">{leftTotal} all-time</span>
+          <span className="text-xs text-slate-400">{soldGoneTotal} all-time</span>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {/* Shipped and sold-to-clients stay flat tiles — nothing to drill into. */}
+        <div className="grid grid-cols-2 gap-3">
           {(["FULFILLED", "BUYER"] as const).map((st) => (
             <div key={st} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -501,24 +511,43 @@ export default async function InventoryPage({
               <div className="text-[11px] text-slate-400">{BLURB[st]}</div>
             </div>
           ))}
-          {/* Trash splits into its piles. Each is a link into that pile's list;
-              trash always shows, the rest only once something lands in them. */}
-          {PILES.filter((p) => p === "trash" || disp[p].units > 0).map((p) => {
+        </div>
+      </section>
+
+      {/* Pulled from stock — every machine taken off the resale line, split into
+          its four piles. Each is a real clickable tile (matching the stage tiles
+          up top) that opens the pile broken down by model. All four always show
+          so an empty pile — e.g. warranty — is still one tap away. */}
+      <section>
+        <div className="mb-2 flex items-baseline gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Pulled from stock
+          </span>
+          <span className="text-xs text-slate-400">{totals.TRASH} all-time · not for resale</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {PILES.map((p) => {
             const on = pile === p;
+            const accent = PILE_ACCENT[p];
             return (
               <Link
                 key={p}
-                href={href({ view: p, state: null })}
-                className={`rounded-xl border p-3 transition hover:bg-slate-50 ${
-                  on ? "border-slate-400 bg-slate-100 ring-1 ring-slate-300" : "border-slate-200 bg-slate-50/60"
+                href={href({ view: on ? null : p, state: null })}
+                aria-pressed={on}
+                className={`rounded-xl border p-3 transition ${
+                  on
+                    ? "border-slate-900 bg-slate-900/[0.04] ring-1 ring-slate-900"
+                    : "border-slate-200 hover:border-slate-400 hover:bg-slate-50"
                 }`}
               >
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${accent}`}>
                   {DISPOSITION_LABELS[p].label}
-                </div>
-                <div className="mt-0.5 text-xl font-semibold text-slate-600">{disp[p].units}</div>
-                {showMoney && disp[p].value > 0 && (
-                  <div className="text-[11px] font-semibold text-slate-500">{money(disp[p].value)}</div>
+                </span>
+                <div className="mt-1 text-2xl font-bold">{disp[p].units}</div>
+                {showMoney && (
+                  <div className={`mt-0.5 text-xs font-semibold ${p === "trash" ? "text-red-700" : "text-emerald-700"}`}>
+                    {money(disp[p].value)}
+                  </div>
                 )}
                 <div className="text-[11px] text-slate-400">{DISPOSITION_LABELS[p].blurb}</div>
               </Link>

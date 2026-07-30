@@ -14,7 +14,7 @@ const STAGE_INFO: Record<string, { title: string }> = {
   CLEANED: { title: "Cleaned" },
   NEW: { title: "New checked in" },
   FULFILLED: { title: "Fulfilled" },
-  TRASH: { title: "Thrown out" },
+  TRASH: { title: "Pulled from stock" },
 };
 
 /** Drill-down behind the dashboard stage KPIs: per-model and per-person breakdown. */
@@ -217,7 +217,7 @@ export default async function ProcessedPage({
                 <th className={`${thCls} text-center`}>Cleaned</th>
                 <th className={`${thCls} text-center`}>New</th>
                 <th className={`${thCls} text-center`}>Fulfilled</th>
-                <th className={`${thCls} text-center`}>Thrown out</th>
+                <th className={`${thCls} text-center`}>Pulled</th>
               </tr>
             </thead>
             <tbody>
