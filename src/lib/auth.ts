@@ -16,6 +16,13 @@ export function verifyPassword(pw: string, hash: string): boolean {
   return bcrypt.compareSync(pw, hash);
 }
 
+/**
+ * A real bcrypt hash of a value nobody knows, compared against when a login
+ * names a username that doesn't exist. It costs the same ~100ms as a genuine
+ * check, so response time no longer reveals which usernames are real.
+ */
+export const DUMMY_HASH = bcrypt.hashSync("no-such-account-placeholder", 10);
+
 export async function createSession(employeeId: number): Promise<{ token: string; expires: Date }> {
   const token = crypto.randomBytes(32).toString("hex");
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);

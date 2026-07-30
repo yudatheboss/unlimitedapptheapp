@@ -84,8 +84,15 @@ type Runner = {
  * price after a newer one must not clobber the newer one.
  */
 async function recomputeStamps(c: Runner, modelNumber: string) {
+  // The price timeline records the REFURBISHED price, so only refurbished sales
+  // may be re-stamped from it. New-in-box units shipped at `price_new`, and
+  // re-pricing the model used to overwrite them with the refurb price: ten
+  // sealed Aeroccinos sold at $95 were silently rewritten to $45, erasing $500
+  // of revenue from a closed period with no way back.
+  const RESTAMPABLE = "state = 'FULFILLED' AND condition = 'REFURBISHED'";
   const before = await c.get<{ total: number }>(
-    "SELECT COALESCE(SUM(COALESCE(sold_price, 0)), 0) AS total FROM units WHERE model_number = ? AND state = 'FULFILLED'",
+    `SELECT COALESCE(SUM(COALESCE(sold_price, 0)), 0) AS total FROM units
+      WHERE model_number = ? AND ${RESTAMPABLE}`,
     [modelNumber]
   );
 
@@ -99,7 +106,7 @@ async function recomputeStamps(c: Runner, modelNumber: string) {
 
   const res = await c.run(
     `UPDATE units SET sold_price = ${priceOnSaleDay}
-      WHERE model_number = ? AND state = 'FULFILLED' AND ${priceOnSaleDay} IS NOT NULL`,
+      WHERE model_number = ? AND ${RESTAMPABLE} AND ${priceOnSaleDay} IS NOT NULL`,
     [modelNumber]
   );
 
@@ -111,7 +118,7 @@ async function recomputeStamps(c: Runner, modelNumber: string) {
      WHERE p.model_number = units.model_number ORDER BY p.effective_from LIMIT 1)`;
   const backfilled = await c.run(
     `UPDATE units SET sold_price = ${earliest}
-      WHERE model_number = ? AND state = 'FULFILLED'
+      WHERE model_number = ? AND ${RESTAMPABLE}
         AND COALESCE(sold_price, 0) = 0
         AND ${localDay(SOLD_ON)} < (
           SELECT MIN(p.effective_from) FROM catalog_prices p
@@ -134,7 +141,8 @@ async function recomputeStamps(c: Runner, modelNumber: string) {
   }
 
   const after = await c.get<{ total: number }>(
-    "SELECT COALESCE(SUM(COALESCE(sold_price, 0)), 0) AS total FROM units WHERE model_number = ? AND state = 'FULFILLED'",
+    `SELECT COALESCE(SUM(COALESCE(sold_price, 0)), 0) AS total FROM units
+      WHERE model_number = ? AND ${RESTAMPABLE}`,
     [modelNumber]
   );
   return {
@@ -199,7 +207,8 @@ export async function salesByDay(
               WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
          ON f.serial = u.serial
        LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE u.state = 'FULFILLED'
+      /* Not filtered on u.state — the fulfilment scan is what says it sold,
+         and a return must not erase the sale from the day it happened. */
       GROUP BY f.day, u.model_number, c.item_name, c.upc
       ${dayFilter}
       ORDER BY day DESC, COUNT(*) DESC

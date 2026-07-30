@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
-import { hashPassword, requireAdmin } from "@/lib/auth";
+import { hashPassword, requireAdmin, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { STATIONS, type Role } from "@/lib/types";
 
 /** Keep only the four real roles; anything unexpected falls back to worker. */
@@ -41,6 +41,9 @@ export async function createEmployeeAction(formData: FormData) {
   const phone = String(formData.get("phone") ?? "").trim() || null;
 
   if (!name || !username || !password) redirect("/admin/employees?error=missing");
+  // The reset flow has always enforced a minimum; creating an account did not,
+  // so a one-character warehouse password was accepted.
+  if (password.length < MIN_PASSWORD_LENGTH) redirect("/admin/employees?error=weakpw");
 
   const conn = await db();
   try {
@@ -115,6 +118,9 @@ export async function updateEmployeeAction(formData: FormData) {
   );
 
   if (newPassword) {
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      redirect(`/admin/employees/${id}?error=weakpw`);
+    }
     await conn.run("UPDATE employees SET password_hash=? WHERE id=?", [hashPassword(newPassword), id]);
   }
   if (!active) {

@@ -213,9 +213,42 @@ export async function processScan(
         );
       }
       const now = nowIso();
-      await c.run(
-        "UPDATE units SET state = 'UNPROCESSED', returned_at = ? WHERE serial = ?",
+      const back = await c.run(
+        "UPDATE units SET state = 'UNPROCESSED', returned_at = ? WHERE serial = ? AND state = 'FULFILLED'",
         [now, serial]
+      );
+      if (back.changes === 0) {
+        return reject("ALREADY_PAST", `${itemName} was just booked back in by someone else.`);
+      }
+      // Record the return itself, not only the unit's new state. This path used
+      // to write nothing: the machine quietly reappeared in stock, no refund was
+      // taken off, and it showed on none of the returns reporting — while the
+      // same event logged by an admin *did* book a refund. Two ways to receive
+      // one machine produced two different sets of books.
+      const lastBy = async (state: string) =>
+        (
+          await c.get<{ employee_id: number }>(
+            `SELECT employee_id FROM scans
+              WHERE serial = ? AND accepted = 1 AND to_state = ?
+              ORDER BY scanned_at DESC LIMIT 1`,
+            [serial, state]
+          )
+        )?.employee_id ?? null;
+      await c.run(
+        `INSERT INTO returns
+           (serial, model_number, returned_at, logged_by, refund, sold_as, buyer_id,
+            tested_by, cleaned_by, packed_by, reason)
+         VALUES (?, ?, ?, ?, ?, 'customer', NULL, ?, ?, ?, NULL)`,
+        [
+          serial,
+          unit.model_number,
+          now,
+          employee.id,
+          Number(unit.sold_price ?? 0),
+          (await lastBy("REPAIRED")) ?? (await lastBy("NEW")),
+          await lastBy("CLEANED"),
+          await lastBy("FULFILLED"),
+        ]
       );
       const msg = `${itemName}: came back — added to unprocessed stock.`;
       await logScan(c, serial, unit.model_number, employee.id, "FULFILLED", "UNPROCESSED", true, msg);
@@ -277,10 +310,15 @@ export async function processScan(
       );
       const disposition =
         station === "tester" ? reasonRow?.disposition ?? model?.scrap_route ?? "trash" : "trash";
-      await c.run("UPDATE units SET state = 'TRASH', disposition = ? WHERE serial = ?", [
-        disposition,
-        serial,
-      ]);
+      // Same re-assertion as the ordinary move: two scans of one sticker must
+      // not both succeed.
+      const pulled = await c.run(
+        "UPDATE units SET state = 'TRASH', disposition = ? WHERE serial = ? AND state = ?",
+        [disposition, serial, from]
+      );
+      if (pulled.changes === 0) {
+        return reject("ALREADY_PAST", `${itemName} was just moved by someone else.`);
+      }
       // The confirmation names where it actually went, so the worker sees the
       // machine was saved (parts/warranty/bulk buyer), not just "trashed".
       const DISPO_MSG: Record<string, string> = {
@@ -313,7 +351,13 @@ export async function processScan(
       if (unit.state !== "UNPROCESSED") {
         return reject("MARK_NEW_BAD", `Only an unprocessed item can be marked new — this one is ${unit.state}.`);
       }
-      await c.run("UPDATE units SET state = 'NEW', condition = 'NEW' WHERE serial = ?", [serial]);
+      const marked = await c.run(
+        "UPDATE units SET state = 'NEW', condition = 'NEW' WHERE serial = ? AND state = 'UNPROCESSED'",
+        [serial]
+      );
+      if (marked.changes === 0) {
+        return reject("MARK_NEW_BAD", `${itemName} was just moved by someone else.`);
+      }
       const msg = `${itemName}: marked NEW IN BOX — ready to ship.`;
       await logScan(c, serial, unit.model_number, employee.id, "UNPROCESSED", "NEW", true, msg);
       return {
@@ -414,19 +458,33 @@ export async function processScan(
     }
 
     const from = unit.state;
+    // Every move re-asserts the state it was validated against. Two phones can
+    // read the same sticker in the same instant — common on a pallet of
+    // identical machines — and without this both transactions wrote the move
+    // and both logged an accepted scan, so one machine counted twice on the
+    // leaderboard and paid a piece-rate worker twice. The second writer now
+    // updates zero rows and is refused.
+    let moved;
     if (target === "FULFILLED") {
       // Stamp what it sold for. Correcting the catalog price later must not
       // rewrite a sale that already happened.
-      await c.run(
+      moved = await c.run(
         `UPDATE units SET state = ?, sold_price = COALESCE(
            (SELECT CASE WHEN units.condition = 'NEW' AND c.price_new IS NOT NULL
                         THEN c.price_new ELSE c.avg_price END
               FROM catalog c WHERE c.model_number = units.model_number), 0
-         ) WHERE serial = ?`,
-        [target, serial]
+         ) WHERE serial = ? AND state = ?`,
+        [target, serial, from]
       );
     } else {
-      await c.run("UPDATE units SET state = ? WHERE serial = ?", [target, serial]);
+      moved = await c.run("UPDATE units SET state = ? WHERE serial = ? AND state = ?", [
+        target,
+        serial,
+        from,
+      ]);
+    }
+    if (moved.changes === 0) {
+      return reject("ALREADY_PAST", `${itemName} was just moved by someone else.`);
     }
     const msg = `${itemName}: ${from} → ${target}`;
     await logScan(c, serial, unit.model_number, employee.id, from, target, true, msg);
@@ -543,8 +601,17 @@ export async function bulkMoveToBuyer(
     );
     // The disposition is deliberately left on the unit: it stays the record of
     // what condition this machine was in when it went out the door.
+    // The update re-asserts the state the unit was read in, so two admins
+    // selling the same model at the same moment cannot both take the same
+    // machines. Previously both SELECTs returned the same serials and both
+    // UPDATEs succeeded: two client sales were booked, the units all pointed at
+    // whoever wrote last, and stock went to zero having "sold" them twice.
     for (const u of units) {
-      await c.run("UPDATE units SET state = 'BUYER', buyer_id = ? WHERE serial = ?", [buyerId, u.serial]);
+      const taken = await c.run(
+        "UPDATE units SET state = 'BUYER', buyer_id = ? WHERE serial = ? AND state = ?",
+        [buyerId, u.serial, u.state]
+      );
+      if (taken.changes === 0) continue; // someone else got this one first
       // Only a non-ordinary sale is annotated; a plain refurb move reads exactly
       // as it always has, so the scan log stays comparable across the change.
       const tag =
@@ -611,12 +678,34 @@ export async function intakeReturn(
     refund = Number(unit.sold_price ?? 0);
     soldAs = "customer";
   } else if (unit.state === "BUYER" && unit.buyer_id) {
-    const move = await conn.get<{ sale_price: number }>(
-      `SELECT sale_price FROM bulk_moves
-        WHERE buyer_id = ? AND model_number = ?
-        ORDER BY performed_at DESC LIMIT 1`,
-      [unit.buyer_id, unit.model_number]
+    // The deal this unit actually belonged to — the latest move to that client
+    // for that model at or before the day it went out. Taking simply the most
+    // recent move refunded a May machine at July's price: a client who paid $80
+    // in May and $130 in July got $130 back for a May unit, so $50 more came off
+    // revenue than the machine ever earned.
+    const soldAt = await conn.get<{ scanned_at: string }>(
+      `SELECT scanned_at FROM scans
+        WHERE serial = ? AND accepted = 1 AND to_state = 'BUYER'
+        ORDER BY scanned_at DESC LIMIT 1`,
+      [serial]
     );
+    const move =
+      (soldAt
+        ? await conn.get<{ sale_price: number }>(
+            `SELECT sale_price FROM bulk_moves
+              WHERE buyer_id = ? AND model_number = ? AND performed_at <= ?
+              ORDER BY performed_at DESC LIMIT 1`,
+            [unit.buyer_id, unit.model_number, soldAt.scanned_at]
+          )
+        : undefined) ??
+      // No BUYER scan to date it by (or the move predates the log) — fall back
+      // to the earliest deal, which is the closest thing to "the original price".
+      (await conn.get<{ sale_price: number }>(
+        `SELECT sale_price FROM bulk_moves
+          WHERE buyer_id = ? AND model_number = ?
+          ORDER BY performed_at ASC LIMIT 1`,
+        [unit.buyer_id, unit.model_number]
+      ));
     refund = Number(move?.sale_price ?? 0);
     soldAs = "client";
   }
@@ -638,22 +727,53 @@ export async function intakeReturn(
 
   const from = unit.state;
   const buyerId = unit.buyer_id;
+  const returnedAt = nowIso();
+  let alreadyDone = false;
   await conn.tx(async (c) => {
-    await c.run(
-      `UPDATE units SET track = 'returns', state = 'UNPROCESSED', untested_at = ?,
-              buyer_id = NULL, sold_price = NULL WHERE serial = ?`,
-      [nowIso(), serial]
+    // Guarded on the state we validated against, so a double-submitted form
+    // cannot book the same machine back twice. The second attempt updates zero
+    // rows and bails out before writing a second refund.
+    //
+    // `returned_at` is what the whole Returns view keys on; without it a machine
+    // logged here appeared in no view at all. The unit deliberately stays on the
+    // MAIN track: a returned machine sits in normal stock and anyone may work
+    // it. Moving it to the returns track hid it from inventory counts and from
+    // the on-hand value, and made it unsellable.
+    const res = await c.run(
+      // `sold_price` is deliberately kept: it is what this machine sold for, and
+      // the finance queries read it for the month the sale happened. Clearing it
+      // made that period fall back to the catalog price. `buyer_id` is cleared
+      // because the client no longer holds the machine.
+      `UPDATE units SET state = 'UNPROCESSED', untested_at = ?, returned_at = ?,
+              buyer_id = NULL
+        WHERE serial = ? AND state = ?`,
+      [returnedAt, returnedAt, serial, from]
     );
+    if (res.changes === 0) {
+      alreadyDone = true;
+      return;
+    }
     await c.run(
       `INSERT INTO returns
          (serial, model_number, returned_at, logged_by, refund, sold_as, buyer_id,
           tested_by, cleaned_by, packed_by, reason)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [serial, unit.model_number, nowIso(), admin.id, refund, soldAs, buyerId,
+      [serial, unit.model_number, returnedAt, admin.id, refund, soldAs, buyerId,
        testedBy, cleanedBy, packedBy, reason]
     );
     await logScan(c, serial, unit.model_number, admin.id, from, "UNPROCESSED", true, `Return intake: ${itemName}`);
   });
+
+  if (alreadyDone) {
+    return {
+      accepted: false,
+      code: "NOT_READY",
+      serial,
+      itemName,
+      modelNumber: unit.model_number,
+      message: `${itemName} was already booked back in.`,
+    };
+  }
 
   return {
     accepted: true,

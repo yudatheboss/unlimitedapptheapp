@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
@@ -51,7 +51,11 @@ export default async function EmployeesPage({
       </div>
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error === "duplicate" ? "That username is already taken." : "Name, username and password are required."}
+          {error === "duplicate"
+            ? "That username is already taken."
+            : error === "weakpw"
+              ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+              : "Name, username and password are required."}
         </div>
       )}
 

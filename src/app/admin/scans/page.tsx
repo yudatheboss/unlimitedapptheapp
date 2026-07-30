@@ -136,7 +136,7 @@ export default async function ScanLogPage({
             param="stage"
             value={sp.stage ?? ""}
             allLabel="All stages"
-            options={["UNPROCESSED", "REPAIRED", "CLEANED", "FULFILLED", "TRASH", "BUYER"].map((s) => ({
+            options={["UNPROCESSED", "REPAIRED", "CLEANED", "NEW", "FULFILLED", "TRASH", "BUYER"].map((s) => ({
               value: s,
               label: `→ ${s === "BUYER" ? "CLIENT" : s}`,
             }))}

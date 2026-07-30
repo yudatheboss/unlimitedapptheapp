@@ -91,9 +91,11 @@ export function stageAverages(scans: ScanJoined[]) {
   }
 
   const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
-  // Checking new stock in is the tester's other job, so it counts toward the
-  // same "time to repair" pace rather than vanishing.
-  const repair = [...gaps.REPAIRED, ...gaps.NEW];
+  // Repair pace is repair only. Checking sealed boxes in used to be pooled in
+  // here, but it is a different activity done at a different speed — and mostly
+  // by cleaners — so a burst of mark-new scans seconds apart dragged a
+  // technician's real repair pace down to under a minute.
+  const repair = gaps.REPAIRED;
   return {
     repairMs: avg(repair),
     cleanMs: avg(gaps.CLEANED),
@@ -139,10 +141,30 @@ export interface LeaderboardRow {
  */
 const STATION_OF_MOVE: Record<string, Station> = {
   REPAIRED: "tester",
-  NEW: "tester",
   CLEANED: "cleaner",
   FULFILLED: "fulfiller",
 };
+
+/**
+ * Which station a scan counted for.
+ *
+ * NEW is not in the table above because it is ambiguous: a technician checking
+ * in a sealed box and a cleaner marking one new-in-box both produce it, and
+ * mark-new is a cleaner-only action. Fixing it to "tester" meant a cleaner who
+ * separated 40 sealed boxes out of a batch appeared as 40 units of *repair*
+ * work — the same defect the note above says was fixed for TRASH. It is
+ * credited to the worker's own station instead.
+ *
+ * The returns desk is likewise identified by the worker, not by the unit. This
+ * used to read the unit's CURRENT track, so logging one return retroactively
+ * moved that machine's whole history — the technician's, the cleaner's and the
+ * packer's units — out of their columns and into Returns, months after the fact.
+ */
+function stationOfScan(s: ScanJoined): Station | null {
+  if (s.employee_station === "returns") return "returns";
+  if (s.to_state === "NEW") return s.employee_station === "cleaner" ? "cleaner" : "tester";
+  return STATION_OF_MOVE[s.to_state ?? ""] ?? null;
+}
 
 /**
  * Workers ranked within each station by accepted units scanned.
@@ -156,7 +178,7 @@ export function leaderboard(scans: ScanJoined[]): Map<Station, LeaderboardRow[]>
   for (const s of scans) {
     if (s.employee_role !== "worker") continue;
     if (!s.to_state || s.to_state === "BUYER") continue;
-    const station = s.track === "returns" ? "returns" : STATION_OF_MOVE[s.to_state];
+    const station = stationOfScan(s);
     if (!station) continue;
     const key = `${s.employee_id}|${station}`;
     const row = per.get(key) ?? {
@@ -721,7 +743,15 @@ async function dailySeriesBetween(r: { from: string; to: string; start: string; 
 
   const days: SeriesPoint[] = [];
   const index = new Map<string, number>();
-  for (let d = from, guard = 0; d <= r.to && guard < 400; d = shiftYmd(d, 1), guard++) {
+  // The cap is a safety rail, not a window. It used to count forward from the
+  // oldest day, so past day 400 the chart silently showed only the *earliest*
+  // 400 days and dropped everything recent — including today. Clamping the
+  // start instead keeps the most recent stretch, which is the useful end.
+  const MAX_DAYS = 400;
+  const span =
+    Math.round((etDayStartOf(r.to).getTime() - etDayStartOf(from).getTime()) / 86_400_000) + 1;
+  if (span > MAX_DAYS) from = shiftYmd(r.to, -(MAX_DAYS - 1));
+  for (let d = from, guard = 0; d <= r.to && guard < MAX_DAYS; d = shiftYmd(d, 1), guard++) {
     index.set(d, days.length);
     days.push({
       day: d,
@@ -1072,7 +1102,13 @@ export async function platformCostsInRange(start: string, end: string): Promise<
               WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
          ON f.serial = u.serial
        LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE u.state = 'FULFILLED' AND f.at >= ? AND f.at < ?`,
+      /* Deliberately NOT filtered on u.state. The sale is established by the
+         fulfilment scan joined above, and the scan log is immutable — so a sale
+         stays in the month it happened even after the machine comes back. When
+         this filtered on the unit's CURRENT state, returning a $650 machine
+         erased its sale from the month it shipped AND the refund was subtracted
+         again on the return day: one $650 return cost $1,300 on the books. */
+      WHERE f.at >= ? AND f.at < ?`,
     [amazonPct, ebayPct, start, end]
   );
   const gross = Number(row?.gross ?? 0);
@@ -1121,7 +1157,15 @@ export async function financeDailySeries(r: {
 
   const rows: FinanceDayRow[] = [];
   const index = new Map<string, number>();
-  for (let d = from, guard = 0; d <= r.to && guard < 400; d = shiftYmd(d, 1), guard++) {
+  // The cap is a safety rail, not a window. It used to count forward from the
+  // oldest day, so past day 400 the chart silently showed only the *earliest*
+  // 400 days and dropped everything recent — including today. Clamping the
+  // start instead keeps the most recent stretch, which is the useful end.
+  const MAX_DAYS = 400;
+  const span =
+    Math.round((etDayStartOf(r.to).getTime() - etDayStartOf(from).getTime()) / 86_400_000) + 1;
+  if (span > MAX_DAYS) from = shiftYmd(r.to, -(MAX_DAYS - 1));
+  for (let d = from, guard = 0; d <= r.to && guard < MAX_DAYS; d = shiftYmd(d, 1), guard++) {
     index.set(d, rows.length);
     rows.push({
       day: d,
@@ -1150,7 +1194,13 @@ export async function financeDailySeries(r: {
                FROM scans WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
          ON f.serial = u.serial
        LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE u.state = 'FULFILLED' AND f.at >= ? AND f.at < ?
+      /* Deliberately NOT filtered on u.state. The sale is established by the
+         fulfilment scan joined above, and the scan log is immutable — so a sale
+         stays in the month it happened even after the machine comes back. When
+         this filtered on the unit's CURRENT state, returning a $650 machine
+         erased its sale from the month it shipped AND the refund was subtracted
+         again on the return day: one $650 return cost $1,300 on the books. */
+      WHERE f.at >= ? AND f.at < ?
       GROUP BY f.day`,
     [amazonPct, ebayPct, startIso, endIso]
   );

@@ -557,6 +557,24 @@ as a station you aren't assigned is ignored.
 **The leaderboard follows the work, not the job title.** Clean 12 and pack 30 and
 you appear under Cleaners with 12 and under Packers with 30.
 
+### A return is counted once, in the month it happened
+
+A sale stays in the month it shipped. When the machine comes back, the refund is
+taken off on the day it came back. The two cancel out over time and each month
+reads correctly.
+
+This used to be counted twice: returning a $650 machine erased the sale from the
+month it shipped *and* subtracted the refund again, so one return cost $1,300 on
+the books. If you compare a past month against what you remember, that is why
+the older numbers may have looked low.
+
+### Editing a price never changes a past sale of a new-in-box machine
+
+Setting a model's price re-prices past **refurbished** sales of that model, which
+is deliberate — it is how you correct a price you set late. It no longer touches
+**new-in-box** sales, which were sold at the new price. Ten sealed machines sold
+at $95 used to be silently rewritten to the $45 refurbished price.
+
 ### Selling to a client — including broken machines
 
 **Clients ▸ Sell to a client** builds one shipment, which may carry many models

@@ -136,7 +136,8 @@ export default async function InventoryPage({
   const rsum = isReturns ? await returnsSummary() : null;
   const ledger = isReturns ? await returnedUnits(300) : [];
   const disp = lens === "pulled" ? await dispositionCounts(track, shipmentId) : null;
-  const pileRows = pile ? await unitsByDisposition(pile, 300, track, shipmentId) : [];
+  const PILE_LIST_CAP = 300;
+  const pileRows = pile ? await unitsByDisposition(pile, PILE_LIST_CAP, track, shipmentId) : [];
   const pileByModel = pile ? await dispositionByModel(pile, track, shipmentId) : [];
   const intake = await addedToday();
 
@@ -278,7 +279,15 @@ export default async function InventoryPage({
                 {showMoney && " · bar length is value, unit count is on every row"}
               </p>
               <InventoryChart
-                rows={chartRows.map((r) => ({ itemName: r.itemName, model: r.model, counts: r.counts, avgPrice: r.avgPrice }))}
+                rows={chartRows.map((r) => ({
+                  itemName: r.itemName,
+                  model: r.model,
+                  counts: r.counts,
+                  // Stripped for managers rather than merely hidden: a client
+                  // component's props are serialised into the HTML, so passing
+                  // the price and not drawing it still hands it over.
+                  avgPrice: showMoney ? r.avgPrice : 0,
+                }))}
                 states={activeStates}
                 measure={byValue ? "value" : "qty"}
                 showMoney={showMoney}
@@ -420,7 +429,13 @@ export default async function InventoryPage({
                 )}
               </Card>
 
-              <Card title={`Every machine in this pile (${pileRows.length})`}>
+              <Card
+                title={
+                  pileRows.length >= PILE_LIST_CAP
+                    ? `Machines in this pile — newest ${PILE_LIST_CAP}`
+                    : `Every machine in this pile (${pileRows.length})`
+                }
+              >
                 {pileRows.length === 0 ? (
                   <p className="text-sm text-slate-500">Nothing here yet.</p>
                 ) : (

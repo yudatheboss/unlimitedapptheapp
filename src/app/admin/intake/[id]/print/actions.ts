@@ -18,7 +18,9 @@ export async function logSheetPrintAction(input: {
   serials: string[];
 }) {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "admin" && user.role !== "partner" && user.role !== "manager")) return;
+  // Partners are view-only by documented invariant, so they must not write the
+  // print-run audit log — it is the record used to reconstruct a jammed roll.
+  if (!user || (user.role !== "admin" && user.role !== "manager")) return;
   await logPrintRun({
     sourceId: input.sourceId,
     modelNumber: input.modelNumber,

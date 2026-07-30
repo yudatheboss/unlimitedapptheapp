@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { requireView } from "@/lib/auth";
+import { canSeeFinance, requireView } from "@/lib/auth";
 import { duration, etDayStartOf, resolveRange } from "@/lib/format";
 import {
-  clientTotals, dispositionCounts, itemsProcessed, leaderboard, lossPerSource,
+  clientTotals, dispositionCounts, itemsProcessed, leaderboard,
   scansInRange, seriesForRange, stageAverages,
 } from "@/lib/metrics";
 import { Card, KpiCard } from "@/components/ui";
@@ -32,7 +32,9 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ p?: string; from?: string; to?: string }>;
 }) {
-  await requireView();
+  const me = await requireView();
+  // Managers never see money — not on screen, and not in the page source either.
+  const showMoney = canSeeFinance(me);
   const sp = await searchParams;
   const range = resolveRange(sp);
   const scans = await scansInRange(range.start, range.end);
@@ -40,14 +42,20 @@ export default async function DashboardPage({
   const processed = itemsProcessed(scans);
   const times = stageAverages(scans);
   const board = leaderboard(scans);
-  const losses = await lossPerSource();
   const clients = await clientTotals();
   // One day is drawn hour by hour; a longer span, day by day.
-  const series = await seriesForRange(range);
+  // Charts are client components, and Next serialises every prop they receive
+  // into the HTML — so hiding a figure in the component is not hiding it from
+  // the reader. A manager must never see money, so the money is removed from
+  // the data itself before it ever leaves the server.
+  const rawSeries = await seriesForRange(range);
+  const series = showMoney ? rawSeries : rawSeries.map(({ money: _money, ...rest }) => ({ ...rest, money: 0 }));
 
   // All-time machines pulled off the resale line (all four piles), vs the
   // subset actually thrown out (real write-offs) which live on the Losses page.
-  const pulled = await dispositionCounts();
+  // Same population the Inventory page counts, which defaults to the main
+  // track — otherwise the tile and the page it opens disagree.
+  const pulled = await dispositionCounts("main");
   const pulledTotal = Object.values(pulled).reduce((a, b) => a + b.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
   const handled =

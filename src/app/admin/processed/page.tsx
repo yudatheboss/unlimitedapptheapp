@@ -128,6 +128,7 @@ export default async function ProcessedPage({
                           {rows.map((r) => (
                             <DayPrice
                               key={r.model_number}
+                              total={Number(r.total)}
                               day={r.day}
                               model={r.model_number}
                               itemName={r.item_name ?? r.model_number}

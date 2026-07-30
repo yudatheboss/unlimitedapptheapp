@@ -11,6 +11,8 @@ interface Props {
   upc: string | null;
   units: number;
   price: number;
+  /** What the day's sales of this model actually summed to. */
+  total: number;
   mixed: boolean;
   pinned: boolean;
   params: string;
@@ -28,6 +30,7 @@ export default function DayPrice({
   upc,
   units,
   price,
+  total,
   mixed,
   pinned,
   params,
@@ -68,7 +71,12 @@ export default function DayPrice({
         )}
       </td>
       <td className="px-3 py-2 text-right tabular-nums font-semibold text-slate-800">
-        {money2(price * units)}
+        {/* The real sum, not price x units. On a day whose sales straddle a
+            price change, `price` is only the lowest of them, so multiplying
+            understated the row and contradicted the day header directly above
+            it — six at $180 and four at $260 read $1,800 against the header's
+            $2,120. */}
+        {money2(total)}
       </td>
       <td className="px-3 py-2 text-right">
         {!writable ? null : !open ? (

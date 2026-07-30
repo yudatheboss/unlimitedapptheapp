@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 28;
+const SCHEMA_VERSION = 29;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -444,26 +444,32 @@ async function migrate(c: Conn) {
   } catch {
     // column already exists — nothing to do
   }
-  // v4: view-only "partner" role. Widen the role CHECK constraint (Postgres).
-  // Fresh databases already carry the wider constraint from the schema above.
+  // v4 + v22 + v29: the role CHECK, stated once.
+  //
+  // This was previously two drop/add pairs — widen for 'partner', then widen
+  // again for 'manager' — each pair sharing a single try/catch. On Postgres
+  // that combination destroyed the constraint permanently: the first pair's ADD
+  // failed once a manager row existed (the narrow list no longer matched the
+  // data), the catch swallowed it, and the second pair's DROP then failed
+  // because the constraint was already gone — taking the ADD on the next line
+  // with it. The table was left with NO role constraint and every later run
+  // repeated the same failure, so it could never come back. Production was
+  // found in exactly that state.
+  //
+  // Now: drop IF EXISTS (which cannot fail on Postgres), then add the final
+  // wide constraint, each guarded separately so a failing drop can never skip
+  // the add. Idempotent, and self-healing on a database already missing it.
   try {
-    await c.run("ALTER TABLE employees DROP CONSTRAINT employees_role_check");
-    await c.run(
-      "ALTER TABLE employees ADD CONSTRAINT employees_role_check CHECK (role IN ('admin','partner','worker'))"
-    );
+    await c.run("ALTER TABLE employees DROP CONSTRAINT IF EXISTS employees_role_check");
   } catch {
-    // SQLite (can't alter CHECK) or already widened — nothing to do
+    // SQLite — cannot alter CHECK constraints at all
   }
-
-  // v22: "manager" role (floor + inventory + scanning, never money). Widen the
-  // same CHECK again so the role can be saved on existing databases.
   try {
-    await c.run("ALTER TABLE employees DROP CONSTRAINT employees_role_check");
     await c.run(
       "ALTER TABLE employees ADD CONSTRAINT employees_role_check CHECK (role IN ('admin','partner','manager','worker'))"
     );
   } catch {
-    // SQLite or already widened — nothing to do
+    // SQLite, or the constraint is already present
   }
 
   // v22: batch provenance + shipment grouping. Both columns are nullable, so
@@ -509,14 +515,20 @@ async function migrate(c: Conn) {
   // v26: a fourth batch kind, "delivery" — stock bought in to resell. It behaves
   // exactly like existing stock; the kind is recorded only so the paperwork says
   // where a batch came from. Widening the CHECK is all that is needed.
+  // Same drop/add shape as the role constraint above, and the same latent trap,
+  // so it is written the same defensive way.
   try {
-    await c.run("ALTER TABLE sources DROP CONSTRAINT sources_kind_check");
+    await c.run("ALTER TABLE sources DROP CONSTRAINT IF EXISTS sources_kind_check");
+  } catch {
+    // SQLite — cannot alter CHECK constraints
+  }
+  try {
     await c.run(
       `ALTER TABLE sources ADD CONSTRAINT sources_kind_check
        CHECK (kind IN ('shipment','existing','delivery','returns'))`
     );
   } catch {
-    // SQLite (cannot alter CHECK) or already widened — nothing to do
+    // SQLite, or the constraint is already present
   }
 
   // v27: trash dispositions. A scrapped machine no longer just vanishes — the

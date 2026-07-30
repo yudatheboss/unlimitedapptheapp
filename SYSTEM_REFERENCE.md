@@ -232,6 +232,7 @@ also run manually against production and inspected before deploying.
 | v26 | `sources_kind_check` widened with `'delivery'` — stock bought in to resell |
 | v27 | **Dispositions**: `catalog.scrap_route`, `trash_reasons.disposition`, `units.disposition`. All nullable, all meaning "plain trash" when null, so nothing already scrapped changed meaning |
 | v28 | `bulk_moves.pool` — which shelf a client sale came off; null = working stock, which is what every earlier move was |
+| v29 | `employees_role_check` and `sources_kind_check` rewritten as `DROP … IF EXISTS` + a separately-guarded `ADD`. The old two-pair form destroyed the role constraint on Postgres and could never restore it — production was found with no role CHECK at all |
 
 ---
 
@@ -380,6 +381,13 @@ Every scan runs inside **one transaction**: look up the unit, resolve the
 actor's station, validate, update `units.state`, insert the scan row. **Accept
 or reject, a row is always written** — the log is the complete history.
 
+Every state write re-asserts the state it validated against
+(`… WHERE serial = ? AND state = ?`) and refuses if it matched nothing. Two
+phones reading the same sticker in the same second — routine on a pallet of
+identical machines — previously both succeeded, so one machine counted twice on
+the leaderboard and paid a piece-rate worker twice. The same guard on
+`bulkMoveToBuyer` stops two admins selling the same units.
+
 ### 6a. The truth table — station × unit state × condition
 
 `✅ = moves` · `⛔ = rejected` (unit unchanged, rejection logged). The station is
@@ -510,9 +518,12 @@ scanner can offer to switch modes.
   One shipment may carry many lines; each books its own `bulk_moves` row and
   they share one `performed_at`. The unit keeps its `disposition` after the
   sale, so "sold broken" stays distinguishable from "sold working" forever.
-- **Return intake:** a FULFILLED or BUYER unit → back to UNPROCESSED on the
-  returns track; its sale price is taken back off the books, and a `returns` row
-  records who tested/cleaned/packed it (`intakeReturn`). Only FULFILLED or BUYER
+- **Return intake:** a FULFILLED or BUYER unit → back to UNPROCESSED, stamped
+  with `returned_at` and **staying on the main track** so it sits in normal stock
+  and anyone may work it. A `returns` row records the refund and who
+  tested/cleaned/packed it. Both routes — the returns worker's scan and
+  `intakeReturn` — now write that row identically; the scan path used to write
+  none, so the same physical event produced two different sets of books. Only FULFILLED or BUYER
   units can be returned — nothing still in the building can be "returned" (this
   guard is what stops a loss being booked twice).
 - **Verify-only lookup** (`/api/verify`): reports state + last mover, **writes

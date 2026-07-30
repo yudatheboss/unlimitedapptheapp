@@ -74,14 +74,16 @@ export type Period = "day" | "week" | "month";
  * decides which stored rows fall inside "today", "this week", etc.
  */
 export function etDayStart(ref: Date, daysBack: number): Date {
-  const shifted = new Date(ref.getTime() - daysBack * 86_400_000);
-  const ymd = shifted.toLocaleDateString("en-CA", { timeZone: "America/New_York" }); // YYYY-MM-DD in ET
-  const [y, m, d] = ymd.split("-").map(Number);
-  const guess = new Date(Date.UTC(y, m - 1, d, 0, 0, 0));
-  // How far ET sits behind UTC at that moment, added back to land on ET midnight.
-  const asTz = new Date(guess.toLocaleString("en-US", { timeZone: "America/New_York" }));
-  const asUtc = new Date(guess.toLocaleString("en-US", { timeZone: "UTC" }));
-  return new Date(guess.getTime() + (asUtc.getTime() - asTz.getTime()));
+  // Counting days on the ET calendar, not in milliseconds.
+  //
+  // This used to subtract daysBack * 86_400_000 and then read the date, which
+  // breaks on the two DST days that aren't 24 hours long. Measured: at 23:30 on
+  // 2026-11-01 (the 25-hour day) "yesterday" resolved to 2026-11-01 — the same
+  // day as today, an empty range, and Oct 31 vanished from the charts. At 00:30
+  // on 2026-03-09 (the 23-hour day) it returned Mar 7, skipping Mar 8 entirely.
+  // Shifting the calendar string instead is exact on every day of the year.
+  const ymd = ref.toLocaleDateString("en-CA", { timeZone: "America/New_York" }); // YYYY-MM-DD in ET
+  return etDayStartOf(shiftYmd(ymd, -daysBack));
 }
 
 /** [startIso, endIso) covering yesterday's East Coast calendar day. */

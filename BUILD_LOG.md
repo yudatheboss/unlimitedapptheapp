@@ -532,3 +532,109 @@ now a card with a full-size link.
   reclassify a unit whose *reason* already stated the intent.
 - Deleted exactly one duplicate Opera unit (`S115-EC9555M-0001-VWBC`); the other
   unit in batch #115 and the batch itself were left intact.
+
+---
+
+## Session 6 — the bug sweep
+
+Three independent passes over the whole codebase (logic/money, database
+portability, permissions/UI). Roughly thirty findings; the ones that mattered:
+
+### Managers could read money out of the page source
+
+Every rendered dollar figure *was* correctly gated on `canSeeFinance` — but the
+dashboard handed its whole series, `money` field included, to a client chart
+component, and Inventory handed every model's `avgPrice`. Next serialises a
+client component's props into the HTML, so hiding a value in the component does
+not hide it from the reader: a manager could open View Source and read daily
+revenue for any range the picker allows. The money is now removed from the data
+server-side, not in the component.
+
+### Production had lost its role constraint, permanently
+
+`employees_role_check` was widened twice, each as a `DROP` + `ADD` pair sharing
+one try/catch. On Postgres the first pair's ADD failed once a manager row
+existed, the catch swallowed it, and the second pair's DROP then failed because
+the constraint was already gone — taking its own ADD with it. Verified against
+production: the table had no role CHECK at all, and every subsequent run
+repeated the same failure. Now `DROP … IF EXISTS` with separately guarded
+statements, so it heals itself. The same shape was fixed on `sources_kind_check`
+before it could do the same thing.
+
+The deeper lesson: a migration failed silently and nothing surfaced it.
+
+### A return was counted twice, and sometimes not at all
+
+Revenue queries filtered on the unit's *current* state, so returning a machine
+erased its sale from the month it shipped — while the refund was subtracted
+again on the return day. One $650 return moved the books by $1,300. Revenue is
+now keyed on the fulfilment scan, which is immutable, so a sale stays in the
+month it happened and the refund is the only deduction.
+
+Separately, the returns worker's scan wrote no `returns` row at all: the machine
+reappeared in stock with no refund booked and no reporting. The admin path wrote
+one but never stamped `returned_at`, so its machines appeared in *no* view —
+not the returns ledger, not stock, not inventory value — and moving them to the
+returns track made them unsellable too. Both paths now write the same row, stamp
+`returned_at`, and leave the unit in normal stock.
+
+### Editing a price rewrote history
+
+`recomputeStamps` re-stamped every FULFILLED unit from the price timeline with
+no awareness of condition, so re-pricing a model rewrote new-in-box sales down
+to the refurbished price — ten sealed units at $95 became $45, erasing $500 from
+a closed period. The timeline records the refurbished price, so only refurbished
+sales are re-stamped.
+
+### Races
+
+No state write re-asserted the state it had validated. Two phones on one sticker
+both succeeded (counted twice, paid twice); two admins could sell the same units
+(both bookings succeeded, stock went negative in effect). Every write now
+carries `AND state = ?` and refuses when it matches nothing — cheap, and it
+makes the transaction actually mean something.
+
+### Credit followed the unit instead of the worker
+
+The leaderboard read the unit's *current* track, so logging one return in July
+retroactively moved that machine's June history out of the technician's,
+cleaner's and packer's columns into Returns. And `NEW` was mapped to "tester"
+although marking new-in-box is a cleaner-only action, so a cleaner checking in 40
+sealed boxes appeared as 40 units of repair work — and dragged the repair-pace
+average down with it. Credit now follows the worker who did it.
+
+### Dates
+
+`etDayStart` did day arithmetic in milliseconds, which breaks on the two DST days
+that are not 24 hours long. Measured: at 23:30 on the 25-hour day "yesterday"
+resolved to today (an empty range, and the previous day vanished from charts);
+on the 23-hour day it skipped a day entirely. It now shifts the calendar string,
+which is exact year-round. Charts also counted their 400-day cap forward from the
+oldest day, so past day 400 they would have shown the *earliest* 400 days and
+dropped everything recent, including today.
+
+### Smaller, but wrong on screen
+
+A mixed-price day showed `price × units` in the row and the true sum in the
+header inches above — six at $180 and four at $260 read $1,800 against $2,120.
+"Every machine in this pile (300)" claimed completeness on a pile of 412. The
+scan log's stage filter had no NEW option, so filtering to NEW showed the
+control reading "All stages". The Spanish rejection message still described
+rules that no longer exist. Partners could write to the print-run audit log.
+There was no minimum password length outside the reset flow, and no rate limit
+on login — plus a timing difference that told an attacker which usernames were
+real.
+
+### Deliberately not changed
+
+Cleaners keep marking machines new-in-box: it is their job. The audit flagged it
+as a way past the advanced-machine testing gate, and it technically is — a
+sealed box needs no testing, which is exactly why the rule exempts it. The fix
+was to credit the work correctly, not to remove it.
+
+### Verified
+
+The full scanner matrix was re-run after every change: 24 scan cases across
+every station × state × condition, plus 10 assertions that a *rejected* scan
+leaves its unit untouched. All green, identical to before the sweep — the state
+machine behaves exactly as it did.
