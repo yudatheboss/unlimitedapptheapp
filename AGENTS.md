@@ -31,3 +31,25 @@ production database — hide `.env.local` so the local SQLite sandbox is used, a
 restore it when finished. Scope deletions to exactly the serials named, never
 the whole batch. Never annotate corrected records; a fixed row must read exactly
 like a normal one.
+
+# Keep the documentation current with every change
+
+Update the docs in the same commit as the change, not in a later sweep. Docs
+that lag are worse than no docs — they describe a system that no longer exists
+and quietly mislead whoever reads them next.
+
+When a change lands, ask which of these it makes untrue and fix those:
+
+- `SYSTEM_REFERENCE.md` — schema, migrations, invariants, the state-machine
+  truth table, routes. Any schema or scan-logic change belongs here.
+- `OWNERS_MANUAL.md` — how the business runs day to day: who may do what, what
+  the buttons mean, what a rule implies on the floor.
+- `HANDOFF.md` — the one-page current state.
+- `README.md` — the short summary and account types.
+- `BUILD_LOG.md` — the decision and *why*, appended as it happens.
+- `ROADMAP.md` — what is planned, what just shipped.
+
+A schema change must bump `SCHEMA_VERSION` and be recorded in the migrations
+section. A change to who may scan what must update the truth table. New
+terminology must be changed everywhere it appears, not only where it was first
+noticed.

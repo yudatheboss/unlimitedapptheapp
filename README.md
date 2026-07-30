@@ -31,9 +31,12 @@ First upload the reusable **catalog**: model number, item name, and average sale
 accept `.xlsx`, `.xls`, and `.csv` files up to 5 MB / 2,000 rows; model number and average sale price
 are required. Then create a shipment, enter quantities for the catalog models, generate a unique QR
 serial for every unit, and print the labels. Units follow a one-way flow:
-**Unprocessed → Tested → Cleaned → Fulfilled**, with a mandatory reason for trash. Client moves are
-recorded separately at the price agreed for that client. Every accepted or rejected scanner action is
-saved with the employee and timestamp.
+**Unprocessed → Tested → Cleaned → Fulfilled**, with a mandatory reason for pulling one from stock.
+A machine pulled from stock is filed automatically by model into one of four piles — **For parts**,
+**Sell broken**, **Warranty**, or **Thrown out** — and only the last counts as a loss. Client sales
+are recorded separately at the price agreed for that client, and can draw from working stock
+(refurbished or new-in-box, priced separately) or from the Sell-broken pile. Every accepted or
+rejected scanner action is saved with the employee and timestamp.
 
 ## Accounts
 

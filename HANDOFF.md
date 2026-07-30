@@ -87,18 +87,29 @@ CLEANED (or NEW, if new-in-box). Only what the table allows is accepted:
 
 | unit is | technician 🔧 | cleaner 🧼 | packer 📦 |
 |---|---|---|---|
-| Unprocessed | → Repaired | → Cleaned (or → New) | blocked |
+| Unprocessed, ordinary model | → Repaired | → Cleaned (or → New) | blocked |
+| Unprocessed, **advanced model** | → Repaired | **blocked — must be tested first** | blocked |
 | Repaired | blocked | → Cleaned | blocked |
 | Cleaned | blocked | blocked | → Fulfilled |
 | New (in box) | blocked | blocked | → Fulfilled |
 | Fulfilled / Trash / Sold | blocked | blocked | blocked |
 
-Either track can go to **Trash** (reason required; technician/cleaner/returns
-only, and only *before* cleaning — except the cleaner who just cleaned a machine
-has a 15-minute window to still scrap it, to undo a misclick) or be sold in bulk
-to a **Client/buyer**. A
-machine that comes back becomes a **Return**, re-runs its track from UNPROCESSED
-on the returns rail, and its sale price comes back off the books.
+**"Advanced model" = any model with a scrap route set** — every Magnifica and
+every La Specialista / Maestro. Cleaners never test these, so they may neither
+clean an untested one nor pull one from stock. Cheap machines are unaffected.
+
+Either track can be **pulled from stock** (reason required; technician / cleaner
+/ returns only, and only *before* cleaning — except the cleaner who just cleaned
+a machine has a 15-minute window to still scrap it, to undo a misclick) or be
+sold in bulk to a **Client/buyer**. A machine that comes back becomes a
+**Return**, re-runs its track from UNPROCESSED on the returns rail, and its sale
+price comes back off the books.
+
+**Pulled from stock is four piles, not one bin.** The technician marks a machine
+broken and the *model* files it: Magnifica → **Sell broken**, Specialista →
+**Warranty**, everything else → **Thrown out**; and his own **For parts** pick
+overrides all of it. Only *Thrown out* is a loss. Clients can buy the Sell-broken
+pile; the For-parts pile is never for sale.
 
 **The complete train track — every station × every unit state × every
 condition, plus trash and the guardrails — is enumerated in
@@ -114,10 +125,18 @@ Top nav: **Dashboard · Inventory · Clients · Team · Finance** (**managers do
 see Finance**). Account menu: **Scans · Settings** (admin) **· Scanner**
 (admin/manager) — plus a role badge by the name.
 
-- **Dashboard** (`/admin`) — throughput charts, loss tiles, quick links.
-- **Inventory** (`/admin/inventory`) — sub-tabs **Stock / Intake / Returns**.
-  - *Stock* — live unit list by model/state; shows **UPC** (reference only) and
-    **inventory value on hand** (per stage + per model; hidden from managers).
+- **Dashboard** (`/admin`) — throughput charts, tiles, quick links. Every tile
+  and the date picker share one range; the tiles drill into the same window they
+  count. "Pulled from stock" counts all four scrap piles; genuine write-offs live
+  on Losses.
+- **Inventory** (`/admin/inventory`) — sub-tabs **Stock / Intake**. The Stock tab
+  is **one main area that swaps between three lenses** — *In the building ·
+  Pulled from stock · Returns* — so opening one never appends to the page.
+  - *In the building* — clickable stage tiles, chart and per-model table; shows
+    **UPC** and **inventory value on hand** (hidden from managers).
+  - *Pulled from stock* — the four piles (**For parts · Sell broken · Warranty ·
+    Thrown out**), each opening a by-model breakdown and then every serial.
+  - *Returns* — machines that came back, with the returns ledger.
   - *Intake* — create a batch → generates serials + units → print labels.
     **Type defaults to "Existing stock"** (trucks are the exception). Each batch
     records **who created it** (name · role) and an optional **shipment** it rolls
@@ -125,14 +144,19 @@ see Finance**). Account menu: **Scans · Settings** (admin) **· Scanner**
     permanent units. Opening a batch is **view-only** — no add-units/re-select
     form; it shows shipment, creator, sticker history, and machine breakdown.
   - *Returns* — log a returned machine; re-enters the flow, reverses its sale.
-- **Clients** (`/admin/clients`) — buyers; bulk-sell units to a buyer.
+- **Clients** (`/admin/clients`) — buyers; sell a shipment of many models at
+  once. Pick the shelf first: **Working stock** (refurbished and new-in-box as
+  separate lines, priced from the matching catalog price) or **Sell broken**
+  (priced by hand). The technician's For-parts pile is never offered.
 - **Team** (`/admin/employees`, `/[id]`) — workers, stations, and pay. Each
   worker has an **hourly wage** and a **per-machine bonus**. **Wages read
   backwards**: set a wage today and it values all past work retroactively.
   **"Value produced" = machines fixed or cleaned only** (refurb business —
   shipping and new-in-box don't count); a **"Value produced by person" graph**
-  (fix+clean, Today/7d/30d/All toggle, names click through) sits at the bottom,
-  tying out to each person's page. The per-person scan timeline is
+  (fix+clean, names click through) sits at the bottom, tying out to each person's
+  page. Both Team pages use the **same date picker as the dashboard**, and every
+  figure on them follows it — including "This week" / "Last week", which run
+  Sunday–Saturday rather than as a rolling seven days. The per-person scan timeline is
   **colour-coded by job**. Money on this page is hidden from managers.
 - **Finance** (`/admin/finance`) — one page, one ledger:
   Revenue (shipped + clients − returns) − platform fees (Amazon/eBay %, set
@@ -174,12 +198,15 @@ double-flashes to recalibrate to the gaps.
 
 Snapshot (grows daily — check the DB for live figures):
 
-    catalog       ~72 models   (channel prices Amazon/eBay/Single; per-day timeline)
+    catalog       ~82 models   (channel prices Amazon/eBay/Single; per-day timeline)
+                                18 carry a scrap route: 12 Magnifica -> Sell broken,
+                                6 Specialista/Maestro -> Warranty
     employees       8           admin "Yehuda67" · manager "Jason" · workers
                                 cleaners: brenda, Iris, Magaly(+fulfiller)
                                 testers:  Domingo, jancinto
     buyers          1
-    trash reasons   3
+    trash reasons   5  (2 active for the technician: Broken beyond repair,
+                           For parts; "Extremely dirty" is cleaner-only)
     units         ~900
     scans         ~500
     print runs     ~39

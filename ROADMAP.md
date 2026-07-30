@@ -31,6 +31,73 @@ unit recovers **50–80%** of its value resold as used, or something as parts. T
 returns can eat the margin on thirty sales, so recovering that money is not a
 nice-to-have — it *is* the business model.
 
+### R0. Amazon SP-API — what is actually possible `RESEARCHED 2026-07-30`
+
+Verified against Amazon's live developer docs. **The seller is FBM
+(merchant-fulfilled)**, which is the good case: returns arrive at our own dock.
+
+**The finding that shapes the design:** FBA customer returns never reach us —
+they go to an Amazon fulfillment centre and come back later as a bulk *removal
+order* with no link to any customer order. Being FBM, that whole problem is
+avoided.
+
+| Question | Answer |
+|---|---|
+| Get return requests | `GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE` (Reports API, poll — 60-day window) |
+| Tracking number → order ID | **Yes** — same row carries Order ID, RMA and the return-leg Tracking ID |
+| Queue populated before the box lands | **Yes** — rows appear at label creation, days ahead |
+| Push notification for returns | **No such notification type exists.** Polling only |
+| Issue a refund | **Yes** — Feeds API `POST_PAYMENT_ADJUSTMENT_DATA`, full or partial |
+| Authorise / deny / close a return | **No API.** Seller Central only, within 24h for manual ones |
+| Grade item, restocking fee, damage evidence, SAFE-T | **No API.** Seller Central only |
+| Create a replacement | **No API.** It arrives as a normal order; we can ship it, not grant it |
+
+**The binding operational constraint:** roughly **4 calendar days** from the
+return delivery scan to process the refund before Amazon auto-refunds — and an
+Amazon auto-refund generally forfeits SAFE-T eligibility. So the returns queue
+must be a **deadline countdown sorted by what expires next**, not a flat list.
+Note also *Refund at First Scan*: on Amazon-issued prepaid labels the buyer is
+often refunded at the first carrier scan, before the box arrives.
+
+**Access:** request only the **unrestricted** roles (Inventory and Order
+Tracking, Amazon Fulfillment, Pricing) — approval in ~1–3 days. Avoid the
+restricted PII roles entirely; they demand an annual penetration test and 30-day
+vulnerability scans. **Tracking numbers are explicitly not PII**, so they can be
+stored freely. AWS SigV4 is no longer required (LWA only). Registration is via
+the Solution Provider Portal and includes an identity check with a **live video
+call**.
+
+**Traps to design around:** tracking is blank when Amazon didn't issue the label
+(need an RMA fallback — not rare); one tracking number can match several return
+rows (disambiguate, never auto-pick); rows mutate retroactively (**upsert, never
+append**, and re-pull a trailing window); the sandbox cannot serve returns data
+at all; flat-file dates are `DD-MMM-YYYY`; column sets are unstable (**parse by
+header name, never index**); an empty report can mean "not ready", not "none".
+
+**Unverified — confirm before relying on:** whether an API-issued refund stops
+the 4-day auto-refund clock; whether an API under-refund counts as a
+policy-compliant restocking fee (suspect not); the exact 2026 policy dates,
+which came from forum/trade press rather than a logged-in policy page.
+
+### R0b. The processing workflow `AGREED, NOT BUILT`
+
+Recommended build order — **Phase 0 first, deliberately without the API**, since
+the sandbox can't serve real returns data and access needs the video-call
+verification anyway:
+
+1. **Phase 0** — build the whole workflow against a CSV exported from Seller
+   Central: countdown queue, tracking-number match, condition pick, unit
+   created, QR label printed. Real workflow, zero Amazon dependency.
+2. **Phase 1** — replace the CSV with the hourly report poll. Same screens.
+3. **Phase 2** — FBA/removal handling via LPN scanning, only if ever needed.
+
+The processing step **is** the scan: one action creates the unit, logs who did
+it, and moves it. The condition picked decides where it lands — good → Cleaned,
+needs work → Unprocessed, broken → straight into the disposition routing that
+already exists. QR prints after processing, one machine at a time, so ten labels
+never get mixed up. Refunded / Not refunded / Replaced is recorded on our side
+regardless of what the API can do.
+
 ### R1. The matching problem — which buyer's unit is this? `NOT STARTED`
 
 **The problem.** We ship two Theraguns to two different buyers. Both come back;
@@ -178,35 +245,36 @@ it sits at P0 despite needing no engineering.
 
 ---
 
-## P1 — Warranty claims `NOT STARTED`
+## P1 — Warranty claims `ROUTING DONE · CLAIM TRACKING NOT STARTED`
 
-Expensive broken machines (e.g. the ~$1,000 Micro Testa) must **not** be trashed.
+**Done:** every La Specialista / Maestro pulled from stock now files itself into
+the **Warranty** pile automatically — the technician just marks it broken. The
+pile is visible on Inventory ▸ Pulled from stock, broken down by model, and is
+excluded from losses because it is a pending asset, not a write-off.
 
-    tester finds it broken + expensive
-      -> mark WARRANTY (not trash)
-      -> physically set aside on the warranty shelf
-      -> serial + model + fault exported to the person who phones the manufacturer
-      -> outcome recorded: replaced / credited / refused
+**Answered:** warranty is a `disposition` on a pulled unit, not a unit state.
+The unit keeps its serial and its whole scan history, and the disposition
+survives even if the machine is later sold — so nothing is lost by not making it
+a state.
 
-Needs: a warranty state or flag, a shelf/queue view, an export of pending claims,
-and a place to record the outcome (which feeds R2's recovery number). The
-*calling* is outsourced labour, not software.
-
-**Open:** is WARRANTY a unit state, or a flag on a trashed unit? Leaning state —
-it's a real physical location and a real pending asset.
+**Still to build:** an export of pending claims for whoever phones the
+manufacturer, and somewhere to record the outcome (replaced / credited /
+refused), which feeds R2's recovery number. The *calling* is outsourced labour,
+not software.
 
 ---
 
-## P1 — Strip for parts `NOT STARTED`
+## P1 — Strip for parts `DONE`
 
-A tester (**testers only — not cleaners**) can mark a machine as *use for parts*.
-It is no longer sellable, so it leaves sellable inventory — but per principle 3 it
-must still be **accounted for somewhere**: a parts bin with a count and a value
-written off, not a black hole.
+The technician — **testers only**; cleaners are blocked at the scanner — picks
+**For parts** and the machine lands in its own pile, keeping its serial and its
+full history. It shows on Inventory ▸ Pulled from stock with a count and value
+per model, so it is accounted for rather than a black hole, and it is excluded
+from losses because it is not a write-off.
 
-**Open:** does a parts machine keep its serial and appear in a "parts" bucket
-(recommended — preserves history), or is it written off like trash with a distinct
-reason?
+**Answered:** it keeps its serial and appears in a parts bucket, as recommended.
+It is deliberately **not sellable to clients** — those machines exist so the
+technician can build complete units out of them.
 
 ---
 

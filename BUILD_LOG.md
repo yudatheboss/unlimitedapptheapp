@@ -394,3 +394,141 @@ i18n) so it can't recur.
 - **Enabled** the 4-hourly local launchd job (`com.unlimitedapp.backup.plist`
   loaded); first run captured 1,594 rows across 14 tables. Off-site copy is the
   only one that survives losing the Supabase project.
+
+---
+
+## Session 5 — dispositions, stock pools, and the guardrails around them
+
+### Pulling from stock became four piles, not one bin
+
+`state = TRASH` used to mean "thrown out", and every expensive machine that came
+off the line was written off at full retail. Most of them are worth something:
+a broken Magnifica sells whole to a client who buys broken machines, a
+Specialista is worth a warranty attempt, and the technician would rather strip
+some for parts so he can build complete units.
+
+So `TRASH` now means **pulled from stock**, and `units.disposition` records
+which of four piles it landed in: `parts`, `salvage`, `warranty`, `trash`.
+
+**The worker never picks the pile.** He says the machine is broken and the model
+decides — `catalog.scrap_route`, set to `salvage` on every Magnifica (12 models)
+and `warranty` on every La Specialista / Maestro (6). A reason can override the
+model: the technician's **For parts** carries `disposition='parts'` so he keeps
+it. That is the whole rule:
+
+    disposition = tester ? (reason.disposition ?? model.scrap_route ?? 'trash')
+                         : 'trash'
+
+The first design had the worker choosing between several outcomes. It was
+rejected as over-complicated — correctly. The value of this feature is that the
+decision is *already made* by the time the machine reaches anyone's hands.
+
+**Only real trash is a loss.** `lossPerSource` excludes the other three piles;
+they are held goods. The Losses page says so, and links only to genuinely
+thrown-out scans.
+
+### Two guardrails, because cleaners never test
+
+Cleaners only ever handle the cheap machines. Both guardrails key off the same
+signal — a model having a `scrap_route` — rather than parsing model-number
+prefixes, which was considered and rejected as a minefield (`ECAM`, `ESAM`,
+`EC`… with no clean boundary).
+
+1. A cleaner or returns worker **cannot pull an advanced machine from stock** —
+   it goes back to the technician.
+2. A cleaner **cannot clean an untested advanced machine** (UNPROCESSED →
+   CLEANED is refused with `NEEDS_TESTING`). After the technician tests it, the
+   cleaner takes it normally. New-in-box is never held: a sealed box needs no
+   testing.
+
+This is the operational heart of the app, so it was tested exhaustively before
+deploying: 24 scan cases across every station × state × condition, plus 10
+data-integrity assertions confirming a *rejected* scan leaves the unit
+completely unchanged. All green.
+
+### Terminology, changed everywhere at once
+
+"Thrown out" was no longer true of most of what `TRASH` held. The umbrella is
+now **Pulled from stock** (dashboard tile, throughput chart, processed page,
+employee timeline); **Thrown out** was kept for the one pile that really is a
+write-off (Losses, the all-time tile, the trash pile). The scanner's "Trash
+mode" became "Remove mode" (`Modo retirar`) since a technician's scrap now often
+*saves* the machine.
+
+### Clients can buy the broken pile
+
+The point of setting a machine aside is to sell it, so the client sale grew a
+shelf picker: **Working stock** or **Sell broken**. Selling takes the units out
+of `TRASH` into `BUYER`, which is what deducts them from the pile; the
+`disposition` stays on the unit, so "sold broken" remains distinguishable from
+"sold working" forever.
+
+Three follow-on corrections, each from the owner using it:
+
+- **The For-parts pile was removed from sale.** Those machines are the
+  technician's to strip. It is absent from `STOCK_POOLS`, from the page query and
+  therefore from the form.
+- **Model numbers are shown on every row.** Three Magnifica Evos read
+  identically by name (`ECAM29043SB` / `ECAM29063SB` / `ECAM29084SB`); a
+  name-only dropdown made them impossible to tell apart.
+- **Refurbished and new-in-box are separate lines**, priced from `avg_price` and
+  `price_new` respectively. One blended "available" number would have let a
+  sealed box be quoted at the refurb price.
+
+The dropdown became a line-item table so one shipment can carry many models;
+each books its own `bulk_moves` row and they share a `performed_at`. Broken
+machines deliberately do **not** pre-fill a price — retail is meaningless for a
+machine that doesn't work, and a wrong number nobody notices is worse than a
+blank one.
+
+### Inventory stopped growing downwards
+
+Opening Returns or a scrap pile *appended* to the page, so it grew into an
+endless scroll. It is now one main area that swaps between three lenses —
+**In the building · Pulled from stock · Returns**. "Added today" became a link
+rather than an inline expander, and "Left the building" was demoted to a footer
+strip: it had been describing the scrap piles, which have very much not left the
+building.
+
+### Employee pages: the picker now drives the numbers
+
+The date picker moved the graph while every figure beside it stayed pinned to
+today / this-week / 30-days, so the two halves of the page silently disagreed.
+Every figure now answers for the selected window. Today remains the default, so
+landing on a page looks unchanged.
+
+Added **This week** / **Last week** running Sunday–Saturday. "Last 7 days" was
+the only weekly option and answers a different question: on a Thursday it counts
+the previous Friday. With test data rising by one scan per day, this week (15)
+against last 7 days (28) — nearly double, for what sounds like the same question.
+
+### A link audit, because one was reported broken
+
+Every navigation target in the app was checked against the real route surface.
+No dead 404s, but nine defects — the worst being scan-log drill-downs that sent
+a *day count* which the log re-anchored to today, so "Yesterday" showed today.
+They now pass real dates.
+
+The reported broken link turned out not to be broken: on a phone the scan log
+was a 651px six-column table inside a 375px screen, leaving the employee name a
+34px sliver at the edge of a sideways-scrolling table. Below `sm` each scan is
+now a card with a full-size link.
+
+### Rules written into AGENTS.md
+
+- **Never change the scanner, the schema, or any write path without explicit
+  permission.** Visual work stays free. The scanner is the operational heart of
+  the warehouse; if it breaks the business stops.
+- **Keep the documentation current in the same commit as the change**, never as
+  a later sweep.
+
+### Data corrections (backed up, verified after)
+
+- 13 Magnificas Domingo had marked plain trash were moved into the Sell-broken
+  pile — all 13 were tester-scrapped, so there was no ambiguity.
+- One of those (`S59-ECAM29084SB-0007-CCAQ`) had actually been scanned **For
+  parts** and was swept in with the broken ones by that same reconstruction. It
+  was corrected to `parts`. Lesson recorded: a model-route sweep must never
+  reclassify a unit whose *reason* already stated the intent.
+- Deleted exactly one duplicate Opera unit (`S115-EC9555M-0001-VWBC`); the other
+  unit in batch #115 and the batch itself were left intact.

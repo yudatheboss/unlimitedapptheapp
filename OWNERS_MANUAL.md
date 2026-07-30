@@ -255,8 +255,14 @@ is available for practice.
 | **REPAIRED** | Tested, ready to clean |
 | **CLEANED** | Ready to sell |
 | **FULFILLED** | Packed and shipped to a customer |
+| **NEW** | New in box — never tested or cleaned, ready to ship |
 | **BUYER** (shown as **CLIENT**) | Sold in bulk to a client |
-| **TRASH** | Written off, with a mandatory reason |
+| **TRASH** | **Pulled from stock**, with a mandatory reason — see below |
+
+**TRASH does not mean "thrown out".** It means the machine came off the resale
+line. Where it actually went is one of four piles — **For parts**, **Sell
+broken**, **Warranty**, or **Thrown out** — and only the last is a real loss.
+See *Pulling a machine from stock*.
 
 The one-way rule: scans only move a machine forward. Scanning out of order is
 **rejected with an explicit message** ("This item is already CLEANED. Move it to
@@ -462,10 +468,50 @@ stress tests, repairing or replacing parts. The cleaner also plugs every machine
 in, which is a test of a kind, which is why cleaners can throw machines out too
 (see below).
 
-### Throwing a machine out
+### Pulling a machine from stock
 
-Technicians, cleaners and returns staff can trash a machine; packers cannot — by
-that point it has already passed two people.
+A machine that can't be sold gets **pulled from stock**. That is not the same as
+throwing it out — most expensive machines are worth saving, and the system files
+each one automatically.
+
+**Where a pulled machine goes, and who decides.** The worker never picks the
+destination. He says the machine is broken; the *model* decides:
+
+| Model | Where it goes | Why |
+|---|---|---|
+| Any **Magnifica** | **Sell broken** | sold whole to a client who buys broken machines |
+| Any **La Specialista / Maestro** | **Warranty** | set aside to attempt a warranty claim |
+| Everything else (Vertuo, cheap stock) | **Thrown out** | genuinely binned |
+
+**Only the technician can save a machine.** He is the one who tests, so he is the
+one who judges. His reason list is deliberately two items:
+
+- **Broken beyond repair** → files itself by model, per the table above
+- **For parts** → he keeps it to strip, so he can build complete machines
+
+**Cleaners cannot touch the expensive machines at all.** They don't test, so:
+
+- a cleaner scanning an **untested** Magnifica or Specialista to clean it is
+  refused — *"must be tested first, leave it for the technician"*
+- a cleaner trying to pull one from stock is refused — *"only the technician can
+  scrap this"*
+
+Once the technician has tested it, the cleaner cleans it normally. Cheap
+machines are unaffected: a cleaner throws out a Vertuo exactly as before, and it
+goes straight to **Thrown out**.
+
+Packers never pull machines — by that point it has already passed two people.
+
+**Only genuinely thrown-out machines count as a loss.** Parts, Sell broken and
+Warranty are goods you still hold, so they no longer inflate your Losses number.
+You can see all four piles on **Inventory ▸ Pulled from stock**, each broken
+down by model, so you know exactly what you have to sell.
+
+You change which pile a model routes to on **Catalog ▸ When scrapped**.
+
+---
+
+#### The mechanics of the trash gesture
 
 You **slide the 🗑 handle across** to arm it — the same gesture as unlocking a
 phone. Let go early and it springs straight back, so a half-finished swipe is
@@ -510,6 +556,34 @@ as a station you aren't assigned is ignored.
 
 **The leaderboard follows the work, not the job title.** Clean 12 and pack 30 and
 you appear under Cleaners with 12 and under Packers with 30.
+
+### Selling to a client — including broken machines
+
+**Clients ▸ Sell to a client** builds one shipment, which may carry many models
+at once. You pick the shelf first, because it decides everything below it:
+
+| Shelf | What it holds |
+|---|---|
+| **Working stock** | finished refurbs and sealed new-in-box machines, split onto separate lines |
+| **Sell broken** | machines pulled from stock as *Sell broken* — sold whole, as-is |
+
+Every model with something on that shelf gets a row showing **its model number**
+(three Magnifica Evos read identically by name, so the number is how you tell
+them apart), how many you have, how many to sell, and the price each. Fill in as
+many rows as the pallet holds; a running unit and dollar total sits at the
+bottom. Selling deducts from that shelf.
+
+**Refurbished and new-in-box are always separate lines** — they are different
+products and sell for different money, so the price fills in from the matching
+catalog price. **Broken machines are priced by hand**, because retail means
+nothing for a machine that doesn't work; the system deliberately refuses to
+pre-fill a number that would be wildly wrong.
+
+**The technician's "For parts" pile is not for sale.** Those machines are his to
+strip so he can build complete ones, so the shelf isn't offered at all.
+
+Overselling is impossible: ask for ten when four are on the shelf and exactly
+four move, and the record says four.
 
 ### The admin & manager scanner is Verify only — and locked
 

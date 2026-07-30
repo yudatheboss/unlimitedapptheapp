@@ -74,8 +74,13 @@ price_single    double precision                      -- channel price (seeded f
 price_channel   text NOT NULL DEFAULT 'single'        -- which channel is live: amazon | ebay | single
 ship_avg        double precision                      -- avg shipping cost/unit; null = $0 (reporting only)
 upc             text                                  -- reference only; nothing reads it
+scrap_route     text                                  -- where a scrapped one goes: null/'trash' | 'salvage' | 'warranty'
 is_demo         integer NOT NULL DEFAULT 0
 ```
+`scrap_route` is what makes a model "advanced": it is set on every Magnifica
+(`salvage`) and every La Specialista / Maestro (`warranty`). It drives the
+disposition routing **and** the two cleaner guardrails in §6. Editable per model
+on Catalog ▸ *When scrapped*.
 The platform fee % per channel lives in `settings` (`fee_pct_amazon`,
 `fee_pct_ebay`), set inline on Finance. Net = gross − fee − ship_avg (reporting
 math only, reads backwards; single-price models carry no platform fee).
@@ -115,8 +120,14 @@ buyer_id        integer → buyers(id)     -- set when sold to a client
 untested_at     text                     -- anchors the time-to-ship clock
 sold_price      double precision         -- the price in force on the day it shipped
 condition       text NOT NULL DEFAULT 'REFURBISHED'  CHECK IN ('REFURBISHED','NEW')
+returned_at     text                     -- when it came back from a customer; null = never returned
+disposition     text                     -- for a pulled unit: 'trash' | 'parts' | 'salvage' | 'warranty'
 created_at      text NOT NULL
 ```
+`disposition` is set when a machine is pulled from stock (state `TRASH`) and is
+**kept when it is later sold to a client**, so it stays the record of what
+condition the machine left in. NULL means plain trash — that is every unit
+pulled before dispositions existed.
 
 ### scans  ★ the heart — insert-only, never updated or deleted
 ```
@@ -144,9 +155,13 @@ buyer_id        integer NOT NULL → buyers(id)
 model_number    text NOT NULL
 quantity        integer NOT NULL
 sale_price      double precision NOT NULL DEFAULT 0   -- CLIENT price per unit
+pool            text                     -- which shelf it came off: null/'stock' | 'salvage'
 performed_by    integer NOT NULL → employees(id)
 performed_at    text NOT NULL            -- backdatable
 ```
+One row per model **per condition** per shipment. A mixed client shipment writes
+several rows sharing one `performed_at` — that shared timestamp is what makes
+them one shipment.
 
 ### expenses
 ```
@@ -165,7 +180,10 @@ print_runs:     id PK, source_id, model_number, format, since, all_units, page,
 sessions:       token PK, employee_id, created_at, expires_at   (30-day cookie)
 password_resets: token_hash PK (sha256), employee_id, created_at, expires_at, used_at
 settings:       key PK, value                                    (demo seed flag)
-trash_reasons:  id PK, label NOT NULL, active DEFAULT 1
+trash_reasons:  id PK, label NOT NULL, station, label_es, disposition, active DEFAULT 1
+                -- station: which station may pick it (null = everyone)
+                -- disposition: forces the pulled unit's pile, overriding the
+                --   model route. "For parts" carries 'parts'. null = model decides.
 ```
 
 ### Indexes
@@ -208,6 +226,12 @@ also run manually against production and inspected before deploying.
 | v20 | channel pricing: `catalog.price_amazon` / `price_ebay` / `price_single` / `price_channel`; `price_single` seeded from `avg_price` |
 | v21 | `catalog.ship_avg` — average shipping cost per unit (reporting only) |
 | v22 | `employees_role_check` widened to include `'manager'`; `sources.created_by` + `sources.shipment_id`; new `shipments` table |
+| v23 | `units.returned_at` — a returned machine sits in normal stock carrying one extra fact |
+| v24 | `trash_reasons.station` — a reason can belong to one station (null = everyone) |
+| v25 | `trash_reasons.label_es` — Spanish wording; null falls back to the English label |
+| v26 | `sources_kind_check` widened with `'delivery'` — stock bought in to resell |
+| v27 | **Dispositions**: `catalog.scrap_route`, `trash_reasons.disposition`, `units.disposition`. All nullable, all meaning "plain trash" when null, so nothing already scrapped changed meaning |
+| v28 | `bulk_moves.pool` — which shelf a client sale came off; null = working stock, which is what every earlier move was |
 
 ---
 
@@ -364,7 +388,8 @@ returns is §6c.
 
 | Unit is → | tester 🔧 | cleaner 🧼 | fulfiller 📦 |
 |---|---|---|---|
-| **UNPROCESSED**, refurb | ✅ → REPAIRED | ✅ → CLEANED | ⛔ NOT_READY (needs cleaning first) |
+| **UNPROCESSED**, refurb, ordinary model | ✅ → REPAIRED | ✅ → CLEANED | ⛔ NOT_READY (needs cleaning first) |
+| **UNPROCESSED**, refurb, **advanced model** (has a `scrap_route`) | ✅ → REPAIRED | ⛔ NEEDS_TESTING — must be tested first | ⛔ NOT_READY |
 | **UNPROCESSED**, new-in-box | ✅ → NEW | ✅ → NEW | ⛔ NOT_READY |
 | **REPAIRED** | ⛔ ALREADY_PAST (tested; needs cleaning) | ✅ → CLEANED | ⛔ NOT_READY (not cleaned yet) |
 | **CLEANED** | ⛔ ALREADY_PAST | ⛔ ALREADY_PAST (needs shipping) | ✅ → FULFILLED |
@@ -378,30 +403,68 @@ Key facts the table encodes:
   UNPROCESSED refurb straight to CLEANED (the coffee-mug case) — the technician
   is never a required gate.
 - **New-in-box skips both work stages.** Tester *or* cleaner checks it in as
-  NEW; nobody is credited for repair/clean it never had.
+  NEW; nobody is credited for repair/clean it never had. New-in-box is never
+  held back by the advanced-model guardrail — a sealed box needs no testing.
+- **Advanced machines must be tested before they are cleaned.** A cleaner never
+  tests a Magnifica or a Specialista; they only ever handle the cheap machines.
+  So an untested advanced machine is refused with NEEDS_TESTING and left for the
+  technician. Once tested (REPAIRED) the cleaner takes it normally.
 - On FULFILLED, the sale price is stamped onto the unit (`price_new` for
   new-in-box, else `avg_price`). Correcting a catalog price later never rewrites
   a sale already made.
 
-### 6b. Trash (only when the scanner is in trash mode)
+### 6b. Pulling a machine from stock (scanner in Remove mode)
+
+State `TRASH` no longer means "thrown out" — it means **pulled off the resale
+line**. Where it actually went is `units.disposition`, one of four piles:
+
+| Disposition | Shown as | Meaning |
+|---|---|---|
+| `parts` | **For parts** | the technician keeps it to strip for parts |
+| `salvage` | **Sell broken** | broken, set aside to be sold whole to a client |
+| `warranty` | **Warranty** | set aside to attempt a warranty claim |
+| `trash` (or NULL) | **Thrown out** | genuinely thrown out — the only real write-off |
+
+**Who may pull what:**
 
 | Guardrail | Result |
 |---|---|
-| Station is **fulfiller** | ⛔ TRASH_NOT_ALLOWED — packers never trash |
-| Unit is CLEANED / FULFILLED / BUYER / TRASH | ⛔ ALREADY_PAST — too far along to trash |
+| Station is **fulfiller** | ⛔ TRASH_NOT_ALLOWED — packers never pull |
+| **Advanced model** (has a `scrap_route`) and station is not tester | ⛔ TRASH_NOT_ALLOWED — "Only the technician can scrap X" |
+| Unit is CLEANED / FULFILLED / BUYER / TRASH | ⛔ ALREADY_PAST — too far along |
 | No reason given | ⛔ TRASH_REASON_REQUIRED |
 | tester/cleaner/returns · state UNPROCESSED/REPAIRED/NEW · reason given | ✅ → TRASH |
 | the worker who cleaned it · state CLEANED · within 15 min · reason given | ✅ → TRASH (self-clean undo) |
 
-So a unit can be trashed **before it is cleaned** (UNPROCESSED, REPAIRED, or
-new-in-box NEW), by a tester, cleaner, or returns worker, only with a reason.
-Once CLEANED it can no longer be trashed by scan — **with one exception**: the
-worker who *just* cleaned it may still scrap it for **15 minutes**
-(`SELF_CLEAN_UNDO_MS` in `scan.ts`), to undo a clean that was meant to be a
-trash. After the window it is locked; only an admin editing the database can
+**How the pile is chosen** — the worker never picks it:
+
+```
+disposition = station is 'tester'
+                ? reason.disposition ?? model.scrap_route ?? 'trash'
+                : 'trash'
+```
+
+Only the technician can *save* a machine, because he is the one who judges it.
+A cleaner or returns worker pulling something always produces plain trash — they
+handle the cheap machines we are not saving. The technician's reason list is
+deliberately two items: **Broken beyond repair** (routes by model) and **For
+parts** (`disposition='parts'`, overrides the model and keeps it for him).
+
+Only real trash counts as a loss. Parts / salvage / warranty are held goods and
+are excluded from `lossPerSource`, so they never inflate the Losses number.
+
+A unit can be pulled **before it is cleaned** (UNPROCESSED, REPAIRED, or
+new-in-box NEW). Once CLEANED it can no longer be pulled by scan — **with one
+exception**: the worker who *just* cleaned it may still scrap it for **15
+minutes** (`SELF_CLEAN_UNDO_MS` in `scan.ts`), to undo a clean that was meant to
+be a pull. After the window it is locked; only an admin editing the database can
 change it. When a worker re-scans a unit they cleaned inside that window and the
 scan is rejected, the result carries `canScrap` so the scanner offers a one-tap
-"you just cleaned this — throw it out instead?" recovery (with a reason).
+"you just cleaned this — remove it instead?" recovery (with a reason).
+
+The scan confirmation names the destination — "set aside to sell for parts",
+"set aside for a warranty claim", "kept for parts", or "thrown out" — so the
+worker can see the machine was saved rather than binned.
 
 ### 6c. Returns track
 
@@ -421,15 +484,32 @@ CLEANED/NEW→FULFILLED. Cross-track scans are refused:
 
 Complete rejection-code set actually emitted by `scan.ts`: `UNKNOWN_CODE`,
 `NO_STATION`, `WRONG_TRACK`, `TRASH_NOT_ALLOWED`, `TRASH_REASON_REQUIRED`,
-`ALREADY_PAST`, `NOT_READY`. Accept codes: `MOVED`, `TRASHED`. Each maps to a
+`ALREADY_PAST`, `NOT_READY`, `NEEDS_TESTING`, `TOO_SOON`, `CONFIRM_NEW`,
+`MARK_NEW_BAD`. Accept codes: `MOVED`, `TRASHED`. Each maps to a
 localized EN/ES message in `src/lib/i18n.ts`. On any rejection the result also
 carries `nextStation` — the station that *would* accept the unit — so the
 scanner can offer to switch modes.
 
 ### 6e. Moves that are NOT worker scans (admin only)
 
-- **Bulk sale to a client:** CLEANED/NEW units on the main track → BUYER, at a
-  per-move price (`bulkMoveToBuyer`). Never happens on the scanner.
+- **Bulk sale to a client:** units on the main track → BUYER, at a per-line
+  price (`bulkMoveToBuyer`). Never happens on the scanner. A sale draws from one
+  of three shelves, and taking the units out of their shelf is what deducts them:
+  | Shelf | Source rows | Notes |
+  |---|---|---|
+  | Working stock · **Refurbished** | `state='CLEANED'` | price pre-fills from `avg_price` |
+  | Working stock · **New in box** | `state='NEW'` | price pre-fills from `price_new` |
+  | **Sell broken** | `state='TRASH' AND disposition='salvage'` | priced by hand; retail is meaningless here |
+
+  Refurbished and new-in-box are always **separate lines** — they are different
+  products at different prices. The technician's **For parts** pile is
+  deliberately not sellable: it is absent from `STOCK_POOLS`, from the page
+  query and therefore from the form, and a crafted post falls back to working
+  stock rather than draining it. Real thrown-out machines are never sellable.
+
+  One shipment may carry many lines; each books its own `bulk_moves` row and
+  they share one `performed_at`. The unit keeps its `disposition` after the
+  sale, so "sold broken" stays distinguishable from "sold working" forever.
 - **Return intake:** a FULFILLED or BUYER unit → back to UNPROCESSED on the
   returns track; its sale price is taken back off the books, and a `returns` row
   records who tested/cleaned/packed it (`intakeReturn`). Only FULFILLED or BUYER
