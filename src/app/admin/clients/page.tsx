@@ -12,31 +12,35 @@ export const dynamic = "force-dynamic";
 export default async function ClientsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; moved?: string; requested?: string; pool?: string }>;
+  searchParams: Promise<{
+    error?: string; moved?: string; requested?: string; pool?: string; models?: string;
+  }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see units moved to clients, never revenue/price
-  const { error, moved, requested, pool } = await searchParams;
+  const { error, moved, requested, pool, models } = await searchParams;
   const conn = await db();
   const totals = await clientTotals();
   // Everything a client could be sold, per model, split by which shelf it sits
-  // on: working stock, or one of the scrap pools set aside to be sold whole.
-  // One query so the form can switch pools without another round trip.
+  // on: working stock, or the salvage pile set aside to be sold whole. One query
+  // so the form can switch shelves without another round trip.
+  //
+  // The technician's "For parts" pile is deliberately absent — those machines
+  // are his to strip, not stock. It never reaches the form, so it cannot be sold.
   const sellableByModel = await conn.all<{
     model_number: string; item_name: string | null; avg_price: number;
-    stock: number; salvage: number; parts: number;
+    stock: number; salvage: number;
   }>(
     `SELECT u.model_number, c.item_name, COALESCE(c.avg_price, 0) AS avg_price,
             SUM(CASE WHEN u.state IN ('CLEANED','NEW') THEN 1 ELSE 0 END) AS stock,
-            SUM(CASE WHEN u.state = 'TRASH' AND u.disposition = 'salvage' THEN 1 ELSE 0 END) AS salvage,
-            SUM(CASE WHEN u.state = 'TRASH' AND u.disposition = 'parts' THEN 1 ELSE 0 END) AS parts
+            SUM(CASE WHEN u.state = 'TRASH' AND u.disposition = 'salvage' THEN 1 ELSE 0 END) AS salvage
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
      WHERE u.track = 'main'
        AND (u.state IN ('CLEANED','NEW')
-            OR (u.state = 'TRASH' AND u.disposition IN ('salvage','parts')))
+            OR (u.state = 'TRASH' AND u.disposition = 'salvage'))
      GROUP BY u.model_number, c.item_name, c.avg_price
-     ORDER BY u.model_number`
+     ORDER BY c.item_name, u.model_number`
   );
   const moves = await conn.all<{
     id: number; client_name: string; item_name: string | null; model_number: string;
@@ -67,7 +71,8 @@ export default async function ClientsPage({
               : "border-emerald-200 bg-emerald-50 text-emerald-800"
           }`}
         >
-          Moved {moved} unit(s) to the client
+          Shipped {moved} unit(s)
+          {Number(models) > 1 && ` across ${models} models`} to the client
           {pool && pool !== "stock" && ` from ${STOCK_POOLS.find((p) => p.value === pool)?.label ?? pool}`}.{" "}
           {Number(moved) < Number(requested) &&
             `Only ${moved} were available on that shelf (${requested} requested).`}
@@ -123,7 +128,6 @@ export default async function ClientsPage({
               counts: {
                 stock: Number(m.stock),
                 salvage: Number(m.salvage),
-                parts: Number(m.parts),
               },
             }))}
           />

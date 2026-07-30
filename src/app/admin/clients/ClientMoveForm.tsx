@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { bulkMoveAction } from "./actions";
-import { inputCls, btnCls } from "@/components/ui";
+import { inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { todayKey, money2 } from "@/lib/format";
 import { STOCK_POOLS, type StockPool } from "@/lib/types";
 
@@ -19,12 +19,15 @@ interface ModelOption {
 }
 
 /**
- * Sell stock to a client. The pool picked first decides everything below it:
- * only models with something on that shelf are offered, and the sale deducts
- * from that shelf. Broken machines are sold from the scrap pools — that is the
- * whole point of setting one aside instead of throwing it out.
+ * One shipment to a client, any number of models. Every model with stock on the
+ * chosen shelf gets a row — put a quantity against as many as the pallet holds
+ * and they all go out together on one date.
  *
- * The catalog price only pre-fills for working stock. A broken machine is worth
+ * A table rather than a dropdown, because a dropdown could only ever sell one
+ * model at a time and hid the model number, which is how these machines are
+ * actually told apart — four different Magnifica Evos read identically by name.
+ *
+ * The catalog price pre-fills for working stock only. A broken machine is worth
  * a fraction of retail, so pre-filling retail there would be a trap: it would
  * quietly book a wildly wrong number if nobody noticed to change it.
  */
@@ -36,20 +39,33 @@ export default function ClientMoveForm({
   models: ModelOption[];
 }) {
   const [pool, setPool] = useState<StockPool>("stock");
-  const [model, setModel] = useState("");
-  const [price, setPrice] = useState("");
-  const [qty, setQty] = useState("");
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [price, setPrice] = useState<Record<string, string>>({});
 
   const poolInfo = STOCK_POOLS.find((p) => p.value === pool)!;
   const available = models.filter((m) => m.counts[pool] > 0);
-  const picked = available.find((m) => m.model_number === model);
-  const onHand = picked?.counts[pool] ?? 0;
 
-  const n = Number(qty);
-  const p = Number(price);
-  const total =
-    qty !== "" && price !== "" && Number.isFinite(n) && Number.isFinite(p) && n > 0 ? n * p : null;
-  const tooMany = picked !== undefined && Number.isFinite(n) && n > onHand;
+  // Switching shelves clears the sheet: the same model can sit on both, at very
+  // different prices, so carrying numbers across would be a quiet mispricing.
+  const switchPool = (next: StockPool) => {
+    setPool(next);
+    setQty({});
+    setPrice({});
+  };
+
+  const lineOf = (m: ModelOption) => {
+    const n = Math.floor(Number(qty[m.model_number] ?? ""));
+    const p = Number(price[m.model_number] ?? "");
+    const units = Number.isFinite(n) && n > 0 ? Math.min(n, m.counts[pool]) : 0;
+    const each = Number.isFinite(p) && p > 0 ? p : 0;
+    return { units, each, total: units * each, over: Number.isFinite(n) && n > m.counts[pool] };
+  };
+
+  const lines = available.map(lineOf);
+  const totalUnits = lines.reduce((a, l) => a + l.units, 0);
+  const totalMoney = lines.reduce((a, l) => a + l.total, 0);
+  const modelCount = lines.filter((l) => l.units > 0).length;
+  const anyOver = lines.some((l) => l.over);
 
   return (
     <form action={bulkMoveAction} className="flex flex-col gap-3">
@@ -63,19 +79,15 @@ export default function ClientMoveForm({
       {/* Which shelf. Chosen first, because it decides what can be sold. */}
       <div>
         <span className="mb-1.5 block text-xs font-medium text-slate-500">Sell from</span>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {STOCK_POOLS.map((o) => {
             const on = pool === o.value;
-            const total = models.reduce((a, m) => a + m.counts[o.value], 0);
+            const n = models.reduce((a, m) => a + m.counts[o.value], 0);
             return (
               <button
                 key={o.value}
                 type="button"
-                onClick={() => {
-                  setPool(o.value);
-                  setModel("");
-                  setPrice("");
-                }}
+                onClick={() => switchPool(o.value)}
                 aria-pressed={on}
                 className={`rounded-xl border px-3 py-2 text-left transition ${
                   on
@@ -84,7 +96,7 @@ export default function ClientMoveForm({
                 }`}
               >
                 <div className="text-xs font-semibold text-slate-700">{o.label}</div>
-                <div className="text-lg font-bold tabular-nums">{total}</div>
+                <div className="text-lg font-bold tabular-nums">{n}</div>
               </button>
             );
           })}
@@ -93,78 +105,104 @@ export default function ClientMoveForm({
       </div>
       <input type="hidden" name="pool" value={pool} />
 
-      <select
-        name="model"
-        required
-        className={inputCls}
-        value={model}
-        onChange={(e) => {
-          setModel(e.target.value);
-          const m = models.find((x) => x.model_number === e.target.value);
-          // Only working stock is worth its catalog price.
-          if (m && pool === "stock") setPrice(m.avg_price > 0 ? String(m.avg_price) : "");
-          else setPrice("");
-        }}
-      >
-        <option value="" disabled>
-          {available.length === 0 ? `Nothing on the ${poolInfo.label} shelf` : "Model…"}
-        </option>
-        {available.map((m) => (
-          <option key={m.model_number} value={m.model_number}>
-            {m.item_name ?? m.model_number} — {m.counts[pool]} available
-          </option>
-        ))}
-      </select>
+      {available.length === 0 ? (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500">
+          Nothing on the {poolInfo.label} shelf.
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50">
+                <th className={thCls}>Model</th>
+                <th className={`${thCls} text-right`}>Have</th>
+                <th className={`${thCls} text-right`}>Selling</th>
+                <th className={`${thCls} text-right`}>$ each</th>
+                <th className={`${thCls} text-right`}>Line</th>
+              </tr>
+            </thead>
+            <tbody>
+              {available.map((m) => {
+                const line = lineOf(m);
+                const on = line.units > 0;
+                return (
+                  <tr
+                    key={m.model_number}
+                    className={`border-b border-slate-100 last:border-0 ${on ? "bg-sky-50/60" : ""}`}
+                  >
+                    <td className={tdCls}>
+                      <div className="font-medium leading-tight">{m.item_name ?? m.model_number}</div>
+                      {/* The model number is how these are actually told apart. */}
+                      <div className="font-mono text-[11px] text-slate-400">{m.model_number}</div>
+                    </td>
+                    <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{m.counts[pool]}</td>
+                    <td className={`${tdCls} text-right`}>
+                      <input
+                        name={`qty__${m.model_number}`}
+                        type="number"
+                        min="0"
+                        max={m.counts[pool]}
+                        inputMode="numeric"
+                        placeholder="0"
+                        value={qty[m.model_number] ?? ""}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setQty((q) => ({ ...q, [m.model_number]: v }));
+                          // Filling a line for the first time offers the catalog
+                          // price, but only where it means something.
+                          if (v && pool === "stock" && !price[m.model_number] && m.avg_price > 0) {
+                            setPrice((p) => ({ ...p, [m.model_number]: String(m.avg_price) }));
+                          }
+                        }}
+                        className={`${inputCls} w-20 text-right`}
+                      />
+                    </td>
+                    <td className={`${tdCls} text-right`}>
+                      <input
+                        name={`price__${m.model_number}`}
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="0.00"
+                        value={price[m.model_number] ?? ""}
+                        onChange={(e) => setPrice((p) => ({ ...p, [m.model_number]: e.target.value }))}
+                        className={`${inputCls} w-24 text-right`}
+                      />
+                    </td>
+                    <td className={`${tdCls} text-right tabular-nums font-semibold ${on ? "" : "text-slate-300"}`}>
+                      {line.total > 0 ? money2(line.total) : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-300 bg-slate-50">
+                <td className={`${tdCls} font-semibold`}>
+                  {modelCount > 0
+                    ? `${modelCount} model${modelCount === 1 ? "" : "s"} on this shipment`
+                    : "Nothing selected yet"}
+                </td>
+                <td className={tdCls}></td>
+                <td className={`${tdCls} text-right text-lg font-bold tabular-nums`}>{totalUnits}</td>
+                <td className={tdCls}></td>
+                <td className={`${tdCls} text-right text-lg font-bold tabular-nums`}>
+                  {totalMoney > 0 ? money2(totalMoney) : "—"}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
 
-      <div className="flex gap-3">
-        <label className="flex flex-1 flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">
-            How many units{picked && <span className="text-slate-400"> · {onHand} on hand</span>}
-          </span>
-          <input
-            name="quantity"
-            type="number"
-            min="1"
-            max={onHand || undefined}
-            value={qty}
-            onChange={(e) => setQty(e.target.value)}
-            required
-            className={inputCls}
-          />
-        </label>
-        <label className="flex flex-1 flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">Price per unit</span>
-          <span className="relative block">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
-            <input
-              name="sale_price"
-              type="number"
-              step="0.01"
-              min="0"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              placeholder="0.00"
-              className={`${inputCls} pl-6`}
-            />
-          </span>
-        </label>
-      </div>
-
-      {tooMany && (
+      {anyOver && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Only {onHand} on the {poolInfo.label} shelf — that&apos;s all that will move.
+          One line asks for more than is on the shelf — only what&apos;s there will move.
         </div>
       )}
 
-      {/* Spell the arithmetic out — the price is per unit, and this proves it. */}
-      {total !== null && (
-        <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-          {qty} × {money2(Number(price))} each ={" "}
-          <span className="font-semibold">{money2(total)}</span> total
-        </div>
-      )}
       <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-slate-500">Date of the move</span>
+        <span className="text-xs font-medium text-slate-500">Date of the shipment</span>
         <input
           type="date"
           name="moved_on"
@@ -174,14 +212,19 @@ export default function ClientMoveForm({
         />
       </label>
       <p className="text-xs text-slate-400">
-        The price is <span className="font-semibold text-slate-500">per unit</span>. Working stock
-        fills in from the catalog; a broken machine is priced by hand, since it isn&apos;t worth
-        retail. Backdate the move to log a purchase that already happened.
+        Put a quantity against as many models as the shipment holds — they all go out together on
+        this date. Prices are <span className="font-semibold text-slate-500">per unit</span>: working
+        stock fills in from the catalog, a broken machine is priced by hand. Backdate to log a
+        purchase that already happened.
       </p>
 
       <div>
-        <button className={btnCls} disabled={available.length === 0}>
-          {pool === "stock" ? "Move units" : "Sell these units"}
+        <button className={btnCls} disabled={totalUnits === 0}>
+          {totalUnits === 0
+            ? "Nothing selected"
+            : `Ship ${totalUnits} unit${totalUnits === 1 ? "" : "s"}${
+                modelCount > 1 ? ` · ${modelCount} models` : ""
+              }`}
         </button>
       </div>
     </form>

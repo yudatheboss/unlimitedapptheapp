@@ -77,9 +77,13 @@ export const DISPOSITION_LABELS: Record<Disposition, { label: string; blurb: str
 
 /**
  * Which shelf a client sale comes off. Working stock is the normal case; the
- * two scrap pools let a machine that was pulled from resale still be sold whole
- * to a client — which is the entire reason for setting one aside instead of
- * throwing it out. Selling from a pool deducts from that pool.
+ * salvage pile lets a broken machine still be sold whole to a client, which is
+ * the entire reason for setting one aside instead of throwing it out. Selling
+ * from a pool deducts from that pool.
+ *
+ * The technician's "For parts" pile is deliberately NOT here. Those machines
+ * are his to strip so he can build complete ones — they are not for sale, and
+ * leaving them off this list is what makes that impossible to get wrong.
  */
 export const STOCK_POOLS = [
   {
@@ -91,11 +95,6 @@ export const STOCK_POOLS = [
     value: "salvage",
     label: "Sell broken",
     hint: "broken machines set aside to sell whole",
-  },
-  {
-    value: "parts",
-    label: "For parts",
-    hint: "the technician's strip pile — only sell what he doesn't need",
   },
 ] as const;
 export type StockPool = (typeof STOCK_POOLS)[number]["value"];

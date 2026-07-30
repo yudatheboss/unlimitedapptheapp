@@ -19,14 +19,17 @@ export async function createClientAction(formData: FormData) {
   redirect("/admin/clients");
 }
 
+/**
+ * One client shipment, any number of models. The form posts a `qty__<model>`
+ * (and matching `price__<model>`) per line; blank and zero lines are simply
+ * skipped, so the same action handles a one-model sale and a mixed pallet.
+ */
 export async function bulkMoveAction(formData: FormData) {
   const admin = await requireAdmin();
   const clientId = Number(formData.get("client_id"));
-  const model = String(formData.get("model") ?? "");
-  const qty = Number(formData.get("quantity"));
-  const price = Number(formData.get("sale_price"));
   // Which shelf the sale comes off. Anything unrecognised falls back to working
-  // stock, so a malformed form can never quietly sell out of a scrap pile.
+  // stock — notably the technician's "For parts" pile, which is not sellable at
+  // all and is not in STOCK_POOLS, so it can never be drained by a crafted post.
   const rawPool = String(formData.get("pool") ?? "");
   const pool: StockPool = STOCK_POOLS.some((p) => p.value === rawPool)
     ? (rawPool as StockPool)
@@ -36,19 +39,34 @@ export async function bulkMoveAction(formData: FormData) {
   const day = String(formData.get("moved_on") ?? "").trim();
   const validDay = /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= todayKey() ? day : todayKey();
   const movedAt = new Date(`${validDay}T12:00:00`).toISOString();
-  if (!clientId || !model || !Number.isFinite(qty) || qty <= 0) {
+
+  const lines: { model: string; qty: number; price: number }[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("qty__")) continue;
+    const model = key.slice("qty__".length);
+    const qty = Math.floor(Number(value));
+    if (!model || !Number.isFinite(qty) || qty <= 0) continue;
+    const price = Number(formData.get(`price__${model}`));
+    lines.push({ model, qty, price: Number.isFinite(price) && price > 0 ? price : 0 });
+  }
+
+  if (!clientId || lines.length === 0) {
     redirect("/admin/clients?error=move");
   }
-  const { moved } = await bulkMoveToBuyer(
-    clientId,
-    model,
-    Math.floor(qty),
-    admin,
-    Number.isFinite(price) && price > 0 ? price : 0,
-    movedAt,
-    pool
-  );
+
+  // Each model is its own move, so the history keeps reading per model and the
+  // per-model stock check stays exact. They share one timestamp, which is what
+  // makes them one shipment.
+  let moved = 0;
+  let requested = 0;
+  for (const line of lines) {
+    const res = await bulkMoveToBuyer(clientId, line.model, line.qty, admin, line.price, movedAt, pool);
+    moved += res.moved;
+    requested += line.qty;
+  }
   revalidatePath("/admin/clients");
   revalidatePath("/admin/inventory");
-  redirect(`/admin/clients?moved=${moved}&requested=${Math.floor(qty)}&pool=${pool}`);
+  redirect(
+    `/admin/clients?moved=${moved}&requested=${requested}&pool=${pool}&models=${lines.length}`
+  );
 }
