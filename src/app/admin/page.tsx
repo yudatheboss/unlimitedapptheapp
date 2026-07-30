@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireView } from "@/lib/auth";
 import { duration, etDayStartOf, resolveRange } from "@/lib/format";
 import {
-  clientTotals, itemsProcessed, leaderboard, lossPerSource,
+  clientTotals, dispositionCounts, itemsProcessed, leaderboard, lossPerSource,
   scansInRange, seriesForRange, stageAverages,
 } from "@/lib/metrics";
 import { Card, KpiCard } from "@/components/ui";
@@ -45,7 +45,10 @@ export default async function DashboardPage({
   // One day is drawn hour by hour; a longer span, day by day.
   const series = await seriesForRange(range);
 
-  const trashedAllTime = [...losses.values()].reduce((a, l) => a + l.units, 0);
+  // All-time machines pulled off the resale line (all four piles), vs the
+  // subset actually thrown out (real write-offs) which live on the Losses page.
+  const pulled = await dispositionCounts();
+  const pulledTotal = Object.values(pulled).reduce((a, b) => a + b.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
   const handled =
     processed.byStage.REPAIRED + processed.byStage.CLEANED + processed.byStage.NEW +
@@ -197,10 +200,10 @@ export default async function DashboardPage({
       {/* Secondary tiles */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-2">
         <KpiCard
-          label="Thrown out"
-          value={String(trashedAllTime)}
-          sub="units, all-time"
-          href="/admin/losses"
+          label="Pulled from stock"
+          value={String(pulledTotal)}
+          sub="units, all-time · not for resale"
+          href="/admin/inventory"
           dot="#e34948"
         />
         <KpiCard
@@ -212,7 +215,10 @@ export default async function DashboardPage({
         />
       </div>
 
-      <div className="text-right">
+      <div className="flex justify-end gap-4">
+        <Link href="/admin/losses" className="text-sm text-sky-700 hover:underline">
+          Losses (thrown out) →
+        </Link>
         <Link href={`/admin/scans?days=${days}`} className="text-sm text-sky-700 hover:underline">
           Raw scan log →
         </Link>

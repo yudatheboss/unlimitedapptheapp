@@ -70,8 +70,8 @@ export type Disposition = "trash" | "parts" | "salvage" | "warranty";
 /** How each disposition reads on screen, and a one-line note on where it goes. */
 export const DISPOSITION_LABELS: Record<Disposition, { label: string; blurb: string }> = {
   trash: { label: "Thrown out", blurb: "thrown out for good" },
-  parts: { label: "For parts", blurb: "kept to strip for parts" },
-  salvage: { label: "Sell for parts", blurb: "set aside for the bulk buyer" },
+  parts: { label: "For parts", blurb: "the technician keeps these to strip" },
+  salvage: { label: "Sell broken", blurb: "broken — sold whole to a client" },
   warranty: { label: "Warranty", blurb: "set aside for a warranty claim" },
 };
 

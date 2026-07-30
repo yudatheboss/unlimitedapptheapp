@@ -11,8 +11,8 @@ import { setScrapRouteAction } from "./actions";
  * save button cluttering a row that is already busy.
  */
 const OPTIONS: { value: "" | ScrapRoute; label: string }[] = [
-  { value: "", label: "Trash — thrown out" },
-  { value: "salvage", label: "Sell for parts — bulk buyer" },
+  { value: "", label: "Thrown out — trash" },
+  { value: "salvage", label: "Sell broken — whole, to a client" },
   { value: "warranty", label: "Warranty claim" },
 ];
 

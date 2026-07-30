@@ -330,8 +330,20 @@ export async function processScan(
     } else if (station === "cleaner") {
       // Straight through, or after the technician — either way the cleaner is
       // the step every refurbished machine has to pass.
-      if (unit.state === "UNPROCESSED") target = isNew ? "NEW" : "CLEANED";
-      else if (unit.state === "REPAIRED") target = "CLEANED";
+      if (unit.state === "UNPROCESSED") {
+        // Advanced machines (a real scrap route — Magnifica, Specialista) must be
+        // tested by the technician before anyone cleans them. A cleaner never
+        // tests these, so an untested one is sent back rather than cleaned
+        // straight through. New-in-box skips testing entirely and is never held.
+        const advanced = model?.scrap_route === "salvage" || model?.scrap_route === "warranty";
+        if (advanced && !isNew) {
+          return reject(
+            "NEEDS_TESTING",
+            `${itemName} must be tested first — leave it for the technician.`
+          );
+        }
+        target = isNew ? "NEW" : "CLEANED";
+      } else if (unit.state === "REPAIRED") target = "CLEANED";
     } else if (station === "fulfiller") {
       if (unit.state === "CLEANED" || unit.state === "NEW") target = "FULFILLED";
     } else if (station === "returns") {
