@@ -2,7 +2,7 @@ import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
-import { money2, periodRange, resolveRange } from "@/lib/format";
+import { money2, resolveRange } from "@/lib/format";
 import { employeeProfit, valueProducedByPerson } from "@/lib/metrics";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -29,12 +29,13 @@ export default async function EmployeesPage({
   const employees = await conn.all<Employee>(
     "SELECT * FROM employees ORDER BY active DESC, role, name"
   );
-  const today = periodRange("day");
+  // The picker drives this column too — it used to be pinned to today while the
+  // chart below moved, so the two halves of the page disagreed.
 
   const rows = await Promise.all(
     employees.map(async (e) => ({
       ...e,
-      todayProfit: e.role === "worker" ? await employeeProfit(e, today.start, today.end) : null,
+      rangeProfit: e.role === "worker" ? await employeeProfit(e, range.start, range.end) : null,
     }))
   );
 
@@ -62,7 +63,7 @@ export default async function EmployeesPage({
               <th className={thCls}>Username</th>
               <th className={thCls}>Role / Station</th>
               {showMoney && <th className={thCls}>Wage</th>}
-              {showMoney && <th className={thCls}>Today (produced − pay)</th>}
+              {showMoney && <th className={thCls}>{range.label} (produced − pay)</th>}
               <th className={thCls}>Status</th>
             </tr>
           </thead>
@@ -102,9 +103,9 @@ export default async function EmployeesPage({
                 )}
                 {showMoney && (
                   <td className={tdCls}>
-                    {e.todayProfit ? (
-                      <span className={e.todayProfit.net >= 0 ? "text-emerald-700 font-semibold" : "text-red-700 font-semibold"}>
-                        {money2(e.todayProfit.net)}
+                    {e.rangeProfit ? (
+                      <span className={e.rangeProfit.net >= 0 ? "text-emerald-700 font-semibold" : "text-red-700 font-semibold"}>
+                        {money2(e.rangeProfit.net)}
                       </span>
                     ) : (
                       "—"

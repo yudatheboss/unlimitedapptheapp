@@ -133,12 +133,25 @@ export interface ResolvedRange {
 export const RANGE_PRESETS = [
   { key: "today", label: "Today" },
   { key: "yesterday", label: "Yesterday" },
+  { key: "thisweek", label: "This week" },
+  { key: "lastweek", label: "Last week" },
   { key: "7d", label: "Last 7 days" },
   { key: "30d", label: "Last 30 days" },
   { key: "thismonth", label: "This month" },
   { key: "lastmonth", label: "Last month" },
   { key: "all", label: "All time" },
 ] as const;
+
+/**
+ * The Sunday that starts the calendar week containing this ET day.
+ *
+ * "This week" on the floor means Sunday onwards, not the last seven days — a
+ * Tuesday shouldn't be counting the previous Wednesday's work. Noon UTC always
+ * lands on the same calendar date, so the weekday can be read off it safely.
+ */
+function sundayOf(ymd: string): string {
+  return shiftYmd(ymd, -new Date(`${ymd}T12:00:00Z`).getUTCDay());
+}
 
 /**
  * Turn URL params into a date range on East Coast days.
@@ -174,6 +187,16 @@ export function resolveRange(
         from = to = shiftYmd(today, -1);
         label = "Yesterday";
         break;
+      case "thisweek":
+        from = sundayOf(today); to = today; label = "This week";
+        break;
+      case "lastweek": {
+        const thisSunday = sundayOf(today);
+        from = shiftYmd(thisSunday, -7);
+        to = shiftYmd(thisSunday, -1);
+        label = "Last week";
+        break;
+      }
       case "7d":
         from = shiftYmd(today, -6); to = today; label = "Last 7 days";
         break;

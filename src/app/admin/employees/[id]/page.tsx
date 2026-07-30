@@ -4,8 +4,8 @@ import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
 import {
-  dayKey, duration, etDayStart, etDayStartOf, etMinutesOfDay, fmtDate, fmtTime,
-  money2, periodRange, resolveRange, shiftYmd,
+  dayKey, duration, etDayStartOf, etMinutesOfDay, fmtDate, fmtTime,
+  money2, resolveRange, shiftYmd,
 } from "@/lib/format";
 import { employeeProfit, hoursWorkedByDay } from "@/lib/metrics";
 import { Card, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
@@ -49,8 +49,8 @@ export default async function EmployeePage({
   const range = resolveRange(legacy ?? sp);
 
   // One small chart per day, so a long range would try to draw hundreds of
-  // them. The timeline shows the most recent stretch and says so; the stats
-  // beside it are their own fixed windows and are unaffected.
+  // them. Only the timeline is capped, and it says so — the figures beside it
+  // still cover the whole selected window.
   const CHART_DAYS = 31;
   const spanDays =
     Math.round(
@@ -94,18 +94,19 @@ export default async function EmployeePage({
   }
 
   // ----- metrics panel -----
-  const today = periodRange("day");
-  const week = periodRange("week");
-  const monthR = periodRange("month");
-  const pToday = await employeeProfit(emp!, today.start, today.end);
-  const pWeek = await employeeProfit(emp!, week.start, week.end);
-  const hoursWeek = await hoursWorkedByDay(emp!.id, week.start, week.end);
-  const hoursMonth = await hoursWorkedByDay(emp!.id, monthR.start, monthR.end);
-  const weekHours = hoursWeek.reduce((a, b) => a + b.hours, 0);
-  const daysWorkedMonth = hoursMonth.length;
-  const scansMonth = hoursMonth.reduce((a, b) => a + b.scans, 0);
-  const avgPerHour = pToday.hours > 0.05 ? pToday.units / pToday.hours : NaN;
-  const avgPerDay = daysWorkedMonth ? scansMonth / daysWorkedMonth : NaN;
+  // Every number here answers for the window the picker names. It used to be
+  // pinned to today/this-week/30-days no matter what was selected, so changing
+  // the dates moved the graph while the figures beside it stayed still — which
+  // made them look like they disagreed with the chart.
+  const perf = await employeeProfit(emp!, range.start, range.end);
+  const hoursByDay = await hoursWorkedByDay(emp!.id, range.start, range.end);
+  const rangeHours = hoursByDay.reduce((a, b) => a + b.hours, 0);
+  const daysWorked = hoursByDay.length;
+  // Per-hour is only meaningful once there's a real shift behind it; per-day
+  // divides by days actually worked, so days off don't drag the average down.
+  const avgPerHour = rangeHours > 0.05 ? perf.units / rangeHours : NaN;
+  const avgPerDay = daysWorked ? perf.units / daysWorked : NaN;
+  const spanLabel = range.label.toLowerCase();
 
   return (
     <div className="flex flex-col gap-6">
@@ -133,33 +134,29 @@ export default async function EmployeePage({
 
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <Stat label="Machines today" value={String(pToday.units)} />
-            <Stat label="Machines this week" value={String(pWeek.units)} />
-            <Stat label="Avg / hour (today)" value={isNaN(avgPerHour) ? "—" : avgPerHour.toFixed(1)} />
-            <Stat label="Avg / day (30d)" value={isNaN(avgPerDay) ? "—" : avgPerDay.toFixed(1)} />
-            <Stat label="Hours today" value={pToday.hours.toFixed(1) + "h"} />
-            <Stat label="Hours this week" value={weekHours.toFixed(1) + "h"} />
+            <Stat label={`Machines · ${spanLabel}`} value={String(perf.units)} />
+            <Stat label={`Hours · ${spanLabel}`} value={rangeHours.toFixed(1) + "h"} />
+            <Stat label="Avg / hour" value={isNaN(avgPerHour) ? "—" : avgPerHour.toFixed(1)} />
+            <Stat label="Avg / day worked" value={isNaN(avgPerDay) ? "—" : avgPerDay.toFixed(1)} />
+            <Stat label="Days worked" value={String(daysWorked)} />
+            <Stat label="Scans" value={String(hoursByDay.reduce((a, b) => a + b.scans, 0))} />
           </div>
           {showMoney && (
-          <Card title="Output vs pay">
+          <Card title={`Output vs pay — ${spanLabel}`}>
             <div className="flex flex-col gap-2 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">Value produced today</span><span className="font-semibold">{money2(pToday.produced)}</span></div>
-              {pToday.hourlyPay > 0 && (
-                <div className="flex justify-between"><span className="text-slate-500">Hourly pay ({money2(emp.hourly_wage)}/hr × {pToday.hours.toFixed(1)}h)</span><span className="font-semibold">−{money2(pToday.hourlyPay)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500">Value produced</span><span className="font-semibold">{money2(perf.produced)}</span></div>
+              {perf.hourlyPay > 0 && (
+                <div className="flex justify-between"><span className="text-slate-500">Hourly pay ({money2(emp.hourly_wage)}/hr × {perf.hours.toFixed(1)}h)</span><span className="font-semibold">−{money2(perf.hourlyPay)}</span></div>
               )}
               {emp.per_machine > 0 && (
-                <div className="flex justify-between"><span className="text-slate-500">Per-machine ({money2(emp.per_machine)} × {pToday.machines})</span><span className="font-semibold">−{money2(pToday.piecePay)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Per-machine ({money2(emp.per_machine)} × {perf.machines})</span><span className="font-semibold">−{money2(perf.piecePay)}</span></div>
               )}
-              {pToday.hourlyPay === 0 && emp.per_machine === 0 && (
-                <div className="flex justify-between"><span className="text-slate-500">Pay today</span><span className="font-semibold">−{money2(pToday.cost)}</span></div>
+              {perf.hourlyPay === 0 && emp.per_machine === 0 && (
+                <div className="flex justify-between"><span className="text-slate-500">Pay</span><span className="font-semibold">−{money2(perf.cost)}</span></div>
               )}
               <div className="flex justify-between border-t border-slate-200 pt-2">
-                <span className="font-semibold">Net today</span>
-                <span className={`font-bold ${pToday.net >= 0 ? "text-emerald-700" : "text-red-700"}`}>{money2(pToday.net)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold">Net this week</span>
-                <span className={`font-bold ${pWeek.net >= 0 ? "text-emerald-700" : "text-red-700"}`}>{money2(pWeek.net)}</span>
+                <span className="font-semibold">Net</span>
+                <span className={`font-bold ${perf.net >= 0 ? "text-emerald-700" : "text-red-700"}`}>{money2(perf.net)}</span>
               </div>
             </div>
           </Card>
@@ -167,7 +164,7 @@ export default async function EmployeePage({
         </div>
       </div>
 
-      <Card title="Hours worked (last 7 days)">
+      <Card title={`Hours worked — ${spanLabel}`}>
         <table className="w-full">
           <thead>
             <tr className="border-b border-slate-200">
@@ -179,13 +176,14 @@ export default async function EmployeePage({
             </tr>
           </thead>
           <tbody>
-            {hoursWeek.length === 0 && (
-              <tr><td className={tdCls} colSpan={5}>No scans this week.</td></tr>
+            {hoursByDay.length === 0 && (
+              <tr><td className={tdCls} colSpan={5}>No scans in this period.</td></tr>
             )}
-            {hoursWeek.map((h) => (
+            {hoursByDay.slice(0, 60).map((h) => (
               <tr key={h.day} className="border-b border-slate-100">
                 <td className={tdCls}>
-                  <Link className="text-sky-700 hover:underline" href={`?view=day&d=${h.day}`}>{h.day}</Link>
+                  {/* Opens that single day — from/to is what the picker speaks. */}
+                  <Link className="text-sky-700 hover:underline" href={`?from=${h.day}&to=${h.day}`}>{h.day}</Link>
                 </td>
                 <td className={tdCls}>{fmtTime(h.first)}</td>
                 <td className={tdCls}>{fmtTime(h.last)}</td>
