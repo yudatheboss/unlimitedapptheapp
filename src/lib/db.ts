@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 27;
+const SCHEMA_VERSION = 28;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -172,6 +172,9 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       model_number TEXT NOT NULL,
       quantity INTEGER NOT NULL,
       sale_price DOUBLE PRECISION NOT NULL DEFAULT 0,
+      /* Which shelf the sale came off: NULL/'stock' = working stock,
+         'salvage' = broken sold whole, 'parts' = out of the strip pile. */
+      pool TEXT,
       performed_by INTEGER NOT NULL REFERENCES employees(id),
       performed_at TEXT NOT NULL`),
     t("expenses", `
@@ -532,6 +535,15 @@ async function migrate(c: Conn) {
     } catch {
       // column already exists — nothing to do
     }
+  }
+
+  // v28: a client sale records which shelf it came off, so selling broken
+  // machines whole reads differently from selling working stock. Nullable —
+  // every past move was working stock, which is what NULL means.
+  try {
+    await c.run("ALTER TABLE bulk_moves ADD COLUMN pool TEXT");
+  } catch {
+    // column already exists — nothing to do
   }
 }
 

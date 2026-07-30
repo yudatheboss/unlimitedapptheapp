@@ -76,6 +76,31 @@ export const DISPOSITION_LABELS: Record<Disposition, { label: string; blurb: str
 };
 
 /**
+ * Which shelf a client sale comes off. Working stock is the normal case; the
+ * two scrap pools let a machine that was pulled from resale still be sold whole
+ * to a client — which is the entire reason for setting one aside instead of
+ * throwing it out. Selling from a pool deducts from that pool.
+ */
+export const STOCK_POOLS = [
+  {
+    value: "stock",
+    label: "Working stock",
+    hint: "cleaned and new-in-box, ready to sell",
+  },
+  {
+    value: "salvage",
+    label: "Sell broken",
+    hint: "broken machines set aside to sell whole",
+  },
+  {
+    value: "parts",
+    label: "For parts",
+    hint: "the technician's strip pile — only sell what he doesn't need",
+  },
+] as const;
+export type StockPool = (typeof STOCK_POOLS)[number]["value"];
+
+/**
  * What a machine is sold as. Practically everything through this building is
  * refurbished; NEW is for stock that goes out in the box it arrived in.
  */
@@ -238,6 +263,8 @@ export interface BulkMove {
   buyer_id: number;
   model_number: string;
   quantity: number;
+  /** Which shelf it came off. NULL = working stock, the only option before pools. */
+  pool: StockPool | null;
   performed_by: number;
   performed_at: string;
 }

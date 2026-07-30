@@ -2,6 +2,7 @@ import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { clientTotals } from "@/lib/metrics";
 import { fmtDateTime, money2 } from "@/lib/format";
+import { STOCK_POOLS } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { createClientAction } from "./actions";
 import ClientMoveForm from "./ClientMoveForm";
@@ -11,25 +12,37 @@ export const dynamic = "force-dynamic";
 export default async function ClientsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; moved?: string; requested?: string }>;
+  searchParams: Promise<{ error?: string; moved?: string; requested?: string; pool?: string }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see units moved to clients, never revenue/price
-  const { error, moved, requested } = await searchParams;
+  const { error, moved, requested, pool } = await searchParams;
   const conn = await db();
   const totals = await clientTotals();
-  const cleanedByModel = await conn.all<{ model_number: string; item_name: string | null; avg_price: number; n: number }>(
-    `SELECT u.model_number, c.item_name, COALESCE(c.avg_price, 0) AS avg_price, COUNT(*) AS n
+  // Everything a client could be sold, per model, split by which shelf it sits
+  // on: working stock, or one of the scrap pools set aside to be sold whole.
+  // One query so the form can switch pools without another round trip.
+  const sellableByModel = await conn.all<{
+    model_number: string; item_name: string | null; avg_price: number;
+    stock: number; salvage: number; parts: number;
+  }>(
+    `SELECT u.model_number, c.item_name, COALESCE(c.avg_price, 0) AS avg_price,
+            SUM(CASE WHEN u.state IN ('CLEANED','NEW') THEN 1 ELSE 0 END) AS stock,
+            SUM(CASE WHEN u.state = 'TRASH' AND u.disposition = 'salvage' THEN 1 ELSE 0 END) AS salvage,
+            SUM(CASE WHEN u.state = 'TRASH' AND u.disposition = 'parts' THEN 1 ELSE 0 END) AS parts
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-     WHERE u.state IN ('CLEANED','NEW') AND u.track = 'main'
-     GROUP BY u.model_number, c.item_name, c.avg_price ORDER BY n DESC`
+     WHERE u.track = 'main'
+       AND (u.state IN ('CLEANED','NEW')
+            OR (u.state = 'TRASH' AND u.disposition IN ('salvage','parts')))
+     GROUP BY u.model_number, c.item_name, c.avg_price
+     ORDER BY u.model_number`
   );
   const moves = await conn.all<{
     id: number; client_name: string; item_name: string | null; model_number: string;
-    quantity: number; sale_price: number; admin_name: string; performed_at: string;
+    quantity: number; sale_price: number; pool: string | null; admin_name: string; performed_at: string;
   }>(
-    `SELECT m.id, m.model_number, m.quantity, m.sale_price, m.performed_at,
+    `SELECT m.id, m.model_number, m.quantity, m.sale_price, m.pool, m.performed_at,
             b.name AS client_name, c.item_name, e.name AS admin_name
      FROM bulk_moves m
      JOIN buyers b ON b.id = m.buyer_id
@@ -54,9 +67,10 @@ export default async function ClientsPage({
               : "border-emerald-200 bg-emerald-50 text-emerald-800"
           }`}
         >
-          Moved {moved} unit(s) to the client{" "}
+          Moved {moved} unit(s) to the client
+          {pool && pool !== "stock" && ` from ${STOCK_POOLS.find((p) => p.value === pool)?.label ?? pool}`}.{" "}
           {Number(moved) < Number(requested) &&
-            `— only ${moved} cleaned units were available (${requested} requested).`}
+            `Only ${moved} were available on that shelf (${requested} requested).`}
         </div>
       )}
 
@@ -99,14 +113,18 @@ export default async function ClientsPage({
         </Card>
 
         {writable && (
-        <Card title="Bulk move: Cleaned → client">
+        <Card title="Sell to a client">
           <ClientMoveForm
             clients={totals.map((b) => ({ id: b.id, name: b.name }))}
-            models={cleanedByModel.map((m) => ({
+            models={sellableByModel.map((m) => ({
               model_number: m.model_number,
               item_name: m.item_name,
               avg_price: Number(m.avg_price),
-              cleaned: Number(m.n),
+              counts: {
+                stock: Number(m.stock),
+                salvage: Number(m.salvage),
+                parts: Number(m.parts),
+              },
             }))}
           />
         </Card>
@@ -135,6 +153,13 @@ export default async function ClientsPage({
                 <td className={tdCls}>
                   {m.item_name ?? m.model_number}{" "}
                   <span className="font-mono text-xs text-slate-400">{m.model_number}</span>
+                  {/* Only a non-standard shelf is worth calling out — every
+                      move before pools existed was ordinary working stock. */}
+                  {m.pool && m.pool !== "stock" && (
+                    <span className="ml-2 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">
+                      {STOCK_POOLS.find((p) => p.value === m.pool)?.label ?? m.pool}
+                    </span>
+                  )}
                 </td>
                 <td className={`${tdCls} font-bold`}>{m.quantity}</td>
                 {showMoney && <td className={tdCls}>{Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}</td>}

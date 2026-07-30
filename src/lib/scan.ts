@@ -1,10 +1,12 @@
 import { db, nowIso, type Conn } from "./db";
 import { duration } from "./format";
+import { STOCK_POOLS } from "./types";
 import type {
   CatalogModel,
   Employee,
   ScanResult,
   Station,
+  StockPool,
   Unit,
   UnitState,
   UnitCondition,
@@ -508,28 +510,43 @@ export async function bulkMoveToBuyer(
   admin: Employee,
   salePrice = 0,
   /** When the client actually took them. Defaults to now; backdate to log past deals. */
-  movedAt: string = nowIso()
+  movedAt: string = nowIso(),
+  /** Which shelf to sell off. Working stock unless a scrap pool is named. */
+  pool: StockPool = "stock"
 ): Promise<{ moved: number }> {
   const conn = await db();
   let moved = 0;
   await conn.tx(async (c) => {
-    // Anything ready to leave: cleaned refurbs and new-in-box stock alike.
+    // Working stock is anything ready to leave — cleaned refurbs and new-in-box
+    // alike. The scrap pools sell a machine that was pulled from resale: it is
+    // still sitting in TRASH carrying its disposition, and selling it whole to
+    // a client is exactly why it was set aside instead of thrown out. Taking it
+    // out of TRASH is what deducts it from that pile.
+    const where =
+      pool === "stock" ? "state IN ('CLEANED','NEW')" : "state = 'TRASH' AND disposition = ?";
+    const poolParams: (string | number)[] = pool === "stock" ? [] : [pool];
     const units = await c.all<{ serial: string; state: string }>(
       `SELECT serial, state FROM units
-        WHERE state IN ('CLEANED','NEW') AND model_number = ? AND track = 'main'
+        WHERE ${where} AND model_number = ? AND track = 'main'
         ORDER BY created_at LIMIT ?`,
-      [modelNumber, quantity]
+      [...poolParams, modelNumber, quantity]
     );
+    // The disposition is deliberately left on the unit: it stays the record of
+    // what condition this machine was in when it went out the door.
     for (const u of units) {
       await c.run("UPDATE units SET state = 'BUYER', buyer_id = ? WHERE serial = ?", [buyerId, u.serial]);
-      await logScan(c, u.serial, modelNumber, admin.id, u.state, "BUYER", true, `Bulk move to client #${buyerId}`, null, movedAt);
+      const note =
+        pool === "stock"
+          ? `Bulk move to client #${buyerId}`
+          : `Bulk move to client #${buyerId} (${STOCK_POOLS.find((p) => p.value === pool)?.label ?? pool})`;
+      await logScan(c, u.serial, modelNumber, admin.id, u.state, "BUYER", true, note, null, movedAt);
       moved++;
     }
     if (moved > 0) {
       await c.run(
-        `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, performed_by, performed_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, admin.id, movedAt]
+        `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, pool, performed_by, performed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, pool, admin.id, movedAt]
       );
     }
   });

@@ -6,6 +6,7 @@ import { db, nowIso } from "@/lib/db";
 import { todayKey } from "@/lib/format";
 import { requireAdmin } from "@/lib/auth";
 import { bulkMoveToBuyer } from "@/lib/scan";
+import { STOCK_POOLS, type StockPool } from "@/lib/types";
 
 export async function createClientAction(formData: FormData) {
   await requireAdmin();
@@ -24,6 +25,12 @@ export async function bulkMoveAction(formData: FormData) {
   const model = String(formData.get("model") ?? "");
   const qty = Number(formData.get("quantity"));
   const price = Number(formData.get("sale_price"));
+  // Which shelf the sale comes off. Anything unrecognised falls back to working
+  // stock, so a malformed form can never quietly sell out of a scrap pile.
+  const rawPool = String(formData.get("pool") ?? "");
+  const pool: StockPool = STOCK_POOLS.some((p) => p.value === rawPool)
+    ? (rawPool as StockPool)
+    : "stock";
   // Backdating lets past client deals be entered so they land in the right
   // period on the sales chart. Midday avoids timezone drift across the date line.
   const day = String(formData.get("moved_on") ?? "").trim();
@@ -38,8 +45,10 @@ export async function bulkMoveAction(formData: FormData) {
     Math.floor(qty),
     admin,
     Number.isFinite(price) && price > 0 ? price : 0,
-    movedAt
+    movedAt,
+    pool
   );
   revalidatePath("/admin/clients");
-  redirect(`/admin/clients?moved=${moved}&requested=${Math.floor(qty)}`);
+  revalidatePath("/admin/inventory");
+  redirect(`/admin/clients?moved=${moved}&requested=${Math.floor(qty)}&pool=${pool}`);
 }
