@@ -512,18 +512,28 @@ export async function bulkMoveToBuyer(
   /** When the client actually took them. Defaults to now; backdate to log past deals. */
   movedAt: string = nowIso(),
   /** Which shelf to sell off. Working stock unless a scrap pool is named. */
-  pool: StockPool = "stock"
+  pool: StockPool = "stock",
+  /**
+   * Narrows working stock to one condition. A refurbished machine and a sealed
+   * new-in-box one are different products at very different prices, so they are
+   * sold as separate lines. Omitted = either, which is how this behaved before
+   * conditions were split out.
+   */
+  kind?: "refurb" | "new"
 ): Promise<{ moved: number }> {
   const conn = await db();
   let moved = 0;
   await conn.tx(async (c) => {
-    // Working stock is anything ready to leave — cleaned refurbs and new-in-box
-    // alike. The scrap pools sell a machine that was pulled from resale: it is
-    // still sitting in TRASH carrying its disposition, and selling it whole to
-    // a client is exactly why it was set aside instead of thrown out. Taking it
-    // out of TRASH is what deducts it from that pile.
-    const where =
-      pool === "stock" ? "state IN ('CLEANED','NEW')" : "state = 'TRASH' AND disposition = ?";
+    // Working stock is anything ready to leave: CLEANED is a finished refurb,
+    // NEW is a sealed box. The scrap pool sells a machine that was pulled from
+    // resale — it is still sitting in TRASH carrying its disposition, and
+    // selling it whole to a client is exactly why it was set aside instead of
+    // thrown out. Taking it out of TRASH is what deducts it from that pile.
+    const stockWhere =
+      kind === "refurb" ? "state = 'CLEANED'"
+      : kind === "new" ? "state = 'NEW'"
+      : "state IN ('CLEANED','NEW')";
+    const where = pool === "stock" ? stockWhere : "state = 'TRASH' AND disposition = ?";
     const poolParams: (string | number)[] = pool === "stock" ? [] : [pool];
     const units = await c.all<{ serial: string; state: string }>(
       `SELECT serial, state FROM units
@@ -535,10 +545,15 @@ export async function bulkMoveToBuyer(
     // what condition this machine was in when it went out the door.
     for (const u of units) {
       await c.run("UPDATE units SET state = 'BUYER', buyer_id = ? WHERE serial = ?", [buyerId, u.serial]);
-      const note =
-        pool === "stock"
-          ? `Bulk move to client #${buyerId}`
-          : `Bulk move to client #${buyerId} (${STOCK_POOLS.find((p) => p.value === pool)?.label ?? pool})`;
+      // Only a non-ordinary sale is annotated; a plain refurb move reads exactly
+      // as it always has, so the scan log stays comparable across the change.
+      const tag =
+        pool !== "stock"
+          ? STOCK_POOLS.find((p) => p.value === pool)?.label ?? pool
+          : kind === "new"
+            ? "New in box"
+            : null;
+      const note = `Bulk move to client #${buyerId}${tag ? ` (${tag})` : ""}`;
       await logScan(c, u.serial, modelNumber, admin.id, u.state, "BUYER", true, note, null, movedAt);
       moved++;
     }

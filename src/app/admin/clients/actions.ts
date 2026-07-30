@@ -40,27 +40,48 @@ export async function bulkMoveAction(formData: FormData) {
   const validDay = /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= todayKey() ? day : todayKey();
   const movedAt = new Date(`${validDay}T12:00:00`).toISOString();
 
-  const lines: { model: string; qty: number; price: number }[] = [];
+  // Each line is keyed `qty__<kind>:<model>`. ":" cannot appear in a model
+  // number, so the split is unambiguous. The kind — not the hidden pool field —
+  // decides which shelf is drained, so a tampered pool value cannot redirect a
+  // sale to stock the form never offered.
+  const KINDS = ["refurb", "new", "salvage"] as const;
+  type Kind = (typeof KINDS)[number];
+  const lines: { model: string; kind: Kind; qty: number; price: number }[] = [];
   for (const [key, value] of formData.entries()) {
     if (!key.startsWith("qty__")) continue;
-    const model = key.slice("qty__".length);
+    const rest = key.slice("qty__".length);
+    const sep = rest.indexOf(":");
+    if (sep < 0) continue;
+    const kind = rest.slice(0, sep) as Kind;
+    const model = rest.slice(sep + 1);
+    if (!model || !KINDS.includes(kind)) continue;
     const qty = Math.floor(Number(value));
-    if (!model || !Number.isFinite(qty) || qty <= 0) continue;
-    const price = Number(formData.get(`price__${model}`));
-    lines.push({ model, qty, price: Number.isFinite(price) && price > 0 ? price : 0 });
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+    const price = Number(formData.get(`price__${rest}`));
+    lines.push({ model, kind, qty, price: Number.isFinite(price) && price > 0 ? price : 0 });
   }
 
   if (!clientId || lines.length === 0) {
     redirect("/admin/clients?error=move");
   }
 
-  // Each model is its own move, so the history keeps reading per model and the
+  // Each line is its own move, so the history keeps reading per model and the
   // per-model stock check stays exact. They share one timestamp, which is what
   // makes them one shipment.
   let moved = 0;
   let requested = 0;
   for (const line of lines) {
-    const res = await bulkMoveToBuyer(clientId, line.model, line.qty, admin, line.price, movedAt, pool);
+    const linePool: StockPool = line.kind === "salvage" ? "salvage" : "stock";
+    const res = await bulkMoveToBuyer(
+      clientId,
+      line.model,
+      line.qty,
+      admin,
+      line.price,
+      movedAt,
+      linePool,
+      line.kind === "salvage" ? undefined : line.kind
+    );
     moved += res.moved;
     requested += line.qty;
   }

@@ -6,6 +6,20 @@ import { inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { todayKey, money2 } from "@/lib/format";
 import { STOCK_POOLS, type StockPool } from "@/lib/types";
 
+/**
+ * What a line is actually selling. Refurbished and new-in-box are different
+ * products at different prices, so they never share a row — "5 available" that
+ * silently mixed a sealed box with a reconditioned machine is exactly the kind
+ * of thing that gets the wrong item on a pallet.
+ */
+type Kind = "refurb" | "new" | "salvage";
+
+const KIND: Record<Kind, { label: string; cls: string }> = {
+  refurb: { label: "Refurbished", cls: "bg-emerald-100 text-emerald-800" },
+  new: { label: "New in box", cls: "bg-sky-100 text-sky-800" },
+  salvage: { label: "Broken", cls: "bg-violet-100 text-violet-800" },
+};
+
 interface Client {
   id: number;
   name: string;
@@ -13,23 +27,20 @@ interface Client {
 interface ModelOption {
   model_number: string;
   item_name: string | null;
-  avg_price: number;
-  /** How many of this model sit on each shelf. */
-  counts: Record<StockPool, number>;
+  counts: Record<Kind, number>;
+  /** Catalog price per condition. Broken machines are priced by hand. */
+  prices: { refurb: number; new: number };
 }
 
 /**
  * One shipment to a client, any number of models. Every model with stock on the
- * chosen shelf gets a row — put a quantity against as many as the pallet holds
- * and they all go out together on one date.
+ * chosen shelf gets a row per condition — put a quantity against as many as the
+ * pallet holds and they all go out together on one date.
  *
  * A table rather than a dropdown, because a dropdown could only ever sell one
- * model at a time and hid the model number, which is how these machines are
- * actually told apart — four different Magnifica Evos read identically by name.
- *
- * The catalog price pre-fills for working stock only. A broken machine is worth
- * a fraction of retail, so pre-filling retail there would be a trap: it would
- * quietly book a wildly wrong number if nobody noticed to change it.
+ * line at a time and hid both the model number and the condition, which is how
+ * these machines are actually told apart — four different Magnifica Evos read
+ * identically by name.
  */
 export default function ClientMoveForm({
   clients,
@@ -43,7 +54,21 @@ export default function ClientMoveForm({
   const [price, setPrice] = useState<Record<string, string>>({});
 
   const poolInfo = STOCK_POOLS.find((p) => p.value === pool)!;
-  const available = models.filter((m) => m.counts[pool] > 0);
+
+  // A line's key carries both the condition and the model. ":" is not a legal
+  // character in a model number, so splitting on the first one is unambiguous.
+  const rows = models.flatMap((m) => {
+    const kinds: Kind[] = pool === "stock" ? ["refurb", "new"] : ["salvage"];
+    return kinds
+      .filter((k) => m.counts[k] > 0)
+      .map((k) => ({
+        key: `${k}:${m.model_number}`,
+        kind: k,
+        model: m,
+        have: m.counts[k],
+        suggested: k === "salvage" ? 0 : m.prices[k],
+      }));
+  });
 
   // Switching shelves clears the sheet: the same model can sit on both, at very
   // different prices, so carrying numbers across would be a quiet mispricing.
@@ -53,19 +78,25 @@ export default function ClientMoveForm({
     setPrice({});
   };
 
-  const lineOf = (m: ModelOption) => {
-    const n = Math.floor(Number(qty[m.model_number] ?? ""));
-    const p = Number(price[m.model_number] ?? "");
-    const units = Number.isFinite(n) && n > 0 ? Math.min(n, m.counts[pool]) : 0;
+  const lineOf = (r: (typeof rows)[number]) => {
+    const n = Math.floor(Number(qty[r.key] ?? ""));
+    const p = Number(price[r.key] ?? "");
+    const units = Number.isFinite(n) && n > 0 ? Math.min(n, r.have) : 0;
     const each = Number.isFinite(p) && p > 0 ? p : 0;
-    return { units, each, total: units * each, over: Number.isFinite(n) && n > m.counts[pool] };
+    return { units, total: units * each, over: Number.isFinite(n) && n > r.have };
   };
 
-  const lines = available.map(lineOf);
+  const lines = rows.map(lineOf);
   const totalUnits = lines.reduce((a, l) => a + l.units, 0);
   const totalMoney = lines.reduce((a, l) => a + l.total, 0);
-  const modelCount = lines.filter((l) => l.units > 0).length;
+  const lineCount = lines.filter((l) => l.units > 0).length;
   const anyOver = lines.some((l) => l.over);
+
+  const poolTotal = (p: StockPool) =>
+    models.reduce(
+      (a, m) => a + (p === "stock" ? m.counts.refurb + m.counts.new : m.counts.salvage),
+      0
+    );
 
   return (
     <form action={bulkMoveAction} className="flex flex-col gap-3">
@@ -82,7 +113,6 @@ export default function ClientMoveForm({
         <div className="grid grid-cols-2 gap-2">
           {STOCK_POOLS.map((o) => {
             const on = pool === o.value;
-            const n = models.reduce((a, m) => a + m.counts[o.value], 0);
             return (
               <button
                 key={o.value}
@@ -96,7 +126,7 @@ export default function ClientMoveForm({
                 }`}
               >
                 <div className="text-xs font-semibold text-slate-700">{o.label}</div>
-                <div className="text-lg font-bold tabular-nums">{n}</div>
+                <div className="text-lg font-bold tabular-nums">{poolTotal(o.value)}</div>
               </button>
             );
           })}
@@ -105,7 +135,7 @@ export default function ClientMoveForm({
       </div>
       <input type="hidden" name="pool" value={pool} />
 
-      {available.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500">
           Nothing on the {poolInfo.label} shelf.
         </p>
@@ -115,6 +145,7 @@ export default function ClientMoveForm({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
                 <th className={thCls}>Model</th>
+                <th className={thCls}>Condition</th>
                 <th className={`${thCls} text-right`}>Have</th>
                 <th className={`${thCls} text-right`}>Selling</th>
                 <th className={`${thCls} text-right`}>$ each</th>
@@ -122,36 +153,45 @@ export default function ClientMoveForm({
               </tr>
             </thead>
             <tbody>
-              {available.map((m) => {
-                const line = lineOf(m);
+              {rows.map((r) => {
+                const line = lineOf(r);
                 const on = line.units > 0;
                 return (
                   <tr
-                    key={m.model_number}
+                    key={r.key}
                     className={`border-b border-slate-100 last:border-0 ${on ? "bg-sky-50/60" : ""}`}
                   >
                     <td className={tdCls}>
-                      <div className="font-medium leading-tight">{m.item_name ?? m.model_number}</div>
+                      <div className="font-medium leading-tight">
+                        {r.model.item_name ?? r.model.model_number}
+                      </div>
                       {/* The model number is how these are actually told apart. */}
-                      <div className="font-mono text-[11px] text-slate-400">{m.model_number}</div>
+                      <div className="font-mono text-[11px] text-slate-400">{r.model.model_number}</div>
                     </td>
-                    <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{m.counts[pool]}</td>
+                    <td className={tdCls}>
+                      <span
+                        className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${KIND[r.kind].cls}`}
+                      >
+                        {KIND[r.kind].label}
+                      </span>
+                    </td>
+                    <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{r.have}</td>
                     <td className={`${tdCls} text-right`}>
                       <input
-                        name={`qty__${m.model_number}`}
+                        name={`qty__${r.key}`}
                         type="number"
                         min="0"
-                        max={m.counts[pool]}
+                        max={r.have}
                         inputMode="numeric"
                         placeholder="0"
-                        value={qty[m.model_number] ?? ""}
+                        value={qty[r.key] ?? ""}
                         onChange={(e) => {
                           const v = e.target.value;
-                          setQty((q) => ({ ...q, [m.model_number]: v }));
+                          setQty((q) => ({ ...q, [r.key]: v }));
                           // Filling a line for the first time offers the catalog
-                          // price, but only where it means something.
-                          if (v && pool === "stock" && !price[m.model_number] && m.avg_price > 0) {
-                            setPrice((p) => ({ ...p, [m.model_number]: String(m.avg_price) }));
+                          // price for that condition, where one means something.
+                          if (v && !price[r.key] && r.suggested > 0) {
+                            setPrice((p) => ({ ...p, [r.key]: String(r.suggested) }));
                           }
                         }}
                         className={`${inputCls} w-20 text-right`}
@@ -159,13 +199,13 @@ export default function ClientMoveForm({
                     </td>
                     <td className={`${tdCls} text-right`}>
                       <input
-                        name={`price__${m.model_number}`}
+                        name={`price__${r.key}`}
                         type="number"
                         step="0.01"
                         min="0"
                         placeholder="0.00"
-                        value={price[m.model_number] ?? ""}
-                        onChange={(e) => setPrice((p) => ({ ...p, [m.model_number]: e.target.value }))}
+                        value={price[r.key] ?? ""}
+                        onChange={(e) => setPrice((p) => ({ ...p, [r.key]: e.target.value }))}
                         className={`${inputCls} w-24 text-right`}
                       />
                     </td>
@@ -178,9 +218,9 @@ export default function ClientMoveForm({
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-300 bg-slate-50">
-                <td className={`${tdCls} font-semibold`}>
-                  {modelCount > 0
-                    ? `${modelCount} model${modelCount === 1 ? "" : "s"} on this shipment`
+                <td className={`${tdCls} font-semibold`} colSpan={2}>
+                  {lineCount > 0
+                    ? `${lineCount} line${lineCount === 1 ? "" : "s"} on this shipment`
                     : "Nothing selected yet"}
                 </td>
                 <td className={tdCls}></td>
@@ -212,9 +252,9 @@ export default function ClientMoveForm({
         />
       </label>
       <p className="text-xs text-slate-400">
-        Put a quantity against as many models as the shipment holds — they all go out together on
-        this date. Prices are <span className="font-semibold text-slate-500">per unit</span>: working
-        stock fills in from the catalog, a broken machine is priced by hand. Backdate to log a
+        Refurbished and new-in-box are separate lines — they sell for different money. Prices are{" "}
+        <span className="font-semibold text-slate-500">per unit</span> and fill in from the catalog;
+        a broken machine is priced by hand, since it isn&apos;t worth retail. Backdate to log a
         purchase that already happened.
       </p>
 
@@ -223,7 +263,7 @@ export default function ClientMoveForm({
           {totalUnits === 0
             ? "Nothing selected"
             : `Ship ${totalUnits} unit${totalUnits === 1 ? "" : "s"}${
-                modelCount > 1 ? ` · ${modelCount} models` : ""
+                lineCount > 1 ? ` · ${lineCount} lines` : ""
               }`}
         </button>
       </div>

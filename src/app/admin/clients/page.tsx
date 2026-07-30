@@ -28,18 +28,24 @@ export default async function ClientsPage({
   //
   // The technician's "For parts" pile is deliberately absent — those machines
   // are his to strip, not stock. It never reaches the form, so it cannot be sold.
+  // Refurbished and new-in-box are counted apart: they are different products at
+  // different prices, so they sell as separate lines rather than one blended
+  // "available" number that hides what the client is actually getting.
   const sellableByModel = await conn.all<{
-    model_number: string; item_name: string | null; avg_price: number;
-    stock: number; salvage: number;
+    model_number: string; item_name: string | null; avg_price: number; price_new: number;
+    refurb: number; new_in_box: number; salvage: number;
   }>(
-    `SELECT u.model_number, c.item_name, COALESCE(c.avg_price, 0) AS avg_price,
-            SUM(CASE WHEN u.state IN ('CLEANED','NEW') THEN 1 ELSE 0 END) AS stock,
+    `SELECT u.model_number, c.item_name,
+            COALESCE(c.avg_price, 0) AS avg_price,
+            COALESCE(c.price_new, c.avg_price, 0) AS price_new,
+            SUM(CASE WHEN u.state = 'CLEANED' THEN 1 ELSE 0 END) AS refurb,
+            SUM(CASE WHEN u.state = 'NEW' THEN 1 ELSE 0 END) AS new_in_box,
             SUM(CASE WHEN u.state = 'TRASH' AND u.disposition = 'salvage' THEN 1 ELSE 0 END) AS salvage
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
      WHERE u.track = 'main'
        AND (u.state IN ('CLEANED','NEW')
             OR (u.state = 'TRASH' AND u.disposition = 'salvage'))
-     GROUP BY u.model_number, c.item_name, c.avg_price
+     GROUP BY u.model_number, c.item_name, c.avg_price, c.price_new
      ORDER BY c.item_name, u.model_number`
   );
   const moves = await conn.all<{
@@ -124,11 +130,12 @@ export default async function ClientsPage({
             models={sellableByModel.map((m) => ({
               model_number: m.model_number,
               item_name: m.item_name,
-              avg_price: Number(m.avg_price),
               counts: {
-                stock: Number(m.stock),
+                refurb: Number(m.refurb),
+                new: Number(m.new_in_box),
                 salvage: Number(m.salvage),
               },
+              prices: { refurb: Number(m.avg_price), new: Number(m.price_new) },
             }))}
           />
         </Card>
