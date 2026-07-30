@@ -79,6 +79,20 @@ the 4-day auto-refund clock; whether an API under-refund counts as a
 policy-compliant restocking fee (suspect not); the exact 2026 policy dates,
 which came from forum/trade press rather than a logged-in policy page.
 
+### R0a. The API connection `BUILT — WAITING ON CREDENTIALS`
+
+`src/lib/amazon.ts` (LWA auth + Reports API) and `src/lib/returns-sync.ts`
+(upsert into `return_requests`) are written and unit-tested, with an hourly cron
+at `/api/amazon/sync` and a credentials check at `/api/amazon/test`. The parser
+is covered by 20 tests including the cases that actually bite: `DD-MMM-YYYY`
+dates, blank tracking on returnless refunds, one tracking number covering two
+items of an order, shuffled columns and missing columns.
+
+**Blocked only on Solution Provider Portal registration** — identity
+verification (including a live video call) plus role approval, which is on the
+seller and takes a few days. The moment three env vars are set it starts
+pulling; nothing else changes.
+
 ### R0b. The processing workflow `AGREED, NOT BUILT`
 
 Recommended build order — **Phase 0 first, deliberately without the API**, since

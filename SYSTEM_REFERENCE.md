@@ -170,6 +170,37 @@ amount double precision NOT NULL, date text NOT NULL (YYYY-MM-DD),
 entered_by → employees(id), is_demo, created_at
 ```
 
+### return_requests  (the Amazon returns queue)
+```
+id              serial PK
+rma_id          text NOT NULL UNIQUE   -- Amazon's id; the upsert key
+order_id        text NOT NULL
+tracking_id     text                   -- return-leg tracking; NULL when Amazon issued no label
+carrier         text
+sku / asin      text
+item_name       text
+model_number    text                   -- resolved when the SKU matches the catalog, else NULL
+quantity        integer NOT NULL DEFAULT 1
+reason          text                   -- Amazon's reason code
+customer_comment text                  -- what the customer actually wrote
+requested_at    text NOT NULL          -- when the return was opened (days before arrival)
+delivered_at    text                   -- carrier delivery scan; the refund clock runs from here
+amazon_status   text
+status          text NOT NULL DEFAULT 'open'   -- open | received | closed
+received_at / received_by              -- who processed the box, and when
+serial          text                   -- the unit it became
+outcome         text
+refund_state    text NOT NULL DEFAULT 'pending'  -- pending | refunded | not_refunded | replaced
+refund_marked_at / refund_marked_by / refund_amount
+raw             text                   -- the original row, verbatim
+created_at / updated_at
+```
+**Upserted, never appended.** Amazon back-fills rows after the fact, so the same
+RMA is seen repeatedly with more filled in each time. A sync only ever writes
+Amazon's own columns — the workflow columns (`status`, `received_at`, `serial`,
+`outcome`, `refund_state`) are never touched, or re-pulling the window would
+undo the warehouse's work.
+
 ### sessions / settings / trash_reasons
 ```
 returns:        id PK, serial, model_number, returned_at, logged_by, refund,
@@ -233,6 +264,7 @@ also run manually against production and inspected before deploying.
 | v27 | **Dispositions**: `catalog.scrap_route`, `trash_reasons.disposition`, `units.disposition`. All nullable, all meaning "plain trash" when null, so nothing already scrapped changed meaning |
 | v28 | `bulk_moves.pool` — which shelf a client sale came off; null = working stock, which is what every earlier move was |
 | v29 | `employees_role_check` and `sources_kind_check` rewritten as `DROP … IF EXISTS` + a separately-guarded `ADD`. The old two-pair form destroyed the role constraint on Postgres and could never restore it — production was found with no role CHECK at all |
+| v30 | `return_requests` — the Amazon returns queue: what Amazon has told us is coming back, upserted from the Reports API |
 
 ---
 
@@ -545,6 +577,19 @@ apply to refurbished stock.
 ---
 
 ## 7. Routes
+
+**Amazon (read-only against Amazon; nothing here can change the seller account):**
+- `GET /api/amazon/test` — admin only. Exchanges the refresh token for an access
+  token and says in words whether the credentials work.
+- `GET /api/amazon/sync` — hourly Vercel cron (Bearer `CRON_SECRET`), or an
+  admin/manager on demand. Pulls `GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE` for
+  a rolling 30-day window and upserts it into `return_requests`.
+
+Credentials live in three env vars — `SPAPI_CLIENT_ID`, `SPAPI_CLIENT_SECRET`,
+`SPAPI_REFRESH_TOKEN`. Without them the app runs exactly as before; the Amazon
+routes simply report "not connected". Auth is LWA only — AWS SigV4 and IAM were
+dropped by Amazon in October 2023, so there is no AWS account and no signing.
+
 
 | Route | Purpose | Access |
 |---|---|---|

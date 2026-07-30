@@ -3,6 +3,10 @@
     {
       "path": "/api/backup",
       "schedule": "0 22 * * *"
+    },
+    {
+      "path": "/api/amazon/sync",
+      "schedule": "7 * * * *"
     }
   ]
 }
