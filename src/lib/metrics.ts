@@ -67,6 +67,86 @@ export function itemsProcessed(scans: ScanJoined[]) {
  */
 const BREAK_MS = 60 * 60 * 1000;
 
+/**
+ * The same pace maths as stageAverages, but kept per person as well as for the
+ * team — so "average time to clean" can be opened and actually answered:
+ * who is fast, who is slow, and how many machines each figure rests on.
+ *
+ * An average over three gaps is noise, so the sample count travels with every
+ * number rather than being hidden.
+ */
+export interface PaceRow {
+  employeeId: number;
+  name: string;
+  /** Average gap in ms, or NaN when there aren't two scans to measure between. */
+  repairMs: number;
+  cleanMs: number;
+  shipMs: number;
+  repairN: number;
+  cleanN: number;
+  shipN: number;
+  /** Units moved at each stage in the window — the volume behind the pace. */
+  repairUnits: number;
+  cleanUnits: number;
+  shipUnits: number;
+}
+
+export function paceByPerson(scans: ScanJoined[]): PaceRow[] {
+  const STAGES = { REPAIRED: "repair", CLEANED: "clean", FULFILLED: "ship" } as const;
+  type Key = keyof typeof STAGES;
+
+  // employee → stage → day → scan times
+  const runs = new Map<string, number[]>();
+  const names = new Map<number, string>();
+  const units = new Map<string, number>();
+
+  for (const s of scans) {
+    if (s.employee_role !== "worker") continue;
+    const st = s.to_state as Key;
+    if (!s.to_state || !(st in STAGES)) continue;
+    names.set(s.employee_id, s.employee_name);
+    const key = `${s.employee_id}|${st}|${dayKey(s.scanned_at)}`;
+    if (!runs.has(key)) runs.set(key, []);
+    runs.get(key)!.push(+new Date(s.scanned_at));
+    const uk = `${s.employee_id}|${st}`;
+    units.set(uk, (units.get(uk) ?? 0) + 1);
+  }
+
+  const gaps = new Map<string, number[]>();
+  for (const [key, times] of runs) {
+    const [emp, st] = key.split("|");
+    const k = `${emp}|${st}`;
+    if (!gaps.has(k)) gaps.set(k, []);
+    times.sort((a, b) => a - b);
+    for (let i = 1; i < times.length; i++) {
+      const gap = times[i] - times[i - 1];
+      // A gap longer than BREAK_MS is lunch, not work — same rule as the team
+      // average, so the two can be compared without explanation.
+      if (gap > 0 && gap <= BREAK_MS) gaps.get(k)!.push(gap);
+    }
+  }
+
+  const avg = (a: number[] | undefined) =>
+    a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
+
+  return [...names.entries()]
+    .map(([id, name]) => ({
+      employeeId: id,
+      name,
+      repairMs: avg(gaps.get(`${id}|REPAIRED`)),
+      cleanMs: avg(gaps.get(`${id}|CLEANED`)),
+      shipMs: avg(gaps.get(`${id}|FULFILLED`)),
+      repairN: gaps.get(`${id}|REPAIRED`)?.length ?? 0,
+      cleanN: gaps.get(`${id}|CLEANED`)?.length ?? 0,
+      shipN: gaps.get(`${id}|FULFILLED`)?.length ?? 0,
+      repairUnits: units.get(`${id}|REPAIRED`) ?? 0,
+      cleanUnits: units.get(`${id}|CLEANED`) ?? 0,
+      shipUnits: units.get(`${id}|FULFILLED`) ?? 0,
+    }))
+    .filter((r) => r.repairUnits + r.cleanUnits + r.shipUnits > 0)
+    .sort((a, b) => b.repairUnits + b.cleanUnits + b.shipUnits - (a.repairUnits + a.cleanUnits + a.shipUnits));
+}
+
 export function stageAverages(scans: ScanJoined[]) {
   const stages = ["REPAIRED", "CLEANED", "NEW", "FULFILLED"] as const;
   type Stage = (typeof stages)[number];

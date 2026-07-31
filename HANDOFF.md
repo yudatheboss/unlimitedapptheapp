@@ -166,7 +166,15 @@ see Finance**). Account menu: **Scans · Settings** (admin) **· Scanner**
   one definition — shipped revenue, fees and shipping come from the same query.
   Day-by-day prices are still set on the Processed page (`catalog_prices`).
 - **Scans** (`/admin/scans`) — full immutable scan log.
-- **Processed / Losses** — throughput and trashed/lost units.
+- **Processed** (`/admin/processed`) — the drill-down behind each stage tile.
+  Shows **only the stage you clicked**: a bar chart by model, then that stage per
+  model and per person. (It used to end in an all-stages matrix that repeated the
+  other four stages on every page — removed.)
+- **Pace** (`/admin/pace`) — the page behind the three average-time tiles. Team
+  average to repair / clean / ship, then the same per person as bars and a table.
+  Pace = the gap between one machine and the next at the same station, ignoring
+  breaks over an hour.
+- **Losses** — machines genuinely thrown out.
 - **Settings** (`/admin/settings`) — sub-tabs **Catalog / Trash reasons / Test Lab**.
   - *Catalog* — the model master list. Upload via spreadsheet (SheetJS). A blank
     cell **never overwrites** an existing value; UPCs and prices can be added in

@@ -1,0 +1,156 @@
+import Link from "next/link";
+import { requireView } from "@/lib/auth";
+import { duration, resolveRange } from "@/lib/format";
+import { paceByPerson, scansInRange, stageAverages } from "@/lib/metrics";
+import { Card, tdCls, thCls } from "@/components/ui";
+import { DateRangePicker } from "@/components/DateRangePicker";
+import PaceChart from "./PaceChart";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * How fast the floor moves — the page behind the three averages on the
+ * dashboard.
+ *
+ * Those tiles used to open the Items-processed page, which answers a different
+ * question entirely (how many, not how fast) and so told the reader nothing
+ * they had just asked for. This shows the team figure, then who makes it up.
+ *
+ * "Pace" is the gap between one machine and the next at the same station, by
+ * the same person, on the same day. Anything longer than an hour is a break and
+ * is left out — otherwise one lunch would swamp a day's average.
+ */
+
+const STEPS = [
+  { key: "repair", title: "Time to repair", sub: "between each machine tested", color: "#2a78d6" },
+  { key: "clean", title: "Time to clean", sub: "between each machine cleaned", color: "#1baf7a" },
+  { key: "ship", title: "Time to ship", sub: "between each machine packed", color: "#4a3aa7" },
+] as const;
+
+export default async function PacePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ p?: string; from?: string; to?: string }>;
+}) {
+  await requireView();
+  const sp = await searchParams;
+  const range = resolveRange(sp);
+  const scans = await scansInRange(range.start, range.end);
+  const team = stageAverages(scans);
+  const people = paceByPerson(scans);
+
+  const teamFor = {
+    repair: { ms: team.repairMs, n: team.samples.repair },
+    clean: { ms: team.cleanMs, n: team.samples.clean },
+    ship: { ms: team.shipMs, n: team.samples.ship },
+  };
+
+  const barsFor = (key: (typeof STEPS)[number]["key"]) =>
+    people
+      .map((r) => ({
+        name: r.name,
+        minutes: Number((({ repair: r.repairMs, clean: r.cleanMs, ship: r.shipMs })[key] / 60000).toFixed(1)),
+        units: ({ repair: r.repairUnits, clean: r.cleanUnits, ship: r.shipUnits })[key],
+        samples: ({ repair: r.repairN, clean: r.cleanN, ship: r.shipN })[key],
+      }))
+      .filter((r) => Number.isFinite(r.minutes) && r.minutes > 0)
+      .sort((a, b) => a.minutes - b.minutes);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
+          <h1 className="text-xl font-bold">How fast the floor moves — {range.label}</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            The gap between one machine and the next at the same station. Breaks longer than an
+            hour are left out, so a lunch doesn&apos;t look like slow work.
+          </p>
+        </div>
+        <DateRangePicker range={range} basePath="/admin/pace" />
+      </div>
+
+      {/* The team figure, then who makes it up. */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {STEPS.map((s) => {
+          const t = teamFor[s.key];
+          return (
+            <div key={s.key} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
+                {s.title}
+              </div>
+              <div className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+                {isNaN(t.ms) ? "—" : duration(t.ms)}
+              </div>
+              <div className="mt-0.5 text-xs text-slate-400">
+                {s.sub}
+                {t.n > 0 ? ` · ${t.n} gap${t.n === 1 ? "" : "s"}` : " · not enough data"}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {STEPS.map((s) => {
+        const bars = barsFor(s.key);
+        return (
+          <Card key={s.key} title={`${s.title} — by person`}>
+            <p className="-mt-1 mb-3 text-xs text-slate-500">
+              Fastest first. A short bar is quick work.
+            </p>
+            <PaceChart rows={bars} color={s.color} />
+          </Card>
+        );
+      })}
+
+      <Card title="Every person, every step">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className={thCls}>Person</th>
+                <th className={`${thCls} text-right`}>Tested</th>
+                <th className={`${thCls} text-right`}>Pace</th>
+                <th className={`${thCls} text-right`}>Cleaned</th>
+                <th className={`${thCls} text-right`}>Pace</th>
+                <th className={`${thCls} text-right`}>Shipped</th>
+                <th className={`${thCls} text-right`}>Pace</th>
+              </tr>
+            </thead>
+            <tbody>
+              {people.length === 0 && (
+                <tr><td colSpan={7} className={tdCls}>No work recorded in this period.</td></tr>
+              )}
+              {people.map((r) => (
+                <tr key={r.employeeId} className="border-b border-slate-100 hover:bg-slate-50">
+                  <td className={tdCls}>
+                    <Link href={`/admin/employees/${r.employeeId}`} className="font-medium text-sky-700 hover:underline">
+                      {r.name}
+                    </Link>
+                  </td>
+                  <td className={`${tdCls} text-right tabular-nums`}>{r.repairUnits || "—"}</td>
+                  <td className={`${tdCls} text-right tabular-nums text-slate-500`}>
+                    {isNaN(r.repairMs) ? "—" : duration(r.repairMs)}
+                  </td>
+                  <td className={`${tdCls} text-right tabular-nums`}>{r.cleanUnits || "—"}</td>
+                  <td className={`${tdCls} text-right tabular-nums text-slate-500`}>
+                    {isNaN(r.cleanMs) ? "—" : duration(r.cleanMs)}
+                  </td>
+                  <td className={`${tdCls} text-right tabular-nums`}>{r.shipUnits || "—"}</td>
+                  <td className={`${tdCls} text-right tabular-nums text-slate-500`}>
+                    {isNaN(r.shipMs) ? "—" : duration(r.shipMs)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs text-slate-400">
+          A pace needs at least two machines in a row to measure between, so somebody who did one
+          machine shows a count but no pace.
+        </p>
+      </Card>
+    </div>
+  );
+}

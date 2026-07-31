@@ -6,8 +6,18 @@ import { itemsProcessed, scansInRange } from "@/lib/metrics";
 import { salesByDay } from "@/lib/pricing";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
 import DayPrice from "./DayPrice";
+import StageChart from "./StageChart";
 
 export const dynamic = "force-dynamic";
+
+/** One colour per stage, matching the dots on the dashboard tiles. */
+const STAGE_COLOR: Record<string, string> = {
+  REPAIRED: "#2a78d6",
+  CLEANED: "#1baf7a",
+  NEW: "#38bdf8",
+  FULFILLED: "#4a3aa7",
+  TRASH: "#e34948",
+};
 
 const STAGE_INFO: Record<string, { title: string }> = {
   REPAIRED: { title: "Tested" },
@@ -49,6 +59,13 @@ export default async function ProcessedPage({
     byDay.get(r.day)!.push(r);
   }
   const params = `from=${range.from}&to=${range.to}`;
+
+  // Only the stage that was clicked — the point of opening it is to see that
+  // one thing, not every stage side by side.
+  const stageBars = processed.perModel
+    .map((m) => ({ name: m.itemName, model: m.model, units: m[stage as "FULFILLED"] }))
+    .filter((r) => r.units > 0)
+    .sort((a, b) => b.units - a.units);
 
   const stageScans = scans.filter((s) => s.to_state === stage);
   const perPerson = new Map<number, { name: string; n: number }>();
@@ -152,6 +169,10 @@ export default async function ProcessedPage({
         </Card>
       )}
 
+      <Card title={`${STAGE_INFO[stage].title} — by model`}>
+        <StageChart rows={stageBars} color={STAGE_COLOR[stage] ?? "#2a78d6"} />
+      </Card>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title={`${STAGE_INFO[stage].title} per model`}>
           <table className="w-full">
@@ -207,41 +228,6 @@ export default async function ProcessedPage({
           </table>
         </Card>
       </div>
-
-      <Card title="All stages per model">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th className={thCls}>Item</th>
-                <th className={`${thCls} text-center`}>Tested</th>
-                <th className={`${thCls} text-center`}>Cleaned</th>
-                <th className={`${thCls} text-center`}>New</th>
-                <th className={`${thCls} text-center`}>Fulfilled</th>
-                <th className={`${thCls} text-center`}>Pulled</th>
-              </tr>
-            </thead>
-            <tbody>
-              {processed.perModel.length === 0 && (
-                <tr><td colSpan={6} className={tdCls}>No scans in this period.</td></tr>
-              )}
-              {processed.perModel.map((m) => (
-                <tr key={m.model} className="border-b border-slate-100">
-                  <td className={tdCls}>
-                    <div className="font-medium">{m.itemName}</div>
-                    <div className="font-mono text-xs text-slate-400">{m.model}</div>
-                  </td>
-                  <td className={`${tdCls} text-center`}>{m.REPAIRED}</td>
-                  <td className={`${tdCls} text-center`}>{m.CLEANED}</td>
-                  <td className={`${tdCls} text-center`}>{m.NEW}</td>
-                  <td className={`${tdCls} text-center`}>{m.FULFILLED}</td>
-                  <td className={`${tdCls} text-center`}>{m.TRASH}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
 
       <div className="text-right text-sm">
         <Link

@@ -86,10 +86,14 @@ export default async function DashboardPage({
   ];
 
   // The three averages, plainly named: how long each step takes on average.
+  // These open the pace page, not Items processed. Items processed answers "how
+  // many", which is a different question from the one being clicked — landing
+  // there told the reader nothing they had just asked for.
+  const pace = `/admin/pace?from=${range.from}&to=${range.to}`;
   const timeStats = [
-    { label: "Average time to repair", ms: times.repairMs, n: times.samples.repair, sub: "between each unit tested", href: drill("REPAIRED"), dot: "#2a78d6" },
-    { label: "Average time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "between each unit cleaned", href: drill("CLEANED"), dot: "#1baf7a" },
-    { label: "Average time to ship", ms: times.shipMs, n: times.samples.ship, sub: "between each shipment", href: drill("FULFILLED"), dot: "#4a3aa7" },
+    { label: "Average time to repair", ms: times.repairMs, n: times.samples.repair, sub: "between each unit tested", href: pace, dot: "#2a78d6" },
+    { label: "Average time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "between each unit cleaned", href: pace, dot: "#1baf7a" },
+    { label: "Average time to ship", ms: times.shipMs, n: times.samples.ship, sub: "between each shipment", href: pace, dot: "#4a3aa7" },
   ];
 
   return (
