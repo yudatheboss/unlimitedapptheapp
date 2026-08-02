@@ -924,3 +924,27 @@ was wrong. Now genuinely v34, covering both that index and `invoice_files`.
 
 And backticks inside a SQL template literal broke the build again — the same trap
 as the v27 work. A comment mentioning the bucket by name terminated the string.
+
+### Same day — one form, not two
+
+The upload went on its own page. The owner went looking for it in the Expenses
+section, where recording money going out already lived, and found nothing.
+
+That was a design fault, not a discoverability one: there were **two forms that
+both created expenses**, and the one carrying the document was the one nobody
+could find. Money going out now has a single home — the expense form on Finance —
+with the invoice as an optional attachment.
+
+Optional matters. Plenty of what goes out has no paperwork — petty cash, a
+reimbursement — and those still have to be loggable without inventing a document
+for them.
+
+The Invoices page keeps its job: reading what has been filed, grouped by month.
+It no longer creates anything, and `addInvoiceAction` was removed rather than
+left as a second write path waiting to drift from the first.
+
+Upload failures now say which thing went wrong — too large, wrong type, or the
+upload itself — because "something failed" on a form with a file on it leaves the
+reader guessing whether to fix the file, the amount, or simply try again. In
+every one of those cases the expense is not saved either, so a failed attachment
+never leaves a half-recorded expense behind.

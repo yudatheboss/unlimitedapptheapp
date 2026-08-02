@@ -210,6 +210,13 @@ managers cannot — the same rule Finance already follows). Removing archives th
 row and **leaves the document in place**; the expense is deliberately untouched,
 because the money was still spent.
 
+**There is one place to record money going out** — the expense form on Finance,
+with the invoice as an *optional* attachment. The first version put uploads on
+their own page, which meant two forms that both created expenses, and the one
+carrying the document was the one nobody could find. Plenty of what goes out has
+no paperwork (petty cash, a reimbursement), so the attachment must never be
+required. The Invoices page reads what has been filed; it does not create.
+
 ### sources  (shipments and returns batches)
 ```
 id              serial PK

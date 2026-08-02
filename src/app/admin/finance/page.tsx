@@ -308,7 +308,16 @@ async function ExpensesSection({
     <Card title="Expenses">
       {error && (
         <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          Description, a category, a positive amount and a date are required.
+          {/* Say which thing went wrong. "Something failed" on a form with an
+              upload on it leaves the reader guessing whether to fix the file,
+              the amount, or try again. */}
+          {error === "big"
+            ? "That file is larger than 25MB. The expense was not saved — attach a smaller file, or none."
+            : error === "type"
+              ? "An invoice must be a PDF or a photo (JPEG, PNG, HEIC). The expense was not saved."
+              : error === "upload"
+                ? "The file could not be uploaded, so the expense was not saved. Nothing was recorded — try again."
+                : "Description, a category, a positive amount and a date are required."}
         </div>
       )}
 
@@ -333,6 +342,27 @@ async function ExpensesSection({
             <input name="date" type="date" defaultValue={todayKey()} required className={inputCls} />
           </label>
           <button className={btnCls}>Add expense</button>
+          {/* Optional on purpose. Plenty of what goes out has no paperwork —
+              petty cash, a reimbursement — and those still have to be loggable
+              without inventing a document for them. */}
+          <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-5">
+            <span className="text-xs font-medium text-slate-500">
+              Invoice or receipt <span className="font-normal text-slate-400">— optional</span>
+            </span>
+            <input
+              name="file"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/heic"
+              className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
+            />
+            <span className="text-[11px] text-slate-400">
+              PDF or photo, up to 25MB. Attach one and it is filed under{" "}
+              <Link href="/admin/finance/invoices" className="text-sky-700 hover:underline">
+                Invoices
+              </Link>
+              , against this expense and its date.
+            </span>
+          </label>
         </form>
       )}
 

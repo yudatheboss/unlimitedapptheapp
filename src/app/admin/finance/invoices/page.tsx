@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
-import { money2, fmtDate, todayKey } from "@/lib/format";
+import { money2, fmtDate } from "@/lib/format";
 import { groupByMonth, listInvoices } from "@/lib/invoices";
 import { storageConfigured } from "@/lib/storage";
-import { EXPENSE_CATEGORIES } from "@/lib/types";
-import { Card, btnCls, inputCls, tdCls, thCls } from "@/components/ui";
-import { addInvoiceAction, archiveInvoiceAction } from "./actions";
+import { Card, tdCls, thCls } from "@/components/ui";
+import { archiveInvoiceAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -75,73 +74,35 @@ export default async function InvoicesPage({
         </div>
       )}
 
+      {/* No upload form here on purpose. Money going out is recorded in one
+          place — the expense form on Finance — with the invoice as an optional
+          attachment. A second form here would mean two ways to create an
+          expense, and the one carrying the document was the one nobody could
+          find. This page is for reading what has been filed. */}
       {writable && configured && (
-        <Card title="File an invoice">
-          <form
-            action={addInvoiceAction}
-            className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]"
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3">
+          <div className="text-sm text-sky-900">
+            Invoices are attached when you record the expense, so the money and the paperwork can
+            never disagree.
+          </div>
+          <Link
+            href="/admin/finance"
+            className="shrink-0 rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-800"
           >
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">What was it for?</span>
-              <input
-                name="description"
-                required
-                placeholder="FedEx — July shipping"
-                className={inputCls}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Category</span>
-              <select name="category" defaultValue="Other" className={inputCls}>
-                {EXPENSE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Amount</span>
-              <input
-                name="amount"
-                type="number"
-                step="0.01"
-                min="0.01"
-                required
-                placeholder="0.00"
-                className={inputCls}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Date on the invoice</span>
-              <input name="date" type="date" required defaultValue={todayKey()} className={inputCls} />
-            </label>
-            <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-1">
-              <span className="text-xs font-medium text-slate-500">The document</span>
-              <input
-                name="file"
-                type="file"
-                required
-                accept="application/pdf,image/jpeg,image/png,image/heic"
-                className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white"
-              />
-            </label>
-            <button type="submit" className={`${btnCls} sm:col-span-2 lg:col-span-5 lg:w-fit`}>
-              File it
-            </button>
-          </form>
-          <p className="mt-3 text-xs text-slate-400">
-            PDF or a photo, up to 25MB. The date on the invoice is what Finance uses — not the day
-            you uploaded it — so a bill filed late still lands in the month it belongs to.
-          </p>
-        </Card>
+            Add an expense →
+          </Link>
+        </div>
       )}
 
       {months.length === 0 && (
         <Card title="Nothing filed yet">
           <p className="text-sm text-slate-500">
-            No invoices have been filed. Once they are, they appear here grouped by month, with the
-            document one click away.
+            No invoices have been filed. Record an expense on{" "}
+            <Link href="/admin/finance" className="text-sky-700 hover:underline">
+              Finance
+            </Link>{" "}
+            and attach the PDF or photo — it appears here, grouped by the month the expense falls
+            in.
           </p>
         </Card>
       )}
