@@ -175,6 +175,41 @@ worked, because none of them would have announced themselves when they broke:
   selling that no model is mapped to, or when a machine carries a `condition`
   the matcher does not understand.
 
+### invoice_files  (the paperwork behind an expense)
+```
+id             serial PK
+expense_id     integer NOT NULL REFERENCES expenses(id)
+storage_path   text NOT NULL      -- path inside the private "invoices" bucket
+filename       text NOT NULL      -- what it was called when it arrived
+content_type   text
+size_bytes     integer
+uploaded_by    integer NOT NULL REFERENCES employees(id)
+uploaded_at    text NOT NULL
+archived_at    text               -- removed from the list; file still stored
+archived_by    integer REFERENCES employees(id)
+INDEX (expense_id)
+```
+**An invoice is a document *about* an expense, not a second kind of expense.**
+That is the whole design decision. Finance already subtracts `expenses` by date,
+so filing an invoice records the expense and the deduction works with no new
+arithmetic and no second set of money that could disagree with the first. Several
+files can hang off one expense (an invoice plus its receipt); an expense can have
+none.
+
+The file lives in **Supabase Storage**, not in Postgres — a PDF in a column is
+carried in every backup and every dump, and a few hundred would slow the whole
+database for nothing. Only the path is stored here.
+
+The bucket is **private**, 25MB limit, PDF and images only. Nothing is reachable
+by URL alone: `/api/invoices/[id]` checks the caller on every request and mints a
+signed link that expires in five minutes. Verified at build time — an unsigned
+public fetch returns 400, and a signed one returns the exact bytes.
+
+Admins file and remove; anyone who may see money may read (so partners can,
+managers cannot — the same rule Finance already follows). Removing archives the
+row and **leaves the document in place**; the expense is deliberately untouched,
+because the money was still spent.
+
 ### sources  (shipments and returns batches)
 ```
 id              serial PK
@@ -364,7 +399,7 @@ also run manually against production and inspected before deploying.
 | v30 | `return_requests` — the Amazon returns queue: what Amazon has told us is coming back, upserted from the Reports API |
 | v31 | `trash_reasons.employee_ids` — a reason can be aimed at named people, not just a station. Nullable, so every existing reason keeps its current audience |
 | v32 | `platform_map` — what a selling platform calls a machine we already have a model number for, plus a unique index on `(platform, external_id)` so re-importing cannot double the table. Additive only: no existing row was read or written by the migration |
-| v34 | `unit_order_link_one_claim` — a partial unique index so two machines can never claim the same order line. The matcher already avoided it in memory; the database enforces it now |
+| v34 | `unit_order_link_one_claim` — a partial unique index so two machines can never claim the same order line. The matcher already avoided it in memory; the database enforces it now. Plus `invoice_files` — the document behind an expense, with the file itself in Supabase Storage |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---

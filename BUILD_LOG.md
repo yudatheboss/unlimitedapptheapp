@@ -868,3 +868,59 @@ always on is a warning nobody reads.
 
 That staleness check is the important one. Nothing breaks when Airbyte stops —
 the numbers simply freeze, and a stale figure reads exactly like a true one.
+
+---
+
+## 2026-08-02 — Invoices: the paperwork, filed against the money
+
+### The design decision
+
+An invoice is a **document about an expense**, not a second kind of expense.
+
+The alternative — an `invoices` table carrying its own amounts and dates — would
+have created two sets of money that could disagree, and the Finance page would
+have needed new arithmetic to add them up. Instead, filing an invoice records the
+expense *and* attaches the file, so the deduction the owner asked for works the
+day it ships: Finance already subtracts `expenses` by date and did not change at
+all.
+
+### Where the files live
+
+Supabase Storage, not Postgres. A PDF in a column travels in every backup and
+every dump; a few hundred invoices would slow the whole database for nothing.
+Only the path is in the table.
+
+The bucket is private, capped at 25MB, PDFs and images only. Nothing is reachable
+by URL alone — `/api/invoices/[id]` authorises the caller on every request and
+mints a link that expires in five minutes, so a link that leaks into a chat stops
+working. Invoices carry vendor names, amounts, and sometimes bank details; they
+do not belong on a public path.
+
+Verified end to end before shipping: upload 200, **unsigned public fetch 400
+(correctly blocked)**, signed download 200 with bytes matching exactly.
+
+### Two things that had to be got right
+
+**A half-succeeded upload.** The file is uploaded first, because that is the part
+that fails slowly and for reasons outside us. If the database write then fails,
+the uploaded file is removed — otherwise it would sit in the bucket as an invoice
+nobody can see, reach, or know about.
+
+**Removing an invoice.** Archives the row and leaves the document exactly where
+it is, per the owner's standing rule that nothing is destroyed. The expense is
+deliberately *not* touched: the money was still spent, and silently removing it
+would change the Finance page behind somebody's back.
+
+### Permissions
+
+Admins file and remove. Anyone who may see money may read — partners can,
+managers cannot, which is the rule Finance already follows rather than a new one.
+
+### Two things fixed in passing
+
+`SCHEMA_VERSION` said 33 while the docs claimed a v34; the one-claim index had
+been added inside the v33 block, so a fresh install would have got it but the doc
+was wrong. Now genuinely v34, covering both that index and `invoice_files`.
+
+And backticks inside a SQL template literal broke the build again — the same trap
+as the v27 work. A comment mentioning the bucket by name terminated the string.

@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 33;
+const SCHEMA_VERSION = 34;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -137,6 +137,29 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       linked_at TEXT NOT NULL,
       /* Set when a better link replaces this one. The old row stays. */
       superseded_at TEXT`),
+    /* The paperwork behind an expense: the supplier's PDF, the receipt photo.
+       The money itself stays in `expenses` — an invoice is a *document about*
+       an expense, not a second kind of expense. Keeping one source of truth for
+       money means the Finance page already subtracts these by date, with no new
+       arithmetic to get wrong.
+       Several files can hang off one expense (an invoice plus its receipt), and
+       an expense can have none. The file lives in Supabase Storage; only its
+       path is here. */
+    t("invoice_files", `
+      __ID__,
+      expense_id INTEGER NOT NULL REFERENCES expenses(id),
+      /* Where it sits in the private invoices bucket. */
+      storage_path TEXT NOT NULL,
+      /* What it was called when it arrived, for showing and for downloading. */
+      filename TEXT NOT NULL,
+      content_type TEXT,
+      size_bytes INTEGER,
+      uploaded_by INTEGER NOT NULL REFERENCES employees(id),
+      uploaded_at TEXT NOT NULL,
+      /* Removing an invoice hides the row and leaves the document in place —
+         nothing is destroyed, so a mistaken removal is always recoverable. */
+      archived_at TEXT,
+      archived_by INTEGER REFERENCES employees(id)`),
     t("sources", `
       __ID__,
       name TEXT NOT NULL UNIQUE,
@@ -682,6 +705,8 @@ async function migrate(c: Conn) {
     `CREATE UNIQUE INDEX IF NOT EXISTS unit_order_link_one_claim
        ON unit_order_link (platform, order_item_id)
        WHERE superseded_at IS NULL AND order_item_id IS NOT NULL`,
+    // v34: the invoices for one expense, newest first, without a scan.
+    `CREATE INDEX IF NOT EXISTS invoice_files_expense ON invoice_files (expense_id)`,
   ]) {
     try {
       await c.run(ddl);

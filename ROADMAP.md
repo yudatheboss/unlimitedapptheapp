@@ -47,7 +47,14 @@ starts when we first *see* a return.
 2. **Returns queue.** Scan the box's tracking label → the machine, its order,
    its price, the reason, and the refund deadline. The refund clock runs from
    first-seen (see caveat below).
-3. **Finances from Amazon.** Price, tax, and promotion read per order line.
+3. **Shipping cost per machine — waiting on the FedEx export.** The one figure
+   Amazon cannot supply, because the labels are bought on FedEx directly. Amazon
+   does know its own postage ($79,252 of `PostageBilling`), but that only covers
+   orders labelled through Amazon — about 45%. Once the owner supplies the FedEx
+   export, shipping becomes real per machine instead of an average, and "you
+   kept" becomes actual profit rather than money after Amazon's cut.
+
+4. **Finances from Amazon.** Price, tax, and promotion read per order line.
    Refunds **negate** the original payment — a separate offsetting entry, never
    an edit to the original. A refund includes tax ($320.99 refunded on a $299.99
    sale), so ignoring that books every return as a loss.
