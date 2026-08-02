@@ -85,10 +85,14 @@ The platform fee % per channel lives in `settings` (`fee_pct_amazon`,
 `fee_pct_ebay`), set inline on Finance. Net = gross − fee − ship_avg (reporting
 math only, reads backwards; single-price models carry no platform fee).
 
-The catalog holds **117 rows**: the machines we refurbish, plus (since v32) the
-accessories and retail goods sold on Amazon — batteries, a tumbler, snacks,
-blankets, a pet fence. Those are here so both warehouses can be merged later
-without inventing a second product list. Nothing on the floor is affected: the
+The catalog holds **108 rows**, every one carrying a **manufacturer's own model
+code**. Nine invented codes were added and then removed the same day — products
+whose Amazon listings contain no model number anywhere (a tumbler, snacks,
+blankets, drone batteries, a pet fence), for which a code had to be made up.
+Made-up codes are not identifiers: they cannot be verified against anything, and
+two people inventing one for the same product will not agree. They are exported
+to `removed-invented-model-codes-*.json` and will be re-added properly once
+`GET_MERCHANT_LISTINGS_ALL_DATA` supplies real UPCs. Nothing on the floor is affected: the
 scanner reads exactly one catalog row, looked up from the serial that was
 scanned (`scan.ts`), for the item's display name and its `scrap_route`. It never
 lists the catalog and has no picker, so extra rows are invisible to every
@@ -117,7 +121,8 @@ condition and ASINs do not; a new SKU on a known ASIN therefore maps itself.
 Condition is never inferred from the SKU prefix — Amazon states it outright in
 `OrderItems.ConditionId` / `ConditionSubtypeId`.
 
-Seeded with 60 Amazon ASINs covering 84% of orders and 84% of returns. The
+Seeded with 51 Amazon ASINs (60 less the nine whose model codes were invented and
+withdrawn). The
 remaining 194 ASINs (the other 16%) are not yet mapped. eBay joins as more rows
 with `platform='ebay'`, requiring no schema change.
 

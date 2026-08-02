@@ -948,3 +948,41 @@ upload itself — because "something failed" on a form with a file on it leaves 
 reader guessing whether to fix the file, the amount, or simply try again. In
 every one of those cases the expense is not saved either, so a failed attachment
 never leaves a half-recorded expense behind.
+
+---
+
+## 2026-08-02 — Invented model codes removed
+
+Nine catalog rows were withdrawn: `DJIBATMINI5`, `DJIBATMAVIC4`, `NESPTUMB540`,
+`DRIZZMINI`, `CHEEZIT42`, `AMARAMELTS`, `UNIBABEPNK`, `UNIBABEBLU`, `PETSAFEWF`.
+
+Every one was a code **I made up**. Their Amazon listings carry no manufacturer
+model number anywhere — not in the SKU, not in the title — so filing them at all
+meant inventing an identifier. That is a bad trade: a made-up code cannot be
+verified against anything, it will not match what the next person invents for the
+same product, and it looks exactly as authoritative as `ECAM29084SB` once it is
+sitting in the table.
+
+The owner called it before it spread. The catalog now holds 108 rows, every one
+a manufacturer's own code.
+
+The other 21 rows added the same day were kept: `ECP3630`, `COM530M`, `EN560S`
+and so on are real De'Longhi, Nespresso, Braun, Dyson and Shark designations that
+happened to be missing from our catalog, not inventions.
+
+**The proper fix, which the owner is doing:** enable
+`GET_MERCHANT_LISTINGS_ALL_DATA` in Airbyte. It lists every listing with its SKU,
+ASIN and product ID — the UPC for most — which settles identity definitively for
+these nine and for every future listing, instead of anyone reading titles and
+guessing.
+
+Removed under the standing rule: exported first to
+`~/UnlimitedAppBackups/row-level-safety-copies/removed-invented-model-codes-*.json`
+with both the catalog rows and their `platform_map` links, and a note saying why.
+Done in one transaction behind a guard that would have aborted if any unit
+referenced them; none did, and none ever had. After: catalog 117 → 108,
+platform_map 60 → 51, units 1642 unchanged, scans 995 unchanged,
+unit_order_link 94 unchanged, zero orphaned map rows.
+
+The 164-return backlog worksheet was discarded unwritten for the same reason —
+roughly half of its proposed codes were guesses.
