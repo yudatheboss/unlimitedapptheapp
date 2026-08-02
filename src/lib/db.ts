@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 32;
+const SCHEMA_VERSION = 33;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -111,6 +111,32 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       /* What the platform calls it, kept for reading back what was matched. */
       external_name TEXT,
       created_at TEXT NOT NULL`),
+    /* Which order a machine was sold against.
+       A SEPARATE table on purpose. The pairing is an inference — the packer has
+       no idea which order a box is for, so a fulfilled serial claims the most
+       recent unclaimed order of its own model and grade. Storing that guess as
+       columns on `units` would make it indistinguishable from fact, and would
+       write speculation into the table the scanner reads. Here it sits beside
+       the unit instead, labelled for what it is.
+       `confidence` is the whole point: 'inferred' is our guess, 'confirmed' is
+       ground truth — a returned machine names its real order, so a return can
+       upgrade a link. Code that needs certainty reads only 'confirmed'.
+       Nothing here is ever overwritten: a correction supersedes by flipping
+       `superseded_at` on the old row and inserting a new one. */
+    t("unit_order_link", `
+      __ID__,
+      serial TEXT NOT NULL REFERENCES units(serial),
+      platform TEXT NOT NULL DEFAULT 'amazon',
+      order_id TEXT NOT NULL,
+      /* Amazon's per-line id — an order can hold several different machines. */
+      order_item_id TEXT,
+      confidence TEXT NOT NULL DEFAULT 'inferred'
+        CHECK (confidence IN ('inferred','confirmed')),
+      /* How this link was arrived at, so a wrong rule can be found later. */
+      method TEXT,
+      linked_at TEXT NOT NULL,
+      /* Set when a better link replaces this one. The old row stays. */
+      superseded_at TEXT`),
     t("sources", `
       __ID__,
       name TEXT NOT NULL UNIQUE,
@@ -640,6 +666,21 @@ async function migrate(c: Conn) {
     );
   } catch {
     // index already exists — nothing to do
+  }
+
+  // v33: one live link per serial per platform. Superseded rows are kept — the
+  // index ignores them — so a corrected pairing never destroys the guess it
+  // replaced.
+  for (const ddl of [
+    `CREATE UNIQUE INDEX IF NOT EXISTS unit_order_link_live
+       ON unit_order_link (serial, platform) WHERE superseded_at IS NULL`,
+    `CREATE INDEX IF NOT EXISTS unit_order_link_order ON unit_order_link (order_id)`,
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // index already exists — nothing to do
+    }
   }
 
   // v28: a client sale records which shelf it came off, so selling broken

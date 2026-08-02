@@ -218,8 +218,16 @@ Snapshot (grows daily — check the DB for live figures):
                                 Amazon mints a SKU per condition (ULN=Mint,
                                 UVG=Very Good) and keeps duplicate listings.
                                 eBay joins as platform='ebay', no schema change.
+    unit_order_link 82 live   which Amazon order each machine was sold against.
+                     12 superseded (kept -- corrections never destroy the guess).
+                     'inferred' = matched on model+grade within 21 days;
+                     'confirmed' = a return named the real order.
+                     units is NEVER written to by this.
     amazon schema  Airbyte      14,421 orders (from Aug 2024), 14,450 order lines,
                                 1,562 returns. Read-only; nothing writes to it.
+                                Syncs every 6 hours. The financial ledger LAGS
+                                orders (posts at settlement) -- a sale from today
+                                legitimately shows no net yet.
                                 Settlement report syncs 0 rows -- unresolved.
     employees       8           admin "Yehuda67" · manager "Jason" · workers
                                 cleaners: brenda, Iris, Magaly(+fulfiller)

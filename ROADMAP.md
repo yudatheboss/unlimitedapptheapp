@@ -34,13 +34,16 @@ missing products were added to the catalog. Amazon's own data now lands in the
 knows the sale it came from, and every dollar is Amazon's own figure rather than
 ours.
 
+**Done since:** `unit_order_link` (v33) — 82 of 176 fulfilments now carry the
+Amazon order they were sold against, in a table beside `units` rather than on it.
+Airbyte moved to a 6-hour sync (was 24h), which matters because the refund clock
+starts when we first *see* a return.
+
 **Next, in order:**
 
-1. **Join fulfilments to orders.** A fulfilled unit gets `order_id` + tracking.
-   Where two identical machines shipped against two orders, either pairing is
-   correct — same model, same condition, so the assignment is arbitrary *and
-   that is fine*. Oldest-fulfilment-to-oldest-order is the rule; only the
-   **counts** must reconcile, never the individual pairing. Schema change.
+1. ~~**Join fulfilments to orders.**~~ **DONE** — `unit_order_link`, additive,
+   `units` untouched. 82 links; the other 94 fulfilments have no Amazon order to
+   claim (eBay / New York) and correctly carry no row.
 2. **Returns queue.** Scan the box's tracking label → the machine, its order,
    its price, the reason, and the refund deadline. The refund clock runs from
    first-seen (see caveat below).

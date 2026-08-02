@@ -121,6 +121,45 @@ Seeded with 60 Amazon ASINs covering 84% of orders and 84% of returns. The
 remaining 194 ASINs (the other 16%) are not yet mapped. eBay joins as more rows
 with `platform='ebay'`, requiring no schema change.
 
+### unit_order_link  (which order a machine was sold against)
+```
+id             serial PK
+serial         text NOT NULL REFERENCES units(serial)
+platform       text NOT NULL DEFAULT 'amazon'
+order_id       text NOT NULL          -- AmazonOrderId
+order_item_id  text                   -- one order can hold several machines
+confidence     text NOT NULL DEFAULT 'inferred'  -- inferred | confirmed
+method         text                   -- how the link was arrived at
+linked_at      text NOT NULL
+superseded_at  text                   -- set when a better link replaces this one
+UNIQUE (serial, platform) WHERE superseded_at IS NULL
+```
+**A separate table on purpose, and `units` is never written to.** The packer
+scans a serial and nothing else — he has no idea which order a box is for — so
+the pairing is *inferred* afterwards: a fulfilled serial claims the most recent
+unclaimed Amazon order of its own model and grade, placed within 21 days before
+it shipped. Storing that guess as columns on `units` would make it
+indistinguishable from fact and would write speculation into the table the
+scanner reads.
+
+The guess is cheap because it is nearly free to get wrong: within one model and
+grade, net proceeds vary by about **1–4%** on the machines we refurbish
+(`ECP3420` ±1.1%, `ECAM29043SB` ±2.7%), so which of two identical machines
+claims which of two identical orders costs a couple of dollars.
+
+`confidence` is the point. `inferred` is our guess; `confirmed` is ground truth —
+a returned machine's RMA names its real order, so a return upgrades the link
+(`confirmFromReturn`). Nothing is ever overwritten: a correction sets
+`superseded_at` on the old row and inserts a new one, so the guess stays
+readable beside what replaced it.
+
+The matcher compares **full timestamps**, not dates. Comparing dates let a
+machine that shipped at 9am claim an order placed at 6pm the same day; 12 of the
+first 81 links were wrong that way, and were superseded rather than deleted.
+
+A serial with no matching order gets **no row at all** rather than a false link —
+that is almost always an eBay sale, awaiting the eBay API.
+
 ### sources  (shipments and returns batches)
 ```
 id              serial PK
@@ -310,6 +349,7 @@ also run manually against production and inspected before deploying.
 | v30 | `return_requests` — the Amazon returns queue: what Amazon has told us is coming back, upserted from the Reports API |
 | v31 | `trash_reasons.employee_ids` — a reason can be aimed at named people, not just a station. Nullable, so every existing reason keeps its current audience |
 | v32 | `platform_map` — what a selling platform calls a machine we already have a model number for, plus a unique index on `(platform, external_id)` so re-importing cannot double the table. Additive only: no existing row was read or written by the migration |
+| v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---
 

@@ -714,3 +714,63 @@ against the correct file: clean.*
 The scanner. It reads exactly one catalog row — looked up from the serial that
 was scanned — for a display name and `scrap_route`. It has no catalog list and
 no picker, so 30 extra rows are invisible to every station.
+
+---
+
+## 2026-08-02 — `unit_order_link`: which order a machine was sold against
+
+### The shape, before the content
+
+The owner set a standing rule this session: **new knowledge is added beside
+existing data, never written over it.** This table is the first thing built
+under it, and the rule changed the design.
+
+The obvious implementation was three columns on `units` — `order_id`,
+`order_item_id`, `sold_net`. That was rejected. The pairing is an *inference*,
+and columns on `units` would make it indistinguishable from fact to every future
+query, while writing speculation into the table the scanner reads. A separate
+table keeps `units` untouched, marks the guess as a guess, and lets a correction
+supersede without destroying what it corrected.
+
+### The rule
+
+A fulfilled serial claims the most recent **unclaimed** Amazon order of its own
+model and grade, placed within 21 days before it shipped. Oldest fulfilment gets
+first refusal. No match → no row.
+
+This is only defensible because being wrong is cheap. Within one model and
+grade, net proceeds vary by **1–4%** on the machines we refurbish — measured, not
+assumed: `ECP3420` ±1.1%, `EN85B` ±1.9%, `ECAM29043SB` ±2.7%, `M16307` ±3.5%. Two
+identical machines against two identical orders can be paired either way for a
+couple of dollars on a $370 machine. The wide ones (`AERO3` ±17%) are
+multi-quantity orders, which is why net is taken per unit.
+
+It is also self-correcting: a returned machine's RMA names its true order, so
+`confirmFromReturn` supersedes the guess with a `confirmed` link.
+
+### Result
+
+82 live links of 176 fulfilments. The other 94 have no Amazon order to claim —
+eBay, or New York. That is recorded as *no row*, never as a false link.
+
+### Two problems the verification caught
+
+**12 links claimed an order placed after the machine shipped.** The matcher
+compared dates, so a machine that shipped at 9am could claim an order placed at
+6pm the same day. Fixed to compare full timestamps; the 12 were **superseded and
+kept**, not deleted, and 13 re-linked correctly.
+
+**Only 32 of the linked orders carried money.** Not a fault: Amazon's financial
+ledger lags the orders, posting at settlement. April is 311/331 lines, July
+798/1558, August 0/81. Recent sales legitimately show no net yet and fill in on
+their own — worth knowing before someone reads a fresh sale as broken.
+
+### Verified
+
+Full backup first. Everything in one transaction. After: `units` **1642 rows, 0
+modified, 0 missing**; `scans` unchanged at 995; 0 links to a non-existent
+serial; 0 links to a machine that was never fulfilled; 0 orders claimed twice; 0
+serials with two live links; 0 orders placed after their machine shipped.
+Typecheck clean.
+
+`units` was never written to — not by the migration and not by the matcher.
