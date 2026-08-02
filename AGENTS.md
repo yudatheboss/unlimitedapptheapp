@@ -4,6 +4,27 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+# Data is added, never replaced
+
+When something new is learned about a record that already exists — which order a
+serial was sold against, what it really sold for, that an earlier inference was
+wrong — that knowledge is **added alongside** the existing data. It never
+overwrites it.
+
+An overwrite destroys the only copy of what was true before. A row beside it
+keeps both, and lets a correction be compared against the original instead of
+silently replacing it.
+
+- Prefer a **new table** that links to the existing row over new columns on it.
+  The serial-to-order pairing lives in `unit_order_link`, not on `units` — which
+  also keeps the scanner's own table untouched.
+- Carry a **confidence marker** when the data is inferred (`inferred` vs
+  `confirmed`) so code can choose to trust only what is certain.
+- A correction **supersedes**; it does not overwrite. A return that proves a
+  pairing wrong upgrades the link, and the guess stays visible.
+- Retiring anything means **exporting it to a named file first**, never dropping
+  it.
+
 # Never change scanner or data logic without explicit permission
 
 This app runs a live warehouse. The scanner is its operational heart: if it
