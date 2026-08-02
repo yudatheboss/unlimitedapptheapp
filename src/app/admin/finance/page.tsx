@@ -80,20 +80,12 @@ export default async function FinancePage({
           fee percentage, an average shipping cost. Amazon&apos;s real figures now live on their own
           page.
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Link
-            href="/admin/finance/invoices"
-            className="rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-sm font-semibold text-sky-800 hover:bg-sky-100"
-          >
-            Invoices
-          </Link>
-          <Link
-            href={`/admin/finance/amazon?from=${range.from}&to=${range.to}`}
-            className="rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-800"
-          >
-            What Amazon actually paid →
-          </Link>
-        </div>
+        <Link
+          href={`/admin/finance/amazon?from=${range.from}&to=${range.to}`}
+          className="shrink-0 rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-800"
+        >
+          What Amazon actually paid →
+        </Link>
       </div>
 
       {/* ===================== HERO: chart + ledger side by side ========= */}
