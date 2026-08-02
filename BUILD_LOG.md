@@ -829,3 +829,42 @@ Amazon's cut, not final profit.
 **35 of the 82 linked machines show money so far.** Amazon posts at settlement,
 days after the sale; the rest fill in on their own. The page states this rather
 than showing a blank that reads as an error.
+
+---
+
+## 2026-08-02 — Making it hold up under data it has not seen yet
+
+The owner asked the right question before we built anything else on top: what
+happens when new orders arrive, and what breaks because nobody planned for it?
+Auditing rather than reassuring turned up four things, three of them silent.
+
+**Two machines could have claimed the same order.** The unique index was on
+`(serial, platform)` — one link per machine — but nothing stopped two machines
+pointing at one order line, which would have counted that revenue twice. The
+matcher avoids it in memory, so it had never happened; a future change would not
+have been so careful. `unit_order_link_one_claim` makes the database refuse it.
+Checked for existing duplicates first: none.
+
+**The matcher was loading every order ever.** 11,269 rows on every run after two
+years, and climbing for the life of the business. But a machine can only claim an
+order at most 21 days older than its own shipment, so anything before the oldest
+*unlinked* fulfilment can never match. Bounded to that: **1,029 rows**, and it
+stays flat no matter how long we trade.
+
+**115 Amazon listings are selling that map to no model** — 881 order lines in the
+last 60 days. Machines of those models can never link, and nothing anywhere said
+so. As Amazon adds listings this would have quietly widened forever.
+
+**A third `condition` value would silently link nothing.** The matcher buckets on
+`NEW` and `REFURBISHED`. There is no third value today, and if one appears the
+banner names it.
+
+The first two are fixed outright. The last two cannot be fixed in code — they are
+judgement calls for a person — so they are surfaced instead: `data-health.ts`
+feeds a red banner on the money page whenever the sync has been quiet for more
+than 14 hours (two missed 6-hourly runs), listings are unmapped, or a condition
+is unrecognised. Silent when everything is healthy, because a warning that is
+always on is a warning nobody reads.
+
+That staleness check is the important one. Nothing breaks when Airbyte stops —
+the numbers simply freeze, and a stale figure reads exactly like a true one.

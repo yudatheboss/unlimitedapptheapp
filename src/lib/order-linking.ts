@@ -81,7 +81,19 @@ export async function linkFulfilments(): Promise<LinkOutcome> {
     ).map((r) => r.serial)
   );
 
-  // Every Amazon order line we could resolve to one of our models.
+  // Only orders that could still be claimed. A machine can claim an order at
+  // most CLAIM_WINDOW_DAYS older than its own shipment, so anything older than
+  // the oldest unlinked fulfilment can never match. Without this the query grows
+  // forever — two years in it already loads 11,269 rows on every run, and it
+  // would keep climbing for the life of the business.
+  const unlinkedOldest = shipped.find((u) => !linkedSerials.has(u.serial))?.shipped_on;
+  if (!unlinkedOldest) {
+    return { linked: 0, unmatched: 0, alreadyLinked: shipped.length };
+  }
+  const earliest = new Date(
+    new Date(unlinkedOldest).getTime() - CLAIM_WINDOW_DAYS * 86_400_000
+  ).toISOString();
+
   const orders = await conn.all<Candidate>(
     `SELECT i."AmazonOrderId" AS order_id,
             i."OrderItemId"   AS order_item_id,
@@ -93,7 +105,9 @@ export async function linkFulfilments(): Promise<LinkOutcome> {
          ON pm.external_id = i."ASIN" AND pm.platform = 'amazon'
        JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
       WHERE o."OrderStatus" <> 'Canceled'
-      ORDER BY o."PurchaseDate"`
+        AND o."PurchaseDate" >= ?
+      ORDER BY o."PurchaseDate"`,
+    [earliest]
   );
 
   // Bucket by model+grade so each serial only looks at what it could be.

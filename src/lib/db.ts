@@ -675,6 +675,13 @@ async function migrate(c: Conn) {
     `CREATE UNIQUE INDEX IF NOT EXISTS unit_order_link_live
        ON unit_order_link (serial, platform) WHERE superseded_at IS NULL`,
     `CREATE INDEX IF NOT EXISTS unit_order_link_order ON unit_order_link (order_id)`,
+    /* One machine per order line. The matcher already avoids double-claiming in
+       memory, but nothing stopped a future bug from selling the same order
+       twice — two machines against one order would quietly double the revenue.
+       The database refuses it now. */
+    `CREATE UNIQUE INDEX IF NOT EXISTS unit_order_link_one_claim
+       ON unit_order_link (platform, order_item_id)
+       WHERE superseded_at IS NULL AND order_item_id IS NOT NULL`,
   ]) {
     try {
       await c.run(ddl);

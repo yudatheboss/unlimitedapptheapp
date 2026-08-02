@@ -160,6 +160,21 @@ first 81 links were wrong that way, and were superseded rather than deleted.
 A serial with no matching order gets **no row at all** rather than a false link —
 that is almost always an eBay sale, awaiting the eBay API.
 
+**Holding up under new data.** Three things were added once the first version
+worked, because none of them would have announced themselves when they broke:
+
+- `unit_order_link_one_claim` — two machines can never claim the same order line.
+  The matcher avoided it in memory; a future bug would have doubled revenue
+  silently. The database refuses it now.
+- The matcher only loads orders that could **still** be claimed — no earlier than
+  21 days before the oldest unlinked fulfilment. It was loading 11,269 rows on
+  every run after two years and climbing; bounded, that is 1,029 and stays flat.
+- `src/lib/data-health.ts` + `DataHealthBanner` — a stale figure looks exactly
+  like a true one, so the money page says out loud when the sync has stopped
+  (over 14 hours, i.e. two missed 6-hourly runs), when Amazon listings are
+  selling that no model is mapped to, or when a machine carries a `condition`
+  the matcher does not understand.
+
 ### sources  (shipments and returns batches)
 ```
 id              serial PK
@@ -349,6 +364,7 @@ also run manually against production and inspected before deploying.
 | v30 | `return_requests` — the Amazon returns queue: what Amazon has told us is coming back, upserted from the Reports API |
 | v31 | `trash_reasons.employee_ids` — a reason can be aimed at named people, not just a station. Nullable, so every existing reason keeps its current audience |
 | v32 | `platform_map` — what a selling platform calls a machine we already have a model number for, plus a unique index on `(platform, external_id)` so re-importing cannot double the table. Additive only: no existing row was read or written by the migration |
+| v34 | `unit_order_link_one_claim` — a partial unique index so two machines can never claim the same order line. The matcher already avoided it in memory; the database enforces it now |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---

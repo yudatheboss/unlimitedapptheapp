@@ -2,7 +2,9 @@ import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
 import { money2, resolveRange } from "@/lib/format";
 import { moneySummary, soldMachines } from "@/lib/amazon-money";
+import { dataHealth } from "@/lib/data-health";
 import { Card, tdCls, thCls } from "@/components/ui";
+import { DataHealthBanner } from "@/components/DataHealthBanner";
 import { DateRangePicker } from "@/components/DateRangePicker";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +31,9 @@ export default async function AmazonFinancePage({
 
   const rows = await soldMachines(range.start, range.end);
   const total = await moneySummary(range.start, range.end);
+  // Everything on this page rests on data Airbyte pushes in. If that stops, no
+  // page breaks — the numbers just quietly stop being true. Say so here.
+  const health = await dataHealth();
 
   const awaitingLedger = total.linked - total.withMoney;
 
@@ -47,6 +52,8 @@ export default async function AmazonFinancePage({
         </div>
         <DateRangePicker range={range} basePath="/admin/finance/amazon" />
       </div>
+
+      <DataHealthBanner health={health} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
