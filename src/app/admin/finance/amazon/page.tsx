@@ -27,7 +27,13 @@ export default async function AmazonFinancePage({
 }) {
   await requireFinanceView();
   const sp = await searchParams;
-  const range = resolveRange(sp);
+  // Every other page opens on today, which is right for the floor — "how are we
+  // doing right now". It is wrong here. Amazon posts its figures at settlement,
+  // a median of 11.7 days after the sale, so "today" on this page is empty
+  // whether or not anything sold, and reads as a broken page rather than as a
+  // date range. Opening on the last 30 days shows money that has actually
+  // settled. An explicit range in the URL still wins.
+  const range = resolveRange(sp.p || sp.from || sp.to ? sp : { p: "30d" });
 
   const rows = await soldMachines(range.start, range.end);
   const total = await moneySummary(range.start, range.end);
@@ -54,6 +60,16 @@ export default async function AmazonFinancePage({
       </div>
 
       <DataHealthBanner health={health} />
+
+      {/* Four tiles reading $0.00 look like a broken page, not an empty date
+          range. Say which it is. */}
+      {total.shipped === 0 && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          <span className="font-semibold">Nothing shipped in this period.</span> The figures below
+          are zero because no machines went out between these dates — not because anything is
+          wrong. Widen the range to see settled sales.
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
