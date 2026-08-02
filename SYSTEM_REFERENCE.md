@@ -85,6 +85,42 @@ The platform fee % per channel lives in `settings` (`fee_pct_amazon`,
 `fee_pct_ebay`), set inline on Finance. Net = gross − fee − ship_avg (reporting
 math only, reads backwards; single-price models carry no platform fee).
 
+The catalog holds **117 rows**: the machines we refurbish, plus (since v32) the
+accessories and retail goods sold on Amazon — batteries, a tumbler, snacks,
+blankets, a pet fence. Those are here so both warehouses can be merged later
+without inventing a second product list. Nothing on the floor is affected: the
+scanner reads exactly one catalog row, looked up from the serial that was
+scanned (`scan.ts`), for the item's display name and its `scrap_route`. It never
+lists the catalog and has no picker, so extra rows are invisible to every
+station. The full list *is* rendered on Intake, Catalog, and the client-move
+form — all admin pages.
+
+### platform_map  (what a platform calls our machines)
+```
+id              serial PK
+platform        text NOT NULL DEFAULT 'amazon'   -- amazon | ebay | …
+external_id     text NOT NULL                    -- Amazon ASIN, eBay item number
+model_number    text REFERENCES catalog(model_number)
+external_name   text                             -- the platform's own title
+created_at      text NOT NULL
+UNIQUE (platform, external_id)
+```
+The translation layer between a selling platform and our model numbers. **Our
+model numbers stay the truth**; a platform is a translation into them, never the
+other way round. Amazon mints a new SKU per listing *and* per condition
+(`ULN-` = Used Like New → Mint, `UVG-` = Used Very Good), and keeps duplicate
+listings for one machine — the two TrueBrew models have two ASINs each, whose
+prices agree to within a few dollars. So **many rows point at one model, by
+design**. Keyed on the listing (ASIN), not the SKU, because SKUs multiply per
+condition and ASINs do not; a new SKU on a known ASIN therefore maps itself.
+
+Condition is never inferred from the SKU prefix — Amazon states it outright in
+`OrderItems.ConditionId` / `ConditionSubtypeId`.
+
+Seeded with 60 Amazon ASINs covering 84% of orders and 84% of returns. The
+remaining 194 ASINs (the other 16%) are not yet mapped. eBay joins as more rows
+with `platform='ebay'`, requiring no schema change.
+
 ### sources  (shipments and returns batches)
 ```
 id              serial PK
@@ -273,6 +309,7 @@ also run manually against production and inspected before deploying.
 | v29 | `employees_role_check` and `sources_kind_check` rewritten as `DROP … IF EXISTS` + a separately-guarded `ADD`. The old two-pair form destroyed the role constraint on Postgres and could never restore it — production was found with no role CHECK at all |
 | v30 | `return_requests` — the Amazon returns queue: what Amazon has told us is coming back, upserted from the Reports API |
 | v31 | `trash_reasons.employee_ids` — a reason can be aimed at named people, not just a station. Nullable, so every existing reason keeps its current audience |
+| v32 | `platform_map` — what a selling platform calls a machine we already have a model number for, plus a unique index on `(platform, external_id)` so re-importing cannot double the table. Additive only: no existing row was read or written by the migration |
 
 ---
 

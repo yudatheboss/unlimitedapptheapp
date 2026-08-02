@@ -22,6 +22,49 @@ read `HANDOFF.md` for the system as it exists, and this for where it's going.
 
 ---
 
+## P0.5 — Amazon is mapped, but not yet joined  `IN PROGRESS`
+
+**Done (2026-08-02).** `platform_map` translates Amazon's ASINs into our model
+numbers — 60 listings covering **84% of orders and 84% of returns** — and 30
+missing products were added to the catalog. Amazon's own data now lands in the
+`amazon` schema via Airbyte: 14,421 orders back to Aug 2024, 1,562 returns.
+
+**The vision:** move from a *blind* system that ships boxes into the dark, to a
+**mapped** one where every fulfilment carries its order number, every return
+knows the sale it came from, and every dollar is Amazon's own figure rather than
+ours.
+
+**Next, in order:**
+
+1. **Join fulfilments to orders.** A fulfilled unit gets `order_id` + tracking.
+   Where two identical machines shipped against two orders, either pairing is
+   correct — same model, same condition, so the assignment is arbitrary *and
+   that is fine*. Oldest-fulfilment-to-oldest-order is the rule; only the
+   **counts** must reconcile, never the individual pairing. Schema change.
+2. **Returns queue.** Scan the box's tracking label → the machine, its order,
+   its price, the reason, and the refund deadline. The refund clock runs from
+   first-seen (see caveat below).
+3. **Finances from Amazon.** Price, tax, and promotion read per order line.
+   Refunds **negate** the original payment — a separate offsetting entry, never
+   an edit to the original. A refund includes tax ($320.99 refunded on a $299.99
+   sale), so ignoring that books every return as a loss.
+4. **Retire our pricing math.** Day-price inheritance and the fee/net
+   calculations go once Amazon's numbers are proven side by side. Not before.
+5. **eBay**, into the same `platform_map`. No schema change needed.
+
+**Known caveats:**
+
+- Amazon's four date columns on the returns report arrive **NULL** — Airbyte's
+  Postgres destination cannot serialise `DD-MMM-YYYY` and nulls them, and Airbyte
+  Cloud offers no field-type override for a pre-built connector. The clock
+  therefore runs off `_airbyte_extracted_at` (first seen), accurate to within the
+  24-hour sync. Historical rows have no usable return date.
+- **The settlement report syncs 0 rows.** Blocks the finance pillar.
+- 194 ASINs (16%) are unmapped; 38 of our 87 models sell on eBay, not Amazon, so
+  ~145 units will correctly show no Amazon order.
+
+---
+
 ## P0 — Returns (the single most expensive gap)
 
 **Why it's first:** 20–30% of shipped product comes back, every day — thousands

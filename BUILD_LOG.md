@@ -638,3 +638,79 @@ The full scanner matrix was re-run after every change: 24 scan cases across
 every station × state × condition, plus 10 assertions that a *rejected* scan
 leaves its unit untouched. All green, identical to before the sweep — the state
 machine behaves exactly as it did.
+
+---
+
+## 2026-08-02 — Amazon becomes legible: `platform_map`, and 30 products added
+
+### Why
+
+The warehouse had been shipping blind. Amazon knew the order number, the
+tracking number, the real sale price and the refund on every machine that went
+out; none of it could reach the software, because Amazon calls a machine
+`UVG-CAM51025MB` and we call it `CAM51025MB`. Nothing connected the two.
+
+Airbyte now lands six Amazon streams in the `amazon` schema — 14,421 orders back
+to Aug 2024, 14,450 order lines, 1,562 returns. This change makes them
+addressable.
+
+### What the data actually said
+
+**Amazon has more SKUs than we have models** — 407 SKUs, 254 ASINs, against 87
+models. Not relist noise: they are *condition grades* (`ULN-` = Used Like New,
+`UVG-` = Used Very Good) plus genuine duplicate listings. So the map is keyed on
+the **ASIN**, not the SKU: SKUs multiply per condition, ASINs do not, and a new
+SKU on a known ASIN maps itself. eBay will plug into the same table.
+
+**Condition comes from Amazon, never from the prefix.** `ConditionId` /
+`ConditionSubtypeId` state it outright. The prefixes happen to agree — `ULN`→
+Mint, `UVG`→Very Good — but a field that cannot drift beats a string we parse.
+
+**Price belongs to the order line, not the SKU.** One SKU showed **106 distinct
+prices** ($24.95–$269.70). This retires the day-price inheritance model: prices
+will be *read* from `OrderItems.ItemPrice`, never assigned. Not done yet.
+
+**New vs Used is the real price cliff**, holding the machine fixed: TrueBrew
+$521 new → $336 mint → $299 very good. Mint→Very Good is ~10%, so collapsing
+them into one "refurbished" grade loses almost nothing. Comparing *across*
+products is a trap — "New" looks cheaper than "Used" overall only because the
+retail goods are all new.
+
+**Four TrueBrew listings are two machines.** `CAM51025MB` (no carafe, ~$300) and
+`CAM51035MB` (40oz carafe, ~$375), each listed twice. The duplicate listings'
+prices agree to within a few dollars, which is what confirms the mapping is
+right. Many ASINs per model is the point of the table, not a fault in it.
+
+**38 of 87 models have no Amazon match at all** — they sell on eBay. This is why
+the models had to stay the source of truth: built on Amazon identifiers, those
+machines (145 units on the shelf) would have had no identity.
+
+### What was written
+
+- `platform_map`, new table, 60 Amazon ASINs → our models. Owner reviewed and
+  corrected every row; his seven corrections were applied verbatim.
+- 30 new `catalog` rows: 21 machines we actively sell but never had (`ECP3630`
+  at 661 orders — our highest-volume machine — was simply absent), and 9
+  accessories/retail goods, held so the two warehouses can be merged later.
+
+Coverage: 84% of orders, 84% of returns. The tail (194 ASINs) is not mapped.
+
+### Verified
+
+Catalog backed up first (87 rows) to `~/UnlimitedAppBackups/` and the scratchpad.
+Everything ran in one transaction, inserts only.
+
+After: **0 original rows modified, 0 missing**, 30 added, `scrap_route` intact on
+18 models, all 1,642 units still resolving to a catalog row, 0 map rows pointing
+at a non-existent model. Typecheck clean. `scan.ts` untouched — the diff is
+`db.ts` alone.
+
+*A first verification pass reported a changed row and a missing one. It had
+picked up a July backup whose name sorts after the timestamped one. Re-run
+against the correct file: clean.*
+
+### Not changed, deliberately
+
+The scanner. It reads exactly one catalog row — looked up from the serial that
+was scanned — for a display name and `scrap_route`. It has no catalog list and
+no picker, so 30 extra rows are invisible to every station.

@@ -206,9 +206,21 @@ double-flashes to recalibrate to the gaps.
 
 Snapshot (grows daily — check the DB for live figures):
 
-    catalog       ~82 models   (channel prices Amazon/eBay/Single; per-day timeline)
+    catalog       117 products (channel prices Amazon/eBay/Single; per-day timeline)
+                                87 machines we refurbish + 30 added 2026-08-02:
+                                21 machines we sell but never had (ECP3630 is our
+                                highest-volume machine, 661 orders) and 9
+                                accessories/goods held for the warehouse merge.
                                 18 carry a scrap route: 12 Magnifica -> Sell broken,
                                 6 Specialista/Maestro -> Warranty
+    platform_map   60 listings  Amazon ASIN -> our model. 84% of orders and 84%
+                                of returns. Many ASINs per model is by design:
+                                Amazon mints a SKU per condition (ULN=Mint,
+                                UVG=Very Good) and keeps duplicate listings.
+                                eBay joins as platform='ebay', no schema change.
+    amazon schema  Airbyte      14,421 orders (from Aug 2024), 14,450 order lines,
+                                1,562 returns. Read-only; nothing writes to it.
+                                Settlement report syncs 0 rows -- unresolved.
     employees       8           admin "Yehuda67" · manager "Jason" · workers
                                 cleaners: brenda, Iris, Magaly(+fulfiller)
                                 testers:  Domingo, jancinto

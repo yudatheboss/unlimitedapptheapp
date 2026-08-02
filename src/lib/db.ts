@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 31;
+const SCHEMA_VERSION = 32;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -95,6 +95,22 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          'warranty' = attempt a warranty claim. */
       scrap_route TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0`),
+    /* What a selling platform calls a machine we already have a model number
+       for. Amazon invents a new SKU for every listing and every condition, and
+       keeps duplicate listings for the same machine, so several rows here point
+       at one model — that is the point of the table, not a fault in it.
+       Our model numbers stay the truth; a platform is a translation into them.
+       eBay joins later as more rows with platform='ebay', changing nothing. */
+    t("platform_map", `
+      __ID__,
+      platform TEXT NOT NULL DEFAULT 'amazon',
+      /* Amazon's ASIN, eBay's item number — whatever identifies the LISTING.
+         Deliberately not the SKU: SKUs multiply per condition, this does not. */
+      external_id TEXT NOT NULL,
+      model_number TEXT REFERENCES catalog(model_number),
+      /* What the platform calls it, kept for reading back what was matched. */
+      external_name TEXT,
+      created_at TEXT NOT NULL`),
     t("sources", `
       __ID__,
       name TEXT NOT NULL UNIQUE,
@@ -613,6 +629,17 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE trash_reasons ADD COLUMN employee_ids TEXT");
   } catch {
     // column already exists — nothing to do
+  }
+
+  // v32: platform_map — one unique listing per platform, so re-running the
+  // import cannot quietly double the table. Created by TABLES above; this only
+  // adds the constraint that makes the import idempotent.
+  try {
+    await c.run(
+      "CREATE UNIQUE INDEX IF NOT EXISTS platform_map_unique ON platform_map (platform, external_id)"
+    );
+  } catch {
+    // index already exists — nothing to do
   }
 
   // v28: a client sale records which shelf it came off, so selling broken
