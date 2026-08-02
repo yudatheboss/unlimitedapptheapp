@@ -774,3 +774,58 @@ serials with two live links; 0 orders placed after their machine shipped.
 Typecheck clean.
 
 `units` was never written to — not by the migration and not by the matcher.
+
+---
+
+## 2026-08-02 — Amazon's money on screen, and the sales-tax trap
+
+### What was added
+
+`/admin/finance/amazon` — every machine we shipped, the Amazon order it sold
+against, what it sold for, Amazon's real commission, and what was actually kept.
+Read from `ListFinancialEvents`, Amazon's own ledger. No percentages, no
+averages, nothing typed by hand.
+
+The existing Finance page is untouched and now says plainly at the top that its
+figures are our estimates, with a link across. It stays as the only independent
+check on the new numbers until eBay is connected.
+
+### The sales-tax trap
+
+The first version overstated every machine. Amazon's ledger records sales tax
+twice — once as a `Tax` charge and again as a negative
+`MarketplaceFacilitatorTax` withholding — because Amazon collects it from the
+buyer and remits it itself. It was never our money.
+
+Counting the charge without the withholding inflated net by the buyer's sales
+tax: about $18 on a $299 machine, and $138,246.79 across the whole ledger
+(against $138,328.07 withheld — the two cancel to within $82). `net` now includes
+both, so a $299 machine with a $44.85 commission reads $254.15 rather than
+$272.09. Verified: zero rows where net exceeds the sale price.
+
+Net is also divided by `QuantityShipped`, so an order for two machines does not
+credit both to one serial.
+
+### Linking now runs on its own
+
+`linkFulfilments` is called from `/api/amazon/sync`, which already runs daily on
+Vercel Cron. It runs **before** the SP-API check and regardless of its outcome,
+because linking reads the `amazon` schema Airbyte fills, not the SP-API — so it
+works whether or not our own Amazon credentials are configured. A linking failure
+is caught and reported without stopping the returns pull.
+
+Airbyte itself moved to a 6-hour sync. Vercel Hobby allows one cron run a day,
+which is why linking piggybacks on the existing route rather than adding one.
+
+### What the page will not do
+
+**Shipping is absent**, and the page says so. Labels are bought on FedEx
+directly, so Amazon does not know what shipping cost — "you kept" is money after
+Amazon's cut, not final profit.
+
+**A machine with no link stays blank.** 94 of 176 have no Amazon order to claim
+(eBay, or New York). They are never given an Amazon price that was not theirs.
+
+**35 of the 82 linked machines show money so far.** Amazon posts at settlement,
+days after the sale; the rest fill in on their own. The page states this rather
+than showing a blank that reads as an error.

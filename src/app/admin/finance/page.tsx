@@ -70,6 +70,24 @@ export default async function FinancePage({
         <DateRangePicker range={range} basePath="/admin/finance" extra={cat ? { cat } : {}} />
       </div>
 
+      {/* Every figure on this page is ours: a price somebody typed, a fee
+          percentage, an average shipping cost. Amazon's real numbers now exist
+          alongside them, and this page stays only as the check on those. Said
+          plainly rather than left for someone to discover. */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3">
+        <div className="text-sm text-sky-900">
+          <span className="font-semibold">These are our own estimates.</span> Prices set by hand, a
+          fee percentage, an average shipping cost. Amazon&apos;s real figures now live on their own
+          page.
+        </div>
+        <Link
+          href={`/admin/finance/amazon?from=${range.from}&to=${range.to}`}
+          className="shrink-0 rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-800"
+        >
+          What Amazon actually paid →
+        </Link>
+      </div>
+
       {/* ===================== HERO: chart + ledger side by side ========= */}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={`Profit — ${range.label.toLowerCase()}`} className="lg:col-span-2">

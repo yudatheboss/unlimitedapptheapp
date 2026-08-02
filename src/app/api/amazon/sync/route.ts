@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { amazonConfigured } from "@/lib/amazon";
 import { syncAmazonReturns } from "@/lib/returns-sync";
+import { linkFulfilments } from "@/lib/order-linking";
 
 export const dynamic = "force-dynamic";
 /** The report can take a couple of minutes to build; don't get cut off mid-poll. */
@@ -26,16 +27,33 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // Linking runs first and always. It reads the `amazon` schema that Airbyte
+  // fills, not the SP-API, so it works whether or not our own Amazon
+  // credentials are configured. Purely additive: it only ever inserts links for
+  // machines that have none, and never touches `units`.
+  let linking: Awaited<ReturnType<typeof linkFulfilments>> | { error: string };
+  try {
+    linking = await linkFulfilments();
+  } catch (e) {
+    // A linking failure must not stop the returns pull, or take the page down.
+    linking = { error: e instanceof Error ? e.message : "Linking failed." };
+  }
+
   if (!amazonConfigured()) {
     return NextResponse.json(
-      { ok: false, status: "NOT_CONNECTED", message: "Amazon is not connected yet." },
+      {
+        ok: true,
+        status: "NOT_CONNECTED",
+        message: "Amazon SP-API is not connected; linked orders from the Airbyte data instead.",
+        linking,
+      },
       { status: 200 }
     );
   }
 
   try {
     const result = await syncAmazonReturns();
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, linking });
   } catch (e) {
     // A failed pull must never take the page down — the queue keeps whatever it
     // already has and simply says the refresh failed.
