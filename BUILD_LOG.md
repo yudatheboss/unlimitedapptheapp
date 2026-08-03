@@ -2390,3 +2390,31 @@ nose. Shown only where the phone reports the capability.
 inconsistent between makers.** Rather than keep guessing better, the worker can
 cycle to the next rear camera with one button, and the choice is remembered on
 that phone. A control beats a guess.
+
+---
+
+## 3 Aug 2026 — the lens switcher could strand the scanner
+
+*"I clicked switch camera and it read the QR code fine, but then I clicked switch
+camera again and then it broke… there was no way to get out of it except for
+reloading the page."*
+
+Three faults, and the third is the one that made it unrecoverable.
+
+**The camera was never actually released.** `controls.stop()` left the old track
+live and the video element still holding the stream, so the request for the next
+lens hit a camera Android considered busy and threw. Every track is now stopped
+by hand and the element detached, which is what frees the hardware.
+
+**400ms instead of 60.** The next request was arriving while the old lens was
+still shutting down.
+
+**And the retry could never succeed.** On failure the scanner showed its
+permission prompt — but pressing it re-ran the same request for the same named
+device, which was still dead, forever. It looked like a permission problem and
+was not, which is why allowing the camera changed nothing.
+
+Now a failure falls back to a plain "any rear camera" request before showing any
+error, and the remembered lens is forgotten on the way out. A bad lens choice can
+strand the scanner for one frame at most, and the phone that gets stuck is the
+one that reloads itself.

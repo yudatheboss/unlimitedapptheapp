@@ -87,6 +87,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
   const [tapped, setTapped] = useState<{ x: number; y: number; at: number } | null>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const startCameraRef = useRef<(() => void) | null>(null);
+  const stopCameraRef = useRef<(() => void) | null>(null);
   /* Every rear lens the phone offers, and which one is in use. Automatic
      selection reads labels, and labels are inconsistent enough between makers
      that it will sometimes pick wrong — so the worker can cycle to the next one
@@ -454,6 +455,39 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
         await applyFocus(track);
       }
     } catch {
+      /* A named lens can fail for reasons that have nothing to do with
+         permission: the phone still considers it busy, or the id is stale after
+         an app switch. Falling back to "any rear camera" means a bad choice can
+         never strand the scanner — which it did: the retry button re-asked for
+         the same dead device every time, and the only escape was reloading the
+         page. The remembered lens is forgotten on the way out, so the next
+         attempt starts clean. */
+      try {
+        localStorage.removeItem("scanLens");
+      } catch {
+        // private mode
+      }
+      try {
+        const { BrowserQRCodeReader } = await import("@zxing/browser");
+        const retry = new BrowserQRCodeReader();
+        const controls = await retry.decodeFromConstraints(
+          { video: { facingMode: { ideal: "environment" } } },
+          videoRef.current!,
+          (res) => {
+            if (res) submitSerialRef.current(res.getText());
+          }
+        );
+        controlsRef.current = controls;
+        setCameraOn(true);
+        const track = (videoRef.current?.srcObject as MediaStream | null)?.getVideoTracks?.()[0];
+        if (track) {
+          trackRef.current = track;
+          await applyFocus(track);
+        }
+        return;
+      } catch {
+        // genuinely no camera, or permission refused
+      }
       setCameraError(dict.camera_error);
       setCameraOn(false);
     }
@@ -507,10 +541,11 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
     } catch {
       // private mode — the choice just will not survive a reload
     }
-    controlsRef.current?.stop();
-    controlsRef.current = null;
-    setCameraOn(false);
-    setTimeout(() => startCameraRef.current?.(), 60);
+    /* Release first, then give the phone a moment. 60ms was not enough on
+       Android — the next request arrived while the old lens was still shutting
+       down and was refused. */
+    stopCameraRef.current?.();
+    setTimeout(() => startCameraRef.current?.(), 400);
   }, [lenses, lensIndex]);
 
   /* A torch, because a warehouse is not a photo studio. Half the failures are
@@ -527,11 +562,23 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
     }
   }, [torch]);
 
+  /* Releasing the camera properly.
+     `controls.stop()` alone left the old track live on Android: the video
+     element still held the stream, so asking for the next lens hit a camera the
+     phone considered busy and threw. Every track is stopped by hand and the
+     element detached, which is what actually frees the hardware. */
   const stopCamera = useCallback(() => {
     controlsRef.current?.stop();
     controlsRef.current = null;
+    const el = videoRef.current;
+    const stream = el?.srcObject as MediaStream | null;
+    stream?.getTracks().forEach((t) => t.stop());
+    if (el) el.srcObject = null;
+    trackRef.current = null;
+    setTorch(false);
     setCameraOn(false);
   }, []);
+  stopCameraRef.current = stopCamera;
 
   // Open the camera as soon as the page loads. A worker should be able to pick
   // up the phone and scan — tapping "Start camera" every single time is a tax on
