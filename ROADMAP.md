@@ -528,3 +528,23 @@ that model's real Amazon sales in the last 90 days).
 - **Only admins touch shipments at all** — not creating one, not adding to one.
   If a truck lands while the owner is away it goes in as existing stock and gets
   retagged later.
+
+---
+
+## Two more uploads still post through a server action  `KNOWN BUG`
+
+Found 3 Aug 2026 while fixing the truck invoice. Vercel caps a serverless request
+body at **4.5MB** — the platform's ceiling, which `serverActions.bodySizeLimit`
+cannot lift — so any file bigger than that never reaches our code and the page
+dies with a **413** and no message.
+
+The truck's invoice was fixed by uploading straight to Supabase from the browser
+with a one-shot signed URL (`signedUploadUrl` in `src/lib/storage.ts`,
+`CostBox.tsx` for the client half). **Two forms still have the old shape:**
+
+- `src/app/admin/finance/page.tsx` — the expense invoice upload
+- `src/app/admin/catalog/CatalogUpload.tsx` — the catalog sheet
+
+Both will fail on any real scan or photo. The fix is the same each time: sign,
+upload direct, post only the path. Do it before anyone uploads a large expense
+invoice, because the failure looks like a crash rather than an error.
