@@ -398,6 +398,13 @@ classifying a machine. Cleaners only; a tester asking is refused.
 question is what came in on it and what left. Managers see two tabs; admins see
 three, and both routes call `requireAdmin` regardless.
 
+**A truck is closed when it is fully QR-coded** — not sold, not cleaned. A closed
+truck takes no more machines and its invoice is settled; the standing keeps
+moving, because the machines keep selling and that is the point of the page. The
+screen hides those controls and the server refuses them, since a hidden control
+is not a rule. Reopening is allowed: closing early is an ordinary mistake and
+being stuck with a truck missing half its machines is worse than the risk.
+
 **A truck can exist with nothing on it.** It is booked and paid for long before
 anyone stands at a bench logging what came off it, so "Start a truck" creates an
 empty one and its cost can be recorded straight away. Numbered, never named.
@@ -553,6 +560,8 @@ also run manually against production and inspected before deploying.
 | v34 | `unit_order_link_one_claim` — a partial unique index so two machines can never claim the same order line. The matcher already avoided it in memory; the database enforces it now. Plus `invoice_files` — the document behind an expense, with the file itself in Supabase Storage |
 | v35 | `return_requests` and `returns` **dropped**. The Amazon returns queue is retired: it recorded returns Amazon said were *coming*, which the floor cannot act on. Neither table held money — every refund figure reads Airbyte's copy of Amazon's returns report — so no reported number changed. Both exported to `~/UnlimitedAppBackups/retired-tables/` first: `return_requests-2026-08-03.json` (664 rows, ids 6..1554) and `returns-2026-08-03.json` (0 rows, never written to) |
 | v36 | `unit_return_ref` — the order id or RMA off the slip that came back in the box, keyed by serial. Optional and additive: a separate table because most boxes have no slip, so this would be a mostly-empty column on the scanner's own table, and a corrected reference supersedes rather than overwrites. `ref_norm` is upper-cased and is the only column matched against Amazon — checked against all 1,561 RMAs on file, no two differ only by case. Plus a partial unique index so one machine has one live reference |
+| v37 | `expenses.shipment_id` — a truck's cost is ordinary expenses tagged to it, not a second money table. Invoices already hang off `expenses` and upload to Supabase Storage, so a truck's paperwork comes free and counts on Finance like any other spend. One nullable column; every existing expense untouched |
+| v38 | `shipments.closed_at` / `closed_by` — a truck is closed once it is fully QR-coded. Closing is *done*, not security: nothing more is added and the paperwork is settled, while the standing keeps moving because the machines keep selling. Nullable, so every existing truck is open. Reopening clears both, because closing early is an ordinary mistake |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---
