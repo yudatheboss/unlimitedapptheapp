@@ -151,6 +151,9 @@ export async function previewRef(
 }
 
 export interface ReturnsMoney {
+  /** Every returned machine still here, valued at what its model fetches. */
+  onHand: number;
+  onHandValue: number;
   /** Machines carrying a reference Amazon recognised. */
   linked: number;
   /** Returned machines in total, linked or not. */
@@ -215,9 +218,44 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
   } catch {
     // No copy of Amazon's data here (the sandbox). Counts still stand.
   }
+  /* What the returns shelf is worth, for **every** machine on it — not only the
+     ones carrying a slip.
+     A return with no RMA is still a real machine of a known model, and Amazon
+     knows exactly what that model has been fetching. So each unit is valued at
+     its own model's recent average sale price, which needs nothing typed and
+     covers the whole shelf. The RMA is still worth having: it gives the exact
+     refund that went out on that specific machine, which an average cannot.
+     Ninety days, because a price from last year is not this machine's price. */
+  let onHand = 0;
+  let onHandValue = 0;
+  try {
+    const v = await conn.get<{ n: number; value: number }>(
+      `WITH price AS (
+         SELECT pm.model_number AS model,
+                AVG((i."ItemPrice"->>'Amount')::numeric) AS avg_price
+           FROM amazon."OrderItems" i
+           JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+           JOIN platform_map pm ON pm.external_id = i."ASIN" AND pm.platform = 'amazon'
+          WHERE o."OrderStatus" <> 'Canceled'
+            AND o."PurchaseDate" >= now() - interval '90 days'
+          GROUP BY 1)
+       SELECT COUNT(*) AS n, COALESCE(SUM(p.avg_price), 0) AS value
+         FROM units u
+         LEFT JOIN price p ON p.model = u.model_number
+        WHERE u.returned_at IS NOT NULL
+          AND u.state NOT IN ('FULFILLED','TRASH')`
+    );
+    onHand = Number(v?.n ?? 0);
+    onHandValue = Number(v?.value ?? 0);
+  } catch {
+    // no copy of Amazon's data here
+  }
+
   return {
     linked: Number(counts?.linked ?? 0),
     total: Number(counts?.total ?? 0),
+    onHand,
+    onHandValue,
     refunded,
     recovered,
   };

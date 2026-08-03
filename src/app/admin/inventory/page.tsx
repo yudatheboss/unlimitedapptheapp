@@ -514,6 +514,17 @@ export default async function InventoryPage({
                 <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
                   <div>
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Sitting in returns
+                    </div>
+                    <div className="mt-0.5 text-2xl font-bold text-slate-900">
+                      {money(rmoney.onHandValue)}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {rmoney.onHand} machine{rmoney.onHand === 1 ? "" : "s"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       Refunded out
                     </div>
                     <div className="mt-0.5 text-2xl font-bold text-red-600">
@@ -542,7 +553,9 @@ export default async function InventoryPage({
                   </div>
                 </div>
                 <p className="mt-2 text-[11px] text-slate-400">
-                  Amazon&rsquo;s own figures, for the{" "}
+                  <strong>Sitting in returns</strong> values every returned machine at what
+                  its own model has fetched on Amazon over the last 90 days — no return ID
+                  needed. Refunded and recovered are exact, and cover the{" "}
                   <span className="font-semibold text-slate-500">
                     {rmoney.linked} of {rmoney.total}
                   </span>{" "}
