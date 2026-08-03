@@ -367,3 +367,29 @@ always the moment to stop and ask whether a nullable foreign key and a `WHERE`
 clause would do instead. A per-shipment stock count that could differ from the
 inventory count is a bug waiting to be written; a `WHERE shipment_id = ?` cannot
 be.
+
+---
+
+## 21. A form that promises 25MB must be allowed to receive 25MB
+
+**What happened.** The truck page crashed every time an invoice was saved. The
+storage bucket was fine — a probe upload returned 200. The database insert was
+fine — the same statement ran and committed in a transaction. The action's own
+error handling was fine.
+
+None of it ever ran. **Server actions cap the request body at 1MB by default**,
+and every upload form in this app says 25MB. A scanned invoice is bigger than
+1MB, so the request was rejected by the framework before a line of our code
+executed: no validation message, no failed-save redirect, just a crashed page.
+
+Two hours went into the code inside the action. The limit was in `next.config.ts`
+— or rather, it was not, which is the same thing.
+
+**The rule.** When a form states a size, find the ceiling every layer imposes and
+raise it to match: the framework's action limit, the proxy's, the storage
+provider's. A promise in the UI that the platform will not honour fails in the
+worst possible way — silently, and nowhere near the code that made the promise.
+
+**The tell.** An error with no error. If the handler's own failure paths would
+have produced a message and none appeared, the request never reached the handler.
+Stop reading the handler and go up a layer.

@@ -2693,3 +2693,32 @@ paperwork proves that number, so once both are in there is nothing honest left t
 edit. It collapses to the figure and *"View 2 pages"*. Getting it wrong is rare
 enough to be worth reopening the truck rather than leaving an edit box on screen
 forever.
+
+---
+
+## 3 Aug 2026 — the invoice crash was never in our code
+
+*"It's still crashing when I click save on the invoices."*
+
+It was. Everything I had looked at was fine:
+
+- the storage bucket — a probe upload to `invoices/` returned **200**
+- the database insert — the exact statement ran and committed in a transaction
+- the action's error handling — including the cleanup fix from earlier, which was
+  a real bug but not this one
+
+**None of it ever ran.** Server actions cap the request body at **1MB** by
+default, and every upload form in this app promises 25MB. A scanned invoice is
+larger than 1MB, so the framework rejected the request before a line of our code
+executed — which is why there was no validation message and no failed-save
+redirect. Just a crashed page.
+
+`next.config.ts` now sets `experimental.serverActions.bodySizeLimit: "30mb"`.
+Thirty rather than twenty-five because the limit counts the raw HTTP body, so
+multipart boundaries and field metadata ride on top of the files themselves.
+
+This fixes the finance expense form too, which had exactly the same gap and would
+have failed on any invoice worth scanning.
+
+`LESSONS.md` #21: **an error with no error means the request never reached the
+handler** — stop reading the handler and go up a layer.
