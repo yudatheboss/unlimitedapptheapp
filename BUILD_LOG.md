@@ -1300,3 +1300,45 @@ a different way. Nothing about the first version looked wrong.
 appears in the listings report, usually a deleted or inactive listing. The money
 is fully counted; only the model name is missing. Stated on the page rather than
 hidden.
+
+---
+
+## 2026-08-02 — Is the data live? Three pipes, three speeds
+
+The owner asked whether the numbers keep themselves current. The honest answer
+was: one pipe yes, two no.
+
+**The money pages are genuinely live.** `force-dynamic`, no cache, no mirror
+table. They query `amazon."ListFinancialEvents"` directly on every load, so the
+next page view after an Airbyte sync shows the new figures. Nothing can go stale
+because nothing is stored. (This is why the mirror table was not built — a cache
+is a thing that can be wrong.)
+
+**The returns queue was not.** It is derived, and the import ran only on the
+daily cron, while Airbyte refreshes every six hours. A return could sit up to a
+day before anyone saw it, against a four-day refund clock.
+
+Vercel's Hobby plan allows one cron run a day, so the fix is not another cron:
+**the desk refreshes itself.** Opening it pulls anything new if the last pull was
+over thirty minutes ago. The person who most needs the queue current is the one
+looking at it, and the cron remains the floor for when nobody is.
+
+The marker is written *before* the work, so two people opening the page together
+cannot both start an import, and a failure leaves it set — a queue a few minutes
+stale beats one hammering the database in a retry loop.
+
+### The distinction that matters most
+
+**Marking a refund on the desk does not change the finance pages, and should
+not.** The desk records *that a person did the job*. Amazon's ledger records
+*that the money moved*. They measure different things and answer to different
+authorities, and the day they are forced to agree is the day one of them starts
+lying. Refunds appear in the finances when Amazon posts them, not when we tick a
+box.
+
+### The real lag, end to end
+
+    Amazon settles a sale        ~12 days (median), Amazon's own pace
+    Airbyte pulls it             within 6 hours
+    Finance pages show it        next page load
+    Returns queue shows it       within 30 minutes of somebody opening the desk

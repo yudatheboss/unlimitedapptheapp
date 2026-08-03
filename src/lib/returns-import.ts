@@ -65,6 +65,47 @@ export interface ImportResult {
 }
 
 /**
+ * Run the import if nobody has for a while.
+ *
+ * The cron runs once a day — Vercel's Hobby plan allows no more — while Airbyte
+ * refreshes every six hours. That left a return able to sit up to a day before
+ * anybody saw it, on a four-day refund clock.
+ *
+ * So the desk refreshes itself: opening the page pulls anything new if the last
+ * pull is older than the window. The person who most needs the queue current is
+ * the one looking at it.
+ *
+ * The timestamp is written *before* the work, not after, so two people opening
+ * the page together cannot both start an import. Failure leaves the marker set
+ * and the next attempt waits out the window — a queue a few minutes stale is
+ * better than one hammering the database in a retry loop.
+ */
+const REFRESH_AFTER_MINUTES = 30;
+
+export async function refreshIfStale(): Promise<ImportResult | null> {
+  const conn = await db();
+  const row = await conn.get<{ value: string }>(
+    "SELECT value FROM settings WHERE key = 'returns_import_at'"
+  );
+  const last = row?.value ? new Date(row.value).getTime() : 0;
+  if (Date.now() - last < REFRESH_AFTER_MINUTES * 60_000) return null;
+
+  const now = new Date().toISOString();
+  await conn.run(
+    `INSERT INTO settings (key, value) VALUES ('returns_import_at', ?)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    [now]
+  );
+  try {
+    return await importReturnsFromAirbyte();
+  } catch {
+    // Never take the desk down because a refresh failed; it still shows
+    // everything already imported.
+    return null;
+  }
+}
+
+/**
  * Bring every Amazon return into the queue, newest first.
  *
  * Idempotent: keyed on the RMA, so re-running only adds what is new and

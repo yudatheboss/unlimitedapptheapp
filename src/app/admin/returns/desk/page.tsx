@@ -5,6 +5,7 @@ import { advice, daysLeft, deskCounts, findOpen, soldFor, toProcess, toRefund, u
 import { FAULT_LABEL } from "@/lib/return-reasons";
 import { stationsOf } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { refreshIfStale } from "@/lib/returns-import";
 import { markRefundedAction, processReturnAction } from "../desk-actions";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,11 @@ export default async function ReturnsDeskPage({
   const canWork =
     me.role === "admin" || me.role === "manager" || stationsOf(me).includes("returns");
   const sp = await searchParams;
+
+  // The cron is daily (Hobby's limit) while Airbyte runs every six hours, so
+  // the desk pulls anything new itself when somebody opens it. Cheap: it only
+  // does real work if the last pull was over half an hour ago.
+  await refreshIfStale();
 
   const counts = await deskCounts();
   const scanned = sp.q ? await findOpen(sp.q) : [];
