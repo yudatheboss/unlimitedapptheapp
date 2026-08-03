@@ -22,11 +22,11 @@ export default async function PrintPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ all?: string; since?: string; model?: string; page?: string; layout?: string }>;
+  searchParams: Promise<{ all?: string; since?: string; model?: string; page?: string; layout?: string; only?: string }>;
 }) {
   await requireView();
   const { id } = await params;
-  const { all, since, model, page, layout } = await searchParams;
+  const { all, since, model, page, layout, only } = await searchParams;
   // "sheet" = the letter-size cut-out grid. "roll" = one label per 2"x1" page,
   // for a Zebra loaded with 2x1 stock — the browser's print dialog does the
   // printing, so no ZPL knowledge is needed.
@@ -40,6 +40,10 @@ export default async function PrintPage({
   const args: (string | number)[] = [source!.id];
   if (model) { where.push("u.model_number = ?"); args.push(model); }
   if (batchOnly) { where.push("u.created_at >= ?"); args.push(since!); }
+  // One serial only. The returns desk sends people here after grading a single
+  // machine, and the standing returns batch grows forever — without this the
+  // link would offer a sheet of every return ever taken in.
+  if (only) { where.push("UPPER(u.serial) = ?"); args.push(only.toUpperCase()); }
   const whereSql = where.join(" AND ");
 
   // Model breakdown for the "print one model at a time" picker.

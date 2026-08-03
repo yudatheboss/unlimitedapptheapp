@@ -1193,3 +1193,57 @@ left the machine in stock.
 
 Sandbox deleted, `.env.local` restored. Production after: units 1642,
 return_requests 1551, open returns 0, zero test rows leaked.
+
+---
+
+## 2026-08-02 — The business was bought on 1 May 2026
+
+The Amazon account carries two years of history. The company was bought on **1
+May 2026**, so everything before that belonged to the previous owner: 7,036
+orders, $1.16M of sales, 876 returns, $139,909 of refunds. Not our revenue, not
+our losses, not our returns to process.
+
+**This corrects an earlier reading.** The P&L report flagged that "the business
+changed shape in May" — volume going from ~305 units a month to ~2,232. That was
+not a step change in performance. That was the acquisition.
+
+`business.ts` holds `BUSINESS_START` as one constant rather than a date typed
+into each query, because getting it wrong in one place means a report that
+quietly includes somebody else's company.
+
+890 pre-acquisition returns were removed — exported first to
+`returns-before-acquisition-*.json` with the reason. `return_requests` is now 661
+rows, all against orders from 1 May onward, $92,274.83 of refunds.
+
+Critically, **the import is now scoped too**. Without that the nightly cron would
+have re-imported all 890 and silently undone the removal.
+
+Airbyte keeps syncing the full history and that is correct — the raw `amazon`
+schema is Amazon's record, not ours. Everything we derive from it starts at the
+acquisition.
+
+### A bug caught while answering a question about QR codes
+
+The returns desk was setting `track = 'returns'` on recovered machines. Every one
+of the 1,642 existing units is `track = 'main'`, and the Inventory page defaults
+to `main` — so **every machine recovered through the desk would have been
+invisible in stock**, which is the one place it most needs to appear.
+
+Returns are not a parallel rail. They are ordinary stock carrying `returned_at`,
+and `kind = 'returns'` on the batch is what stamps it. Intake already did this
+correctly; the desk now matches.
+
+### QR labels from the desk
+
+Grading a machine that arrives without a sticker mints a serial, and a serial is
+useless until it is on the machine. The desk now offers **Print its QR label**
+straight from the confirmation, rather than sending somebody to find the batch in
+Intake.
+
+That needed a `?only=<serial>` filter on the print page: the standing returns
+batch grows forever, so without it the link would have offered a sheet of every
+return ever taken in.
+
+The Intake returns batch was checked and is **already functional, not
+cosmetic** — it writes `kind = 'returns'` to `sources`, `createUnits` reads that
+and stamps `returned_at`, and the labels print from the real units of that batch.

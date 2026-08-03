@@ -42,9 +42,14 @@ async function returnsBatchId(employeeId: number): Promise<number> {
     ["Customer returns"]
   );
   if (found?.id) return found.id;
+  // track stays 'main', exactly as Intake does it. Returns are not a parallel
+  // rail — they are ordinary stock carrying the date they came back, and
+  // `kind = 'returns'` is what makes createUnits stamp `returned_at`. Setting
+  // track='returns' would hide every recovered machine from the default
+  // inventory view, which is the one place it most needs to appear.
   const made = await conn.get<{ id: number }>(
     `INSERT INTO sources (name, track, kind, created_at, created_by)
-     VALUES (?, 'returns', 'returns', ?, ?) RETURNING id`,
+     VALUES (?, 'main', 'returns', ?, ?) RETURNING id`,
     ["Customer returns", nowIso(), employeeId]
   );
   if (!made?.id) throw new Error("Could not open the returns batch.");
@@ -88,22 +93,25 @@ export async function processReturnAction(formData: FormData): Promise<void> {
   }
 
   let serial = knownSerial;
+  let batchId = 0;
 
   if (serial) {
     // Came back wearing our sticker. Keep the unit and its history; just put it
     // back on the shelf at the graded stage.
     const unit = await conn.get<{ serial: string }>("SELECT serial FROM units WHERE serial = ?", [serial]);
     if (!unit) back(`No machine in the system carries the serial ${serial}.`, "error");
+    // `returned_at` is what marks this as a return; `track` is left alone so the
+    // machine stays visible in normal stock.
     await conn.run(
-      "UPDATE units SET state = ?, condition = ?, track = 'returns', returned_at = ? WHERE serial = ?",
+      "UPDATE units SET state = ?, condition = ?, returned_at = ? WHERE serial = ?",
       [outcome.stage, outcome.condition, nowIso(), serial]
     );
   } else {
     // No sticker — mint one. Quantity is almost always 1; a return of two
     // identical machines produces two serials and the first is recorded here.
-    const batch = await returnsBatchId(me.id);
+    batchId = await returnsBatchId(me.id);
     const made = await createUnits(
-      batch,
+      batchId,
       ret.model_number!,
       Math.max(1, Number(ret.quantity) || 1),
       outcome.stage as "CLEANED",
@@ -124,7 +132,14 @@ export async function processReturnAction(formData: FormData): Promise<void> {
 
   revalidatePath("/admin/returns/desk");
   revalidatePath("/admin/inventory");
-  back(`${serial} is back in stock as ${outcome.label.toLowerCase()}. Now owed a refund.`);
+  // A freshly minted serial needs a sticker before the machine can be scanned
+  // again, so the desk offers it immediately rather than sending somebody to
+  // hunt through Intake for the batch.
+  redirect(
+    `/admin/returns/desk?msg=${encodeURIComponent(
+      `${serial} is back in stock as ${outcome.label.toLowerCase()}. Now owed a refund.`
+    )}${batchId ? `&label=${encodeURIComponent(serial)}&batch=${batchId}` : ""}`
+  );
 }
 
 /**

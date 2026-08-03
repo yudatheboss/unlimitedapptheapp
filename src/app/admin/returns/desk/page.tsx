@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function ReturnsDeskPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; msg?: string; error?: string; open?: string }>;
+  searchParams: Promise<{ q?: string; msg?: string; error?: string; open?: string; label?: string; batch?: string }>;
 }) {
   const me = await requireView();
   const canWork =
@@ -48,7 +48,19 @@ export default async function ReturnsDeskPage({
       </div>
 
       {sp.msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sp.msg}</div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          <span>{sp.msg}</span>
+          {/* A new serial is useless until it is on the machine. Offer the
+              sticker here rather than sending somebody to find the batch. */}
+          {sp.label && sp.batch && (
+            <Link
+              href={`/admin/intake/${sp.batch}/print?only=${encodeURIComponent(sp.label)}`}
+              className="shrink-0 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              Print its QR label →
+            </Link>
+          )}
+        </div>
       )}
       {sp.error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{sp.error}</div>

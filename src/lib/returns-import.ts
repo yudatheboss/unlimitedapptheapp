@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { BUSINESS_START } from "./business";
 
 /**
  * Fill the returns queue from Airbyte's copy of Amazon, rather than the SP-API.
@@ -103,10 +104,16 @@ export async function importReturnsFromAirbyte(): Promise<ImportResult> {
        FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" r
        LEFT JOIN platform_map pm
          ON pm.external_id = r."ASIN" AND pm.platform = 'amazon'
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = r."Order_ID"
       WHERE NULLIF(TRIM(r."Amazon_RMA_ID"), '') IS NOT NULL
+        -- Only returns against orders placed after the business was bought.
+        -- Without this the cron would quietly re-import the previous owner's
+        -- 890 returns every night, undoing the removal.
+        AND o."PurchaseDate" >= ?
       GROUP BY r."Amazon_RMA_ID", r."Order_ID", r."Tracking_ID", r."Return_carrier",
                r."Merchant_SKU", r."ASIN", r."Item_Name", pm.model_number,
-               r."Return_quantity", r."Return_Reason", r."Refunded_Amount"`
+               r."Return_quantity", r."Return_Reason", r."Refunded_Amount"`,
+    [BUSINESS_START]
   );
 
   const existing = new Set(
