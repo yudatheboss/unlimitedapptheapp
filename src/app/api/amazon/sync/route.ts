@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { amazonConfigured } from "@/lib/amazon";
 import { syncAmazonReturns } from "@/lib/returns-sync";
 import { linkFulfilments } from "@/lib/order-linking";
+import { importReturnsFromAirbyte } from "@/lib/returns-import";
 
 export const dynamic = "force-dynamic";
 /** The report can take a couple of minutes to build; don't get cut off mid-poll. */
@@ -39,13 +40,26 @@ export async function GET(req: NextRequest) {
     linking = { error: e instanceof Error ? e.message : "Linking failed." };
   }
 
+  // The returns queue, filled from Airbyte's copy of Amazon rather than the
+  // SP-API. This is what makes the queue self-maintaining: a return Amazon
+  // opened this morning is in front of the returns desk by this afternoon,
+  // without anybody running anything. Each step is caught separately so one
+  // failing cannot silence the others.
+  let returnsImport: Awaited<ReturnType<typeof importReturnsFromAirbyte>> | { error: string };
+  try {
+    returnsImport = await importReturnsFromAirbyte();
+  } catch (e) {
+    returnsImport = { error: e instanceof Error ? e.message : "Returns import failed." };
+  }
+
   if (!amazonConfigured()) {
     return NextResponse.json(
       {
         ok: true,
         status: "NOT_CONNECTED",
-        message: "Amazon SP-API is not connected; linked orders from the Airbyte data instead.",
+        message: "Amazon SP-API is not connected; linked orders and imported returns from the Airbyte data instead.",
         linking,
+        returnsImport,
       },
       { status: 200 }
     );
@@ -53,7 +67,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const result = await syncAmazonReturns();
-    return NextResponse.json({ ...result, linking });
+    return NextResponse.json({ ...result, linking, returnsImport });
   } catch (e) {
     // A failed pull must never take the page down — the queue keeps whatever it
     // already has and simply says the refresh failed.

@@ -1051,3 +1051,60 @@ expose the model field to a fetch and the listings report carries no UPC. A
 `RESEARCHED` code is the right model for that product, but inherits any error in
 Amazon's own listing. The 43 title-sourced codes do not have this weakness, which
 is why they are recorded separately.
+
+---
+
+## 2026-08-02 — The returns queue is fed, and feeds itself
+
+`returns-sync.ts` had been written to call Amazon's Reports API and had never
+run once: it needs SP-API credentials we do not have. So `return_requests` sat
+empty — queue, counts, tracking lookup, all built and all starved — while
+Airbyte quietly accumulated 1,567 returns two tables away. `returns-import.ts`
+is the missing pipe.
+
+**1,551 returns imported. 661 in the queue, 890 archived, $92,274.83 of refunds
+on the live queue.**
+
+### The archive split, and the bug it nearly became
+
+The first import archived anything ordered before May 2026 — those boxes were
+settled long ago and queueing 890 of them would have buried the 661 actually on
+the floor.
+
+That date was then **removed**. A fixed cutoff ages: a year from now "after May
+2026" means everything, the queue silently fills with stale returns, and nobody
+knows why. A rolling window would be worse — it would quietly close returns
+nobody had dealt with. The rule is now simply **new to us means open**, and a
+return leaves the queue only when a person processes it. The function behaves
+the same on its thousandth run as its second.
+
+### Autonomy
+
+The import runs from `/api/amazon/sync` on the daily cron, beside
+`linkFulfilments`, each caught separately so one failing cannot silence the
+other. Neither depends on anybody running a script.
+
+### Return reasons now mean something
+
+`return-reasons.ts` sorts Amazon's 17 codes by fault. The finding worth money:
+**21% of returns are the buyer changing their mind** — unwanted, ordered wrong,
+found it cheaper — and no restocking fee has ever been charged on any of them.
+At roughly $180 average that is on the order of $11k a year.
+
+It cannot charge anything; Amazon gives a seller no API for it. It tells the
+returns desk to do it in Seller Central. Advice, not an action.
+
+Two codes get their own flag rather than a fee: `CR-SWITCHEROO` (52 — the buyer
+returned a different item) and `CR-UNAUTHORIZED_PURCHASE` (20). Those are claims,
+not restocking, and they are currently being absorbed silently.
+
+### Why delivery dates are missing, definitively
+
+Airbyte's own row metadata: `DESTINATION_SERIALIZATION_ERROR`, four date fields
+NULLED on every row. Amazon sends `DD-MMM-YYYY`; the connector declared them
+timestamps; Postgres refused; Airbyte nulled rather than dropped the row. Airbyte
+Cloud offers no type override on a pre-built connector.
+
+**The better source is the carrier.** 1,511 of 1,567 returns ship UPS and we hold
+every tracking number. UPS's tracking API gives the real delivery event rather
+than Amazon's copy of it. Recorded as the next piece of work.
