@@ -1108,3 +1108,88 @@ Cloud offers no type override on a pre-built connector.
 **The better source is the carrier.** 1,511 of 1,567 returns ship UPS and we hold
 every tracking number. UPS's tracking API gives the real delivery event rather
 than Amazon's copy of it. Recorded as the next piece of work.
+
+---
+
+## 2026-08-02 — The returns desk
+
+A to-do list for the returns role, and the route stock takes back onto the shelf.
+Two jobs, and nothing else shown as a task: **grade the box** and **refund the
+customer**. Everything else on the page serves one of those, because the point of
+returns is recovery — the refund is already spent, and only re-shelving the
+machine earns it back.
+
+### Three states, not four
+
+    open      Amazon says it is coming.
+    received  Graded, serial issued, back in stock. Now owes a refund.
+    closed    Refunded.
+
+"Arrived" was deliberately dropped as a state of its own, at the owner's
+insistence and he was right: the worker is standing at the bench with the box
+open, so scanning it in and grading it are one action. A separate step would have
+invented something that does not happen on the floor.
+
+### The backlog was closed, not queued
+
+The import first produced 661 open returns. The owner stopped it: **most of those
+boxes were physically dealt with months ago.** Presenting them as work would have
+buried the handful that are real, and reconstructing five hundred already-handled
+returns is not work worth doing.
+
+So all 661 were closed as historical. Every one is still recorded — $233,915.95
+of refunds across 1,551 rows, which the finances need — but the queue starts
+empty and fills from today forward. Unprocessed boxes still physically on the
+floor go in through ordinary intake as stock, not as reconstructed returns.
+
+### Countdown, and what it runs from
+
+Four days from when we first saw the return. Amazon's own clock starts at
+delivery, which is one of the four dates the connector nulls, so first-seen is
+the honest substitute — and the 6-hourly sync puts it within hours. Erring short
+is deliberate: a deadline that reads sooner than the real one costs nothing, one
+that reads later costs an auto-refund.
+
+The badge in the corner turns red and leads with the overdue count.
+
+### Two arrival paths, because both are real
+
+A machine wearing our QR keeps its serial and its whole history — the existing
+row simply moves back into stock. One without a sticker (sold before the scanner
+existed, or the label is gone) gets a fresh serial through `createUnits`, which
+already stamps `returned_at` for a returns batch. **No scanner changes were
+needed for any of this.**
+
+### Restocking fees surfaced, never charged
+
+Amazon gives a seller no API to charge one, so the desk says *charge a restocking
+fee* against the returns where the buyer simply changed their mind, and the
+person does it in Seller Central. Advice on a screen, not a lie on a button.
+
+### Not added to the nav
+
+The bell is the door. The owner had already said the menu was overcrowded, and
+the bell appears only for people who can act on it — a cleaner seeing "12 to
+refund" can do nothing about it.
+
+### One portability bug caught before it shipped
+
+The desk originally read `amazon."ListFinancialEvents"` inline to show what a
+machine sold for. That schema is Airbyte's and exists only on production
+Postgres, so the page would have been unopenable on any fresh install or in the
+sandbox — and it ran a JSON scan per row besides. The sale price is now fetched
+separately, for one return at a time, and returns null rather than throwing.
+
+### Verified end to end, in the sandbox
+
+`.env.local` hidden so SQLite was used; production never touched. Desk renders
+200 with no `amazon` schema and no returns. Seeded three returns and worked them:
+countdown showed "2d overdue" and "4 days left" correctly, the restocking-fee and
+switcheroo flags fired on the right rows, $1,191.50 read as at stake. Grading one
+created `S1-ECAM29084SB-0001-3RN3` — CLEANED, returns track, `returned_at`
+stamped — moved the return to `received` with the serial linked, and the badge
+read "1 overdue · 1 to refund · 2 to grade". Marking it refunded closed it and
+left the machine in stock.
+
+Sandbox deleted, `.env.local` restored. Production after: units 1642,
+return_requests 1551, open returns 0, zero test rows leaked.
