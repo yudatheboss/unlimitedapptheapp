@@ -2670,3 +2670,26 @@ be reopened. Who closed it and when is recorded either way.
 
 Verified in the sandbox against the guard as written: open → allowed, closed →
 refused, `closed_at` and `closed_by` both recorded, reopened → allowed again.
+
+---
+
+## 3 Aug 2026 — saving a two-page invoice crashed the page
+
+*"I just clicked save after uploading two invoices, and the page crashed."*
+
+**The cleanup could throw out of the `catch` block.** When a save failed the
+action deleted whatever had already reached the bucket — but with
+`Promise.all(paths.map(deleteOrphan))`, a rejected delete escapes the catch as an
+unhandled error and 500s the whole action. "The invoice did not save" became a
+crashed page, and it needed two files to show up because one file rarely leaves
+anything behind to clean.
+
+`forget()` swallows per-file failures now. A file left in the bucket is a
+tidy-up problem; a crashed page is not.
+
+**And the widget closes once saved**, which the owner asked for and which happens
+to remove the two most fragile controls: a truck is bought for a number and its
+paperwork proves that number, so once both are in there is nothing honest left to
+edit. It collapses to the figure and *"View 2 pages"*. Getting it wrong is rare
+enough to be worth reopening the truck rather than leaving an edit box on screen
+forever.

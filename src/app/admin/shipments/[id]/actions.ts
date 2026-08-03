@@ -67,7 +67,7 @@ export async function addShipmentCostAction(formData: FormData) {
     if (!row?.id && stored.paths.length) throw new Error("expense id missing");
     await attachPages(conn, row!.id, files, stored.paths, me.id);
   } catch {
-    await Promise.all(stored.paths.map(deleteOrphan));
+    await forget(stored.paths);
     redirect(`${back}?error=${encodeURIComponent("The cost was not saved.")}`);
   }
 
@@ -182,13 +182,29 @@ function validateFiles(files: File[]): string | null {
   return null;
 }
 
+/** Best-effort cleanup that can never throw.
+    It runs inside `catch` blocks, and a rejection there escapes as an unhandled
+    error and 500s the whole action — turning "the invoice did not save" into a
+    crashed page, which is exactly what was reported after uploading two files. */
+async function forget(paths: string[]) {
+  await Promise.all(
+    paths.map(async (p) => {
+      try {
+        await deleteOrphan(p);
+      } catch {
+        // the file stays in the bucket; a tidy-up problem, not a crash
+      }
+    })
+  );
+}
+
 /** All or nothing: one failure cleans up whatever already landed. */
 async function uploadAll(files: File[]): Promise<{ paths: string[] } | { error: true }> {
   const paths: string[] = [];
   for (const f of files) {
     const up = await uploadFile(f, "expenses");
     if ("error" in up) {
-      await Promise.all(paths.map(deleteOrphan));
+      await forget(paths);
       return { error: true };
     }
     paths.push(up.path);
@@ -248,7 +264,7 @@ export async function addInvoicePagesAction(formData: FormData) {
   try {
     await attachPages(conn, expense!.id, files, stored.paths, me.id);
   } catch {
-    await Promise.all(stored.paths.map(deleteOrphan));
+    await forget(stored.paths);
     redirect(`${back}?error=${encodeURIComponent("The pages were not saved.")}`);
   }
 

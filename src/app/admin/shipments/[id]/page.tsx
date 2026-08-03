@@ -8,10 +8,7 @@ import { shipmentStandings, shipmentModels } from "@/lib/shipments";
 import { Card, thCls, tdCls } from "@/components/ui";
 import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import {
-  addShipmentCostAction, detachShipmentCostAction, addMachinesToTruckAction, addInvoicePagesAction,
-  setTruckClosedAction,
-} from "./actions";
+import { addShipmentCostAction, addMachinesToTruckAction, setTruckClosedAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -89,45 +86,27 @@ export default async function ShipmentPage({
             What it cost
           </div>
           {truck.cost > 0 ? (
+            /* Saved, so it is settled. No edit controls at all — a truck is
+               bought for a number and its paperwork is the proof of that number;
+               once both are in there is nothing honest left to change. Getting
+               it wrong is rare enough to be worth a reopen rather than leaving
+               an edit box on screen forever. */
             <>
               <div className="mt-0.5 text-2xl font-bold tabular-nums">{money2(truck.cost)}</div>
-              <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
-                {truck.invoices > 0 ? (
-                  <Link href="/admin/finance/invoices" className="text-sky-300 underline hover:text-sky-200">
-                    View {truck.invoices} page{truck.invoices === 1 ? "" : "s"}
-                  </Link>
-                ) : (
-                  <span className="text-slate-500">no paperwork yet</span>
-                )}
-                {costs[0] && !closed && (
-                  <form action={detachShipmentCostAction}>
-                    <input type="hidden" name="expense_id" value={costs[0].id} />
-                    <input type="hidden" name="shipment_id" value={shipmentId} />
-                    <button className="text-slate-500 hover:text-red-400">clear</button>
-                  </form>
-                )}
-              </div>
-              {/* Paperwork does not all arrive at once — the bill first, the
-                  customs form a week later. Adding pages must not mean
-                  re-entering the price, so this touches no money. */}
-              {!closed && (
-              <form action={addInvoicePagesAction} encType="multipart/form-data" className="mt-2 flex flex-col gap-1.5">
-                <input type="hidden" name="shipment_id" value={shipmentId} />
-                <input
-                  name="file" type="file" multiple
-                  accept="application/pdf,image/jpeg,image/png,image/heic"
-                  className="text-[10px] text-slate-400 file:mr-2 file:rounded file:border-0 file:bg-slate-700 file:px-2 file:py-1 file:text-[10px] file:text-slate-200"
-                />
-                <button className="rounded-lg border border-slate-600 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-slate-400">
-                  Add pages
-                </button>
-              </form>
+              {truck.invoices > 0 ? (
+                <Link
+                  href="/admin/finance/invoices"
+                  className="mt-1 block text-[11px] text-sky-300 underline hover:text-sky-200"
+                >
+                  View {truck.invoices} page{truck.invoices === 1 ? "" : "s"}
+                </Link>
+              ) : (
+                <span className="mt-1 block text-[11px] text-slate-500">no paperwork attached</span>
               )}
             </>
+          ) : closed ? (
+            <p className="mt-1 text-[11px] text-slate-500">No cost was recorded before this truck closed.</p>
           ) : (
-            closed ? (
-              <p className="mt-1 text-[11px] text-slate-500">No cost was recorded before this truck closed.</p>
-            ) : (
             <form action={addShipmentCostAction} encType="multipart/form-data" className="mt-1 flex flex-col gap-1.5">
               <input type="hidden" name="shipment_id" value={shipmentId} />
               <input type="hidden" name="description" value={`${truck.name} — what the truck cost`} />
@@ -144,7 +123,6 @@ export default async function ShipmentPage({
                 Save
               </button>
             </form>
-            )
           )}
         </div>
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
