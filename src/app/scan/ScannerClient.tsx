@@ -374,7 +374,33 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       if (i >= 0) setLensIndex(i);
       const facing = track.getSettings?.().facingMode;
       const label = all[i]?.label ?? "";
-      setFrontFacing(facing === "user" || /front|face|selfie/i.test(label));
+      const isFront = facing === "user" || /front|face|selfie/i.test(label);
+      setFrontFacing(isFront);
+      /* Remember what actually worked, not what was asked for. A restart then
+         reuses the lens that was proven a moment ago instead of re-deriving one
+         and possibly landing somewhere else. */
+      if (!isFront && id) {
+        try {
+          localStorage.setItem("scanLens", id);
+        } catch {
+          // private mode
+        }
+      }
+      /* Landed on the front camera anyway: climb off it once, without being
+         asked. Only once — if the next one is also front-facing the banner and
+         the button take over rather than the app cycling forever. */
+      if (isFront && all.length > 1) {
+        const rear = all.find((d) => d.label && !/front|face|selfie/i.test(d.label));
+        if (rear && rear.deviceId !== id) {
+          try {
+            localStorage.setItem("scanLens", rear.deviceId);
+          } catch {
+            // private mode
+          }
+          stopCameraRef.current?.();
+          setTimeout(() => startCameraRef.current?.(), 400);
+        }
+      }
     } catch {
       // labels unavailable — the button still cycles by index
     }
@@ -880,17 +906,13 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             {cameraError && <p className="text-xs text-red-400">{cameraError}</p>}
           </div>
         )}
-        {cameraOn && (
-          <>
-            <div className="absolute inset-8 rounded-xl border-2 border-sky-400/60 pointer-events-none" />
-            <button
-              onClick={stopCamera}
-              className="absolute bottom-2 right-2 rounded-lg bg-slate-900/80 px-3 py-1.5 text-xs text-slate-300"
-            >
-              {dict.stop_camera}
-            </button>
-          </>
-        )}
+        {/* An older overlay used to sit here: a second focus box, now
+            duplicated by the guide box above, and a "stop camera" button in the
+            bottom-right corner. Stopping and restarting is what flipped iPhones
+            to the front camera — the restart re-ran lens selection from scratch
+            and could fall through to `facingMode: ideal`, which a phone is free
+            to answer with any camera it likes. There is no reason to stop the
+            camera by hand, so the button is gone and the trap with it. */}
 
         {/* Result overlay */}
         {result && (

@@ -2451,3 +2451,32 @@ knew and did not mention it.
 
 The button now shows which camera is in use (`2/4`), and the controls sit outside
 every role and station check, so every technician has them.
+
+---
+
+## 3 Aug 2026 — the button in the corner was flipping iPhones to the front camera
+
+*"It's the button on the bottom right… that's what makes it flip cameras on
+iPhone."*
+
+He found it. There was a **second camera overlay** further down the file that I
+had not seen when adding the new controls — a duplicate focus box, and a "stop
+camera" button in the bottom-right corner.
+
+Pressing it stopped the stream. Starting again re-ran lens selection **from
+scratch**, and if the remembered lens no longer resolved, the retry fell through
+to `facingMode: { ideal: "environment" }` — `ideal` being a hint, not a rule, so
+the phone was free to answer with the front camera. Stop, start, front camera.
+
+There is no reason to stop the camera by hand on a scanning page, so the button
+is gone and the trap with it. The duplicate focus box went too; the guide box
+added earlier already does that job.
+
+**Two things make a restart safe now**, because "change station" still stops the
+camera legitimately:
+
+- The lens that **actually worked** is remembered, not the one that was asked
+  for, so a restart reuses a camera proven a moment earlier.
+- If it lands on a front camera anyway, it climbs off by itself — **once**. If
+  the next one is also front-facing the red banner and the switch button take
+  over, rather than the app cycling forever.
