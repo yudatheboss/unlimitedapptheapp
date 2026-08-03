@@ -1432,3 +1432,69 @@ because two cost lines vanished with nothing yet replacing the shipping one.
 Amazon's real commission replaces the fee estimate exactly. Shipping does not —
 FedEx labels are bought directly and Amazon has no record of them, so shipping is
 now **absent rather than wrong**, and the Profit card says so in those words.
+
+---
+
+## 2026-08-02 — Accrual/cash slider, and the last of the pricing
+
+### Two ways to count the same money
+
+A toggle top-right: **What we sold** (accrual, dated when the customer bought)
+and **What Amazon paid** (cash, dated when it settled). Accrual is the default,
+because "did we have a good week" is the question this page is mostly asked and
+that is an accrual question. It is also what GAAP and IFRS require of a P&L.
+
+The difference is not cosmetic:
+
+    since 1 May      accrual $904,318 (7,395 units)   cash $835,024 (6,697)
+    last 30 days     accrual $183,751                 cash $274,443
+
+Cash over the last thirty days is *higher* than accrual, because most of what
+Amazon paid recently was for sales made before the window. Reading one as the
+other would be badly wrong in either direction.
+
+Accrual gross comes from `OrderItems.ItemPrice`, which exists the moment an order
+is placed, so recent days are complete rather than empty. Fees and refunds cannot
+work that way — they only exist at settlement — so they are matched back to the
+day the order was placed, which leaves the last fortnight's *costs* genuinely
+incomplete. That is a real property of accrual accounting, not a defect, and the
+banner states the settled share (**89.3%** today) rather than letting an
+unfinished period look like a good one.
+
+### The per-model table is gone
+
+One table of every model against every column, at the bottom, that nobody was
+going to read. Each figure at the top now carries its own slice instead, ranked
+for the question being asked: **Sold** shows the biggest sellers, **Amazon's cut**
+shows where the commission went, **Refunded** shows the worst returners with
+their rate, **Amazon net** shows the best and worst earners together.
+
+### Paid into the bank: two numbers, not three
+
+"Last one" removed. The size of the most recent individual transfer is not a fact
+anybody runs a business on. What matters is **in the bank** and **still with
+Amazon**.
+
+### The last of the pricing shenanigans
+
+`lib/pricing.ts` deleted, with `DayPrice.tsx`, the processed page's day-price
+editor and its actions. This was the most dangerous of them: setting a price for
+a day applied it forward, **reached backwards** over any earlier sale left at $0,
+and restamped `units.sold_price` on everything it touched. Typing a number
+rewrote what past machines had sold for. It made sense when nothing else knew the
+price; Amazon's ledger now does, and a rewritable history beside an immutable one
+is not a feature.
+
+`catalog_prices` (42 rows) is kept — it is a real record of what was decided and
+when. Nothing reads it. All of it is documented in
+`~/UnlimitedAppBackups/retired-code/README.md`.
+
+### One remnant left, and it needs permission
+
+`scan.ts:472` still stamps `units.sold_price` from the catalogue when a machine
+is fulfilled. That is now actively wrong: `avg_price` was relabelled as the
+**client** price, so every Amazon fulfilment gets stamped with a client figure it
+never sold for. Nothing reads it — Finance uses Amazon's ledger — so it is
+harmless today and misleading tomorrow.
+
+It is scanner logic, so it stays until the owner says otherwise.

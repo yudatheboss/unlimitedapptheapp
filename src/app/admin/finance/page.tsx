@@ -7,8 +7,9 @@ import {
   clientRevenueInRange, expensesByCategory, payrollInRange,
 } from "@/lib/metrics";
 import {
-  dailyMoney, feeBreakdown, ledgerFor, moneyByModel, moneySummary, payouts,
-  type LineKey,
+  dailyMoney, dailyMoneyAccrual, feeBreakdown, ledgerFor, moneyByModel,
+  moneySummary, moneySummaryAccrual, payouts, settledShare,
+  type Basis, type LineKey,
 } from "@/lib/amazon-money";
 import { BUSINESS_START } from "@/lib/business";
 import { dataHealth } from "@/lib/data-health";
@@ -78,7 +79,7 @@ const ORDER: LineKey[] = ["sold", "fees", "refunds", "credits", "net"];
 export default async function FinancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string; from?: string; to?: string; line?: string; error?: string; cat?: string }>;
+  searchParams: Promise<{ p?: string; from?: string; to?: string; line?: string; basis?: string; error?: string }>;
 }) {
   const me = await requireFinanceView();
   const writable = canWrite(me);
@@ -86,12 +87,23 @@ export default async function FinancePage({
   // Amazon settles a median of 12 days after a sale, so "today" is always empty.
   const range = resolveRange(sp.p || sp.from || sp.to ? sp : { p: "30d" });
   const open = (ORDER.includes(sp.line as LineKey) ? sp.line : null) as LineKey | null;
+  // Accrual by default: "did we have a good week" is the question this page is
+  // mostly asked, and that is an accrual question. Cash is a click away.
+  const basis: Basis = sp.basis === "cash" ? "cash" : "accrual";
 
-  const total = await moneySummary(range.start, range.end);
+  const total =
+    basis === "cash"
+      ? await moneySummary(range.start, range.end)
+      : await moneySummaryAccrual(range.start, range.end);
+  const settled = basis === "accrual" ? await settledShare(range.start, range.end) : 1;
   const paid = await payouts(range.start, range.end);
   const models = await moneyByModel(range.start, range.end);
   const health = await dataHealth();
-  const days = open ? await dailyMoney(range.start, range.end) : [];
+  const days = open
+    ? basis === "cash"
+      ? await dailyMoney(range.start, range.end)
+      : await dailyMoneyAccrual(range.start, range.end)
+    : [];
   const feeKinds = open === "fees" ? await feeBreakdown(range.start, range.end, total.gross) : [];
   const ledger = open ? await ledgerFor(open, range.start, range.end) : [];
 
@@ -117,6 +129,19 @@ export default async function FinancePage({
   };
 
   const info = open ? LINE_INFO[open] : null;
+  // Ranked for whichever line is open: biggest sellers, heaviest commission,
+  // worst returners, or best and worst earners.
+  const rankedModels = !open
+    ? []
+    : open === "sold"
+      ? [...models].sort((a, b) => Number(b.gross) - Number(a.gross)).slice(0, 12)
+      : open === "fees"
+        ? [...models].sort((a, b) => Number(a.fees) - Number(b.fees)).slice(0, 12)
+        : open === "refunds"
+          ? [...models].filter((m) => Number(m.refundedUnits) > 0)
+              .sort((a, b) => Number(a.refunds) - Number(b.refunds)).slice(0, 12)
+          : [...models].sort((a, b) => Number(b.net) - Number(a.net))
+              .filter((_, i, arr) => i < 8 || i >= arr.length - 4);
   const series = days.map((d) => ({ day: d.day, value: Number(d[open ?? "net"]) }));
 
   return (
@@ -128,17 +153,57 @@ export default async function FinancePage({
             Amazon&apos;s own ledger, less the costs Amazon cannot see. Click any figure to open it.
           </p>
         </div>
-        <DateRangePicker range={range} basePath="/admin/finance" extra={open ? { line: open } : {}} />
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Two ways to count the same money. Real companies keep both: a
+              business can be profitable and still miss payroll. */}
+          <div className="flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs font-semibold">
+            {(["accrual", "cash"] as const).map((b) => (
+              <Link
+                key={b}
+                href={`/admin/finance?from=${range.from}&to=${range.to}&basis=${b}${open ? `&line=${open}` : ""}`}
+                scroll={false}
+                className={`rounded-md px-3 py-1.5 transition ${
+                  basis === b ? "bg-slate-900 text-white" : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {b === "accrual" ? "What we sold" : "What Amazon paid"}
+              </Link>
+            ))}
+          </div>
+          <DateRangePicker
+            range={range}
+            basePath="/admin/finance"
+            extra={{ ...(open ? { line: open } : {}), basis }}
+          />
+        </div>
       </div>
 
       <DataHealthBanner health={health} />
 
-      <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-        <span className="font-semibold">These dates are when Amazon paid you, not when you sold.</span>{" "}
-        Amazon settles about <span className="font-semibold">12 days</span> after a sale, so a
-        day&apos;s figure is final the moment it appears — it does not fill in later. Today&apos;s
-        sales surface on a day about a fortnight from now.
-      </div>
+      {basis === "cash" ? (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          <span className="font-semibold">Dated when Amazon paid, not when you sold.</span> Amazon
+          settles about <span className="font-semibold">12 days</span> after a sale, so a
+          day&apos;s figure is final the moment it appears — it never fills in later, and
+          today&apos;s sales surface about a fortnight from now. This is the cash view: what
+          reached the account.
+        </div>
+      ) : (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          <span className="font-semibold">Dated when the customer bought.</span> A week&apos;s sales
+          belong to that week whether Amazon has paid for them yet or not — this is the view a
+          P&amp;L uses.{" "}
+          {settled < 0.98 && (
+            <>
+              <span className="font-semibold">
+                {(settled * 100).toFixed(0)}% of this period has settled
+              </span>
+              , so fees and refunds on the rest are still arriving and the profit below reads
+              better than it will finish.
+            </>
+          )}
+        </div>
+      )}
 
       {range.from < BUSINESS_START && (
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
@@ -209,6 +274,70 @@ export default async function FinancePage({
             <MoneyChart data={series} color={info.colour} negative={info.negative} />
           </div>
 
+          {/* The models that matter to THIS line, ranked. A single table of
+              every model and every column was unreadable and nobody used it —
+              each figure carries its own slice instead. */}
+          {open !== "credits" && (
+            <div className="mt-5">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                {open === "sold" ? "Biggest sellers"
+                  : open === "fees" ? "Where the commission went"
+                  : open === "refunds" ? "Worst returners"
+                  : "Best and worst earners"}
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50">
+                      <th className={thCls}>Model</th>
+                      <th className={`${thCls} text-right`}>Units</th>
+                      <th className={`${thCls} text-right`}>
+                        {open === "refunds" ? "Return rate" : "Gross"}
+                      </th>
+                      <th className={`${thCls} text-right`}>
+                        {open === "sold" ? "Gross" : open === "fees" ? "Fees" : open === "refunds" ? "Refunds" : "Kept"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rankedModels.map((m) => {
+                      const units = Number(m.units);
+                      const ret = Number(m.refundedUnits);
+                      const rate = units > 0 ? ret / units : 0;
+                      return (
+                        <tr key={m.model} className="border-b border-slate-100 last:border-0">
+                          <td className={tdCls}>
+                            <div className="font-medium">{m.itemName ?? m.model}</div>
+                            <div className="font-mono text-[11px] text-slate-400">{m.model}</div>
+                          </td>
+                          <td className={`${tdCls} text-right tabular-nums`}>{units.toLocaleString()}</td>
+                          <td className={`${tdCls} text-right tabular-nums`}>
+                            {open === "refunds" ? (
+                              <span className={rate >= 0.25 ? "font-semibold text-red-700" : "text-slate-600"}>
+                                {ret} · {(rate * 100).toFixed(0)}%
+                              </span>
+                            ) : (
+                              money2(Number(m.gross))
+                            )}
+                          </td>
+                          <td className={`${tdCls} text-right font-bold tabular-nums ${
+                            open === "fees" || open === "refunds" ? "text-red-600"
+                              : Number(m.net) < 0 ? "text-red-700" : ""
+                          }`}>
+                            {money2(Number(
+                              open === "sold" ? m.gross : open === "fees" ? m.fees
+                                : open === "refunds" ? m.refunds : m.net
+                            ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           <div className="mt-5">
             <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">The ledger behind it</div>
             <p className="mb-2 text-xs text-slate-400">
@@ -274,17 +403,21 @@ export default async function FinancePage({
           What Amazon actually transferred. Everything above is what Amazon booked; this is what
           left. The gap is money still in reserve or in flight.
         </p>
-        <div className="mt-3 flex flex-wrap gap-6">
-          <Figure label="Transferred" value={money2(paid.total)} sub={`${paid.count} transfers`} tone="text-emerald-700" />
-          {paid.latest && (
-            <Figure
-              label="Last one"
-              value={money2(Number(paid.latest.amount))}
-              sub={`${fmtDate(paid.latest.paidOn)} · ${paid.latest.status.toLowerCase()}`}
-              tone="text-slate-900"
-            />
-          )}
-          <Figure label="Booked, not yet paid" value={money2(total.net - paid.total)} sub="still with Amazon" tone="text-slate-500" />
+        {/* Two numbers, not three. What arrived, and what has not — the size of
+            the last individual transfer is not a fact anybody runs a business on. */}
+        <div className="mt-3 flex flex-wrap gap-8">
+          <Figure
+            label="In the bank"
+            value={money2(paid.total)}
+            sub={`${paid.count} transfer${paid.count === 1 ? "" : "s"}`}
+            tone="text-emerald-700"
+          />
+          <Figure
+            label="Still with Amazon"
+            value={money2(total.net - paid.total)}
+            sub="earned, not yet transferred"
+            tone="text-slate-500"
+          />
         </div>
         <div className="mt-4 max-h-64 overflow-auto rounded-lg border border-slate-200">
           <table className="w-full text-sm">
@@ -369,58 +502,6 @@ export default async function FinancePage({
 
       <ExpensesCard writable={writable} error={sp.error} />
 
-      <Card title="Every model — what it earned, and what came back">
-        <p className="-mt-1 mb-3 text-xs text-slate-500">
-          Sorted by what was kept. A model can sell well and still lose once returns come off it.
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th className={thCls}>Model</th>
-                <th className={`${thCls} text-right`}>Sold</th>
-                <th className={`${thCls} text-right`}>Gross</th>
-                <th className={`${thCls} text-right`}>Fees</th>
-                <th className={`${thCls} text-right`}>Returned</th>
-                <th className={`${thCls} text-right`}>Refunds</th>
-                <th className={`${thCls} text-right`}>Kept</th>
-              </tr>
-            </thead>
-            <tbody>
-              {models.length === 0 && <tr><td colSpan={7} className={tdCls}>Nothing sold in this period.</td></tr>}
-              {models.map((m) => {
-                const units = Number(m.units);
-                const ret = Number(m.refundedUnits);
-                const rate = units > 0 ? ret / units : 0;
-                return (
-                  <tr key={m.model} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className={tdCls}>
-                      <div className="font-medium">{m.itemName ?? m.model}</div>
-                      <div className="font-mono text-[11px] text-slate-400">{m.model}</div>
-                    </td>
-                    <td className={`${tdCls} text-right tabular-nums`}>{units.toLocaleString()}</td>
-                    <td className={`${tdCls} text-right tabular-nums`}>{money2(Number(m.gross))}</td>
-                    <td className={`${tdCls} text-right tabular-nums text-red-600`}>{money2(Number(m.fees))}</td>
-                    <td className={`${tdCls} text-right tabular-nums`}>
-                      {ret > 0 ? (
-                        <span className={rate >= 0.25 ? "font-semibold text-red-700" : "text-slate-600"}>
-                          {ret} · {(rate * 100).toFixed(0)}%
-                        </span>
-                      ) : <span className="text-slate-300">—</span>}
-                    </td>
-                    <td className={`${tdCls} text-right tabular-nums text-red-600`}>
-                      {Number(m.refunds) === 0 ? <span className="text-slate-300">—</span> : money2(Number(m.refunds))}
-                    </td>
-                    <td className={`${tdCls} text-right font-bold tabular-nums ${Number(m.net) < 0 ? "text-red-700" : ""}`}>
-                      {money2(Number(m.net))}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
     </div>
   );
 }

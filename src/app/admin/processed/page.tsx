@@ -1,11 +1,9 @@
 import Link from "next/link";
-import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, requireView } from "@/lib/auth";
 import { etDayStartOf, money2, resolveRange } from "@/lib/format";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { itemsProcessed, scansInRange } from "@/lib/metrics";
-import { salesByDay } from "@/lib/pricing";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
-import DayPrice from "./DayPrice";
 import StageChart from "./StageChart";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +32,6 @@ export default async function ProcessedPage({
   searchParams: Promise<{ stage?: string; p?: string; from?: string; to?: string; msg?: string; error?: string }>;
 }) {
   const me = await requireView();
-  const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see units shipped, never sale prices
   const sp = await searchParams;
   const stage = STAGE_INFO[sp.stage ?? ""] ? sp.stage! : "FULFILLED";
@@ -46,18 +43,11 @@ export default async function ProcessedPage({
     Math.round((etDayStartOf(range.to).getTime() - etDayStartOf(range.from).getTime()) / 86_400_000) + 1
   );
 
-  // Sales are grouped by the day they shipped so a day's price can be set from
-  // here — the price then holds for every day after it. Money-only, so it is
-  // never even queried for a manager.
-  // Scoped to the chosen dates like everything else on the page — it used to
-  // list every day ever, so picking "last month" still showed this month's
-  // sales underneath last month's counts.
-  const sales = showMoney && stage === "FULFILLED" ? await salesByDay(60, range) : [];
-  const byDay = new Map<string, typeof sales>();
-  for (const r of sales) {
-    if (!byDay.has(r.day)) byDay.set(r.day, []);
-    byDay.get(r.day)!.push(r);
-  }
+  // The day-price editor lived here until 2026-08-02. It let somebody set a
+  // price for a day, which then inherited forward AND reached backwards over
+  // any earlier $0 sale — so typing a number rewrote what past machines had
+  // sold for. Amazon's ledger now carries the real price of every order line,
+  // and a rewritable history beside an immutable one is not a feature.
   const params = `from=${range.from}&to=${range.to}`;
 
   // Only the stage that was clicked — the point of opening it is to see that
@@ -106,68 +96,6 @@ export default async function ProcessedPage({
           </Link>
         ))}
       </div>
-
-      {showMoney && stage === "FULFILLED" && (
-        <Card title="What each day sold for">
-          <p className="mb-3 text-sm text-slate-500">
-            Set the price for a day and it holds for{" "}
-            <span className="font-semibold text-slate-700">that day and every day after it</span>,
-            until you set a different price on a later day. Sell five at $100 on Tuesday and
-            Wednesday&apos;s are $100 too — you only come back here when the price actually changes.{" "}
-            The first price you set also reaches{" "}
-            <span className="font-semibold text-slate-700">backwards</span> over anything sold
-            earlier that was never priced, so nothing is left sitting at $0. Sales that already
-            recorded a real price are never touched — to change one of those, set the price on its
-            own day.
-          </p>
-          {sales.length === 0 ? (
-            <p className="text-sm text-slate-500">Nothing has shipped yet.</p>
-          ) : (
-            <div className="flex flex-col gap-5">
-              {[...byDay.entries()].map(([day, rows]) => {
-                const units = rows.reduce((n, r) => n + Number(r.units), 0);
-                const total = rows.reduce((n, r) => n + Number(r.total), 0);
-                return (
-                  <div key={day}>
-                    <div className="mb-1 flex items-baseline justify-between gap-2 border-b border-slate-200 pb-1">
-                      <div className="text-sm font-semibold text-slate-700">
-                        {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
-                          weekday: "long", month: "short", day: "numeric",
-                        })}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {units} unit{units === 1 ? "" : "s"} · {money2(total)}
-                      </div>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <tbody>
-                          {rows.map((r) => (
-                            <DayPrice
-                              key={r.model_number}
-                              total={Number(r.total)}
-                              day={r.day}
-                              model={r.model_number}
-                              itemName={r.item_name ?? r.model_number}
-                              upc={r.upc ?? null}
-                              units={Number(r.units)}
-                              price={Number(r.price ?? 0)}
-                              mixed={Number(r.mixed) === 1}
-                              pinned={Number(r.pinned) === 1}
-                              params={params}
-                              writable={writable}
-                            />
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-      )}
 
       <Card title={`${STAGE_INFO[stage].title} — by model`}>
         <StageChart rows={stageBars} color={STAGE_COLOR[stage] ?? "#2a78d6"} />

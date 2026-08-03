@@ -425,3 +425,142 @@ export async function payouts(start: string, end: string): Promise<PayoutSummary
     rows,
   };
 }
+
+/* ------------------------------------------------------------------ *
+ *  Accrual: the same money, counted on the day it was earned.
+ * ------------------------------------------------------------------ */
+
+/**
+ * Cash or accrual — the two ways a company counts the same money.
+ *
+ * **cash** is what Amazon *paid*, dated when it posted. Final the moment it
+ * appears, and about twelve days behind the sale. It answers "what reached the
+ * account", which is the question a cash-flow statement asks.
+ *
+ * **accrual** is what was *earned*, dated when the customer bought. This is what
+ * GAAP and IFRS require of a P&L, and it is the honest way to ask "did we have a
+ * good week" — a week's sales belong to that week whether or not Amazon has paid
+ * for them yet.
+ *
+ * Real companies keep both, because they answer different questions and a
+ * business can be profitable and still miss payroll. Neither is the "true" one.
+ */
+export type Basis = "cash" | "accrual";
+
+/**
+ * Accrual figures, from the order itself rather than the settlement.
+ *
+ * Gross comes from `OrderItems.ItemPrice`, which exists the moment an order is
+ * placed — so the most recent days are complete rather than empty.
+ *
+ * Fees and refunds cannot work that way: they only exist once Amazon settles, so
+ * they are pulled from the ledger and matched back to the day the order was
+ * *placed*. That makes the last fortnight's costs genuinely incomplete, which is
+ * a real property of accrual accounting and not a defect — the page says so
+ * rather than quietly under-reporting.
+ */
+export async function moneySummaryAccrual(start: string, end: string): Promise<MoneySummary> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+
+  const sold = await conn.get<{ units: number; gross: number }>(
+    `SELECT COALESCE(SUM(GREATEST(i."QuantityShipped", 1)), 0) AS units,
+            COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0) AS gross
+       FROM amazon."OrderItems" i
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+        AND o."OrderStatus" <> 'Canceled'`,
+    [from, end]
+  );
+
+  // Settled costs, credited back to the day the order was placed.
+  const settled = await conn.get<{ fees: number; refunds: number; credits: number; n: number }>(
+    `WITH sev AS (
+       SELECT jsonb_array_elements("ShipmentEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL),
+     s AS (
+       SELECT jsonb_array_elements(e->'ShipmentItemList') AS it FROM sev),
+     rev AS (
+       SELECT jsonb_array_elements("RefundEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "RefundEventList" IS NOT NULL),
+     r AS (
+       SELECT jsonb_array_elements(e->'ShipmentItemAdjustmentList') AS it FROM rev),
+     ours AS (
+       SELECT i."OrderItemId" AS iid FROM amazon."OrderItems" i
+         JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+        WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+          AND o."OrderStatus" <> 'Canceled')
+     SELECT
+       COALESCE((SELECT SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                               FROM jsonb_array_elements(s.it->'ItemFeeList') f))
+                   FROM s WHERE s.it->>'OrderItemId' IN (SELECT iid FROM ours)), 0) AS fees,
+       COALESCE((SELECT SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
+                               FROM jsonb_array_elements(r.it->'ItemChargeAdjustmentList') c
+                              WHERE c->>'ChargeType' = 'Principal'))
+                   FROM r WHERE r.it->>'OrderItemId' IN (SELECT iid FROM ours)), 0) AS refunds,
+       COALESCE((SELECT SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                               FROM jsonb_array_elements(r.it->'ItemFeeAdjustmentList') f))
+                   FROM r WHERE r.it->>'OrderItemId' IN (SELECT iid FROM ours)), 0) AS credits,
+       COALESCE((SELECT COUNT(*) FROM r WHERE r.it->>'OrderItemId' IN (SELECT iid FROM ours)), 0) AS n`,
+    [from, end]
+  );
+
+  const gross = Number(sold?.gross ?? 0);
+  const fees = Number(settled?.fees ?? 0);
+  const refunds = Number(settled?.refunds ?? 0);
+  const feesReturned = Number(settled?.credits ?? 0);
+
+  return {
+    units: Number(sold?.units ?? 0),
+    gross, fees, refunds, feesReturned,
+    refundCount: Number(settled?.n ?? 0),
+    net: gross + fees + refunds + feesReturned,
+    refundRate: gross > 0 ? Math.abs(refunds) / gross : 0,
+  };
+}
+
+/** Accrual, day by day — gross on the day of sale. */
+export async function dailyMoneyAccrual(start: string, end: string): Promise<DayMoney[]> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  return conn.all<DayMoney>(
+    `SELECT o."PurchaseDate"::date::text AS day,
+            COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0) AS sold,
+            0 AS fees, 0 AS refunds, 0 AS credits,
+            COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0) AS net
+       FROM amazon."OrderItems" i
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+        AND o."OrderStatus" <> 'Canceled'
+      GROUP BY 1 ORDER BY 1`,
+    [from, end]
+  );
+}
+
+/**
+ * How much of the period has actually settled.
+ *
+ * On accrual the last fortnight's costs are always incomplete. Rather than let
+ * that look like a good week, the page shows what share of the period's orders
+ * Amazon has paid on — under about 90% means the costs are still arriving.
+ */
+export async function settledShare(start: string, end: string): Promise<number> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  const row = await conn.get<{ total: number; settled: number }>(
+    `WITH ev AS (
+       SELECT jsonb_array_elements("ShipmentEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL),
+     posted AS (
+       SELECT jsonb_array_elements(e->'ShipmentItemList')->>'OrderItemId' AS iid FROM ev)
+     SELECT COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE i."OrderItemId" IN (SELECT iid FROM posted)) AS settled
+       FROM amazon."OrderItems" i
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+        AND o."OrderStatus" <> 'Canceled'`,
+    [from, end]
+  );
+  const total = Number(row?.total ?? 0);
+  return total > 0 ? Number(row?.settled ?? 0) / total : 1;
+}

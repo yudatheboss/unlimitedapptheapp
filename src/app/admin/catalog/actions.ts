@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, type Conn } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
-import { setPriceFrom } from "@/lib/pricing";
 import { todayKey, money2 } from "@/lib/format";
 
 const MAX_CATALOG_ROWS = 2_000;
