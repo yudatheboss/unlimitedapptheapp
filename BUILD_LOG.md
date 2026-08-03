@@ -1247,3 +1247,56 @@ return ever taken in.
 The Intake returns batch was checked and is **already functional, not
 cosmetic** — it writes `kind = 'returns'` to `sources`, `createUnits` reads that
 and stamps `returned_at`, and the labels print from the real units of that batch.
+
+---
+
+## 2026-08-02 — The money page was measuring 2.6% of the business
+
+The owner opened it, picked Last 30 days, and got the same number as before the
+returns work: "you kept $7,191.70", with no returns line anywhere.
+
+Both faults were real.
+
+**It counted only what had been scanned.** 176 machines, against the **6,697**
+Amazon has shipped since the company was bought. Scanning is how we track a
+*machine*; the ledger is how we track the *money*, and the money exists whether
+anybody scanned anything or not. The page was reporting a rounding error of the
+business and calling it revenue.
+
+**Refunds were absent entirely.** They run at **14% of gross — $117,176 since
+May** — which costs more than Amazon's whole commission ($122,026). Leaving them
+out overstated profit by six figures.
+
+### What it says now, for the whole business since 1 May
+
+    sold            6,697 units     $835,024
+    Amazon's cut                   −$122,026
+    refunded          711 returns  −$117,176
+    fees credited back              +$15,021
+                                   ──────────
+    kept                            $610,843
+
+Per model, with a returned-unit count and refund total on every row, sorted by
+what was actually kept — because a model can sell well and still lose once
+returns come off it. Anything returning at 25% or worse is marked.
+
+### A cartesian fan-out, caught by checking the total
+
+The per-model query first joined sales to refunds on SKU directly. Every sale of
+a SKU paired with every refund of it, and the table reported **$23.6M of gross
+against a true $835k** — 28× inflated, on a page that otherwise looked entirely
+plausible.
+
+Both sides are now totalled by SKU *before* they meet. Verified against the
+independent summary: 6,697 units exactly, gross and fees and refunds all
+matching to within $5 of rounding.
+
+That is the argument for always reconciling a breakdown against a total computed
+a different way. Nothing about the first version looked wrong.
+
+### Known gap
+
+**2,033 units (24%) come back as "unmapped"** — sold under a SKU that no longer
+appears in the listings report, usually a deleted or inactive listing. The money
+is fully counted; only the model name is missing. Stated on the page rather than
+hidden.

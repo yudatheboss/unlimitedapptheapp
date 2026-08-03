@@ -1,129 +1,195 @@
 import { db } from "./db";
+import { BUSINESS_START } from "./business";
 
 /**
- * What Amazon actually paid us, per machine.
+ * What the business actually earned on Amazon, from Amazon's own ledger.
  *
- * Every figure here comes from `ListFinancialEvents` — Amazon's own ledger,
- * carrying the real principal, the real tax, and the real commission for each
- * order line. Nothing is a percentage, an average, or a number somebody typed.
+ * **This measures everything sold, not everything scanned.** An earlier version
+ * counted only machines that had been through our scanner — 176 of them —
+ * against the 6,697 Amazon has shipped since we bought the company. It was
+ * reporting a rounding error of the business and calling it revenue.
  *
- * Two things to understand before reading the output:
+ * Scanning is how we track a *machine*. The ledger is how we track the *money*,
+ * and the money exists whether or not anybody scanned anything.
  *
- * **The ledger lags the orders.** Amazon posts financial events at settlement,
- * days to weeks after the sale. A machine shipped this week legitimately shows
- * no money yet, and fills in on its own. That is not a fault and must not be
- * displayed as one.
+ * Refunds are a first-class line, not a footnote. They run at about 14% of
+ * gross — $117k since May — and leaving them out overstated profit by more than
+ * Amazon's entire commission.
  *
- * **A machine with no link is not a machine with no value.** It means no Amazon
- * order could be matched to it — almost always an eBay sale. Those wait for the
- * eBay API rather than being priced with an Amazon figure that was never theirs.
- *
- * On tax: Amazon collects sales tax from the buyer and remits it itself, so it
- * was never our money. The ledger records it twice — once as a `Tax` charge and
- * again as a negative `MarketplaceFacilitatorTax` withholding — and across the
- * whole ledger the two cancel to within $82 of each other ($138,246.79 collected
- * against $138,328.07 withheld). Counting the charge without the withholding
- * would inflate every machine by its own sales tax, roughly $18 on a $299
- * machine, so `net` includes both.
+ * Everything starts at `BUSINESS_START`. The account holds two years; the
+ * company was bought on 1 May 2026, and the rest belongs to somebody else.
  */
 
-/** Flattens the nested ledger JSON down to one row per order line. */
-const LEDGER = `
+/** Sales, flattened out of the nested ledger. */
+const SHIPMENTS = `
   WITH ev AS (
     SELECT jsonb_array_elements("ShipmentEventList") AS e
-      FROM amazon."ListFinancialEvents"
-     WHERE "ShipmentEventList" IS NOT NULL
+      FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL
   ),
-  li AS (SELECT jsonb_array_elements(e->'ShipmentItemList') AS it FROM ev),
-  ledger AS (
-    SELECT li.it->>'OrderItemId' AS iid,
-           GREATEST((li.it->>'QuantityShipped')::numeric, 1) AS qty,
-           (SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
-              FROM jsonb_array_elements(li.it->'ItemChargeList') c) AS charges,
-           (SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
-              FROM jsonb_array_elements(li.it->'ItemFeeList') f) AS fees,
-           (SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
-              FROM jsonb_array_elements(li.it->'ItemChargeList') c
-             WHERE c->>'ChargeType' = 'Principal') AS principal,
-           (SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
-              FROM jsonb_array_elements(li.it->'ItemChargeList') c
-             WHERE c->>'ChargeType' = 'Tax') AS tax,
-           /* Amazon remits the sales tax it collected. Negative, and it cancels
-              the Tax charge above — without it every net is inflated by the
-              buyer's sales tax. */
-           COALESCE((SELECT SUM((w->'ChargeAmount'->>'CurrencyAmount')::numeric)
-              FROM jsonb_array_elements(li.it->'ItemTaxWithheldList') twl,
-                   jsonb_array_elements(twl->'TaxesWithheld') w), 0) AS tax_withheld
-      FROM li
+  li AS (
+    SELECT (e->>'PostedDate')::timestamptz AS posted,
+           e->>'AmazonOrderId' AS order_id,
+           jsonb_array_elements(e->'ShipmentItemList') AS it
+      FROM ev
   )`;
 
-export interface SoldMachine {
-  serial: string;
-  model: string;
-  itemName: string | null;
-  condition: string;
-  shippedOn: string;
-  orderId: string;
-  confidence: string;
-  principal: number | null;
-  tax: number | null;
-  fees: number | null;
-  net: number | null;
-}
-
-/** Every machine we shipped in the period, with whatever Amazon has paid so far. */
-export async function soldMachines(start: string, end: string): Promise<SoldMachine[]> {
-  const conn = await db();
-  return conn.all<SoldMachine>(
-    `${LEDGER}
-     SELECT u.serial AS serial,
-            u.model_number AS model,
-            c.item_name AS "itemName",
-            u.condition AS condition,
-            MIN(s.scanned_at)::text AS "shippedOn",
-            COALESCE(l.order_id, '') AS "orderId",
-            COALESCE(l.confidence, '') AS confidence,
-            MAX(g.principal / g.qty) AS principal,
-            MAX(g.tax / g.qty) AS tax,
-            MAX(g.fees / g.qty) AS fees,
-            MAX((g.charges + g.fees + g.tax_withheld) / g.qty) AS net
-       FROM scans s
-       JOIN units u ON u.serial = s.serial
-       LEFT JOIN catalog c ON c.model_number = u.model_number
-       LEFT JOIN unit_order_link l
-         ON l.serial = u.serial AND l.superseded_at IS NULL
-       LEFT JOIN ledger g ON g.iid = l.order_item_id
-      WHERE s.to_state = 'FULFILLED' AND s.accepted = 1
-        AND s.scanned_at >= ? AND s.scanned_at < ?
-      GROUP BY u.serial, u.model_number, c.item_name, u.condition,
-               l.order_id, l.confidence
-      ORDER BY MIN(s.scanned_at) DESC`,
-    [start, end]
-  );
-}
+/** Refunds, the same shape. Amounts arrive negative, which is what we want. */
+const REFUNDS = `
+  WITH ev AS (
+    SELECT jsonb_array_elements("RefundEventList") AS e
+      FROM amazon."ListFinancialEvents" WHERE "RefundEventList" IS NOT NULL
+  ),
+  li AS (
+    SELECT (e->>'PostedDate')::timestamptz AS posted,
+           e->>'AmazonOrderId' AS order_id,
+           jsonb_array_elements(e->'ShipmentItemAdjustmentList') AS it
+      FROM ev
+  )`;
 
 export interface MoneySummary {
-  shipped: number;
-  linked: number;
-  withMoney: number;
-  principal: number;
-  tax: number;
+  units: number;
+  gross: number;
   fees: number;
+  refunds: number;
+  /** Commission Amazon gives back when it refunds — a credit, so positive. */
+  feesReturned: number;
+  refundCount: number;
+  net: number;
+  /** Refunds as a share of gross. The number that decides if returns are winning. */
+  refundRate: number;
+}
+
+export async function moneySummary(start: string, end: string): Promise<MoneySummary> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+
+  const sold = await conn.get<{ units: number; gross: number; fees: number }>(
+    `${SHIPMENTS}
+     SELECT COALESCE(SUM(GREATEST((it->>'QuantityShipped')::numeric, 1)), 0) AS units,
+            COALESCE(SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
+                            FROM jsonb_array_elements(it->'ItemChargeList') c
+                           WHERE c->>'ChargeType' = 'Principal')), 0) AS gross,
+            COALESCE(SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                            FROM jsonb_array_elements(it->'ItemFeeList') f)), 0) AS fees
+       FROM li WHERE posted >= ? AND posted < ?`,
+    [from, end]
+  );
+
+  const back = await conn.get<{ n: number; refunds: number; fees_back: number }>(
+    `${REFUNDS}
+     SELECT COUNT(*) AS n,
+            COALESCE(SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
+                            FROM jsonb_array_elements(it->'ItemChargeAdjustmentList') c
+                           WHERE c->>'ChargeType' = 'Principal')), 0) AS refunds,
+            COALESCE(SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                            FROM jsonb_array_elements(it->'ItemFeeAdjustmentList') f)), 0) AS fees_back
+       FROM li WHERE posted >= ? AND posted < ?`,
+    [from, end]
+  );
+
+  const gross = Number(sold?.gross ?? 0);
+  const fees = Number(sold?.fees ?? 0);
+  const refunds = Number(back?.refunds ?? 0);
+  const feesReturned = Number(back?.fees_back ?? 0);
+
+  return {
+    units: Number(sold?.units ?? 0),
+    gross,
+    fees,
+    refunds,
+    feesReturned,
+    refundCount: Number(back?.n ?? 0),
+    net: gross + fees + refunds + feesReturned,
+    refundRate: gross > 0 ? Math.abs(refunds) / gross : 0,
+  };
+}
+
+export interface ModelMoney {
+  model: string;
+  itemName: string | null;
+  units: number;
+  gross: number;
+  fees: number;
+  refunds: number;
+  refundedUnits: number;
   net: number;
 }
 
-/** The same population, totalled — so the tiles and the table cannot disagree. */
-export async function moneySummary(start: string, end: string): Promise<MoneySummary> {
-  const rows = await soldMachines(start, end);
-  const sum = (f: (r: SoldMachine) => number | null) =>
-    rows.reduce((n, r) => n + Number(f(r) ?? 0), 0);
-  return {
-    shipped: rows.length,
-    linked: rows.filter((r) => r.orderId).length,
-    withMoney: rows.filter((r) => r.net !== null).length,
-    principal: sum((r) => r.principal),
-    tax: sum((r) => r.tax),
-    fees: sum((r) => r.fees),
-    net: sum((r) => r.net),
-  };
+/**
+ * Every model we sell, with what it earned and what came back.
+ *
+ * The whole catalogue, not the scanned subset — the point is to see which
+ * machines actually make money once returns are taken off them. A model with
+ * good gross and a bad refund rate can easily be losing.
+ */
+export async function moneyByModel(start: string, end: string): Promise<ModelMoney[]> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  // Each side is totalled by SKU *before* they meet. Joining the raw rows
+  // instead produced a cartesian product — every sale of a SKU paired with
+  // every refund of it — and reported $23.6M of gross against a true $835k.
+  return conn.all<ModelMoney>(
+    `WITH ev AS (
+       SELECT jsonb_array_elements("ShipmentEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL
+     ),
+     sold AS (
+       SELECT (e->>'PostedDate')::timestamptz AS posted,
+              jsonb_array_elements(e->'ShipmentItemList') AS it FROM ev
+     ),
+     sale AS (
+       SELECT it->>'SellerSKU' AS sku,
+              SUM(GREATEST((it->>'QuantityShipped')::numeric, 1)) AS qty,
+              SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
+                     FROM jsonb_array_elements(it->'ItemChargeList') c
+                    WHERE c->>'ChargeType' = 'Principal')) AS gross,
+              SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                     FROM jsonb_array_elements(it->'ItemFeeList') f)) AS fees
+         FROM sold WHERE posted >= ? AND posted < ?
+        GROUP BY it->>'SellerSKU'
+     ),
+     rev AS (
+       SELECT jsonb_array_elements("RefundEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "RefundEventList" IS NOT NULL
+     ),
+     backs AS (
+       SELECT (e->>'PostedDate')::timestamptz AS posted,
+              jsonb_array_elements(e->'ShipmentItemAdjustmentList') AS it FROM rev
+     ),
+     back AS (
+       SELECT it->>'SellerSKU' AS sku, COUNT(*) AS n,
+              SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
+                     FROM jsonb_array_elements(it->'ItemChargeAdjustmentList') c
+                    WHERE c->>'ChargeType' = 'Principal')) AS refunds
+         FROM backs WHERE posted >= ? AND posted < ?
+        GROUP BY it->>'SellerSKU'
+     ),
+     /* SKU -> ASIN -> our model, so several listings of one machine add up. */
+     skumap AS (
+       SELECT DISTINCT l.seller_sku AS sku, pm.model_number AS model
+         FROM amazon."GET_MERCHANT_LISTINGS_ALL_DATA" l
+         JOIN platform_map pm ON pm.external_id = l.asin1 AND pm.platform = 'amazon'
+     ),
+     joined AS (
+       SELECT COALESCE(s.sku, b.sku) AS sku,
+              COALESCE(s.qty, 0) AS qty, COALESCE(s.gross, 0) AS gross,
+              COALESCE(s.fees, 0) AS fees, COALESCE(b.refunds, 0) AS refunds,
+              COALESCE(b.n, 0) AS n
+         FROM sale s FULL JOIN back b ON b.sku = s.sku
+     )
+     SELECT COALESCE(m.model, 'unmapped') AS model,
+            c.item_name AS "itemName",
+            SUM(j.qty) AS units,
+            SUM(j.gross) AS gross,
+            SUM(j.fees) AS fees,
+            SUM(j.refunds) AS refunds,
+            SUM(j.n) AS "refundedUnits",
+            SUM(j.gross + j.fees + j.refunds) AS net
+       FROM joined j
+       LEFT JOIN skumap m ON m.sku = j.sku
+       LEFT JOIN catalog c ON c.model_number = m.model
+      GROUP BY COALESCE(m.model, 'unmapped'), c.item_name
+      ORDER BY net DESC`,
+    [from, end, from, end]
+  );
 }
