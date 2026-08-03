@@ -443,3 +443,47 @@ now.
    the disposition fork in R3 exists.
 5. **P1 manager hours** — self-contained, no dependencies; can slot in anywhere.
 6. **P2 GoFlow research** — do the reading before committing to a direction.
+
+---
+
+## Goflow — notes before we build anything  `NOT STARTED`
+
+Researched 3 Aug 2026 against Goflow's own API spec and docs. Nothing built yet.
+
+**What works.** `POST /v1/inventory/adjustments` accepts inventory levels, so we
+can send a count per model and Goflow lists it on Amazon and eBay. Their docs say
+outright: *"You may want to create adjustment automatically through the API."*
+Goflow pushes to channels every 15 minutes and drops the count itself when
+something sells — *"When a sale is made on one store, reducing the available
+inventory, Goflow promptly updates the inventory availability on all other
+stores."* We push; Goflow never pulls.
+
+**Confirm with Goflow before writing code:**
+
+1. Is the adjustment quantity an **absolute on-hand count or a delta**? The
+   public spec does not say. A delta that gets retried sends stock twice.
+2. Do they have **webhooks**? None appear anywhere in the API spec. If there are
+   none we have to poll `GET /v1/orders`.
+
+**Two things that will bite:**
+
+- **No serial tracking.** Goflow counts SKU x warehouse. It can never say *which*
+  machine sold — only "one ECP3220 Refurbished". Serial/lot tracking has sat on
+  their roadmap marked "planned" since **November 2021**. Treat it as not coming.
+  Pairing a serial to a Goflow order is the same guess `order-linking.ts` already
+  makes for Amazon.
+- **Shipments have to be sent back.** Goflow reserves stock for open orders. For
+  orders fulfilled outside it: *"If you use an external system integrated through
+  the Goflow API, use the API to return shipments."* If a FULFILLED scan never
+  reaches Goflow the order stays open forever, the reservation never releases,
+  and our available count bleeds down.
+
+**Shape if we do it.** Ours owns what physically exists (serials, states);
+Goflow owns listings and orders. Push counts per model+grade one way, poll orders
+the other, never let Goflow write to `units`. Set Goflow's **safety level** — it
+sends zero to the channel at a floor and overrides the minimum threshold — as the
+guard against our counts being briefly wrong.
+
+**Cadence problem.** Goflow refreshes every 15 minutes. `vercel.json` has two
+crons, both daily, which is the Hobby limit. A useful push needs a paid plan or
+an outside scheduler. Price it before committing.
