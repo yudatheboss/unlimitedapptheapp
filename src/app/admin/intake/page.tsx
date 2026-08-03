@@ -66,7 +66,12 @@ export default async function IntakePage({
   const shipmentGroups = (() => {
     const m = new Map<string, { name: string; total: number; rows: typeof byKind.shipment }>();
     for (const b of byKind.shipment) {
-      const key = b.shipment ?? "No truck recorded";
+      /* A shipment batch carrying no truck is not a truck, and grouping it under
+         a placeholder made the drawer count it as one — "1 truck" when the
+         shipments table was empty. Picking a truck is required now, so this can
+         only be a legacy row, and it is named as what it is rather than being
+         allowed to look like a load. */
+      const key = b.shipment ?? "Logged before trucks were required";
       if (!m.has(key)) m.set(key, { name: key, total: 0, rows: [] });
       const g = m.get(key)!;
       g.total += Number(b.total);
@@ -74,6 +79,8 @@ export default async function IntakePage({
     }
     return [...m.values()];
   })();
+  /* The drawer counts real trucks, so an unassigned batch cannot inflate it. */
+  const truckCount = shipmentGroups.filter((g) => g.name !== "Logged before trucks were required").length;
   return (
     <div className="flex flex-col gap-6">
       <InventoryTabs active="intake" />
@@ -131,6 +138,7 @@ export default async function IntakePage({
         accent="sky"
         empty="No shipments logged yet."
         groups={shipmentGroups}
+        count={truckCount}
       />
       <BatchDrawer title="Deliveries" accent="violet" empty="No deliveries logged yet." rows={byKind.delivery} />
       <BatchDrawer title="Existing stock" accent="slate" empty="Nothing logged yet." rows={byKind.existing} />
@@ -159,23 +167,25 @@ const ACCENT: Record<string, { border: string; text: string; hover: string }> = 
  * list where a load has to be reassembled by eye.
  */
 function BatchDrawer({
-  title, accent, empty, rows, groups, linked = false,
+  title, accent, empty, rows, groups, count, linked = false,
 }: {
   title: string; accent: string; empty: string;
   rows?: BatchRow[];
   groups?: { name: string; total: number; rows: BatchRow[] }[];
+  /** Overrides the headline count where the groups are not all real trucks. */
+  count?: number;
   linked?: boolean;
 }) {
   const a = ACCENT[accent] ?? ACCENT.slate;
-  const count = groups ? groups.length : (rows?.length ?? 0);
-  const noun = groups ? (count === 1 ? "truck" : "trucks") : count === 1 ? "batch" : "batches";
+  const shown = count ?? (groups ? groups.length : (rows?.length ?? 0));
+  const noun = groups ? (shown === 1 ? "truck" : "trucks") : shown === 1 ? "batch" : "batches";
   return (
     <details className={`rounded-xl border ${a.border} bg-white shadow-sm`}>
       <summary className={`cursor-pointer px-4 py-3 text-sm font-semibold ${a.text}`}>
-        {title} · {count} {noun}
+        {title} · {shown} {noun}
       </summary>
       <div className={`border-t ${a.border} p-4`}>
-        {count === 0 ? (
+        {(groups?.length ?? rows?.length ?? 0) === 0 ? (
           <p className="text-sm text-slate-500">{empty}</p>
         ) : groups ? (
           <div className="flex flex-col gap-4">

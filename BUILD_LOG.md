@@ -2259,3 +2259,34 @@ not be done: it nagged for `catalog.avg_price`, an estimate retired when Amazon'
 ledger arrived, and linked to a page where the field had just been removed — so
 it pointed at a control that no longer existed, to set a number nothing reads.
 The last survivor of the typed-price era. Removed.
+
+---
+
+## 3 Aug 2026 — "domingo batch" was never a shipment
+
+*"It says one truck, Domingo Batch. That Domingo Batch was a regular batch for
+existing stock."*
+
+Two separate faults, one visible symptom.
+
+**The data.** `sources` id 33, "domingo batch", logged 23 Jul, carried
+`kind='shipment'` with `shipment_id = NULL` — a shipment belonging to no truck,
+in a database where the `shipments` table is **completely empty**. It was
+existing stock picked from the old Type dropdown, which is exactly the
+mislabelling the four cards were built to stop: the dropdown showed one option at
+a time and nothing on the page changed afterwards.
+
+Corrected to `kind='existing'` inside a transaction, guarded on
+`AND kind='shipment'` so a re-run does nothing, and asserted at exactly one row
+or roll back. The row and its 6 units were exported to
+`~/UnlimitedAppBackups/row-level-safety-copies/source-33-domingo-batch-before-kind-fix-2026-08-03.json`
+first, with the reason. **Only the `kind` column changed** — all 6 units still
+hang off the batch, untouched. Kinds now read: existing 126, delivery 3.
+
+**The code.** The Shipments drawer grouped an untrucked batch under a placeholder
+and then counted the groups, so one batch with no truck rendered as **"1 truck"**
+against an empty `shipments` table. The count now counts real trucks only, and
+the placeholder says what the row actually is — "Logged before trucks were
+required" — rather than letting it pass for a load.
+
+Picking a truck is required now, so no new row can land in that state.
