@@ -392,6 +392,32 @@ Never from CLEANED, NEW, FULFILLED or TRASH — those are either already there o
 already gone, and reopening them would be rewriting history rather than
 classifying a machine. Cleaners only; a tester asking is refused.
 
+### Shipments  (admin only)
+
+A truck is a **lens plus one fact**. The machines are already in inventory;
+`/admin/shipments` reads the ones whose batch carries its tag. Nothing in this
+feature writes to `units`.
+
+The one thing a shipment owns is its cost: ordinary rows in `expenses` carrying
+`shipment_id` (v37), invoices attached exactly as any expense's are. Money keeps
+one home, so a truck's cost cannot disagree with the Finance page, and untagging
+a cost never deletes the expense.
+
+**Standing = earned + still here − paid.** Earned is real, from
+`unit_order_link` to Amazon's order lines. Paid is real, off the invoices. Only
+*still here* is projected, from each unsold model's real Amazon sales in the last
+90 days, and it is labelled as projected everywhere it appears.
+
+**A scrapped machine is not charged against its truck.** It contributes no
+earned and no projected, and is deliberately not subtracted again — the load
+already paid for it once, in the cost. The scrap count is shown so a truck that
+arrived half-broken is still visible.
+
+**Admin only, three deep:** the nav item is hidden, both routes call
+`requireAdmin`, and `createShipmentAction` rejects `kind='shipment'` from a
+non-admin rather than quietly filing it as existing stock — which would lose the
+tag the whole view rests on.
+
 ### Who may move a machine
 
 **Your stations decide what you can move.** One rule, and since 3 Aug 2026 it

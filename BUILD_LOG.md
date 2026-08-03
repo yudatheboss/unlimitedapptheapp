@@ -2514,3 +2514,39 @@ cleaner, FULFILLED   -> refused, MARK_NEW_BAD
 tester,  REPAIRED    -> refused, MARK_NEW_BAD
 audit log records REPAIRED->NEW and UNPROCESSED->NEW, rejections accepted=0
 ```
+
+---
+
+## 3 Aug 2026 — shipments, built
+
+A truck is bought in one go, so it has to be judged in one go. The inventory page
+cannot tell you which machines arrived together, which is why *"that's how we're
+gonna determine if this business makes sense at all"* had no page to live on.
+
+**`/admin/shipments`** — one row per truck: paid, machines, earned, still here,
+and **standing** (earned + still here − paid) in green or red, with the total
+across every truck at the top.
+
+**`/admin/shipments/[id]`** — standing first, then what it cost (expense lines
+with their invoices, and a form to add another: the machines, the freight and the
+duty are separate money), then every model that came off it with what it earned
+and what is left.
+
+**A truck with no cost entered says so**, in amber, on its own page — because a
+load with no cost recorded shows pure profit and would otherwise read as the best
+truck you ever bought.
+
+**Admin only, three deep:** the nav item is hidden, both routes call
+`requireAdmin`, and the intake action rejects `kind='shipment'` from a non-admin.
+That last one *rejects* rather than downgrading — silently filing someone's truck
+as "existing stock" would lose the tag the whole view rests on.
+
+**Verified against production, read-only.** Both queries run exactly as written.
+The cost path was exercised inside a transaction and rolled back: two lines on
+one truck summed to $10,200, untagging left the expenses on the books with the
+truck's cost back at $0, and production finished with the 0 shipments and 0
+expenses it started with.
+
+That probe caught a real defect — `expenses.entered_by` is NOT NULL and the
+action was passing `null`, so the first cost anyone entered would have failed.
+It records who added it now.

@@ -109,6 +109,7 @@ export default async function IntakePage({
                 catalog={catalog}
                 shipments={shipmentOptions}
                 nextShipment={nextShipment}
+                isAdmin={me.role === "admin"}
               />
               <div>
                 <button className={btnCls}>Create batch &amp; print stickers</button>

@@ -143,6 +143,14 @@ export async function createShipmentAction(formData: FormData) {
   const me = await requireInventoryWrite();
   let name = String(formData.get("name") ?? "").trim();
   const kind = sourceKind(formData);
+  /* Shipments are the owner's alone. The card is hidden from everyone else, but
+     a hidden control is not a permission — a posted body can say anything, so
+     the rule lives here too. Rejected outright rather than quietly downgraded:
+     silently filing someone's truck as "existing stock" would lose the tag that
+     the whole shipment view is built on. */
+  if (kind === "shipment" && me.role !== "admin") {
+    redirect("/admin/intake?error=" + encodeURIComponent("Only an admin can log a shipment."));
+  }
   // Returns are no longer a parallel rail: a returns batch lands in normal
   // stock and its units simply carry the date they came back (createUnits
   // stamps that from the batch kind). Everything is one inventory.

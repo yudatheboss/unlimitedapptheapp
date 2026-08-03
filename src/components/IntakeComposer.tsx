@@ -104,11 +104,14 @@ export function IntakeComposer({
   catalog,
   shipments,
   nextShipment,
+  isAdmin = false,
 }: {
   catalog: CatalogModel[];
   shipments: { id: number; name: string }[];
   /** The number the next truck would get. Trucks are never free-named. */
   nextShipment: string;
+  /** Only an admin logs a truck. The server checks this again. */
+  isAdmin?: boolean;
 }) {
   /* Existing stock leads and is the default: it is far and away the most
      common thing logged, so the form should already be answering the usual
@@ -124,6 +127,10 @@ export function IntakeComposer({
 
   const isReturns = kind === "returns";
   const isShipment = kind === "shipment";
+  /* Shipments are the owner's alone. A load's tag is what decides whether a
+     truck made money, so it is logged by the person who paid for it — a manager
+     never sees the card at all, rather than seeing one that refuses them. */
+  const kinds = isAdmin ? KINDS : KINDS.filter((k) => k.value !== "shipment");
   const active = KINDS.find((k) => k.value === kind)!;
 
   /* Only ever ten suggestions. A search that returns two hundred rows is the
@@ -189,8 +196,8 @@ export function IntakeComposer({
              decides what every question below means. */}
       <div>
         <div className="mb-2 text-sm font-medium text-slate-600">What are you logging?</div>
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          {KINDS.map((k) => {
+        <div className={`grid grid-cols-2 gap-2 ${kinds.length > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+          {kinds.map((k) => {
             const on = kind === k.value;
             return (
               <button

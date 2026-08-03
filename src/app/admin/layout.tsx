@@ -31,7 +31,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </Link>
 
           <div className="min-w-0 flex-1 overflow-x-auto">
-            <AdminNav showFinance={canSeeFinance(me)} />
+            <AdminNav showFinance={canSeeFinance(me)} isAdmin={me.role === "admin"} />
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
