@@ -2222,3 +2222,40 @@ still reads them as a starting suggestion.
 Same lesson as #7: an estimate sitting beside a real figure is how two numbers
 start disagreeing. The estimates were already retired from Finance; this closes
 the last place one could still be typed.
+
+---
+
+## 3 Aug 2026 — intake, second pass, and the last of the typed prices
+
+*"Why is the model name first? First we name the batch, then we choose the
+models."* Right, and it applies everywhere: you name the box, then you fill it.
+The name now sits above the search.
+
+**Trucks are numbered, never named.** The free text box is gone. A text box
+invites "shipment 3", "Shipment 3 ", "3rd truck" and "SHIPMENT3" to become four
+different trucks — and this is the tag used to judge whether a load made money,
+so it has to be exact or it is worthless. The only two moves are now *add to a
+truck that exists* or *start the next one*, and the next number is derived from
+the highest already used, so Shipment 4 cannot exist before Shipment 3.
+
+**A shipment batch names itself.** The form stopped asking, because a load is
+already identified by its truck and a second name for the same thing is a second
+way to get it wrong. The server derives it — `Shipment 3`, then `Shipment 3 ·
+load 2` — which also keeps `sources.name` unique when one truck arrives as
+several batches.
+
+**Four drawers, one per kind.** Shipments, Deliveries, Existing stock, Return
+batches. It was two lists with a Type column, so finding a delivery meant reading
+every row of everything. Shipments nest **under their truck**, because the truck
+is the thing being judged and a flat list had to be reassembled by eye.
+
+### The nag that should not have survived
+
+*"119 machines have no price set… this shouldn't exist because the pricing is set
+by Amazon's API."*
+
+He was right and it was worse than noise. That banner asked for work that must
+not be done: it nagged for `catalog.avg_price`, an estimate retired when Amazon's
+ledger arrived, and linked to a page where the field had just been removed — so
+it pointed at a control that no longer existed, to set a number nothing reads.
+The last survivor of the typed-price era. Removed.

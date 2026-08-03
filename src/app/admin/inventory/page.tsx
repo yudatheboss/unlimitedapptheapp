@@ -130,7 +130,11 @@ export default async function InventoryPage({
     return `/admin/inventory${q ? `?${q}` : ""}`;
   };
 
-  const unpriced = showMoney ? stockRows.filter((r) => r.avgPrice <= 0) : [];
+  /* There used to be a banner here nagging that N machines "have no price set",
+     linking to the catalog to type one in. It was the last survivor of the typed
+     estimates: those prices were retired when Amazon's ledger arrived, the field
+     it pointed at no longer exists, and the link went to a page that can no
+     longer set it. It was asking for work that must not be done. Gone. */
   const chartRows = showMoney ? stockRows.filter((r) => r.avgPrice > 0) : stockRows;
 
   // Load only what the active lens needs.
@@ -294,17 +298,6 @@ export default async function InventoryPage({
                 measure={byValue ? "value" : "qty"}
                 showMoney={showMoney}
               />
-              {unpriced.length > 0 && (
-                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  <span className="font-semibold">
-                    {unpriced.reduce((a, r) => a + r.inBuilding, 0)} machines have no price set
-                  </span>{" "}
-                  — so they count as $0 and can&apos;t appear in the chart above:{" "}
-                  {unpriced.map((r) => `${r.itemName} (${r.inBuilding})`).join(", ")}.{" "}
-                  <Link href="/admin/catalog" className="font-medium underline">Set their prices</Link>{" "}
-                  and they&apos;ll show up with everything else.
-                </div>
-              )}
             </Card>
           )}
 

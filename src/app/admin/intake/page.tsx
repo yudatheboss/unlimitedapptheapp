@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { canManageInventory, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { SOURCE_KINDS, type CatalogModel } from "@/lib/types";
+import type { CatalogModel } from "@/lib/types";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { IntakeComposer } from "@/components/IntakeComposer";
@@ -22,45 +22,58 @@ export default async function IntakePage({
   const conn = await db();
   const catalog = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
   const shipmentOptions = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM shipments ORDER BY name"
+    "SELECT id, name FROM shipments ORDER BY id"
   );
-  const batches = await conn.all<{
-    id: number; name: string; track: string; kind: string;
-    created_at: string; total: number; creator: string | null; creator_role: string | null; shipment: string | null;
-  }>(
-    `SELECT src.id, src.name, src.track, src.kind, src.created_at,
-            COUNT(u.serial) AS total,
-            e.name AS creator, e.role AS creator_role, sh.name AS shipment
-     FROM sources src
-     LEFT JOIN units u ON u.source_id = src.id
-     LEFT JOIN employees e ON e.id = src.created_by
-     LEFT JOIN shipments sh ON sh.id = src.shipment_id
-     WHERE src.kind <> 'returns'
-     GROUP BY src.id, src.name, src.track, src.kind, src.created_at, e.name, e.role, sh.name
-     ORDER BY src.id DESC`
-  );
-  /* Returns, counted separately, with how many carry a slip. `linked` is the
-     count of machines whose reference Amazon actually recognised — a typo is
-     never stored, so this is a true count of what can be priced, not of what
+  /* Trucks are numbered, never named, so the next one is derived rather than
+     typed — "Shipment 3" and "shipment 3 " must never become two trucks. Reads
+     the highest number already used, so a gap or a rename cannot make the next
+     one collide. */
+  const highest = shipmentOptions.reduce((n, s) => {
+    const m = /(\d+)\s*$/.exec(s.name);
+    return m ? Math.max(n, Number(m[1])) : n;
+  }, 0);
+  const nextShipment = `Shipment ${highest + 1}`;
+  /* Every batch, once, with its kind and its truck — then split in code rather
+     than run as four near-identical queries. `linked` only ever means anything
+     for a return, and counts machines whose reference Amazon actually
+     recognised: a typo is never stored, so it says what can be priced, not what
      somebody typed. */
-  const returnBatches = await conn.all<{
-    id: number; name: string; created_at: string; total: number; linked: number; creator: string | null;
+  const allBatches = await conn.all<{
+    id: number; name: string; kind: string; created_at: string;
+    total: number; linked: number; creator: string | null; shipment: string | null;
   }>(
-    `SELECT src.id, src.name, src.created_at,
-            COUNT(u.serial) AS total,
-            COUNT(r.serial) AS linked,
-            e.name AS creator
+    `SELECT src.id, src.name, src.kind, src.created_at,
+            COUNT(DISTINCT u.serial) AS total,
+            COUNT(DISTINCT r.serial) AS linked,
+            e.name AS creator, sh.name AS shipment
      FROM sources src
      LEFT JOIN units u ON u.source_id = src.id
      LEFT JOIN unit_return_ref r ON r.serial = u.serial AND r.superseded_at IS NULL
      LEFT JOIN employees e ON e.id = src.created_by
-     WHERE src.kind = 'returns'
-     GROUP BY src.id, src.name, src.created_at, e.name
+     LEFT JOIN shipments sh ON sh.id = src.shipment_id
+     GROUP BY src.id, src.name, src.kind, src.created_at, e.name, sh.name
      ORDER BY src.id DESC`
   );
-  const kindLabel = (k: string) =>
-    SOURCE_KINDS.find((x) => x.value === k)?.short ?? "Shipment";
-
+  const byKind = {
+    shipment: allBatches.filter((b) => b.kind === "shipment"),
+    delivery: allBatches.filter((b) => b.kind === "delivery"),
+    existing: allBatches.filter((b) => b.kind === "existing"),
+    returns: allBatches.filter((b) => b.kind === "returns"),
+  };
+  /* Shipments nest under their truck: a load can arrive as several batches, and
+     the truck is the thing being judged, so a flat list would have to be
+     reassembled by eye. Newest truck first. */
+  const shipmentGroups = (() => {
+    const m = new Map<string, { name: string; total: number; rows: typeof byKind.shipment }>();
+    for (const b of byKind.shipment) {
+      const key = b.shipment ?? "No truck recorded";
+      if (!m.has(key)) m.set(key, { name: key, total: 0, rows: [] });
+      const g = m.get(key)!;
+      g.total += Number(b.total);
+      g.rows.push(b);
+    }
+    return [...m.values()];
+  })();
   return (
     <div className="flex flex-col gap-6">
       <InventoryTabs active="intake" />
@@ -86,16 +99,11 @@ export default async function IntakePage({
               {/* Kind, truck and contents in one place: each answer decides what
                   the next question means, so they belong together rather than
                   scattered across a switch, a dropdown and a wall of boxes. */}
-              <IntakeComposer catalog={catalog} shipments={shipmentOptions} />
-              <label className="flex max-w-md flex-col gap-1">
-                <span className="text-xs font-medium text-slate-500">Name this batch</span>
-                <input
-                  name="name"
-                  placeholder='e.g. "Pallet 2" or "Back shelves"'
-                  required
-                  className={inputCls}
-                />
-              </label>
+              <IntakeComposer
+                catalog={catalog}
+                shipments={shipmentOptions}
+                nextShipment={nextShipment}
+              />
               {/* Untouched — the condition and start-stage picker already works. */}
               <BatchOptions />
               <div>
@@ -113,113 +121,128 @@ export default async function IntakePage({
       {/* Both lists fold away. They are reference — you look one up when you
           need it — and open they pushed the form that people actually use off
           the top of the screen. */}
-      <details className="rounded-xl border border-amber-200 bg-white shadow-sm">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-amber-900">
-          Return batches · {returnBatches.length}
-        </summary>
-        <div className="border-t border-amber-100 p-4">
-        {returnBatches.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No returns logged yet. {writable ? "Flip the switch above to log one." : ""}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-slate-200">
-                  <th className={thCls}>Batch</th>
-                  <th className={thCls}>Machines</th>
-                  <th className={thCls}>Linked to Amazon</th>
-                  <th className={thCls}>Logged by</th>
-                  <th className={thCls}>When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {returnBatches.map((s) => (
-                  <tr key={s.id} className="border-b border-slate-100 hover:bg-amber-50/50">
-                    <td className={tdCls}>
-                      <span className="mr-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">
-                        Return
-                      </span>
-                      <Link href={`/admin/intake/${s.id}`} className="font-medium text-sky-700 hover:underline">
-                        {s.name}
-                      </Link>
-                    </td>
-                    <td className={tdCls}>{s.total}</td>
-                    <td className={tdCls}>
-                      {Number(s.linked) > 0 ? (
-                        <span className="font-semibold text-emerald-700">
-                          {s.linked} of {s.total}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">none yet</span>
-                      )}
-                    </td>
-                    <td className={`${tdCls} text-xs`}>
-                      {s.creator ?? <span className="text-slate-300">—</span>}
-                    </td>
-                    <td className={`${tdCls} text-xs text-slate-500`}>{fmtDateTime(s.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        </div>
-      </details>
+      {/* One list per kind, each folded away. They were two lists with a Type
+          column, which meant finding a delivery involved reading every row of
+          everything. Four separate drawers means you open the one you meant.
+          Shipments are grouped by truck rather than by batch, because a truck is
+          the thing being judged — several batches can come off one load. */}
+      <BatchDrawer
+        title="Shipments"
+        accent="sky"
+        empty="No shipments logged yet."
+        groups={shipmentGroups}
+      />
+      <BatchDrawer title="Deliveries" accent="violet" empty="No deliveries logged yet." rows={byKind.delivery} />
+      <BatchDrawer title="Existing stock" accent="slate" empty="Nothing logged yet." rows={byKind.existing} />
+      <BatchDrawer title="Return batches" accent="amber" empty="No returns logged yet." rows={byKind.returns} linked />
+    </div>
+  );
+}
 
-      <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">
-          All batches · {batches.length}
-        </summary>
-        <div className="border-t border-slate-100 p-4">
-        {batches.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No batches yet. {writable ? "Log the first one above." : ""}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-slate-200">
-                  <th className={thCls}>Batch</th>
-                  <th className={thCls}>Shipment</th>
-                  <th className={thCls}>Type</th>
-                  <th className={thCls}>Machines</th>
-                  <th className={thCls}>Created by</th>
-                  <th className={thCls}>Logged</th>
-                </tr>
-              </thead>
-              <tbody>
-                {batches.map((s) => (
-                  <tr key={s.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className={tdCls}>
-                      <Link href={`/admin/intake/${s.id}`} className="font-medium text-sky-700 hover:underline">
-                        {s.name}
-                      </Link>
-                    </td>
-                    <td className={`${tdCls} text-slate-600`}>{s.shipment ?? <span className="text-slate-300">—</span>}</td>
-                    <td className={tdCls}>{kindLabel(s.kind)}</td>
-                    <td className={tdCls}>{s.total}</td>
-                    <td className={`${tdCls} text-xs`}>
-                      {s.creator ? (
-                        <>
-                          {s.creator}
-                          <span className="text-slate-400"> · {s.creator_role}</span>
-                        </>
-                      ) : (
-                        <span className="text-slate-300">—</span>
-                      )}
-                    </td>
-                    <td className={`${tdCls} text-xs`}>{fmtDateTime(s.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+type BatchRow = {
+  id: number; name: string; created_at: string; total: number;
+  creator: string | null; linked?: number;
+};
+
+const ACCENT: Record<string, { border: string; text: string; hover: string }> = {
+  sky: { border: "border-sky-200", text: "text-sky-900", hover: "hover:bg-sky-50/50" },
+  violet: { border: "border-violet-200", text: "text-violet-900", hover: "hover:bg-violet-50/50" },
+  slate: { border: "border-slate-200", text: "text-slate-700", hover: "hover:bg-slate-50" },
+  amber: { border: "border-amber-200", text: "text-amber-900", hover: "hover:bg-amber-50/50" },
+};
+
+/**
+ * One kind of intake, folded away until asked for.
+ *
+ * `groups` is for shipments only: a truck holds several batches, and the truck
+ * is what gets judged, so the rows nest under it rather than sitting in one flat
+ * list where a load has to be reassembled by eye.
+ */
+function BatchDrawer({
+  title, accent, empty, rows, groups, linked = false,
+}: {
+  title: string; accent: string; empty: string;
+  rows?: BatchRow[];
+  groups?: { name: string; total: number; rows: BatchRow[] }[];
+  linked?: boolean;
+}) {
+  const a = ACCENT[accent] ?? ACCENT.slate;
+  const count = groups ? groups.length : (rows?.length ?? 0);
+  const noun = groups ? (count === 1 ? "truck" : "trucks") : count === 1 ? "batch" : "batches";
+  return (
+    <details className={`rounded-xl border ${a.border} bg-white shadow-sm`}>
+      <summary className={`cursor-pointer px-4 py-3 text-sm font-semibold ${a.text}`}>
+        {title} · {count} {noun}
+      </summary>
+      <div className={`border-t ${a.border} p-4`}>
+        {count === 0 ? (
+          <p className="text-sm text-slate-500">{empty}</p>
+        ) : groups ? (
+          <div className="flex flex-col gap-4">
+            {groups.map((g) => (
+              <div key={g.name}>
+                <div className="mb-1 flex items-baseline gap-2">
+                  <span className="text-sm font-bold text-slate-900">{g.name}</span>
+                  <span className="text-xs text-slate-500">
+                    {g.total} machine{g.total === 1 ? "" : "s"} · {g.rows.length} batch
+                    {g.rows.length === 1 ? "" : "es"}
+                  </span>
+                </div>
+                <BatchTable rows={g.rows} hover={a.hover} />
+              </div>
+            ))}
           </div>
+        ) : (
+          <BatchTable rows={rows ?? []} hover={a.hover} linked={linked} />
         )}
-        </div>
-      </details>
+      </div>
+    </details>
+  );
+}
+
+function BatchTable({
+  rows, hover, linked = false,
+}: { rows: BatchRow[]; hover: string; linked?: boolean }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full">
+        <thead>
+          <tr className="border-b border-slate-200">
+            <th className={thCls}>Batch</th>
+            <th className={thCls}>Machines</th>
+            {linked && <th className={thCls}>Linked</th>}
+            <th className={thCls}>Logged by</th>
+            <th className={thCls}>When</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className={`border-b border-slate-100 ${hover}`}>
+              <td className={tdCls}>
+                <Link href={`/admin/intake/${r.id}`} className="font-medium text-sky-700 hover:underline">
+                  {r.name}
+                </Link>
+              </td>
+              <td className={tdCls}>{r.total}</td>
+              {linked && (
+                <td className={tdCls}>
+                  {Number(r.linked ?? 0) > 0 ? (
+                    <span className="font-semibold text-emerald-700">
+                      {r.linked} of {r.total}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">none</span>
+                  )}
+                </td>
+              )}
+              <td className={`${tdCls} text-xs`}>
+                {r.creator ?? <span className="text-slate-300">—</span>}
+              </td>
+              <td className={`${tdCls} text-xs text-slate-500`}>{fmtDateTime(r.created_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -90,9 +90,12 @@ interface Row {
 export function IntakeComposer({
   catalog,
   shipments,
+  nextShipment,
 }: {
   catalog: CatalogModel[];
   shipments: { id: number; name: string }[];
+  /** The number the next truck would get. Trucks are never free-named. */
+  nextShipment: string;
 }) {
   /* Existing stock leads and is the default: it is far and away the most
      common thing logged, so the form should already be answering the usual
@@ -101,9 +104,8 @@ export function IntakeComposer({
   const [rows, setRows] = useState<Row[]>([]);
   const [query, setQuery] = useState("");
   const [shipmentId, setShipmentId] = useState<string>(
-    shipments.length ? String(shipments[0].id) : "new"
+    shipments.length ? String(shipments[shipments.length - 1].id) : "new"
   );
-  const [newShipment, setNewShipment] = useState("");
   const [, startCheck] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -182,28 +184,53 @@ export function IntakeComposer({
         </div>
       </div>
 
-      {/* 2 — which truck. Required, and only for a shipment. This tag is how a
-             shipment is judged profitable or not, so there is no "none". */}
+      {/* 2 — name it, before anything is added to it. You name the box, then
+             you fill the box; asking what is in it before it has a name reads
+             backwards. Trucks are exempt: a load is already identified by its
+             number, and a second name for the same thing is a second way to
+             get it wrong. The server derives one. */}
+      {!isShipment && (
+        <label className="flex max-w-md flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Name this batch</span>
+          <input
+            name="name"
+            required
+            placeholder={
+              isReturns ? 'e.g. "Returns — Tuesday"' : 'e.g. "Pallet 2" or "Back shelves"'
+            }
+            className={inputCls}
+          />
+        </label>
+      )}
+
+      {/* 2 — which truck. Required, and only for a shipment.
+
+             Trucks are **numbered, never named**. A free text box invites
+             "shipment 3", "Shipment 3 ", "3rd truck" and "SHIPMENT3" to be four
+             different trucks, and this tag is the one the owner uses to judge
+             whether a load made money — it has to be exact or it is worthless.
+             So the only two moves are: add to a truck that exists, or start the
+             next one. Shipment 4 cannot exist before Shipment 3. */}
       {isShipment && (
         <div className="rounded-xl border-2 border-sky-200 bg-sky-50/60 p-3">
           <div className="text-sm font-semibold text-sky-900">Which truck?</div>
           <p className="mt-0.5 text-[11px] text-sky-800">
-            Every machine gets tagged with it. This is what lets a whole shipment be judged
-            later, so it cannot be skipped.
+            Every machine is tagged with it, and that tag is how a whole load gets judged
+            later. Add to one that is still being unloaded, or start the next.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {shipments.map((s) => (
+            {shipments.map((sh) => (
               <button
-                key={s.id}
+                key={sh.id}
                 type="button"
-                onClick={() => setShipmentId(String(s.id))}
+                onClick={() => setShipmentId(String(sh.id))}
                 className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
-                  shipmentId === String(s.id)
+                  shipmentId === String(sh.id)
                     ? "border-sky-600 bg-sky-600 text-white"
                     : "border-sky-300 bg-white text-sky-900 hover:border-sky-500"
                 }`}
               >
-                {s.name}
+                {sh.name}
               </button>
             ))}
             <button
@@ -215,20 +242,17 @@ export function IntakeComposer({
                   : "border-dashed border-sky-400 bg-white text-sky-700 hover:border-sky-600"
               }`}
             >
-              ＋ New truck
+              ＋ Start {nextShipment}
             </button>
           </div>
           <input type="hidden" name="shipment_id" value={shipmentId} />
           {shipmentId === "new" && (
-            <input
-              name="new_shipment"
-              value={newShipment}
-              onChange={(e) => setNewShipment(e.target.value)}
-              required
-              placeholder='Name it — e.g. "Shipment 7"'
-              className={`${inputCls} mt-2 max-w-xs`}
-              autoFocus
-            />
+            <>
+              <input type="hidden" name="new_shipment" value={nextShipment} />
+              <p className="mt-2 text-xs font-semibold text-sky-900">
+                This load starts {nextShipment}.
+              </p>
+            </>
           )}
         </div>
       )}

@@ -93,13 +93,19 @@ function sourceKind(formData: FormData): SourceKind {
  */
 export async function createShipmentAction(formData: FormData) {
   const me = await requireInventoryWrite();
-  const name = String(formData.get("name") ?? "").trim();
+  let name = String(formData.get("name") ?? "").trim();
   const kind = sourceKind(formData);
   // Returns are no longer a parallel rail: a returns batch lands in normal
   // stock and its units simply carry the date they came back (createUnits
   // stamps that from the batch kind). Everything is one inventory.
   const track = "main";
-  if (!name) redirect("/admin/intake?error=" + encodeURIComponent("Give the batch a name."));
+  /* A shipment batch names itself. The form stopped asking, because a load is
+     already identified by its truck number and a second name for the same thing
+     is a second way to get it wrong. `sources.name` is unique, so several loads
+     off one truck are numbered rather than collided. */
+  if (!name && kind !== "shipment") {
+    redirect("/admin/intake?error=" + encodeURIComponent("Give the batch a name."));
+  }
 
   const picked = quantities(formData, kind === "returns");
   if (picked.length === 0) {
@@ -115,6 +121,18 @@ export async function createShipmentAction(formData: FormData) {
 
   const conn = await db();
   const shipmentId = await resolveShipmentId(conn, formData, me.id);
+  if (!name && kind === "shipment") {
+    if (!shipmentId) {
+      redirect("/admin/intake?error=" + encodeURIComponent("Pick a truck, or start the next one."));
+    }
+    const truck = await conn.get<{ name: string }>("SELECT name FROM shipments WHERE id = ?", [shipmentId]);
+    const prior = await conn.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM sources WHERE shipment_id = ?",
+      [shipmentId]
+    );
+    const load = Number(prior?.n ?? 0) + 1;
+    name = truck?.name ? (load > 1 ? `${truck.name} · load ${load}` : truck.name) : `Shipment ${shipmentId}`;
+  }
   let id: number;
   try {
     const row = await conn.get<{ id: number }>(
