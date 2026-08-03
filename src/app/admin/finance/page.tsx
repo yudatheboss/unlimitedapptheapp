@@ -5,7 +5,7 @@ import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
 import { money2, fmtDate, resolveRange, todayKey } from "@/lib/format";
 import { clientRevenueInRange, expensesByCategory, payrollInRange } from "@/lib/metrics";
 import {
-  dailyMoney, feeBreakdown, ledgerFor, moneyByModel, moneySummary, payouts,
+  amazonBalance, dailyMoney, feeBreakdown, ledgerFor, moneyByModel, moneySummary, payouts,
   refundsByReason, returnLabelCosts, settledShare, type LineKey,
 } from "@/lib/amazon-money";
 import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
@@ -103,6 +103,8 @@ export default async function FinancePage({
 
   const total = await moneySummary(range.start, range.end);
   const paid = await payouts(range.start, range.end);
+  /* Not date-ranged, and must not be: a balance is a fact about now. */
+  const bank = await amazonBalance();
   const health = await dataHealth();
   const settled = await settledShare(range.start, range.end);
   const payroll = await payrollInRange(range.start, range.end);
@@ -332,11 +334,39 @@ export default async function FinancePage({
       {/* 4 — What is in the bank? */}
       <Card title="In the bank">
         <div className="flex flex-wrap gap-10">
-          <Figure label="Transferred" value={money2(paid.total)} sub={`${paid.count} payouts`} tone="text-emerald-700" />
-          <Figure label="Still with Amazon" value={money2(total.net - paid.total)} sub="earned, not yet sent" tone="text-slate-500" />
+          <Figure
+            label="Paid out"
+            value={money2(paid.total)}
+            sub={`${paid.count} payouts in this period`}
+            tone="text-emerald-700"
+          />
+          <Figure
+            label="Amazon is holding"
+            value={money2(bank.balance)}
+            sub={
+              bank.since
+                ? `since ${new Date(bank.since).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+                : "current balance"
+            }
+            tone="text-slate-700"
+          />
+          {bank.lastPaidOn && (
+            <Figure
+              label="Last payout"
+              value={money2(bank.lastPaidAmount)}
+              sub={new Date(bank.lastPaidOn).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              tone="text-slate-500"
+            />
+          )}
         </div>
         <p className="mt-3 text-xs text-slate-400">
-          Amazon pays out daily. Everything above is what Amazon booked; this is what actually left.
+          {/* Read from Amazon's own settlement periods, so it should match Seller
+              Central's Payments page to the cent. It is not date-ranged — changing
+              the period above will not change it. */}
+          Amazon pays out daily. <strong>Paid out</strong> is what actually left in the
+          selected period; <strong>Amazon is holding</strong> is today&rsquo;s balance,
+          straight off Amazon&rsquo;s open settlement period — the same figure as the
+          Payments page in Seller Central.
         </p>
       </Card>
 

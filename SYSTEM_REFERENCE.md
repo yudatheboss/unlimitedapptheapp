@@ -158,6 +158,13 @@ units and $175,021 into an "unmapped" row. `amazon."OrderItems"` remembers every
 SKU ever sold and rescues 47 of them. `moneyByModel` unions both. Any future
 lookup that resolves a past sale must do the same.
 
+**The Amazon balance is read, never derived.** `amazonBalance()` sums
+`OriginalTotal` over `ListFinancialEventGroups` rows with no `FundTransferDate` —
+Amazon's own open settlement periods. It matches Seller Central's Payments page to
+the cent and takes **no date range**, because a balance is a fact about now. It
+previously subtracted a period's payouts from that period's accrual and read $18,000
+against a true $3,070.82.
+
 ### unit_order_link  (which order a machine was sold against)
 ```
 id             serial PK

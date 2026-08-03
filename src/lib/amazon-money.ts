@@ -463,6 +463,58 @@ export async function ledgerFor(
   );
 }
 
+export interface AmazonBalance {
+  /** What Amazon is holding right now. Their number, not ours. */
+  balance: number;
+  /** What the balance stood at when the current settlement period opened. */
+  openingBalance: number;
+  /** When that period opened. */
+  since: string | null;
+  /** When Amazon last actually sent money, and how much. */
+  lastPaidOn: string | null;
+  lastPaidAmount: number;
+}
+
+/**
+ * What Amazon is holding — read from Amazon, never derived.
+ *
+ * This used to be `net - paid`: a 30-day accrual minus 30 days of transfers.
+ * Those are two different sets of money, so the difference was a residue with no
+ * meaning, and it moved when you changed the date range — which a bank balance
+ * cannot do. It read about $18,000 against a true $3,070.82.
+ *
+ * Amazon states the balance outright. Every settlement period is a row in
+ * `ListFinancialEventGroups`; the ones with no `FundTransferDate` have not been
+ * paid out yet, and their `OriginalTotal` is exactly the figure Seller Central
+ * shows on the Payments page. So we read it rather than calculating it.
+ *
+ * Deliberately takes no date range. A balance is a fact about now.
+ */
+export async function amazonBalance(): Promise<AmazonBalance> {
+  const conn = await db();
+  const held = await conn.get<{ balance: number; opening: number; since: string | null }>(
+    `SELECT COALESCE(SUM(("OriginalTotal"->>'CurrencyAmount')::numeric), 0) AS balance,
+            COALESCE(SUM(("BeginningBalance"->>'CurrencyAmount')::numeric), 0) AS opening,
+            MAX("FinancialEventGroupStart")::text AS since
+       FROM amazon."ListFinancialEventGroups"
+      WHERE "FundTransferDate" IS NULL`
+  );
+  const last = await conn.get<{ paidOn: string | null; amount: number }>(
+    `SELECT "FundTransferDate"::text AS "paidOn",
+            ("OriginalTotal"->>'CurrencyAmount')::numeric AS amount
+       FROM amazon."ListFinancialEventGroups"
+      WHERE "FundTransferDate" IS NOT NULL
+      ORDER BY "FundTransferDate" DESC LIMIT 1`
+  );
+  return {
+    balance: Number(held?.balance ?? 0),
+    openingBalance: Number(held?.opening ?? 0),
+    since: held?.since ?? null,
+    lastPaidOn: last?.paidOn ?? null,
+    lastPaidAmount: Number(last?.amount ?? 0),
+  };
+}
+
 export interface Payout {
   paidOn: string;
   amount: number;

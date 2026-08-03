@@ -1791,3 +1791,34 @@ $835,023.87, which reconciles to the gross on the finance page.
 Recorded as `LESSONS.md` #14: a lookup table describes the present, and a past
 event needs a source that describes the past. The tell is a single large
 "unknown" bucket — treat it as an unfinished join, not a fact.
+
+---
+
+## 2 Aug 2026 — "Still with Amazon" was $18,000 of nothing
+
+The owner checked the page against Amazon's Payments screen. Amazon said
+**$3,070.82**. The page said roughly **$18,000**.
+
+The page was computing `net(30 days, order date) − payouts(30 days, transfer
+date)`. Both terms were correct and they describe different sets of money: the
+first is what was earned on orders *placed* in the window, the second is cash
+*sent* during it, most of it for sales from before. The difference is a residue,
+not a balance.
+
+The tell needed no data at all — **the number changed when the date range
+changed.** A bank balance cannot do that.
+
+Amazon states the balance outright and it was already synced. Every settlement
+period is a row in `ListFinancialEventGroups`; the ones with no
+`FundTransferDate` are unpaid. There are two open right now, $3,070.82 and $0.00.
+That sum is exactly what Seller Central shows.
+
+`amazonBalance()` now reads it, deliberately without a date range, and the card
+shows three honest figures: **Paid out** (cash that left in the selected period,
+$177,627.76 over 31 payouts in the last 30 days), **Amazon is holding**
+($3,070.82, today, not date-ranged), and **Last payout**.
+
+No data was changed; this is a read-only query and a card. Recorded as
+`LESSONS.md` #15: never derive a figure the source system states outright, and
+treat a figure that responds to an input it should not depend on as wrong
+regardless of its total.

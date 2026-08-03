@@ -217,3 +217,37 @@ then — usually the transaction records themselves.
 **The tell.** A single "unknown" / "other" / "unmapped" bucket holding a large,
 round-ish share. Treat any such bucket over a few percent as an unfinished join,
 not a fact about the data.
+
+---
+
+## 15. Never derive a figure the source system states outright
+
+**What happened.** The finance page showed "Still with Amazon" as
+`net(30 days, order date) − payouts(30 days, transfer date)`. It read about
+**$18,000**. Amazon's Payments page said **$3,070.82**.
+
+Nothing was miscalculated. The two terms are different sets of money: the first
+is what was *earned* on orders placed in the window, the second is cash *sent*
+during the same window, most of it for sales from before it. Subtracting them
+leaves a residue that means nothing.
+
+The tell was there without any data: **the number moved when the date range
+moved.** A bank balance cannot depend on which period you are looking at.
+
+Amazon states the balance outright. Every settlement period is a row in
+`ListFinancialEventGroups`; those with no `FundTransferDate` are unpaid, and
+their `OriginalTotal` summed is exactly $3,070.82. The figure was in our own
+database the whole time, one query away, and we computed a worse one instead.
+
+**The rule.** If the source system publishes a figure, read it. Deriving it
+creates a second version that will disagree, and the derived one will always be
+the wrong one — because the source's number is what the money actually does.
+
+**The test that catches it.** Ask what inputs the figure legitimately depends
+on. If it responds to something it should not — a date filter on a balance, a
+period on a headcount — the formula is wrong regardless of the total.
+
+This is #1 again in a different costume: a correct calculation of the wrong
+quantity. Both were caught by the owner reconciling against Amazon's own screen,
+which is the check that should run before shipping any figure that exists on
+both.
