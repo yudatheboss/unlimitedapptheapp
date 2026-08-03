@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 35;
+const SCHEMA_VERSION = 36;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -136,6 +136,34 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       method TEXT,
       linked_at TEXT NOT NULL,
       /* Set when a better link replaces this one. The old row stays. */
+      superseded_at TEXT`),
+    /* The slip that came back in the box.
+       Sometimes a returned machine arrives with paperwork naming the Amazon
+       order or the RMA. Where it does, that one string is worth a great deal: it
+       turns "a machine came back" into "this machine came back, for this reason,
+       and we refunded this much".
+       A separate table on purpose. It is optional — most boxes have no slip —
+       and putting it on `units` would mean a mostly-empty column on the
+       scanner's own table. It is also additive: a wrong reference is superseded
+       by a better one, and both stay.
+       `ref_norm` is the upper-cased value and the only thing ever matched on.
+       Amazon's RMA is mixed case (`D5qxjSGMRRMA`) and whoever types it will not
+       reproduce that, so matching is case-insensitive. Checked against all 1,561
+       RMAs on file: no two differ only by case, so folding case loses nothing. */
+    t("unit_return_ref", `
+      __ID__,
+      serial TEXT NOT NULL REFERENCES units(serial),
+      /* 'order' = 111-7177914-7120243, 'rma' = D5qxjSGMRRMA. Told apart by
+         shape, never asked for: every order id on file is 3-7-7 digits and every
+         RMA is 12 alphanumerics ending "RMA", with no overlap between them. */
+      ref_type TEXT NOT NULL CHECK (ref_type IN ('order','rma')),
+      /* Exactly what was typed, kept so a mistake can be read back. */
+      ref_value TEXT NOT NULL,
+      /* Upper-cased. The only column matched against Amazon. */
+      ref_norm TEXT NOT NULL,
+      entered_at TEXT NOT NULL,
+      entered_by INTEGER REFERENCES employees(id),
+      /* Set when a corrected reference replaces this one. The old row stays. */
       superseded_at TEXT`),
     /* The paperwork behind an expense: the supplier's PDF, the receipt photo.
        The money itself stays in `expenses` — an invoice is a *document about*
@@ -623,6 +651,10 @@ async function migrate(c: Conn) {
     `CREATE UNIQUE INDEX IF NOT EXISTS unit_order_link_live
        ON unit_order_link (serial, platform) WHERE superseded_at IS NULL`,
     `CREATE INDEX IF NOT EXISTS unit_order_link_order ON unit_order_link (order_id)`,
+    /* v36 — one live reference per machine, and a fast lookup by reference. */
+    `CREATE UNIQUE INDEX IF NOT EXISTS unit_return_ref_live
+       ON unit_return_ref (serial) WHERE superseded_at IS NULL`,
+    `CREATE INDEX IF NOT EXISTS unit_return_ref_norm ON unit_return_ref (ref_norm)`,
     /* One machine per order line. The matcher already avoids double-claiming in
        memory, but nothing stopped a future bug from selling the same order
        twice — two machines against one order would quietly double the revenue.
