@@ -105,12 +105,7 @@ export default async function IntakePage({
               {/* Kind, truck and contents in one place: each answer decides what
                   the next question means, so they belong together rather than
                   scattered across a switch, a dropdown and a wall of boxes. */}
-              <IntakeComposer
-                catalog={catalog}
-                shipments={shipmentOptions}
-                nextShipment={nextShipment}
-                isAdmin={me.role === "admin"}
-              />
+              <IntakeComposer catalog={catalog} />
               <div>
                 <button className={btnCls}>Create batch &amp; print stickers</button>
               </div>

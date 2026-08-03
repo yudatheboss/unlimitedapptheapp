@@ -36,7 +36,9 @@ import BatchOptions from "@/components/BatchOptions";
  * action did not have to change for a visual rebuild.
  */
 
-type Kind = "shipment" | "delivery" | "existing" | "returns";
+/* No "shipment" here. A truck is logged on its own page, which is intake and
+   standing and paperwork for that one load in one place. */
+type Kind = "delivery" | "existing" | "returns";
 
 const KINDS: {
   value: Kind;
@@ -59,16 +61,6 @@ const KINDS: {
     icon: "🏠",
     ring: "border-slate-700 bg-slate-100",
     chip: "bg-slate-200 text-slate-800",
-  },
-  {
-    value: "shipment",
-    wash: "bg-sky-50 ring-sky-300",
-    rail: "bg-sky-500",
-    label: "Shipment",
-    hint: "Came off a truck",
-    icon: "🚚",
-    ring: "border-sky-500 bg-sky-50",
-    chip: "bg-sky-100 text-sky-900",
   },
   {
     value: "delivery",
@@ -102,16 +94,8 @@ interface Row {
 
 export function IntakeComposer({
   catalog,
-  shipments,
-  nextShipment,
-  isAdmin = false,
 }: {
   catalog: CatalogModel[];
-  shipments: { id: number; name: string }[];
-  /** The number the next truck would get. Trucks are never free-named. */
-  nextShipment: string;
-  /** Only an admin logs a truck. The server checks this again. */
-  isAdmin?: boolean;
 }) {
   /* Existing stock leads and is the default: it is far and away the most
      common thing logged, so the form should already be answering the usual
@@ -119,18 +103,12 @@ export function IntakeComposer({
   const [kind, setKind] = useState<Kind>("existing");
   const [rows, setRows] = useState<Row[]>([]);
   const [query, setQuery] = useState("");
-  const [shipmentId, setShipmentId] = useState<string>(
-    shipments.length ? String(shipments[shipments.length - 1].id) : "new"
-  );
   const [, startCheck] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
 
   const isReturns = kind === "returns";
-  const isShipment = kind === "shipment";
-  /* Shipments are the owner's alone. A load's tag is what decides whether a
-     truck made money, so it is logged by the person who paid for it — a manager
-     never sees the card at all, rather than seeing one that refuses them. */
-  const kinds = isAdmin ? KINDS : KINDS.filter((k) => k.value !== "shipment");
+  const isShipment = false;
+  const kinds = KINDS;
   const active = KINDS.find((k) => k.value === kind)!;
 
   /* Only ever ten suggestions. A search that returns two hundred rows is the
@@ -242,60 +220,6 @@ export function IntakeComposer({
             className={inputCls}
           />
         </label>
-      )}
-
-      {/* 2 — which truck. Required, and only for a shipment.
-
-             Trucks are **numbered, never named**. A free text box invites
-             "shipment 3", "Shipment 3 ", "3rd truck" and "SHIPMENT3" to be four
-             different trucks, and this tag is the one the owner uses to judge
-             whether a load made money — it has to be exact or it is worthless.
-             So the only two moves are: add to a truck that exists, or start the
-             next one. Shipment 4 cannot exist before Shipment 3. */}
-      {isShipment && (
-        <div className="rounded-xl border-2 border-sky-200 bg-sky-50/60 p-3">
-          <div className="text-sm font-semibold text-sky-900">Which truck?</div>
-          <p className="mt-0.5 text-[11px] text-sky-800">
-            Every machine is tagged with it, and that tag is how a whole load gets judged
-            later. Add to one that is still being unloaded, or start the next.
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {shipments.map((sh) => (
-              <button
-                key={sh.id}
-                type="button"
-                onClick={() => setShipmentId(String(sh.id))}
-                className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
-                  shipmentId === String(sh.id)
-                    ? "border-sky-600 bg-sky-600 text-white"
-                    : "border-sky-300 bg-white text-sky-900 hover:border-sky-500"
-                }`}
-              >
-                {sh.name}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setShipmentId("new")}
-              className={`rounded-lg border px-3 py-1.5 text-sm font-semibold transition ${
-                shipmentId === "new"
-                  ? "border-sky-600 bg-sky-600 text-white"
-                  : "border-dashed border-sky-400 bg-white text-sky-700 hover:border-sky-600"
-              }`}
-            >
-              ＋ Start {nextShipment}
-            </button>
-          </div>
-          <input type="hidden" name="shipment_id" value={shipmentId} />
-          {shipmentId === "new" && (
-            <>
-              <input type="hidden" name="new_shipment" value={nextShipment} />
-              <p className="mt-2 text-xs font-semibold text-sky-900">
-                This load starts {nextShipment}.
-              </p>
-            </>
-          )}
-        </div>
       )}
 
       {/* 3 — what is in it. Searched, not scrolled. */}

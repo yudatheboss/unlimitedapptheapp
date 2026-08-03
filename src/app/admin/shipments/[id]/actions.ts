@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
-import { EXPENSE_CATEGORIES } from "@/lib/types";
+import { createUnits } from "@/lib/scan";
 import { deleteOrphan, uploadFile } from "@/lib/storage";
 
 const INVOICE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/heic"];
@@ -27,10 +27,11 @@ export async function addShipmentCostAction(formData: FormData) {
   const description = String(formData.get("description") ?? "").trim();
   const amount = Number(formData.get("amount"));
   const date = String(formData.get("date") ?? "").trim();
-  const rawCategory = String(formData.get("category") ?? "Other");
-  const category = EXPENSE_CATEGORIES.includes(rawCategory as (typeof EXPENSE_CATEGORIES)[number])
-    ? rawCategory
-    : "Other";
+  /* One price, not a category sheet. A truck is bought for a number; splitting
+     it across equipment / shipping / supplies asked the owner to do accounting
+     on the warehouse floor for a distinction nothing downstream reads. It is
+     filed as Equipment so it lands somewhere sensible on Finance. */
+  const category = "Equipment";
 
   if (!Number.isFinite(shipmentId) || !description || !Number.isFinite(amount) || amount <= 0 || !date) {
     redirect(`${back}?error=${encodeURIComponent("A description, a positive amount and a date are required.")}`);
@@ -103,4 +104,75 @@ export async function detachShipmentCostAction(formData: FormData) {
   }
   revalidatePath(`/admin/shipments/${shipmentId}`);
   redirect(`/admin/shipments/${shipmentId}`);
+}
+
+/**
+ * What came off this truck.
+ *
+ * A truck is intake, standing and paperwork for one load in one place — so the
+ * machines are logged here rather than on Intake behind a picker. Creates a
+ * batch already tagged with this shipment and goes straight to the stickers,
+ * exactly as Intake does.
+ *
+ * Off a truck nothing has been tested or cleaned yet, so the start stage is
+ * forced to UNPROCESSED for refurbished stock. That rule is the server's, not
+ * the form's.
+ */
+export async function addMachinesToTruckAction(formData: FormData) {
+  const me = await requireAdmin();
+  const shipmentId = Number(formData.get("shipment_id"));
+  const back = `/admin/shipments/${shipmentId}`;
+
+  const picked: { model: string; qty: number }[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("qty_")) continue;
+    const qty = Math.floor(Number(String(value).trim()));
+    if (Number.isFinite(qty) && qty > 0) picked.push({ model: key.slice(4), qty });
+  }
+  if (picked.length === 0) {
+    redirect(`${back}?error=${encodeURIComponent("Say how many of each came off the truck.")}`);
+  }
+
+  const conn = await db();
+  const truck = await conn.get<{ id: number; name: string }>(
+    "SELECT id, name FROM shipments WHERE id = ?",
+    [shipmentId]
+  );
+  if (!truck) redirect("/admin/shipments");
+
+  const condition = String(formData.get("condition") ?? "REFURBISHED") === "NEW" ? "NEW" : "REFURBISHED";
+  const stage = condition === "NEW" ? "NEW" : "UNPROCESSED";
+
+  const prior = await conn.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM sources WHERE shipment_id = ?",
+    [shipmentId]
+  );
+  const load = Number(prior?.n ?? 0) + 1;
+
+  let sourceId: number | null = null;
+  for (let attempt = 0; attempt < 25 && sourceId === null; attempt++) {
+    const name = load + attempt > 1 ? `${truck.name} · load ${load + attempt}` : truck.name;
+    try {
+      const row = await conn.get<{ id: number }>(
+        `INSERT INTO sources (name, track, kind, created_at, created_by, shipment_id)
+         VALUES (?, 'main', 'shipment', ?, ?, ?) RETURNING id`,
+        [name, nowIso(), me.id, shipmentId]
+      );
+      if (row) sourceId = Number(row.id);
+    } catch {
+      // name taken — next suffix
+    }
+  }
+  if (sourceId === null) {
+    redirect(`${back}?error=${encodeURIComponent("Could not create the batch. Try again.")}`);
+  }
+
+  const since = nowIso();
+  for (const { model, qty } of picked) {
+    await createUnits(sourceId!, model, qty, stage, condition);
+  }
+
+  revalidatePath(back);
+  revalidatePath("/admin/shipments");
+  redirect(`/admin/intake/${sourceId!}/print?since=${encodeURIComponent(since)}`);
 }

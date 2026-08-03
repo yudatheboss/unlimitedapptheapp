@@ -3,11 +3,12 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { money2, fmtDate, todayKey } from "@/lib/format";
-import { EXPENSE_CATEGORIES } from "@/lib/types";
+import type { CatalogModel } from "@/lib/types";
 import { shipmentStandings, shipmentModels } from "@/lib/shipments";
-import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
+import { Card, thCls, tdCls } from "@/components/ui";
+import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { addShipmentCostAction, detachShipmentCostAction } from "./actions";
+import { addShipmentCostAction, detachShipmentCostAction, addMachinesToTruckAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,9 @@ export default async function ShipmentPage({
 
   const models = await shipmentModels(shipmentId);
   const conn = await db();
+  const catalog = await conn.all<CatalogModel>(
+    "SELECT * FROM catalog ORDER BY item_name, model_number"
+  );
   const costs = await conn.all<{
     id: number; description: string; amount: number; date: string; category: string; invoices: number;
   }>(
@@ -60,8 +64,58 @@ export default async function ShipmentPage({
         <p className="text-sm text-slate-500">Logged {fmtDate(truck.createdAt)}</p>
       </div>
 
-      {/* 1 — where it stands */}
-      <div className="rounded-2xl bg-slate-900 p-6 text-white shadow-lg">
+      {/* 1 — where it stands, with what it cost tucked into the corner.
+             The cost was a full expense sheet with categories — equipment,
+             shipping, payroll, supplies — which asked the owner to do accounting
+             on the warehouse floor for a distinction nothing downstream reads. A
+             truck is bought for a number. One number, one invoice. */}
+      <div className="relative rounded-2xl bg-slate-900 p-6 text-white shadow-lg">
+        <div className="absolute right-5 top-5 w-56 rounded-xl bg-slate-800/80 p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            What it cost
+          </div>
+          {truck.cost > 0 ? (
+            <>
+              <div className="mt-0.5 text-2xl font-bold tabular-nums">{money2(truck.cost)}</div>
+              {costs.map((c) => (
+                <div key={c.id} className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+                  {c.invoices > 0 ? (
+                    <Link
+                      href="/admin/finance/invoices"
+                      className="truncate text-sky-300 underline hover:text-sky-200"
+                    >
+                      View invoice
+                    </Link>
+                  ) : (
+                    <span className="truncate text-slate-500">no invoice</span>
+                  )}
+                  <form action={detachShipmentCostAction}>
+                    <input type="hidden" name="expense_id" value={c.id} />
+                    <input type="hidden" name="shipment_id" value={shipmentId} />
+                    <button className="text-slate-500 hover:text-red-400">clear</button>
+                  </form>
+                </div>
+              ))}
+            </>
+          ) : (
+            <form action={addShipmentCostAction} encType="multipart/form-data" className="mt-1 flex flex-col gap-1.5">
+              <input type="hidden" name="shipment_id" value={shipmentId} />
+              <input type="hidden" name="description" value={`${truck.name} — what the truck cost`} />
+              <input type="hidden" name="date" value={todayKey()} />
+              <input
+                name="amount" type="number" step="0.01" min="0.01" required placeholder="$"
+                className="w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-1.5 text-right text-sm text-white focus:border-sky-400 focus:outline-none"
+              />
+              <input
+                name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/heic"
+                className="text-[10px] text-slate-400 file:mr-2 file:rounded file:border-0 file:bg-slate-700 file:px-2 file:py-1 file:text-[10px] file:text-slate-200"
+              />
+              <button className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500">
+                Save
+              </button>
+            </form>
+          )}
+        </div>
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
           Where this truck stands
         </div>
@@ -91,8 +145,8 @@ export default async function ShipmentPage({
           )}
         </div>
         {truck.cost === 0 && (
-          <p className="mt-3 rounded-lg bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-200">
-            No cost entered yet, so this truck looks better than it is. Add what it cost below.
+          <p className="mt-3 max-w-md rounded-lg bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-200">
+            No cost entered yet, so this truck looks better than it is.
           </p>
         )}
         {truck.scrapped > 0 && (
@@ -127,90 +181,13 @@ export default async function ShipmentPage({
         </Card>
       )}
 
-      {/* 2 — what it cost */}
-      <Card title={`What it cost · ${money2(truck.cost)}`}>
-        {error && (
-          <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-        <form
-          action={addShipmentCostAction}
-          encType="multipart/form-data"
-          className="mb-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]"
-        >
-          <input type="hidden" name="shipment_id" value={shipmentId} />
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">What was it for?</span>
-            <input name="description" placeholder="e.g. the machines, freight, duty" required className={inputCls} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">Category</span>
-            <select name="category" className={inputCls} defaultValue="Other">
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">Amount</span>
-            <input name="amount" type="number" step="0.01" min="0.01" placeholder="$" required className={inputCls} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">Date</span>
-            <input name="date" type="date" defaultValue={todayKey()} required className={inputCls} />
-          </label>
-          <button className={btnCls}>Add</button>
-          <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-5">
-            <span className="text-xs font-medium text-slate-500">
-              Invoice <span className="font-normal text-slate-400">— optional, PDF or photo</span>
-            </span>
-            <input
-              name="file"
-              type="file"
-              accept="application/pdf,image/jpeg,image/png,image/heic"
-              className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
-            />
-          </label>
+      {/* What came off the truck. This page *is* the intake for this load —
+          Intake no longer carries a Shipment card, because describing a truck in
+          one place and judging it in another meant neither page was the truck. */}
+      <Card title="Add machines to this truck">
+        <form action={addMachinesToTruckAction} className="flex flex-col gap-4">
+          <AddMachines catalog={catalog} shipmentId={shipmentId} />
         </form>
-
-        {costs.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            Nothing recorded. Several lines is normal — the machines, the freight and the duty are
-            separate money.
-          </p>
-        ) : (
-          <table className="w-full">
-            <tbody>
-              {costs.map((c) => (
-                <tr key={c.id} className="border-b border-slate-100 last:border-0">
-                  <td className={tdCls}>
-                    <div className="font-medium">{c.description}</div>
-                    <div className="text-[11px] text-slate-400">
-                      {c.category} · {fmtDate(`${c.date}T12:00:00Z`)}
-                      {c.invoices > 0 && ` · ${c.invoices} invoice${c.invoices === 1 ? "" : "s"}`}
-                    </div>
-                  </td>
-                  <td className={`${tdCls} text-right font-bold tabular-nums`}>{money2(Number(c.amount))}</td>
-                  <td className={`${tdCls} text-right`}>
-                    <form action={detachShipmentCostAction}>
-                      <input type="hidden" name="expense_id" value={c.id} />
-                      <input type="hidden" name="shipment_id" value={shipmentId} />
-                      <button className="text-xs text-slate-400 hover:text-red-600 hover:underline">
-                        Not this truck
-                      </button>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <p className="mt-3 text-xs text-slate-400">
-          These are ordinary expenses tagged to this truck, so they already count on the Finance
-          page — attach the invoice there and it shows here. Removing one only untags it; the
-          expense stays on the books.
-        </p>
       </Card>
 
       {/* 3 and 4 — where the machines are, and what they earned */}

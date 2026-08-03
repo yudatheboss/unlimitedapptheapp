@@ -2584,3 +2584,35 @@ was a bad buy — the standing figure alone cannot tell them apart.
 Verified against production inside a rolled-back transaction: an empty truck
 creates cleanly and every standing query returns zeros rather than failing on it.
 Production finished with the 0 shipments it started with.
+
+---
+
+## 3 Aug 2026 — the truck page becomes the truck
+
+*"This is replacing that, so you should remove that… I should be able to add
+machines to this shipment. There's no option for it currently."*
+
+Right, and the half-built version was worse than either whole: a truck was
+described on Intake and judged on its own page, so **neither page was the truck**.
+
+**The Shipment card is gone from Intake.** Three cards now — existing stock,
+delivery, returns. The truck picker went with it.
+
+**Machines are added on the truck's own page.** Same search-and-add, same
+condition picker, and it goes straight to the sticker sheet like any other batch.
+A second load onto the same truck becomes "Shipment 1 · load 2" by itself.
+
+**The cost is one number in the corner.** It was a full expense sheet — a
+description, a category from equipment / shipping / payroll / supplies, a date, a
+table of lines. That asked the owner to do accounting on a warehouse floor for a
+distinction nothing downstream reads. A truck is bought for a number: one amount,
+one file, in a small box top-right. Once saved it collapses to the figure and a
+**View invoice** link into the Finance invoices viewer.
+
+It is still an ordinary expense with a `shipment_id` — it counts on Finance like
+any other, and the truck page is a viewer for it. The rule from `AGENTS.md`
+holds; only the screen got smaller.
+
+**Verified in the sandbox:** two loads onto one truck named themselves
+`Shipment 1` and `Shipment 1 · load 2`, 8 machines all UNPROCESSED and
+REFURBISHED, serials issued and ready to print.
