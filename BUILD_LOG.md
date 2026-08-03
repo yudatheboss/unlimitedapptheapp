@@ -2722,3 +2722,34 @@ have failed on any invoice worth scanning.
 
 `LESSONS.md` #21: **an error with no error means the request never reached the
 handler** — stop reading the handler and go up a layer.
+
+---
+
+## 3 Aug 2026 — tracking was accepted everywhere except the database
+
+The owner found the return tracking number for one of the Theraguns and asked for
+it to be attached. It resolved perfectly against Amazon — same item, same
+model — and then the insert failed:
+
+```
+violates check constraint "unit_return_ref_ref_type_check"
+```
+
+`tracking` was added to the type, the parser, the lookup and the placeholder. The
+**CHECK constraint was never widened**, so it still read `('order','rma')`. Every
+part of the feature was verified except the one that writes, which means the
+tracking option shipped broken and would have failed the first time anyone at the
+bench used it.
+
+This is `LESSONS.md` #18 — *verify the query you are shipping, not one like it* —
+happening again one day after it was written. The parsing was tested, the lookup
+was tested against production, and the insert was never once executed.
+
+`SCHEMA_VERSION` 39 widens it. The Theragun is linked:
+
+```
+S160-G3PRO-0001-ZDVY  tracking 1ZY228K59075890964
+  -> order 112-2130052-4436229 · CR-UNWANTED_ITEM · $261.61 refunded
+```
+
+Two of six returns now carry a reference.

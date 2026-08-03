@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 38;
+const SCHEMA_VERSION = 39;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -156,7 +156,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       /* 'order' = 111-7177914-7120243, 'rma' = D5qxjSGMRRMA. Told apart by
          shape, never asked for: every order id on file is 3-7-7 digits and every
          RMA is 12 alphanumerics ending "RMA", with no overlap between them. */
-      ref_type TEXT NOT NULL CHECK (ref_type IN ('order','rma')),
+      ref_type TEXT NOT NULL CHECK (ref_type IN ('order','rma','tracking')),
       /* Exactly what was typed, kept so a mistake can be read back. */
       ref_value TEXT NOT NULL,
       /* Upper-cased. The only column matched against Amazon. */
@@ -678,6 +678,23 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v39 — `tracking` joins the reference types.
+     The tracking number was added as a third way to link a return, and it was
+     checked properly: the shape rules, the case folding, the lookup against
+     Amazon. What was never exercised was the **insert** — so the CHECK
+     constraint still read `('order','rma')` and the first real save failed. The
+     lesson is already written down (`LESSONS.md` #18: verify the path you are
+     shipping, not one like it) and this is it happening again a day later. */
+  try {
+    await c.run("ALTER TABLE unit_return_ref DROP CONSTRAINT IF EXISTS unit_return_ref_ref_type_check");
+    await c.run(
+      `ALTER TABLE unit_return_ref ADD CONSTRAINT unit_return_ref_ref_type_check
+       CHECK (ref_type IN ('order','rma','tracking'))`
+    );
+  } catch {
+    // SQLite, or already widened
+  }
 
   /* v38 — a truck can be closed once it is fully QR-coded.
      Closing is not security, it is *done*: no more machines, no more paperwork.
