@@ -2,7 +2,9 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { money2, fmtDate } from "@/lib/format";
 import { shipmentStandings } from "@/lib/shipments";
-import { Card, thCls, tdCls } from "@/components/ui";
+import { Card, btnCls, thCls, tdCls } from "@/components/ui";
+import { InventoryTabs } from "@/components/InventoryTabs";
+import { createTruckAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -41,22 +43,27 @@ export default async function ShipmentsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-xl font-bold">Shipments</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Every truck, and whether it paid for itself. Logged and read by admins only.
+      <InventoryTabs active="shipments" isAdmin />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="text-sm text-slate-500">
+          Every truck, and whether it paid for itself. What came in on it, and what left.
         </p>
+        {/* A truck exists before its machines do — it is booked and paid for
+            long before anyone stands at a bench logging what came off it. */}
+        <form action={createTruckAction}>
+          <button className={btnCls}>＋ Start a truck</button>
+        </form>
       </div>
 
       {trucks.length === 0 ? (
         <Card title="No trucks yet">
           <p className="text-sm text-slate-500">
-            A shipment is created from{" "}
+            Press <span className="font-semibold">Start a truck</span> when one is booked — you
+            can record what it cost straight away and log the machines from{" "}
             <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">
               Intake
             </Link>{" "}
-            — pick <span className="font-semibold">Shipment</span>, then start the next truck.
-            Once machines are logged against it, its standing appears here.
+            as they come off it.
           </p>
         </Card>
       ) : (

@@ -2550,3 +2550,37 @@ expenses it started with.
 That probe caught a real defect — `expenses.entered_by` is NOT NULL and the
 action was passing `null`, so the first cost anyone entered would have failed.
 It records who added it now.
+
+---
+
+## 3 Aug 2026 — shipments, where they belong
+
+*"I want it to be separate, a separate tab in the inventory, as this is a core
+feature of the business… we should be able to create a truck without adding any
+inventory."*
+
+**It is an Inventory tab now, not a top-level nav item.** A truck *is* inventory —
+the whole question is what came in on it and what left — so it sits beside Stock
+and Intake rather than competing with them from the header. Managers see two tabs;
+admins see three.
+
+**A truck can exist with nothing on it.** Creating one used to require logging
+machines through Intake, which had the order backwards: a truck is booked and paid
+for long before anyone stands at a bench unloading it, and the cost could not be
+recorded until the unloading finished. "Start a truck" now makes an empty one and
+opens it, ready for its invoice.
+
+**The invoice rides on the cost form.** A truck's paperwork is the proof of its
+cost, so entering the number in one place and attaching the document in another
+would be two screens for one fact. Same 25MB limit, same PDF-or-photo rule, same
+Supabase bucket, and the file is removed if the rows fail rather than left
+unreachable.
+
+**And it shows where the work is stuck.** Unprocessed / tested / cleaned / new in
+box, for the machines still unsold. A truck can look poor purely because nobody
+has cleaned it yet, and that is a completely different problem from a truck that
+was a bad buy — the standing figure alone cannot tell them apart.
+
+Verified against production inside a rolled-back transaction: an empty truck
+creates cleanly and every standing query returns zeros rather than failing on it.
+Production finished with the 0 shipments it started with.

@@ -1,24 +1,29 @@
 import Link from "next/link";
 
-type Tab = "stock" | "intake";
+type Tab = "stock" | "intake" | "shipments";
 
 /**
  * Returns deliberately have no tab. A returned machine is ordinary stock that
  * happens to carry the date it came back, so it lives in Stock with everything
  * else — reachable through the Returns tile there, not a separate place.
  */
-const TABS: { key: Tab; href: string; label: string }[] = [
+const TABS: { key: Tab; href: string; label: string; adminOnly?: boolean }[] = [
   { key: "stock", href: "/admin/inventory", label: "Stock" },
   { key: "intake", href: "/admin/intake", label: "Intake" },
+  /* Shipments belongs here rather than off in the top nav: a truck *is*
+     inventory — it is the question of what came in and what left on it. Admin
+     only, so a manager sees two tabs and never a door they cannot open. */
+  { key: "shipments", href: "/admin/shipments", label: "Shipments", adminOnly: true },
 ];
 
 /** Everything physical in the warehouse lives under one tab. */
-export function InventoryTabs({ active }: { active: Tab }) {
+export function InventoryTabs({ active, isAdmin = false }: { active: Tab; isAdmin?: boolean }) {
+  const tabs = TABS.filter((t) => isAdmin || !t.adminOnly);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <h1 className="mr-2 text-xl font-bold">Inventory</h1>
       <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <Link
             key={t.key}
             href={t.href}

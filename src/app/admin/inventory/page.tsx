@@ -162,7 +162,7 @@ export default async function InventoryPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <InventoryTabs active="stock" />
+        <InventoryTabs active="stock" isAdmin={me.role === "admin"} />
         {shipments.length > 0 && (
           <div className="w-52">
             <NavSelect

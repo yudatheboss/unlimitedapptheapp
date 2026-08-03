@@ -394,6 +394,14 @@ classifying a machine. Cleaners only; a tester asking is refused.
 
 ### Shipments  (admin only)
 
+**A tab under Inventory**, not a rival to it — a truck *is* inventory: the whole
+question is what came in on it and what left. Managers see two tabs; admins see
+three, and both routes call `requireAdmin` regardless.
+
+**A truck can exist with nothing on it.** It is booked and paid for long before
+anyone stands at a bench logging what came off it, so "Start a truck" creates an
+empty one and its cost can be recorded straight away. Numbered, never named.
+
 A truck is a **lens plus one fact**. The machines are already in inventory;
 `/admin/shipments` reads the ones whose batch carries its tag. Nothing in this
 feature writes to `units`.

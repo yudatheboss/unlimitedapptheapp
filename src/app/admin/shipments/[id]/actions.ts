@@ -5,6 +5,9 @@ import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { EXPENSE_CATEGORIES } from "@/lib/types";
+import { deleteOrphan, uploadFile } from "@/lib/storage";
+
+const INVOICE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/heic"];
 
 /**
  * What a truck cost.
@@ -37,11 +40,51 @@ export async function addShipmentCostAction(formData: FormData) {
   const truck = await conn.get<{ id: number }>("SELECT id FROM shipments WHERE id = ?", [shipmentId]);
   if (!truck) redirect("/admin/shipments");
 
-  await conn.run(
-    `INSERT INTO expenses (description, amount, date, category, entered_by, is_demo, created_at, shipment_id)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
-    [description, amount, date, category, me.id, nowIso(), shipmentId]
-  );
+  /* The invoice rides along with the cost, on the same form. A truck's paperwork
+     is the proof of its cost, so splitting them across two screens would mean
+     entering a number in one place and the document proving it in another. */
+  const file = formData.get("file");
+  const hasFile = file instanceof File && file.size > 0;
+  if (hasFile) {
+    if (file.size > 25 * 1024 * 1024) {
+      redirect(`${back}?error=${encodeURIComponent("That file is larger than 25MB.")}`);
+    }
+    if (file.type && !INVOICE_TYPES.includes(file.type)) {
+      redirect(`${back}?error=${encodeURIComponent("An invoice must be a PDF or a photo.")}`);
+    }
+  }
+
+  /* Uploaded before the rows, because it is the part that fails slowly and for
+     reasons outside us. If the rows fail afterwards the file is removed rather
+     than left in the bucket as a document nobody can reach. */
+  let storedPath: string | null = null;
+  if (hasFile) {
+    const up = await uploadFile(file, "expenses");
+    if ("error" in up) {
+      redirect(`${back}?error=${encodeURIComponent("The file could not be uploaded.")}`);
+    }
+    storedPath = up.path;
+  }
+
+  try {
+    const row = await conn.get<{ id: number }>(
+      `INSERT INTO expenses (description, amount, date, category, entered_by, is_demo, created_at, shipment_id)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?) RETURNING id`,
+      [description, amount, date, category, me.id, nowIso(), shipmentId]
+    );
+    if (storedPath && hasFile) {
+      if (!row?.id) throw new Error("expense id missing");
+      await conn.run(
+        `INSERT INTO invoice_files
+           (expense_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [row.id, storedPath, file.name.slice(-120), file.type || null, file.size, me.id, nowIso()]
+      );
+    }
+  } catch {
+    if (storedPath) await deleteOrphan(storedPath);
+    redirect(`${back}?error=${encodeURIComponent("The cost was not saved.")}`);
+  }
 
   revalidatePath(back);
   revalidatePath("/admin/shipments");

@@ -6,6 +6,7 @@ import { money2, fmtDate, todayKey } from "@/lib/format";
 import { EXPENSE_CATEGORIES } from "@/lib/types";
 import { shipmentStandings, shipmentModels } from "@/lib/shipments";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
+import { InventoryTabs } from "@/components/InventoryTabs";
 import { addShipmentCostAction, detachShipmentCostAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ export default async function ShipmentPage({
 
   return (
     <div className="flex flex-col gap-6">
+      <InventoryTabs active="shipments" isAdmin />
       <div>
         <Link href="/admin/shipments" className="text-xs text-sky-700 hover:underline">
           ← All shipments
@@ -101,6 +103,30 @@ export default async function ShipmentPage({
         )}
       </div>
 
+      {/* Where the unsold machines are stuck: the work this load still owes.
+          A truck can look poor purely because nobody has cleaned it yet, and
+          that is a different problem from a truck that was a bad buy. */}
+      {truck.onFloor > 0 && (
+        <Card title={`Still to sell · ${truck.onFloor} machines`}>
+          <div className="flex flex-wrap gap-8">
+            {[
+              ["Unprocessed", truck.unprocessed, "nothing done yet"],
+              ["Tested", truck.tested, "waiting on cleaning"],
+              ["Cleaned", truck.cleaned, "ready to ship"],
+              ["New in box", truck.newInBox, "ready to ship"],
+            ].map(([label, n, hint]) => (
+              <div key={String(label)}>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {label}
+                </div>
+                <div className="mt-0.5 text-2xl font-bold tabular-nums text-slate-900">{Number(n)}</div>
+                <div className="text-[11px] text-slate-400">{hint}</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {/* 2 — what it cost */}
       <Card title={`What it cost · ${money2(truck.cost)}`}>
         {error && (
@@ -110,6 +136,7 @@ export default async function ShipmentPage({
         )}
         <form
           action={addShipmentCostAction}
+          encType="multipart/form-data"
           className="mb-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]"
         >
           <input type="hidden" name="shipment_id" value={shipmentId} />
@@ -134,6 +161,17 @@ export default async function ShipmentPage({
             <input name="date" type="date" defaultValue={todayKey()} required className={inputCls} />
           </label>
           <button className={btnCls}>Add</button>
+          <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-5">
+            <span className="text-xs font-medium text-slate-500">
+              Invoice <span className="font-normal text-slate-400">— optional, PDF or photo</span>
+            </span>
+            <input
+              name="file"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/heic"
+              className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
+            />
+          </label>
         </form>
 
         {costs.length === 0 ? (

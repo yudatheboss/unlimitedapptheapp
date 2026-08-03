@@ -40,6 +40,11 @@ export interface ShipmentStanding {
   sold: number;
   onFloor: number;
   scrapped: number;
+  /** Where the unsold ones are stuck — the work still owed on this load. */
+  unprocessed: number;
+  tested: number;
+  cleaned: number;
+  newInBox: number;
   /** Real money, from the orders those machines were sold against. */
   earned: number;
   /** Unsold machines at what their model has fetched on Amazon lately. */
@@ -68,6 +73,7 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
     id: number; name: string; createdAt: string;
     cost: number; invoices: number;
     machines: number; sold: number; onFloor: number; scrapped: number;
+    unprocessed: number; tested: number; cleaned: number; newInBox: number;
   }>(
     `SELECT sh.id, sh.name, sh.created_at AS "createdAt",
             COALESCE((SELECT SUM(e.amount) FROM expenses e WHERE e.shipment_id = sh.id), 0) AS cost,
@@ -77,7 +83,11 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
             COUNT(u.serial) AS machines,
             COUNT(*) FILTER (WHERE u.state = 'FULFILLED') AS sold,
             COUNT(*) FILTER (WHERE u.state NOT IN ('FULFILLED','TRASH') AND u.serial IS NOT NULL) AS "onFloor",
-            COUNT(*) FILTER (WHERE u.state = 'TRASH') AS scrapped
+            COUNT(*) FILTER (WHERE u.state = 'TRASH') AS scrapped,
+            COUNT(*) FILTER (WHERE u.state = 'UNPROCESSED') AS unprocessed,
+            COUNT(*) FILTER (WHERE u.state = 'REPAIRED') AS tested,
+            COUNT(*) FILTER (WHERE u.state = 'CLEANED') AS cleaned,
+            COUNT(*) FILTER (WHERE u.state = 'NEW') AS "newInBox"
        FROM shipments sh
        LEFT JOIN sources src ON src.shipment_id = sh.id
        LEFT JOIN units u ON u.source_id = src.id
@@ -121,6 +131,10 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
     sold: Number(b.sold),
     onFloor: Number(b.onFloor),
     scrapped: Number(b.scrapped),
+    unprocessed: Number(b.unprocessed),
+    tested: Number(b.tested),
+    cleaned: Number(b.cleaned),
+    newInBox: Number(b.newInBox),
     earned: money.get(Number(b.id))?.earned ?? 0,
     projected: money.get(Number(b.id))?.projected ?? 0,
   }));

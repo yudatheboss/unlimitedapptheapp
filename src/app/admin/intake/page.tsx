@@ -82,7 +82,7 @@ export default async function IntakePage({
   const truckCount = shipmentGroups.filter((g) => g.name !== "Logged before trucks were required").length;
   return (
     <div className="flex flex-col gap-6">
-      <InventoryTabs active="intake" />
+      <InventoryTabs active="intake" isAdmin={me.role === "admin"} />
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

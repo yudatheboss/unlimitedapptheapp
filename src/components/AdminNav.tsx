@@ -18,18 +18,12 @@ const NAV: {
     href: "/admin/inventory",
     label: "Inventory",
     Icon: IconBox,
-    // Intake and returns live under Inventory now.
-    match: (p: string) => p.startsWith("/admin/inventory") || p.startsWith("/admin/intake"),
-  },
-  /* Shipments are the owner's alone — a load's tag decides whether it made
-     money, so it is logged and read by the person who paid for it. Hidden here
-     for everyone else, and both routes call requireAdmin regardless. */
-  {
-    href: "/admin/shipments",
-    label: "Shipments",
-    Icon: IconBox,
-    adminOnly: true,
-    match: (p: string) => p.startsWith("/admin/shipments"),
+    // Intake, returns and shipments all live under Inventory now — a truck is
+    // inventory, so it is a tab there rather than a rival tab up here.
+    match: (p: string) =>
+      p.startsWith("/admin/inventory") ||
+      p.startsWith("/admin/intake") ||
+      p.startsWith("/admin/shipments"),
   },
   { href: "/admin/clients", label: "Clients", Icon: IconUsers, match: (p: string) => p.startsWith("/admin/clients") },
   { href: "/admin/employees", label: "Team", Icon: IconBadge, match: (p: string) => p.startsWith("/admin/employees") },
