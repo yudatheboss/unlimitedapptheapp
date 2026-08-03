@@ -71,7 +71,7 @@ price_new       double precision                      -- CLIENT price, new in bo
 price_amazon    double precision                      -- RETIRED 2026-08-02, unread
 price_ebay      double precision                      -- RETIRED 2026-08-02, unread
 price_single    double precision                      -- RETIRED 2026-08-02, unread
-price_channel   text NOT NULL DEFAULT 'single'        -- which channel is live: amazon | ebay | single
+price_channel   text NOT NULL DEFAULT 'single'        -- RETIRED 2026-08-02, unread
 ship_avg        double precision                      -- RETIRED 2026-08-02, unread
 upc             text                                  -- reference only; nothing reads it
 scrap_route     text                                  -- where a scrapped one goes: null/'trash' | 'salvage' | 'warranty'
@@ -528,21 +528,24 @@ There are **two distinct prices**:
 
 | | Where it lives | When it applies |
 |---|---|---|
-| **Customer price** | `catalog.avg_price` = the live channel's price (Amazon/eBay/Single via `price_channel`) | A machine is scanned **FULFILLED** (shipped to an end customer) |
-| **Client price** | `bulk_moves.sale_price` | A machine is **moved to a client** in bulk — set per move, pre-filled from the catalog average but editable |
+| **Amazon** | `amazon."ListFinancialEvents"` — real principal, real commission, real refund per order line | Amazon settles, a median of 12 days after the sale |
+| **Client price** | `bulk_moves.sale_price` | A machine is **moved to a client** in bulk — set per move, pre-filled from `catalog.avg_price` but editable |
 
 ```
-Revenue (gross) = (FULFILLED scans × live channel price)
-                + (bulk_moves.quantity × bulk_moves.sale_price)
-Net of platform costs = gross − platform fee − shipping
-    platform fee = gross × (fee_pct for the model's channel; single = 0%)
-    shipping     = Σ catalog.ship_avg over fulfilled units
+Amazon net = principal − commission − refunds + commission credited back
+Profit     = Amazon net + client sales − payroll − expenses
 ```
 
-This identical formula backs the **Dashboard hero**, the **sales line**, and the
-**Finance ledger** (one page, split into "Shipped to customers" vs "Sold to
-clients"; fees and shipping shown as deductions). Fees/shipping are reporting math
-only — never stamped on a sale — and read backwards.
+**Rewritten 2026-08-02.** The old formula multiplied fulfilment scans by a typed
+catalogue price and applied a typed fee percentage. Both are gone: Amazon reports
+what it actually paid and what it actually kept. Finance offers the same money on
+two bases — **accrual** (dated when the customer bought, what a P&L uses) and
+**cash** (dated when Amazon settled) — because a business can be profitable and
+still miss payroll.
+
+Still absent from profit, and stated on the page: what the machines cost to buy,
+and what they cost to ship. FedEx labels are bought directly, so Amazon has no
+record of them.
 
 - Client moves are **backdatable** — the date defaults to today, is capped at
   today, and stored at 12:00 local (converted to UTC) to avoid timezone drift.
@@ -787,7 +790,7 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin, manager |
 | `/api/labels` | GET — ZPL download for Zebra (`?source=&model=&since=&all=&dpi=`) | admin, partner |
 | `/api/backup` | GET — nightly cron or admin-triggered | cron secret or admin |
-| `/admin/processed?stage=FULFILLED` | sales by day; set a day's price (holds forward) | admin (view: partner) |
+| `/admin/processed?stage=FULFILLED` | what shipped, by model and by person. The day-price editor was removed 2026-08-02 | admin (view: partner) |
 | `/forgot` | request a password reset link by email | public |
 | `/reset/[token]` | set a new password from a link | one-time token |
 

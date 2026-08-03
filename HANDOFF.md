@@ -158,15 +158,21 @@ see Finance**). Account menu: **Scans · Settings** (admin) **· Scanner**
   figure on them follows it — including "This week" / "Last week", which run
   Sunday–Saturday rather than as a rolling seven days. The per-person scan timeline is
   **colour-coded by job**. Money on this page is hidden from managers.
-- **Finance** (`/admin/finance`) — one page, one ledger:
-  [RETIRED 2026-08-02 — Finance now reads Amazon's ledger. Kept for history.]
-  Revenue (shipped + clients − returns) − platform fees (Amazon/eBay %, set
-  inline) − shipping (per-model averages) − payroll − expenses = profit, each
-  deduction backed by a plain table below it (payroll per person with hours ×
-  wage visible; expenses with add-form and category bars). All figures share
-  one definition — shipped revenue, fees and shipping come from the same query.
-  Day-by-day prices were REMOVED 2026-08-02 — the editor rewrote historical
-  sale prices. Amazon's ledger carries the real figure per order line.
+- **Finance** (`/admin/finance`) — one page, one ledger, rebuilt 2026-08-02.
+  Five figures from Amazon's own ledger, each clickable into its meaning, a
+  day-by-day graph, the models that matter to that line, and the raw entries:
+  **Sold · Amazon's cut · Refunded · Fees credited back · Amazon net.** Then
+  Profit (Amazon net + client sales − payroll − expenses), Paid into the bank
+  (what Amazon actually transferred vs what it still holds), Payroll derived
+  from scans, and Expenses with their invoices.
+
+  A slider top-right switches **accrual** (dated when the customer bought — what
+  a P&L uses) and **cash** (dated when Amazon settled, a median of 12 days
+  later). Neither is the true one; real companies keep both.
+
+  Everything estimate-based was removed: the typed sale price, the platform-fee
+  percentage, the per-model shipping average, and the day-price editor that
+  rewrote historical sale prices. Amazon reports what it actually paid.
 - **Scans** (`/admin/scans`) — full immutable scan log.
 - **Processed** (`/admin/processed`) — the drill-down behind each stage tile.
   Shows **only the stage you clicked**: a bar chart by model, then that stage per

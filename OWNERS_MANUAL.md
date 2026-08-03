@@ -356,10 +356,10 @@ which is exactly why real companies keep both.
 Nothing was deleted from the database. See
 `~/UnlimitedAppBackups/retired-code/README.md`.
 
-**Revenue (gross) = customer fulfilments (channel price) + client moves (client
-price).** Net of platform costs = gross − platform fees − shipping. This is what
-the Dashboard hero, the sales line, and the Finance ledger show, split into
-"Shipped to customers" vs "Sold to clients" so you see the two streams.
+**Profit = Amazon net + client sales − payroll − expenses**, where Amazon net is
+principal less commission less refunds plus the commission Amazon credits back on
+those refunds. Every part of it is Amazon's own figure except payroll and
+expenses, which are ours.
 
 When you move units to a client you set: **client, model, quantity, price per
 unit, and the date**. The price pre-fills from the catalog average and is
@@ -722,12 +722,16 @@ cost subtracted in order, profit at the bottom. Every deduction line is backed b
 a plain table lower down, so any number can be traced to how it was made, and all
 figures come from one set of definitions — nothing is computed two ways.
 
-- **Revenue** — shipped to customers (channel price) + sold to clients (client
-  price), minus returns.
-- **Platform fees** and **Shipping** — come off gross (see §9).
-- **Payroll** — every worker's hours, machines, hourly pay, per-machine pay, total.
-- **Expenses** — entered and managed here, with a category breakdown.
-- **Profit** — revenue − fees − shipping − payroll − expenses.
+- **Sold · Amazon's cut · Refunded · Fees credited back · Amazon net** — five
+  figures from Amazon's ledger, each one clickable. Opening it gives the plain
+  meaning, a day-by-day graph, the models that matter to that line, and the
+  actual ledger entries underneath.
+- **Accrual / cash slider**, top right. See §9.
+- **Profit** — Amazon net + client sales − payroll − expenses.
+- **Paid into the bank** — what Amazon actually transferred, and what it is still
+  holding.
+- **Payroll** — every worker's hours, machines and pay, derived from scans.
+- **Expenses** — entered here, with the invoice attached to the same record.
 
 One **graph** sits on the page with **view toggles** so you can switch what it
 plots over time (e.g. profit bars with a running-total line) instead of separate
