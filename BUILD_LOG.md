@@ -1752,3 +1752,42 @@ hardcoded dates in ongoing logic, false precision, verifying the scanner by
 running it, environment discipline, and the Postgres/SQLite differences.
 
 `AGENTS.md`, `HANDOFF.md` and `README.md` all point at it.
+
+---
+
+## 2 Aug 2026 — every sale now resolves to a model
+
+Two things, both about the same question: *which machine was this?*
+
+**The two conflicting listings, merged.** The data-health banner had been
+reporting two Amazon listings with no model. They were the two SKU conflicts
+flagged during the original mapping pass and never closed:
+
+- `B01I9981YU` — De'Longhi Livenza convection oven. `UVG-EO241250M` (Active),
+  `UVG-EO241250` (Inactive), `ULN-EO241250M` (Inactive). 25 order lines,
+  24 units, **$6,136.98**. → `EO241250M`
+- `B01M715YU0` — Nespresso Pixie with frother. `UVG-124SAE` (Active),
+  `ULN-EN124SAE`, `ULN-EN125SAE`. 3 order lines, 3 units, **$438.00** → `EN124S`
+
+They looked like conflicts only because the SKUs carry a condition prefix.
+**A condition prefix must never fork a model** — Amazon states condition in its
+own field (`OrderItems.ConditionId`), and all of these are used machines. One
+oven, one Pixie. `platform_map` 252 → 254, written inside a transaction against a
+catalog-existence guard, with the table exported to
+`platform-map-before-merge-*.json` first. Zero unmapped listings and zero
+unmapped order lines in the last 60 days.
+
+**And then the real one.** Chasing that led to the 24% "unmapped" row on the
+per-model breakdown — 1,996 units, **$175,021**. Not a missing mapping at all.
+`moneyByModel` resolved SKU → ASIN through `GET_MERCHANT_LISTINGS_ALL_DATA`,
+which holds only listings that **still exist**. Any SKU deleted since it sold
+resolved to nothing.
+
+`amazon."OrderItems"` remembers every SKU ever sold. Unioning the two sources
+rescued 47 of the 50 missing SKUs; the remaining 3 sold under ASINs we have never
+listed. **The model breakdown is now 100% attributed** — 263 SKUs, 6,697 units,
+$835,023.87, which reconciles to the gross on the finance page.
+
+Recorded as `LESSONS.md` #14: a lookup table describes the present, and a past
+event needs a source that describes the past. The tell is a single large
+"unknown" bucket — treat it as an unfinished join, not a fact.

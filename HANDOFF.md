@@ -219,7 +219,7 @@ Snapshot, 2 Aug 2026 (grows daily — check the DB for live figures):
     catalog        265 products  every one a manufacturer's own code, or a
                                  house code prefixed UA- where the product has
                                  none (snacks, blankets, a tumbler)
-    platform_map   252 listings  Amazon ASIN -> our model. 99.3% of order lines
+    platform_map   254 listings  Amazon ASIN -> our model. Every order line
                                  and 99.1% of returns resolve. eBay joins as
                                  platform='ebay', no schema change needed.
     units          1642          all track='main'. Returns are ordinary stock

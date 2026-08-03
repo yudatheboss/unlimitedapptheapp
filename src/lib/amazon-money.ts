@@ -226,11 +226,22 @@ export async function moneyByModel(start: string, end: string): Promise<ModelMon
          FROM backs WHERE posted >= ? AND posted < ?
         GROUP BY it->>'SellerSKU'
      ),
-     /* SKU -> ASIN -> our model, so several listings of one machine add up. */
+     /* SKU -> ASIN -> our model, so several listings of one machine add up.
+        Two sources, because the listings report only holds listings that still
+        exist: a SKU that has been deleted since it sold appears nowhere in it.
+        The order history remembers every SKU ever sold, and rescues 47 of the 50
+        that the listings report alone was dropping -- $175,021 of sales that had
+        been landing under "unmapped". */
      skumap AS (
-       SELECT DISTINCT l.seller_sku AS sku, pm.model_number AS model
-         FROM amazon."GET_MERCHANT_LISTINGS_ALL_DATA" l
-         JOIN platform_map pm ON pm.external_id = l.asin1 AND pm.platform = 'amazon'
+       SELECT DISTINCT sku, model FROM (
+         SELECT l.seller_sku AS sku, pm.model_number AS model
+           FROM amazon."GET_MERCHANT_LISTINGS_ALL_DATA" l
+           JOIN platform_map pm ON pm.external_id = l.asin1 AND pm.platform = 'amazon'
+         UNION
+         SELECT i."SellerSKU" AS sku, pm.model_number AS model
+           FROM amazon."OrderItems" i
+           JOIN platform_map pm ON pm.external_id = i."ASIN" AND pm.platform = 'amazon'
+       ) both
      ),
      joined AS (
        SELECT COALESCE(s.sku, b.sku) AS sku,

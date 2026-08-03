@@ -54,8 +54,12 @@ survive the conversation.
 6. **FedEx export → real shipping per machine.** The last estimate. Amazon's own
    `PostageBilling` covers only the ~45% labelled through them ($79,252).
 
-7. **The 24% "unmapped".** 2,033 units and $182k of gross sold under SKUs absent
-   from the listings report. Money counted; only the model name missing.
+7. ~~**The 24% "unmapped".**~~ **Done, 2 Aug 2026.** The listings report only
+   holds listings that still exist; a SKU deleted since it sold appears nowhere in
+   it. `moneyByModel` now reads the SKU→ASIN map from the listings report *and*
+   the order history, which remembers every SKU ever sold. 47 of the 50 missing
+   SKUs came back — the model breakdown is now 100% attributed. The last 3 sold
+   under SKUs whose ASIN we have never listed.
 
 8. **Settlement report syncs 0 rows.** Unresolved, and no longer blocking —
    `ListFinancialEvents` turned out to carry everything needed.

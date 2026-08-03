@@ -192,3 +192,28 @@ units, run the full path plus the rejections, then check both the units *and* th
 - `accepted = 1`, not `accepted = true`.
 - Anything reading the `amazon` schema breaks the sandbox — that schema is
   Airbyte's and exists only on production. Fetch separately and tolerate failure.
+
+---
+
+## 14. A lookup table is not the same as a history
+
+**What happened.** The per-model breakdown resolved a sale's SKU to a model
+through `GET_MERCHANT_LISTINGS_ALL_DATA`. That report holds the listings that
+**still exist** — not the ones that ever existed. Any SKU deleted since it sold
+resolved to nothing, and $175,021 across 1,996 units, 24% of all sales, piled up
+under a row called "unmapped".
+
+It never looked like a bug. Every mapped figure was correct; the total was
+correct. The failure was silent and lived entirely in one bucket.
+
+The fix was to union the same map out of the order history, which remembers every
+SKU ever sold. 47 of the 50 missing SKUs came back immediately.
+
+**The rule.** When resolving a *past* event through a lookup, ask whether that
+lookup describes the present or the past. Catalogues, listings, price lists and
+active-user tables all describe now. History needs a source that also describes
+then — usually the transaction records themselves.
+
+**The tell.** A single "unknown" / "other" / "unmapped" bucket holding a large,
+round-ish share. Treat any such bucket over a few percent as an unfinished join,
+not a fact about the data.

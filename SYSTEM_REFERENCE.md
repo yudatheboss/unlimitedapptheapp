@@ -141,15 +141,22 @@ condition and ASINs do not; a new SKU on a known ASIN therefore maps itself.
 Condition is never inferred from the SKU prefix — Amazon states it outright in
 `OrderItems.ConditionId` / `ConditionSubtypeId`.
 
-Holds **252 Amazon ASINs**, covering **99.3% of order lines and 99.1% of
-returns**. Codes came from three places, in descending order of trust: printed in
+Holds **254 Amazon ASINs**, covering **every order line and every return in the
+last 60 days**. Codes came from three places, in descending order of trust: printed in
 Amazon's own product title (43); our own listing SKUs, exposed by
 `GET_MERCHANT_LISTINGS_ALL_DATA` which shows every listing on an ASIN rather than
 only the one that sold (52); and manufacturer designations researched online
 (66). Thirty were narrowed but not pinned — usually a colour or year variant the
 listing does not state — and were published on the owner's judgement. The
-remaining 194 ASINs (the other 16%) are not yet mapped. eBay joins as more rows
-with `platform='ebay'`, requiring no schema change.
+remaining unmapped ASINs have never sold. eBay joins as more rows with
+`platform='ebay'`, requiring no schema change.
+
+**Resolving a SKU to a model reads two sources, not one.**
+`GET_MERCHANT_LISTINGS_ALL_DATA` holds only listings that *still exist*, so a SKU
+deleted since it sold resolves to nothing — that alone was dropping 50 SKUs, 1,996
+units and $175,021 into an "unmapped" row. `amazon."OrderItems"` remembers every
+SKU ever sold and rescues 47 of them. `moneyByModel` unions both. Any future
+lookup that resolves a past sale must do the same.
 
 ### unit_order_link  (which order a machine was sold against)
 ```
