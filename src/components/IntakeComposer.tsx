@@ -46,6 +46,14 @@ const KINDS: {
   chip: string;
 }[] = [
   {
+    value: "existing",
+    label: "Existing stock",
+    hint: "Already in the building",
+    icon: "🏠",
+    ring: "border-slate-700 bg-slate-100",
+    chip: "bg-slate-200 text-slate-800",
+  },
+  {
     value: "shipment",
     label: "Shipment",
     hint: "Came off a truck",
@@ -60,14 +68,6 @@ const KINDS: {
     icon: "📦",
     ring: "border-violet-500 bg-violet-50",
     chip: "bg-violet-100 text-violet-900",
-  },
-  {
-    value: "existing",
-    label: "Existing stock",
-    hint: "Already in the building",
-    icon: "🏠",
-    ring: "border-slate-700 bg-slate-100",
-    chip: "bg-slate-200 text-slate-800",
   },
   {
     value: "returns",
@@ -94,7 +94,10 @@ export function IntakeComposer({
   catalog: CatalogModel[];
   shipments: { id: number; name: string }[];
 }) {
-  const [kind, setKind] = useState<Kind>("shipment");
+  /* Existing stock leads and is the default: it is far and away the most
+     common thing logged, so the form should already be answering the usual
+     question by the time anyone looks at it. */
+  const [kind, setKind] = useState<Kind>("existing");
   const [rows, setRows] = useState<Row[]>([]);
   const [query, setQuery] = useState("");
   const [shipmentId, setShipmentId] = useState<string>(
