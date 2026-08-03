@@ -1822,3 +1822,95 @@ No data was changed; this is a read-only query and a card. Recorded as
 `LESSONS.md` #15: never derive a figure the source system states outright, and
 treat a figure that responds to an input it should not depend on as wrong
 regardless of its total.
+
+---
+
+## 2 Aug 2026 — the finance page: one chart, every line
+
+The owner: *"the profit number is static no matter what I select… some have
+graphs, some don't. Let's just streamline the entire thing."*
+
+He was describing a real inconsistency, not a preference. The page had three
+interaction models fighting each other:
+
+- **Profit** was the biggest number on the page and the only one you could not
+  click and had no graph at all.
+- The waterfall had five steps and **only three were clickable**. Payroll and
+  Expenses were dead ends.
+- `credits` and `net` had full definitions — labels, colours, blurbs — and
+  appeared nowhere you could reach. Dead code that looked like features.
+- The chart, when there was one, sat at the **bottom** of an opened drawer under
+  two tables. The shape of the money is the fastest thing on the page to read and
+  it was the last thing you got to.
+- **Client sales were in the profit figure but nowhere in the waterfall**, so the
+  subtraction shown did not produce the total above it.
+
+### What it is now
+
+**Every number on this page is a line on the same chart.** One chart, always on
+screen, part of the headline card rather than a separate widget. Clicking any
+waterfall step swaps which line it draws. Profit is the default, so the headline
+and the graph under it are always the same thing. Clicking the open step returns
+to profit — there is never "nothing selected".
+
+Seven lines are selectable: profit, sold, Amazon's cut, refunds, client sales,
+payroll, expenses. Client sales now appear as a waterfall step whenever they are
+non-zero, so the row adds up to the headline.
+
+**The chart draws daily bars and the running total together.** A headline figure
+is the last point on a cumulative line, which is exactly why a headline alone
+says so little. Bars carry the rhythm, the line carries the trajectory. No
+daily/cumulative toggle — both fit on one chart, and a toggle would make the
+reader hold two states in their head to compare them (`LESSONS.md` #6).
+
+Bars are coloured by sign only where the figure can go either way. Colouring
+sales by sign would say nothing; colouring profit by sign shows a losing day
+inside a winning month without reading a number.
+
+**The headline now compares itself to the previous window of the same length**,
+skipped when that would reach back past 1 May and into the previous owner's
+money.
+
+**The waterfall's operator carries the sign and the tile shows a plain amount.**
+Printing `−` between tiles *and* `−$1,234` inside one is a double negative.
+
+### New code
+
+`src/lib/finance-series.ts` — `financeSeries()` joins `dailyMoney` to daily
+payroll, expenses and client sales. Profit cannot be drawn from Amazon's data
+alone. Payroll is recomputed in SQL and was checked against `employeeProfit`
+replicated in JS: identical to the cent on all eight days that had any.
+
+`src/app/admin/finance/TrendChart.tsx` — replaces `MoneyChart`, which could not
+draw profit at all: it chose area-or-bars once for a whole series from a
+`negative` flag, and profit has days of both signs. `MoneyChart` is backed up to
+`~/UnlimitedAppBackups/retired-code/` and removed.
+
+### Verified
+
+Against production, read-only, through a temporary unauthenticated harness that
+ran the real query and was deleted afterwards:
+
+```
+days 30 (was 38 before the date fix)
+sold     series 181088.82  vs page 181088.82  OK
+fees     series -13930.64  vs page -13930.64  OK
+refunds  series  -7901.23  vs page  -7901.23  OK
+net      series 159256.95  vs page 159256.95  OK
+payroll  series   4977.66  vs page   4977.66  OK
+```
+
+Charts: 30 bars each, running-total line present, zero "Invalid Date" ticks, the
+zero reference line drawn, and a synthetic mixed-sign series confirmed green
+above zero and red below.
+
+### Two bugs the harness caught
+
+Both are in `LESSONS.md` as #16 and #17. `something::date` comes back from
+postgres.js as a **JS Date**, so `String(v).slice(0,10)` gave `"Sat Aug 0"` — the
+axis read "Invalid Date" and a 30-day range silently became 38 buckets. And the
+waterfall decided its operator with `value < 0`, so an expense line of exactly
+$0.00 rendered as `+ Expenses $0.00`. A cost is a cost at zero; direction is now
+declared, not inferred.
+
+No data was changed. Every query here is read-only.

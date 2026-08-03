@@ -158,6 +158,20 @@ units and $175,021 into an "unmapped" row. `amazon."OrderItems"` remembers every
 SKU ever sold and rescues 47 of them. `moneyByModel` unions both. Any future
 lookup that resolves a past sale must do the same.
 
+**Every figure on the finance page is one line on one chart.** `financeSeries()`
+in `src/lib/finance-series.ts` joins `dailyMoney` (what Amazon booked) to daily
+payroll, expenses and client sales, so profit — which Amazon knows nothing about —
+can be drawn day by day. Payroll is recomputed there in SQL and matches
+`employeeProfit` to the cent: a person's first and last scan of a day bound that
+day's shift, never across days. Day keys are cast `::text`, because postgres.js
+returns a `date` column as a JS `Date` and slicing its string form yields
+`"Sat Aug 0"`.
+
+`?line=` selects which line the chart draws — `profit` (the default), `sold`,
+`fees`, `refunds`, `clients`, `payroll`, `expenses`. Every waterfall step is
+clickable and every one has a graph; there is no state in which the page shows a
+number with no shape behind it.
+
 **The Amazon balance is read, never derived.** `amazonBalance()` sums
 `OriginalTotal` over `ListFinancialEventGroups` rows with no `FundTransferDate` —
 Amazon's own open settlement periods. It matches Seller Central's Payments page to
@@ -793,7 +807,7 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/admin/intake/[id]/print` | QR sticker packs (`?since=` batch, `?all=1`) | admin, partner |
 | `/admin/clients` | Clients, bulk move w/ price + date, history | admin, partner |
 | `/admin/employees` · `/[id]` | Team list; per-person timeline, hours, profit | admin, partner |
-| `/admin/finance` | Revenue vs expenses, categories (`?cat=`), entry | admin, partner |
+| `/admin/finance` | Profit, the waterfall, one chart per line (`?line=`), expenses | admin, partner |
 | `/admin/scans` | Raw scan log, filterable | admin, partner |
 | `/admin/losses` | Loss per shipment + reasons | admin, partner |
 | `/admin/processed` | Stage drill-down per model / per person | admin, partner |

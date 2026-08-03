@@ -1,0 +1,107 @@
+import { db } from "@/lib/db";
+import { dailyMoney } from "@/lib/amazon-money";
+import { BUSINESS_START } from "@/lib/business";
+
+/**
+ * Every line on the finance page, day by day — including the ones Amazon does
+ * not know about.
+ *
+ * `dailyMoney` covers what Amazon booked. Profit is that *minus payroll and
+ * expenses, plus what we sold to clients directly*, so a profit graph cannot be
+ * drawn from Amazon's data alone. This module is the join.
+ *
+ * Everything is bucketed on the **day the customer ordered**, the single basis
+ * the whole page uses, and payroll/expenses on the day they were incurred. That
+ * is the honest pairing: the wages paid on a Tuesday are what Tuesday cost.
+ *
+ * Postgres only, like everything that reads the `amazon` schema.
+ */
+
+export interface FinanceDay {
+  day: string;
+  sold: number;
+  fees: number;
+  refunds: number;
+  payroll: number;
+  expenses: number;
+  clients: number;
+  /** Amazon's net for the day, before our own costs. */
+  net: number;
+  /** The bottom line: net + client sales − payroll − expenses. */
+  profit: number;
+}
+
+/** Eastern, to match `dayKey` and so a 9pm scan counts as that evening. */
+const ET_DAY = (col: string) => `((${col})::timestamptz AT TIME ZONE 'America/New_York')::date`;
+
+export async function financeSeries(start: string, end: string): Promise<FinanceDay[]> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  const money = await dailyMoney(from, end);
+
+  /* Payroll, per person per day, exactly as `employeeProfit` computes it: the
+     day's first and last scan bound a shift, plus a piece rate on machines
+     moved forward. Summed per day afterwards, never across days — a person's
+     Monday and Tuesday are two separate shifts. */
+  const pay = await conn.all<{ d: string; total: number }>(
+    `SELECT d, SUM(hourly + piece) AS total FROM (
+       SELECT ${ET_DAY("s.scanned_at")}::text AS d,
+              EXTRACT(EPOCH FROM (MAX(s.scanned_at::timestamptz) - MIN(s.scanned_at::timestamptz)))
+                / 3600.0 * e.hourly_wage AS hourly,
+              COUNT(*) FILTER (
+                WHERE s.to_state IN ('REPAIRED','CLEANED','NEW','FULFILLED')
+              ) * COALESCE(e.per_machine, 0) AS piece
+         FROM scans s
+         JOIN employees e ON e.id = s.employee_id
+        WHERE s.accepted = 1 AND e.role = 'worker'
+          AND s.scanned_at >= ? AND s.scanned_at < ?
+        GROUP BY 1, s.employee_id, e.hourly_wage, e.per_machine
+     ) x GROUP BY d`,
+    [from, end]
+  );
+
+  const exp = await conn.all<{ d: string; total: number }>(
+    `SELECT date AS d, SUM(amount) AS total FROM expenses
+      WHERE date >= ? AND date <= ? GROUP BY 1`,
+    [from.slice(0, 10), end.slice(0, 10)]
+  );
+
+  const cli = await conn.all<{ d: string; total: number }>(
+    `SELECT ${ET_DAY("performed_at")}::text AS d, SUM(quantity * sale_price) AS total
+       FROM bulk_moves WHERE performed_at >= ? AND performed_at < ? GROUP BY 1`,
+    [from, end]
+  );
+
+  /* Postgres hands a `date` column back as a JS Date, and `String(date)` is
+     "Sat Aug 01 2026 …" — slicing that gives "Sat Aug 0", which becomes an
+     Invalid Date on the axis and silently forks one day into two buckets. Every
+     query above casts to text; this is the belt to that pair of braces. */
+  const key = (v: unknown): string =>
+    v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
+  const index = new Map<string, FinanceDay>();
+  const at = (raw: unknown): FinanceDay => {
+    const day = key(raw);
+    let row = index.get(day);
+    if (!row) {
+      row = { day, sold: 0, fees: 0, refunds: 0, payroll: 0, expenses: 0, clients: 0, net: 0, profit: 0 };
+      index.set(day, row);
+    }
+    return row;
+  };
+
+  for (const m of money) {
+    const r = at(m.day);
+    r.sold = Number(m.sold);
+    // Refunds and the commission credited back are one event, as on the page.
+    r.refunds = Number(m.refunds) + Number(m.credits);
+    r.fees = Number(m.fees);
+    r.net = Number(m.net);
+  }
+  for (const p of pay) at(p.d).payroll = -Math.abs(Number(p.total));
+  for (const e of exp) at(e.d).expenses = -Math.abs(Number(e.total));
+  for (const c of cli) at(c.d).clients = Number(c.total);
+
+  const rows = [...index.values()].sort((a, b) => a.day.localeCompare(b.day));
+  for (const r of rows) r.profit = r.net + r.clients + r.payroll + r.expenses;
+  return rows;
+}

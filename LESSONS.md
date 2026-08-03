@@ -251,3 +251,37 @@ This is #1 again in a different costume: a correct calculation of the wrong
 quantity. Both were caught by the owner reconciling against Amazon's own screen,
 which is the check that should run before shipping any figure that exists on
 both.
+
+---
+
+## 16. Postgres hands back a Date, and `String(date).slice(0,10)` is not a date
+
+**What happened.** A new daily series joined three queries on a day key. Two of
+them selected `something::date`; postgres.js returns that as a **JS `Date`
+object**, not a string. The key function did `String(v).slice(0, 10)`, which on a
+Date gives `"Sat Aug 0"`.
+
+Nothing threw. The chart's x-axis read **"Invalid Date"**, and a 30-day range
+quietly produced **38 buckets** — every payroll day forked into a second row that
+no sales ever joined to. The totals still added up, so only the axis gave it away.
+
+**The rule.** Cast day keys to `::text` in the SQL. If a value crosses out of the
+database and is going to be used as a key, make the database state its type
+rather than letting the driver choose one.
+
+**The tell.** A row count that does not match the range. 38 days in a 30-day
+window is not a rounding difference — it means something is being bucketed twice.
+Print the length of a series before trusting its shape.
+
+---
+
+## 17. Infer direction from meaning, not from sign
+
+**What happened.** The waterfall decided whether to print `−` or `+` between
+tiles with `value < 0`. Expenses for the period were exactly **$0.00**, which is
+not less than zero, so the row read `… − Payroll $4,977.66 + Expenses $0.00` —
+claiming an empty expense line was income.
+
+**The rule.** When a property is a fact about *what a thing is* rather than about
+its current value, pass it explicitly. A cost is a cost at zero. Deriving it from
+the data works for every value except the one that matters.

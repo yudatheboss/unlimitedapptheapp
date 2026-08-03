@@ -2,92 +2,112 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
-import { money2, fmtDate, resolveRange, todayKey } from "@/lib/format";
+import { money2, fmtDate, resolveRange, shiftYmd, todayKey } from "@/lib/format";
 import { clientRevenueInRange, expensesByCategory, payrollInRange } from "@/lib/metrics";
 import {
-  amazonBalance, dailyMoney, feeBreakdown, ledgerFor, moneyByModel, moneySummary, payouts,
+  amazonBalance, feeBreakdown, ledgerFor, moneyByModel, moneySummary, payouts,
   refundsByReason, returnLabelCosts, settledShare, type LineKey,
 } from "@/lib/amazon-money";
+import { financeSeries, type FinanceDay } from "@/lib/finance-series";
 import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { BUSINESS_START } from "@/lib/business";
 import { dataHealth } from "@/lib/data-health";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { DataHealthBanner } from "@/components/DataHealthBanner";
 import { DateRangePicker } from "@/components/DateRangePicker";
-import MoneyChart from "./amazon/MoneyChart";
+import TrendChart from "./TrendChart";
 import { Waterfall, type Step } from "./Waterfall";
 import { addExpenseAction, deleteExpenseAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Finance. One question at a time.
+ * Finance. One question at a time, and every figure on it is a graph.
  *
- * The previous version put five equal tiles, a basis toggle, a per-model table
- * of everything, payroll, expenses and payouts on one screen and left the reader
- * to assemble a story from it. It was unreadable — and the toggle was worse than
- * unreadable: it changed the meaning of every number on the page, and its
- * accrual half silently reported **$0 of refunds**, overstating profit by
- * $117,176.
+ * **One basis: the day the customer ordered.** That is the only basis that
+ * reconciles with Amazon's own Business Reports — the owner compared the two and
+ * they disagreed by 44% when the page dated by settlement instead.
  *
- * The toggle is gone. **One basis: the day the customer ordered.** That is the
- * only basis that reconciles with Amazon's own Business Reports, which is the
- * test that matters — the owner compared the two and they disagreed by 44%.
+ * The page reads top to bottom as four questions:
  *
- * The page had been dating by settlement, and showed **$274,443** for a month in
- * which $190,848 was sold, because Amazon settles a median of twelve days late
- * so the window was mostly being paid for the previous month. Every figure was
- * individually correct and the page was still wrong: the date on it did not mean
- * what any reader would assume.
- *
- * Sales are complete immediately; the costs against them are not, so the header
- * says what share Amazon has settled rather than letting an unfinished period
- * look like a good one.
- *
- * What is left reads top to bottom as four questions:
- *
- *   1. Am I making money?      one number
+ *   1. Am I making money?      one number, and the graph of how it got there
  *   2. Where did it go?        the waterfall, read left to right
  *   3. What should I fix?      only what is actionable, only when true
  *   4. What is in the bank?    cash, as opposed to everything above it
  *
- * Detail lives behind a click. Payroll and expenses are folded away because they
- * are reference, not news.
+ * **Every number here is a line on the same chart.** Before, the headline profit
+ * had no graph at all while some of the smaller lines did, and Payroll and
+ * Expenses were dead ends you could not click. That taught the reader that the
+ * page was a pile of unrelated widgets. Now there is exactly one chart, always
+ * on screen, and clicking any step of the waterfall swaps which line it draws.
+ * Profit is what it draws by default, because profit is the headline.
+ *
+ * The chart sits *above* the waterfall rather than at the bottom of an opened
+ * drawer. The shape of the money is the fastest thing on the page to read and it
+ * used to be the last thing you reached.
  */
 
-const LINE: Record<
-  LineKey,
-  { label: string; colour: string; negative: boolean; blurb: string; detail: string }
+/** Everything the page can draw. `series` names the column in a `FinanceDay`. */
+type ViewKey = "profit" | "sold" | "fees" | "refunds" | "clients" | "payroll" | "expenses";
+
+const VIEW: Record<
+  ViewKey,
+  {
+    label: string;
+    colour: string;
+    /** Days can be either sign, so bars are coloured by sign. */
+    signed: boolean;
+    series: keyof FinanceDay;
+    /** Amazon ledger key, where one exists. Our own costs have no ledger. */
+    ledger: LineKey | null;
+    blurb: string;
+    detail: string;
+  }
 > = {
+  profit: {
+    label: "Profit", colour: "#0f172a", signed: true, series: "profit", ledger: null,
+    blurb: "What is left after everything below.",
+    detail:
+      "Amazon's net, plus what we sold to clients directly, less payroll and expenses. Not yet in it: what the machines cost to buy, and what they cost to ship.",
+  },
   sold: {
-    label: "Sold", colour: "#2a78d6", negative: false,
+    label: "Sold", colour: "#2a78d6", signed: false, series: "sold", ledger: "sold",
     blurb: "What customers paid, before anything comes off.",
     detail:
       "Principal only. Sales tax is not in it — Amazon collects that from the buyer and remits it, so it was never ours.",
   },
   fees: {
-    label: "Amazon's cut", colour: "#e34948", negative: true,
+    label: "Amazon's cut", colour: "#e34948", signed: false, series: "fees", ledger: "fees",
     blurb: "Commission and selling fees Amazon kept.",
     detail:
       "Almost entirely referral commission, charged per order line. Amazon's own figure, not a percentage we applied — the rate below is worked out from what was actually taken.",
   },
   refunds: {
-    label: "Refunds", colour: "#c2410c", negative: true,
+    label: "Refunds", colour: "#c2410c", signed: false, series: "refunds", ledger: "refunds",
     blurb: "Money handed back to customers, less the commission Amazon returns with it.",
     detail:
       "This costs more than Amazon's entire commission. The breakdown below is the useful part: a faulty machine is a testing problem, a change of mind is a fee we are not charging, a wrong item is a picking problem.",
   },
-  credits: {
-    label: "Fees back", colour: "#1baf7a", negative: false,
-    blurb: "Commission Amazon returns when it refunds.",
-    detail: "A refund does not cost the full commission twice — most of Amazon's cut comes back.",
+  clients: {
+    label: "Client sales", colour: "#0891b2", signed: false, series: "clients", ledger: null,
+    blurb: "Machines sold in bulk, off Amazon.",
+    detail:
+      "Priced at the rate agreed with that client on the move, never the catalog price a walk-up customer would pay. Amazon takes no cut of these.",
   },
-  net: {
-    label: "Amazon net", colour: "#15803d", negative: false,
-    blurb: "What Amazon booked as ours.",
-    detail: "Payroll and expenses still come off this.",
+  payroll: {
+    label: "Payroll", colour: "#7c3aed", signed: false, series: "payroll", ledger: null,
+    blurb: "What the floor cost to run.",
+    detail:
+      "Hours come from scans, not a timesheet — a person's first and last scan of the day bound their shift — plus a piece rate on every machine moved forward.",
+  },
+  expenses: {
+    label: "Expenses", colour: "#a16207", signed: false, series: "expenses", ledger: null,
+    blurb: "Everything else we paid for.",
+    detail: "Entered by hand, dated to the day of the receipt. The full list is at the foot of the page.",
   },
 };
+
+const VIEWS = Object.keys(VIEW) as ViewKey[];
 
 export default async function FinancePage({
   searchParams,
@@ -98,8 +118,10 @@ export default async function FinancePage({
   const writable = canWrite(me);
   const sp = await searchParams;
   const range = resolveRange(sp.p || sp.from || sp.to ? sp : { p: "30d" });
-  const KEYS: LineKey[] = ["sold", "fees", "refunds", "credits", "net"];
-  const open = (KEYS.includes(sp.line as LineKey) ? sp.line : null) as LineKey | null;
+  // Profit is the default view, not "nothing selected" — the headline number and
+  // the chart under it must always be the same thing.
+  const view: ViewKey = VIEWS.includes(sp.line as ViewKey) ? (sp.line as ViewKey) : "profit";
+  const info = VIEW[view];
 
   const total = await moneySummary(range.start, range.end);
   const paid = await payouts(range.start, range.end);
@@ -114,28 +136,51 @@ export default async function FinancePage({
   const clients = await clientRevenueInRange(range.start, range.end);
   const clientRevenue = Number(clients.revenue ?? 0);
 
-  // Only fetched when a line is open, so the page is cheap at rest.
-  const days = open ? await dailyMoney(range.start, range.end) : [];
-  const feeKinds = open === "fees" ? await feeBreakdown(range.start, range.end, total.gross) : [];
-  const reasons = open === "refunds" ? await refundsByReason(range.start, range.end) : [];
-  const labels = open === "refunds" ? await returnLabelCosts(range.start, range.end) : [];
-  const models = open === "sold" || open === "net" ? await moneyByModel(range.start, range.end) : [];
-  const ledger = open ? await ledgerFor(open, range.start, range.end) : [];
+  // Always fetched now: the chart is never absent, so neither is its data.
+  const series = await financeSeries(range.start, range.end);
 
   const profit = total.net + clientRevenue - totalPayroll - totalExpenses;
 
-  const href = (k: string | null) =>
-    `/admin/finance?from=${range.from}&to=${range.to}${k ? `&line=${k}` : ""}`;
+  /* The same window immediately before this one, so the headline says whether
+     things are getting better. Skipped when it would reach back past the day the
+     business was bought, because that money was the previous owner's. */
+  const span = Math.max(1, Math.round((+new Date(range.end) - +new Date(range.start)) / 86_400_000));
+  const prevTo = shiftYmd(range.from, -1);
+  const prevFrom = shiftYmd(prevTo, -(span - 1));
+  const prior =
+    prevFrom >= BUSINESS_START ? await priorProfit(prevFrom, prevTo) : null;
+
+  // Only fetched when the matching line is open, so the page stays cheap.
+  const feeKinds = view === "fees" ? await feeBreakdown(range.start, range.end, total.gross) : [];
+  const reasons = view === "refunds" ? await refundsByReason(range.start, range.end) : [];
+  const labels = view === "refunds" ? await returnLabelCosts(range.start, range.end) : [];
+  const models =
+    view === "sold" || view === "profit" ? await moneyByModel(range.start, range.end) : [];
+  const ledger = info.ledger ? await ledgerFor(info.ledger, range.start, range.end) : [];
+
+  const href = (k: ViewKey) =>
+    `/admin/finance?from=${range.from}&to=${range.to}${k === "profit" ? "" : `&line=${k}`}`;
 
   // Refunds and the commission credited back are ONE step: they are the same
   // event seen from two sides, and splitting them made the reader do arithmetic.
   const steps: Step[] = [
-    { key: "sold", label: "Sold", value: total.gross, colour: LINE.sold.colour, href: href(open === "sold" ? null : "sold"), active: open === "sold" },
-    { key: "fees", label: "Amazon's cut", value: total.fees, colour: LINE.fees.colour, href: href(open === "fees" ? null : "fees"), active: open === "fees" },
-    { key: "refunds", label: "Refunds", value: total.refunds + total.feesReturned, colour: LINE.refunds.colour, href: href(open === "refunds" ? null : "refunds"), active: open === "refunds" },
-    { key: "payroll", label: "Payroll", value: -totalPayroll, colour: "#7c3aed", href: null, active: false },
-    { key: "expenses", label: "Expenses", value: -totalExpenses, colour: "#a16207", href: null, active: false },
+    step("sold", total.gross),
+    step("fees", total.fees),
+    step("refunds", total.refunds + total.feesReturned),
+    ...(clientRevenue > 0 ? [step("clients", clientRevenue)] : []),
+    step("payroll", -totalPayroll),
+    step("expenses", -totalExpenses),
   ];
+  function step(k: ViewKey, value: number): Step {
+    return {
+      key: k, label: VIEW[k].label, value, colour: VIEW[k].colour,
+      // A cost is a cost even at exactly $0.00, so the direction is declared
+      // rather than inferred from the sign.
+      out: k !== "sold" && k !== "clients",
+      // Clicking the open one returns to profit, so there is always a selection.
+      href: href(view === k ? "profit" : k), active: view === k,
+    };
+  }
 
   const ourFault = reasons.length
     ? reasons.filter((r) => reasonInfo(r.reason).fault === "us").reduce((n, r) => n + r.refunded, 0)
@@ -143,59 +188,127 @@ export default async function FinancePage({
   const feeable = reasons.filter((r) => reasonInfo(r.reason).restock);
   const sellerLabels = labels.find((l) => l.paidBy === "Seller");
 
-  const info = open ? LINE[open] : null;
-  const series = days.map((d) => ({ day: d.day, value: Number(d[open ?? "net"]) }));
-  const ranked = !open
-    ? []
-    : open === "sold"
+  const points = series.map((d) => ({ day: d.day, value: Number(d[info.series]) }));
+  const headline =
+    view === "profit" ? profit : (steps.find((s) => s.key === view)?.value ?? 0);
+
+  const ranked =
+    view === "sold"
       ? [...models].sort((a, b) => Number(b.gross) - Number(a.gross)).slice(0, 10)
-      : open === "net"
-        ? [...models].sort((a, b) => Number(b.net) - Number(a.net)).filter((_, i, a) => i < 6 || i >= a.length - 4)
+      : view === "profit"
+        ? [...models]
+            .sort((a, b) => Number(b.net) - Number(a.net))
+            .filter((_, i, a) => i < 6 || i >= a.length - 4)
         : [];
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-xl font-bold">Finance</h1>
-        <DateRangePicker range={range} basePath="/admin/finance" extra={open ? { line: open } : {}} />
+        <DateRangePicker
+          range={range}
+          basePath="/admin/finance"
+          extra={view === "profit" ? {} : { line: view }}
+        />
       </div>
 
       <DataHealthBanner health={health} />
 
-      {/* 1 — Am I making money? */}
-      <div className="rounded-2xl bg-slate-900 p-6 text-white shadow-lg">
-        <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Profit · {range.label.toLowerCase()}
+      {/* 1 — Am I making money?  The headline and its graph are one card, so the
+             number can never again be a figure with no shape behind it. */}
+      <div className="overflow-hidden rounded-2xl bg-slate-900 text-white shadow-lg">
+        <div className="p-6 pb-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                {view === "profit" ? "Profit" : VIEW[view].label} · {range.label.toLowerCase()}
+              </div>
+              <div className={`mt-1 text-5xl font-bold tabular-nums ${headline < 0 ? "text-red-400" : ""}`}>
+                {money2(headline)}
+              </div>
+            </div>
+            {view === "profit" && prior !== null && (
+              <Delta now={profit} before={prior} span={span} />
+            )}
+            {view !== "profit" && (
+              <Link
+                href={href("profit")}
+                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-slate-500 hover:text-white"
+              >
+                ← Back to profit
+              </Link>
+            )}
+          </div>
+
+          <div className="mt-3 max-w-2xl text-sm text-slate-400">
+            {view === "profit" ? (
+              <>
+                {total.units.toLocaleString()} machines sold, after Amazon&apos;s cut, refunds,
+                payroll and expenses. Dated by{" "}
+                <span className="font-semibold text-slate-300">when the customer ordered</span>,
+                which is how Amazon&apos;s own reports count — so these figures reconcile with
+                Seller Central.{" "}
+                {settled < 0.97 && (
+                  <>
+                    Amazon has settled{" "}
+                    <span className="font-semibold text-slate-300">{(settled * 100).toFixed(0)}%</span>{" "}
+                    of this period; fees and refunds on the rest are still arriving, so profit reads
+                    better than it will finish.{" "}
+                  </>
+                )}
+                Not yet counted: what the machines cost to buy, and what they cost to ship.
+              </>
+            ) : (
+              <>
+                {info.blurb} <span className="text-slate-500">{info.detail}</span>
+              </>
+            )}
+          </div>
         </div>
-        <div className={`mt-1 text-5xl font-bold tabular-nums ${profit < 0 ? "text-red-400" : ""}`}>
-          {money2(profit)}
-        </div>
-        <div className="mt-2 max-w-2xl text-sm text-slate-400">
-          {total.units.toLocaleString()} machines sold, after Amazon&apos;s cut, refunds, payroll
-          and expenses. Dated by <span className="font-semibold text-slate-300">when the customer
-          ordered</span>, which is how Amazon&apos;s own reports count — so these figures reconcile
-          with Seller Central.{" "}
-          {settled < 0.97 && (
-            <>
-              Amazon has settled{" "}
-              <span className="font-semibold text-slate-300">{(settled * 100).toFixed(0)}%</span> of
-              this period; fees and refunds on the rest are still arriving, so profit reads better
-              than it will finish.{" "}
-            </>
-          )}
-          Not yet counted: what the machines cost to buy, and what they cost to ship.
+
+        {/* The chart is part of the headline card, on the dark ground, so the two
+            read as one statement rather than a number and a widget. */}
+        <div className="bg-white px-3 py-4">
+          <div className="mb-2 flex items-center justify-between px-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Day by day
+            </span>
+            <span className="flex items-center gap-3 text-[11px] text-slate-400">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-sm" style={{ background: info.signed ? "#15803d" : info.colour }} />
+                each day
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-0.5 w-4 rounded" style={{ background: "#0f172a" }} />
+                running total
+              </span>
+            </span>
+          </div>
+          <TrendChart data={points} colour={info.colour} signed={info.signed} />
         </div>
       </div>
 
-      {/* 2 — Where did it go? */}
+      {/* 2 — Where did it go?  Every step is clickable; the chart above follows. */}
       <Waterfall steps={steps} into={total.gross} />
 
-      {open && info && (
-        <Card title={`${info.label} — ${money2(steps.find((s) => s.key === open)?.value ?? value(total, open))}`}>
-          <p className="-mt-1 text-sm font-medium text-slate-700">{info.blurb}</p>
-          <p className="mt-1 text-sm text-slate-500">{info.detail}</p>
+      {/* Detail for whatever is selected. Profit gets the model ranking, because
+          "which machines actually earn" is the question behind the headline. */}
+      {(ranked.length > 0 ||
+        feeKinds.length > 0 ||
+        reasons.length > 0 ||
+        view === "payroll" ||
+        view === "expenses" ||
+        view === "clients" ||
+        ledger.length > 0) && (
+        <Card title={`${info.label} — ${money2(headline)}`}>
+          {view === "profit" && (
+            <p className="-mt-1 text-sm text-slate-500">
+              Every machine we sold in this period, ranked by what it kept after Amazon&apos;s cut
+              and its own refunds.
+            </p>
+          )}
 
-          {open === "fees" && feeKinds.length > 0 && (
+          {view === "fees" && feeKinds.length > 0 && (
             <Mini title="What the cut is made of">
               <tbody>
                 {feeKinds.map((f) => (
@@ -210,7 +323,7 @@ export default async function FinancePage({
             </Mini>
           )}
 
-          {open === "refunds" && reasons.length > 0 && (
+          {view === "refunds" && reasons.length > 0 && (
             <>
               <Mini title="Why the money went back">
                 <tbody>
@@ -275,8 +388,51 @@ export default async function FinancePage({
             </>
           )}
 
+          {view === "payroll" && (
+            <Mini title={`${payroll.length} ${payroll.length === 1 ? "person" : "people"} worked`}>
+              <tbody>
+                {payroll.length === 0 && <tr><td className={tdCls}>Nobody worked in this period.</td></tr>}
+                {payroll.map((p) => (
+                  <tr key={p.employeeId} className="border-b border-slate-100 last:border-0">
+                    <td className={tdCls}>
+                      <Link href={`/admin/employees/${p.employeeId}`} className="font-medium text-sky-700 hover:underline">
+                        {p.name}
+                      </Link>
+                    </td>
+                    <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{p.hours.toFixed(1)} h</td>
+                    <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{p.machines} machines</td>
+                    <td className={`${tdCls} text-right font-bold tabular-nums`}>{money2(p.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Mini>
+          )}
+
+          {view === "expenses" && (
+            <Mini title="By category">
+              <tbody>
+                {categories.length === 0 && <tr><td className={tdCls}>Nothing recorded in this period.</td></tr>}
+                {categories.map((c) => (
+                  <tr key={c.category} className="border-b border-slate-100 last:border-0">
+                    <td className={tdCls}>{c.category}</td>
+                    <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{c.count}×</td>
+                    <td className={`${tdCls} text-right font-bold tabular-nums`}>{money2(c.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Mini>
+          )}
+
+          {view === "clients" && (
+            <p className="mt-2 text-sm text-slate-600">
+              {clients.units.toLocaleString()} machines moved to clients in this period, worth{" "}
+              <span className="font-bold">{money2(clientRevenue)}</span>.{" "}
+              <Link href="/admin/clients" className="text-sky-700 hover:underline">See the clients</Link>.
+            </p>
+          )}
+
           {ranked.length > 0 && (
-            <Mini title={open === "sold" ? "Biggest sellers" : "Best and worst earners"}>
+            <Mini title={view === "sold" ? "Biggest sellers" : "Best and worst earners"}>
               <tbody>
                 {ranked.map((m) => (
                   <tr key={m.model} className="border-b border-slate-100 last:border-0">
@@ -286,7 +442,7 @@ export default async function FinancePage({
                     </td>
                     <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{Number(m.units).toLocaleString()}</td>
                     <td className={`${tdCls} text-right font-bold tabular-nums ${Number(m.net) < 0 ? "text-red-700" : ""}`}>
-                      {money2(Number(open === "sold" ? m.gross : m.net))}
+                      {money2(Number(view === "sold" ? m.gross : m.net))}
                     </td>
                   </tr>
                 ))}
@@ -294,40 +450,37 @@ export default async function FinancePage({
             </Mini>
           )}
 
-          <div className="mt-5">
-            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Day by day</div>
-            <MoneyChart data={series} color={info.colour} negative={info.negative} />
-          </div>
-
-          <details className="mt-4">
-            <summary className="cursor-pointer text-xs font-semibold text-sky-700">
-              Show the {ledger.length} most recent ledger entries
-            </summary>
-            <div className="mt-2 max-h-80 overflow-auto rounded-lg border border-slate-200">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-slate-50">
-                  <tr className="border-b border-slate-200">
-                    <th className={thCls}>Posted</th>
-                    <th className={thCls}>Order</th>
-                    <th className={thCls}>Machine</th>
-                    <th className={`${thCls} text-right`}>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ledger.map((r, i) => (
-                    <tr key={`${r.order_id}-${i}`} className="border-b border-slate-100 last:border-0">
-                      <td className={`${tdCls} whitespace-nowrap text-xs text-slate-500`}>{fmtDate(r.posted)}</td>
-                      <td className={`${tdCls} font-mono text-[11px]`}>{r.order_id}</td>
-                      <td className={`${tdCls} text-xs`}>{r.model ?? r.sku}</td>
-                      <td className={`${tdCls} text-right font-semibold tabular-nums ${Number(r.amount) < 0 ? "text-red-600" : ""}`}>
-                        {money2(Number(r.amount))}
-                      </td>
+          {ledger.length > 0 && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-xs font-semibold text-sky-700">
+                Show the {ledger.length} most recent ledger entries
+              </summary>
+              <div className="mt-2 max-h-80 overflow-auto rounded-lg border border-slate-200">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-slate-50">
+                    <tr className="border-b border-slate-200">
+                      <th className={thCls}>Posted</th>
+                      <th className={thCls}>Order</th>
+                      <th className={thCls}>Machine</th>
+                      <th className={`${thCls} text-right`}>Amount</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
+                  </thead>
+                  <tbody>
+                    {ledger.map((r, i) => (
+                      <tr key={`${r.order_id}-${i}`} className="border-b border-slate-100 last:border-0">
+                        <td className={`${tdCls} whitespace-nowrap text-xs text-slate-500`}>{fmtDate(r.posted)}</td>
+                        <td className={`${tdCls} font-mono text-[11px]`}>{r.order_id}</td>
+                        <td className={`${tdCls} text-xs`}>{r.model ?? r.sku}</td>
+                        <td className={`${tdCls} text-right font-semibold tabular-nums ${Number(r.amount) < 0 ? "text-red-600" : ""}`}>
+                          {money2(Number(r.amount))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
         </Card>
       )}
 
@@ -370,40 +523,6 @@ export default async function FinancePage({
         </p>
       </Card>
 
-      <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">
-          Payroll · {money2(totalPayroll)} — {payroll.length} {payroll.length === 1 ? "person" : "people"}
-        </summary>
-        <div className="border-t border-slate-100 p-4">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th className={thCls}>Person</th>
-                <th className={`${thCls} text-right`}>Hours</th>
-                <th className={`${thCls} text-right`}>Machines</th>
-                <th className={`${thCls} text-right`}>Pay</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payroll.length === 0 && <tr><td colSpan={4} className={tdCls}>Nobody worked in this period.</td></tr>}
-              {payroll.map((p) => (
-                <tr key={p.employeeId} className="border-b border-slate-100">
-                  <td className={tdCls}>
-                    <Link href={`/admin/employees/${p.employeeId}`} className="text-sky-700 hover:underline">{p.name}</Link>
-                  </td>
-                  <td className={`${tdCls} text-right tabular-nums`}>{p.hours.toFixed(1)}</td>
-                  <td className={`${tdCls} text-right tabular-nums`}>{p.machines}</td>
-                  <td className={`${tdCls} text-right font-bold tabular-nums`}>{money2(p.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-3 text-xs text-slate-400">
-            Hours come from scans, not a timesheet — the day&apos;s first and last scan bound a shift.
-          </p>
-        </div>
-      </details>
-
       <ExpensesCard writable={writable} error={sp.error} total={totalExpenses} />
 
       {range.from < BUSINESS_START && (
@@ -416,9 +535,37 @@ export default async function FinancePage({
   );
 }
 
-/** The value of a line that is not itself a waterfall step. */
-function value(t: Awaited<ReturnType<typeof moneySummary>>, k: LineKey): number {
-  return k === "credits" ? t.feesReturned : k === "net" ? t.net : 0;
+/** Profit for a window, computed exactly as the headline is. */
+async function priorProfit(from: string, to: string): Promise<number> {
+  const r = resolveRange({ from, to });
+  const m = await moneySummary(r.start, r.end);
+  const pay = (await payrollInRange(r.start, r.end)).reduce((n, p) => n + p.total, 0);
+  const exp = (await expensesByCategory(r.from, r.to)).reduce((n, c) => n + Number(c.total), 0);
+  const cli = Number((await clientRevenueInRange(r.start, r.end)).revenue ?? 0);
+  return m.net + cli - pay - exp;
+}
+
+/**
+ * How this period compares with the one before it.
+ *
+ * A headline figure alone cannot say whether it is good. The same length of time
+ * immediately before is the only comparison that needs no explaining.
+ */
+function Delta({ now, before, span }: { now: number; before: number; span: number }) {
+  const diff = now - before;
+  const pct = before !== 0 ? (diff / Math.abs(before)) * 100 : null;
+  const up = diff >= 0;
+  return (
+    <div className="text-right">
+      <div className={`text-sm font-bold tabular-nums ${up ? "text-emerald-400" : "text-red-400"}`}>
+        {up ? "▲" : "▼"} {money2(Math.abs(diff))}
+        {pct !== null && <span className="ml-1 font-semibold">({Math.abs(pct).toFixed(0)}%)</span>}
+      </div>
+      <div className="text-[11px] text-slate-500">
+        vs {money2(before)} the previous {span} days
+      </div>
+    </div>
+  );
 }
 
 function Figure({ label, value, sub, tone }: { label: string; value: string; sub: string; tone: string }) {
@@ -455,7 +602,7 @@ async function ExpensesCard({
   return (
     <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">
-        Expenses · {money2(total)} — {rows.length} recorded
+        Add or review expenses · {money2(total)} in this period
       </summary>
       <div className="border-t border-slate-100 p-4">
         {error && (
