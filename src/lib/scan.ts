@@ -341,28 +341,41 @@ export async function processScan(
       };
     }
 
-    // Cleaner reclassifies an unprocessed unit as new-in-box: it skips cleaning
-    // and becomes ready to ship, priced as new. Only cleaners, only from
-    // unprocessed (the untested-batch case this is for).
+    /* Cleaner reclassifies a machine as new-in-box: it skips cleaning and
+       becomes ready to ship, priced as new.
+
+       Allowed from **unprocessed or repaired**. It used to be unprocessed only,
+       which assumed the cleaner is always the first person to look properly. In
+       practice the tester sometimes passes a sealed machine straight through as
+       repaired without opening it, and the cleaner is the one who notices it was
+       never used. Refusing them then left no way to correct it without an admin,
+       for a mistake the cleaner had just caught.
+
+       Still cleaners only, and still never from CLEANED, NEW, FULFILLED or
+       TRASH: those are either already there or already gone, and reopening them
+       would be rewriting history rather than classifying a machine. */
     if (opts.markNew) {
       if (station !== "cleaner") {
         return reject("MARK_NEW_BAD", "Only cleaners can mark an item new in box.");
       }
-      if (unit.state !== "UNPROCESSED") {
-        return reject("MARK_NEW_BAD", `Only an unprocessed item can be marked new — this one is ${unit.state}.`);
+      const from = unit.state;
+      if (from !== "UNPROCESSED" && from !== "REPAIRED") {
+        return reject("MARK_NEW_BAD", `Only an unprocessed or tested item can be marked new — this one is ${from}.`);
       }
+      /* Guarded on the state we actually read, so two people scanning the same
+         machine at once cannot both win. */
       const marked = await c.run(
-        "UPDATE units SET state = 'NEW', condition = 'NEW' WHERE serial = ? AND state = 'UNPROCESSED'",
-        [serial]
+        "UPDATE units SET state = 'NEW', condition = 'NEW' WHERE serial = ? AND state = ?",
+        [serial, from]
       );
       if (marked.changes === 0) {
         return reject("MARK_NEW_BAD", `${itemName} was just moved by someone else.`);
       }
       const msg = `${itemName}: marked NEW IN BOX — ready to ship.`;
-      await logScan(c, serial, unit.model_number, employee.id, "UNPROCESSED", "NEW", true, msg);
+      await logScan(c, serial, unit.model_number, employee.id, from, "NEW", true, msg);
       return {
         accepted: true, code: "MOVED", serial, itemName, modelNumber: unit.model_number,
-        fromState: "UNPROCESSED", toState: "NEW", message: msg,
+        fromState: from, toState: "NEW", message: msg,
       };
     }
 

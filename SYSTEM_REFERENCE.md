@@ -380,6 +380,18 @@ the unit is still created and the reference can be added later.
 Return batches are listed separately from ordinary batches, with a count of how
 many machines carry a reference Amazon recognised.
 
+### Marking a machine new in box
+
+A **cleaner** may reclassify a machine as new-in-box from **UNPROCESSED or
+REPAIRED**. It was unprocessed-only, which assumed the cleaner is always the first
+to look properly; in practice the tester sometimes passes a sealed machine
+straight through as repaired without opening it, and the cleaner is the one who
+notices it was never used.
+
+Never from CLEANED, NEW, FULFILLED or TRASH — those are either already there or
+already gone, and reopening them would be rewriting history rather than
+classifying a machine. Cleaners only; a tester asking is refused.
+
 ### Who may move a machine
 
 **Your stations decide what you can move.** One rule, and since 3 Aug 2026 it

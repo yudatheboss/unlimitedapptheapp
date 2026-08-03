@@ -2480,3 +2480,37 @@ camera legitimately:
 - If it lands on a front camera anyway, it climbs off by itself — **once**. If
   the next one is also front-facing the red banner and the switch button take
   over, rather than the app cycling forever.
+
+---
+
+## 3 Aug 2026 — a cleaner can mark a tested machine new in box
+
+*"Sometimes Domingo skims through it and decides that it's new and gives it to
+the cleaners. So the cleaner should be able to mark as new."*
+
+Marking new-in-box was allowed from `UNPROCESSED` only. That assumed the cleaner
+is always the first person to look properly — but the tester sometimes passes a
+sealed machine straight through as repaired without opening it, and the cleaner is
+the one who notices it was never used. Refusing them then left no way to correct
+it without an admin, for a mistake the cleaner had just caught.
+
+Now allowed from **UNPROCESSED or REPAIRED**. Still cleaners only, and still
+never from CLEANED, NEW, FULFILLED or TRASH: those are either already there or
+already gone, and reopening them would be rewriting history rather than
+classifying a machine.
+
+The `UPDATE` is guarded on the state that was actually read rather than a
+hardcoded `UNPROCESSED`, so two people scanning the same machine at once still
+cannot both win, and the audit log records the real from-state instead of
+claiming everything came from unprocessed.
+
+**Verified by scanning** (`LESSONS.md` #11), sandbox, `.env.local` hidden:
+
+```
+cleaner, REPAIRED    -> NEW   cond=NEW   MOVED      <- the new case
+cleaner, UNPROCESSED -> NEW   cond=NEW   MOVED      <- still works
+cleaner, CLEANED     -> refused, MARK_NEW_BAD
+cleaner, FULFILLED   -> refused, MARK_NEW_BAD
+tester,  REPAIRED    -> refused, MARK_NEW_BAD
+audit log records REPAIRED->NEW and UNPROCESSED->NEW, rejections accepted=0
+```
