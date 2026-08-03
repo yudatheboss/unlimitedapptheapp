@@ -1633,3 +1633,62 @@ list is not a trade worth making.
 The bench now opens with a breakdown of why the waiting boxes came back, coloured
 by fault, with "charge a fee" and "claim it back" marked. A queue of boxes tells
 you nothing; a queue that is 40% "we sent the wrong item" tells you where to go.
+
+---
+
+## 2026-08-02 — Finance redesigned: one question at a time
+
+The owner tried to read the page and could not. Three complaints, all correct:
+the accrual/cash slider made no sense, clicking "what we sold" showed no refunds
+or fees, and there was simply too much on the screen.
+
+### The slider was a mistake, and it was also broken
+
+"What we sold" and "What Amazon paid" sound like the same thing, because they
+nearly are — the distinction was *when you count it*, which the labels never
+said. But the wording was the smaller problem.
+
+**Accrual reported $0 of refunds.** Refund events could not be matched back to
+their originating order line by `OrderItemId`, so the entire refund column
+vanished and accrual profit was overstated by **$117,176**. The accrual daily
+series also hardcoded `fees: 0, refunds: 0, credits: 0`, so every graph except
+"Sold" drew a flat zero line. He was right that it made no sense; it literally
+did not.
+
+Removed rather than fixed. A toggle that changes the meaning of every number on
+a page makes that page unreadable, and it doubled the code paths for a
+distinction a business owner cannot act on. **One basis: the day Amazon settled
+the money.** Every line is then complete and consistent, the twelve-day lag is
+stated once at the top, and cash-in-the-bank is a section rather than a mode.
+
+### The page now reads as four questions
+
+1. **Am I making money?** — profit, one number, on a dark panel, with the one
+   sentence of context that matters and an honest list of what is not in it yet.
+2. **Where did it go?** — a waterfall read left to right: Sold − Amazon's cut −
+   Refunds − Payroll − Expenses. Bar widths are proportional to each step's share
+   of the money in, so a refund line nearly as tall as the commission line says
+   so before a number is read. Five equal tiles implied equal importance and no
+   order; this is one subtraction, in sequence.
+3. **What should I fix?** — inside the refunds panel, because that is where
+   everything actionable turned out to be. Only rendered when true.
+4. **What is in the bank?** — transferred against still-with-Amazon.
+
+Refunds and the commission credited back are now **one step**, not two. They are
+the same event seen from two sides, and splitting them made the reader do
+arithmetic to find the real cost.
+
+Payroll and expenses fold away behind a summary line. They are reference, not
+news, and they were taking a third of the screen.
+
+The per-model table is gone from the page body and appears only inside "Sold"
+(biggest sellers) and "Amazon net" (best and worst earners), where it answers a
+question that was actually asked.
+
+Result: **484 lines against 721**, and the detail queries only run when a line is
+open, so the page is cheap at rest.
+
+Verified against production, last 30 days: sold $274,443.85 across 2,206
+machines, Amazon's cut −$40,358.29 (14.7%), refunds −$42,708.37 net of $6,054
+credited back, Amazon net $191,377.19, of which $177,627.76 has been paid out
+across 31 payouts and $13,749.43 is still with Amazon.
