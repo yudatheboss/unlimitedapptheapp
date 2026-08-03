@@ -41,30 +41,20 @@ export async function addShipmentCostAction(formData: FormData) {
   const truck = await conn.get<{ id: number }>("SELECT id FROM shipments WHERE id = ?", [shipmentId]);
   if (!truck) redirect("/admin/shipments");
 
-  /* The invoice rides along with the cost, on the same form. A truck's paperwork
-     is the proof of its cost, so splitting them across two screens would mean
-     entering a number in one place and the document proving it in another. */
-  const file = formData.get("file");
-  const hasFile = file instanceof File && file.size > 0;
-  if (hasFile) {
-    if (file.size > 25 * 1024 * 1024) {
-      redirect(`${back}?error=${encodeURIComponent("That file is larger than 25MB.")}`);
-    }
-    if (file.type && !INVOICE_TYPES.includes(file.type)) {
-      redirect(`${back}?error=${encodeURIComponent("An invoice must be a PDF or a photo.")}`);
-    }
-  }
+  /* The paperwork rides along with the cost. A truck's invoice is rarely one
+     sheet — a bill of lading, a packing list, a customs form — so every file
+     picked is attached to the same expense as its own page. */
+  const files = pickFiles(formData);
+  const bad = validateFiles(files);
+  if (bad) redirect(`${back}?error=${encodeURIComponent(bad)}`);
 
-  /* Uploaded before the rows, because it is the part that fails slowly and for
-     reasons outside us. If the rows fail afterwards the file is removed rather
-     than left in the bucket as a document nobody can reach. */
-  let storedPath: string | null = null;
-  if (hasFile) {
-    const up = await uploadFile(file, "expenses");
-    if ("error" in up) {
-      redirect(`${back}?error=${encodeURIComponent("The file could not be uploaded.")}`);
-    }
-    storedPath = up.path;
+  /* Uploaded before the rows, because uploading is the part that fails slowly
+     and for reasons outside us. Anything already in the bucket is removed if a
+     later page or the rows themselves fail, so a half-finished invoice never
+     leaves files nobody can reach. */
+  const stored = await uploadAll(files);
+  if ("error" in stored) {
+    redirect(`${back}?error=${encodeURIComponent("A file could not be uploaded.")}`);
   }
 
   try {
@@ -73,17 +63,10 @@ export async function addShipmentCostAction(formData: FormData) {
        VALUES (?, ?, ?, ?, ?, 0, ?, ?) RETURNING id`,
       [description, amount, date, category, me.id, nowIso(), shipmentId]
     );
-    if (storedPath && hasFile) {
-      if (!row?.id) throw new Error("expense id missing");
-      await conn.run(
-        `INSERT INTO invoice_files
-           (expense_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [row.id, storedPath, file.name.slice(-120), file.type || null, file.size, me.id, nowIso()]
-      );
-    }
+    if (!row?.id && stored.paths.length) throw new Error("expense id missing");
+    await attachPages(conn, row!.id, files, stored.paths, me.id);
   } catch {
-    if (storedPath) await deleteOrphan(storedPath);
+    await Promise.all(stored.paths.map(deleteOrphan));
     redirect(`${back}?error=${encodeURIComponent("The cost was not saved.")}`);
   }
 
@@ -175,4 +158,97 @@ export async function addMachinesToTruckAction(formData: FormData) {
   revalidatePath(back);
   revalidatePath("/admin/shipments");
   redirect(`/admin/intake/${sourceId!}/print?since=${encodeURIComponent(since)}`);
+}
+
+const MAX_BYTES = 25 * 1024 * 1024;
+
+/** Every file on the form, in order, ignoring empty slots. */
+function pickFiles(formData: FormData): File[] {
+  return formData
+    .getAll("file")
+    .filter((f): f is File => f instanceof File && f.size > 0);
+}
+
+/** Checked before anything is uploaded, so a bad page cannot half-upload. */
+function validateFiles(files: File[]): string | null {
+  for (const f of files) {
+    if (f.size > MAX_BYTES) return `${f.name.slice(-40)} is larger than 25MB.`;
+    if (f.type && !INVOICE_TYPES.includes(f.type)) {
+      return `${f.name.slice(-40)} is not a PDF or a photo.`;
+    }
+  }
+  return null;
+}
+
+/** All or nothing: one failure cleans up whatever already landed. */
+async function uploadAll(files: File[]): Promise<{ paths: string[] } | { error: true }> {
+  const paths: string[] = [];
+  for (const f of files) {
+    const up = await uploadFile(f, "expenses");
+    if ("error" in up) {
+      await Promise.all(paths.map(deleteOrphan));
+      return { error: true };
+    }
+    paths.push(up.path);
+  }
+  return { paths };
+}
+
+async function attachPages(
+  conn: Awaited<ReturnType<typeof db>>,
+  expenseId: number,
+  files: File[],
+  paths: string[],
+  uploadedBy: number
+) {
+  for (let i = 0; i < paths.length; i++) {
+    await conn.run(
+      `INSERT INTO invoice_files
+         (expense_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [expenseId, paths[i], files[i].name.slice(-120), files[i].type || null, files[i].size, uploadedBy, nowIso()]
+    );
+  }
+}
+
+/**
+ * More pages onto a truck's existing invoice.
+ *
+ * The paperwork does not all arrive at once — the bill comes first, the customs
+ * form a week later. Adding a page must not mean re-entering the price or
+ * creating a second cost, so this attaches to the expense already tagged to this
+ * truck and touches no money at all.
+ */
+export async function addInvoicePagesAction(formData: FormData) {
+  const me = await requireAdmin();
+  const shipmentId = Number(formData.get("shipment_id"));
+  const back = `/admin/shipments/${shipmentId}`;
+
+  const files = pickFiles(formData);
+  if (files.length === 0) redirect(back);
+  const bad = validateFiles(files);
+  if (bad) redirect(`${back}?error=${encodeURIComponent(bad)}`);
+
+  const conn = await db();
+  const expense = await conn.get<{ id: number }>(
+    "SELECT id FROM expenses WHERE shipment_id = ? ORDER BY id LIMIT 1",
+    [shipmentId]
+  );
+  if (!expense) {
+    redirect(`${back}?error=${encodeURIComponent("Record what the truck cost first, then add pages to it.")}`);
+  }
+
+  const stored = await uploadAll(files);
+  if ("error" in stored) {
+    redirect(`${back}?error=${encodeURIComponent("A file could not be uploaded.")}`);
+  }
+  try {
+    await attachPages(conn, expense!.id, files, stored.paths, me.id);
+  } catch {
+    await Promise.all(stored.paths.map(deleteOrphan));
+    redirect(`${back}?error=${encodeURIComponent("The pages were not saved.")}`);
+  }
+
+  revalidatePath(back);
+  redirect(back);
 }

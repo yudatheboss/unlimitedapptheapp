@@ -8,7 +8,9 @@ import { shipmentStandings, shipmentModels } from "@/lib/shipments";
 import { Card, thCls, tdCls } from "@/components/ui";
 import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { addShipmentCostAction, detachShipmentCostAction, addMachinesToTruckAction } from "./actions";
+import {
+  addShipmentCostAction, detachShipmentCostAction, addMachinesToTruckAction, addInvoicePagesAction,
+} from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -77,25 +79,36 @@ export default async function ShipmentPage({
           {truck.cost > 0 ? (
             <>
               <div className="mt-0.5 text-2xl font-bold tabular-nums">{money2(truck.cost)}</div>
-              {costs.map((c) => (
-                <div key={c.id} className="mt-1 flex items-center justify-between gap-2 text-[11px]">
-                  {c.invoices > 0 ? (
-                    <Link
-                      href="/admin/finance/invoices"
-                      className="truncate text-sky-300 underline hover:text-sky-200"
-                    >
-                      View invoice
-                    </Link>
-                  ) : (
-                    <span className="truncate text-slate-500">no invoice</span>
-                  )}
+              <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+                {truck.invoices > 0 ? (
+                  <Link href="/admin/finance/invoices" className="text-sky-300 underline hover:text-sky-200">
+                    View {truck.invoices} page{truck.invoices === 1 ? "" : "s"}
+                  </Link>
+                ) : (
+                  <span className="text-slate-500">no paperwork yet</span>
+                )}
+                {costs[0] && (
                   <form action={detachShipmentCostAction}>
-                    <input type="hidden" name="expense_id" value={c.id} />
+                    <input type="hidden" name="expense_id" value={costs[0].id} />
                     <input type="hidden" name="shipment_id" value={shipmentId} />
                     <button className="text-slate-500 hover:text-red-400">clear</button>
                   </form>
-                </div>
-              ))}
+                )}
+              </div>
+              {/* Paperwork does not all arrive at once — the bill first, the
+                  customs form a week later. Adding pages must not mean
+                  re-entering the price, so this touches no money. */}
+              <form action={addInvoicePagesAction} encType="multipart/form-data" className="mt-2 flex flex-col gap-1.5">
+                <input type="hidden" name="shipment_id" value={shipmentId} />
+                <input
+                  name="file" type="file" multiple
+                  accept="application/pdf,image/jpeg,image/png,image/heic"
+                  className="text-[10px] text-slate-400 file:mr-2 file:rounded file:border-0 file:bg-slate-700 file:px-2 file:py-1 file:text-[10px] file:text-slate-200"
+                />
+                <button className="rounded-lg border border-slate-600 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-slate-400">
+                  Add pages
+                </button>
+              </form>
             </>
           ) : (
             <form action={addShipmentCostAction} encType="multipart/form-data" className="mt-1 flex flex-col gap-1.5">
@@ -107,7 +120,7 @@ export default async function ShipmentPage({
                 className="w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-1.5 text-right text-sm text-white focus:border-sky-400 focus:outline-none"
               />
               <input
-                name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/heic"
+                name="file" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/heic"
                 className="text-[10px] text-slate-400 file:mr-2 file:rounded file:border-0 file:bg-slate-700 file:px-2 file:py-1 file:text-[10px] file:text-slate-200"
               />
               <button className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500">

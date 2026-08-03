@@ -2616,3 +2616,30 @@ holds; only the screen got smaller.
 **Verified in the sandbox:** two loads onto one truck named themselves
 `Shipment 1` and `Shipment 1 · load 2`, 8 machines all UNPROCESSED and
 REFURBISHED, serials issued and ready to print.
+
+---
+
+## 3 Aug 2026 — a truck's invoice is several sheets
+
+*"The invoice should be able to hold multiple papers… I should be able to upload
+multiple papers without anything breaking."*
+
+A truck's paperwork is rarely one page — a bill of lading, a packing list, a
+customs form — and they do not all arrive together.
+
+**The file picker takes many**, and every page attaches to the same expense.
+**And pages can be added later** without re-entering the price or creating a
+second cost: once a truck has a cost, the corner shows *"View 3 pages"* and an
+Add-pages box beneath it that touches no money at all.
+
+**Validated before anything uploads**, so a bad page cannot half-upload — the
+whole set is checked for size and type first, and the name of the offending file
+is said back rather than a generic refusal.
+
+**All or nothing on the way in.** If page four fails, the three already in the
+bucket are deleted; if the database rows fail afterwards, every uploaded page is
+deleted. A half-finished invoice never leaves files nobody can reach.
+
+Verified against the guards as written: three PDFs accepted, mixed PDF and photos
+accepted, an oversized page refused by name, a spreadsheet refused by name, empty
+slots ignored.
