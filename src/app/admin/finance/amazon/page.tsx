@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
 import { money2, fmtDate, resolveRange } from "@/lib/format";
 import {
-  dailyMoney, feeBreakdown, ledgerFor, moneyByModel, moneySummary,
+  dailyMoney, feeBreakdown, ledgerFor, moneyByModel, moneySummary, payouts,
   type LineKey,
 } from "@/lib/amazon-money";
 import { BUSINESS_START } from "@/lib/business";
@@ -84,6 +84,7 @@ export default async function AmazonFinancePage({
   const total = await moneySummary(range.start, range.end);
   const models = await moneyByModel(range.start, range.end);
   const health = await dataHealth();
+  const paid = await payouts(range.start, range.end);
   const days = open ? await dailyMoney(range.start, range.end) : [];
   const fees = open === "fees" ? await feeBreakdown(range.start, range.end, total.gross) : [];
   const ledger = open ? await ledgerFor(open, range.start, range.end) : [];
@@ -255,6 +256,81 @@ export default async function AmazonFinancePage({
           </div>
         </Card>
       )}
+
+      {/* Cash, as opposed to everything above it. The only number here that has
+          actually left Amazon and arrived in a bank. */}
+      <Card title="Paid into the bank">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="-mt-1 text-sm text-slate-500">
+              Money Amazon actually transferred. Everything above is what Amazon has booked;
+              this is what left. The two differ by whatever is still in reserve or in flight —
+              that gap is real, not an error.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-6">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Transferred
+                </div>
+                <div className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">
+                  {money2(paid.total)}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {paid.count} transfer{paid.count === 1 ? "" : "s"}
+                </div>
+              </div>
+              {paid.latest && (
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Last one
+                  </div>
+                  <div className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                    {money2(Number(paid.latest.amount))}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {fmtDate(paid.latest.paidOn)} · {paid.latest.status.toLowerCase()}
+                  </div>
+                </div>
+              )}
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Booked but not yet paid
+                </div>
+                <div className="mt-1 text-2xl font-bold tabular-nums text-slate-500">
+                  {money2(total.net - paid.total)}
+                </div>
+                <div className="text-xs text-slate-400">earned, still with Amazon</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 max-h-72 overflow-auto rounded-lg border border-slate-200">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-slate-50">
+              <tr className="border-b border-slate-200">
+                <th className={thCls}>Paid on</th>
+                <th className={thCls}>Status</th>
+                <th className={`${thCls} text-right`}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paid.rows.length === 0 && (
+                <tr><td colSpan={3} className={tdCls}>No transfers in this period.</td></tr>
+              )}
+              {paid.rows.map((r) => (
+                <tr key={r.paidOn} className="border-b border-slate-100 last:border-0">
+                  <td className={`${tdCls} whitespace-nowrap`}>{fmtDate(r.paidOn)}</td>
+                  <td className={`${tdCls} text-xs text-slate-500`}>{r.status}</td>
+                  <td className={`${tdCls} text-right font-semibold tabular-nums text-emerald-700`}>
+                    {money2(Number(r.amount))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       <Card title="Every model — what it earned, and what came back">
         <p className="-mt-1 mb-3 text-xs text-slate-500">

@@ -375,3 +375,53 @@ export async function ledgerFor(
     [from, end]
   );
 }
+
+export interface Payout {
+  paidOn: string;
+  amount: number;
+  status: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+}
+
+export interface PayoutSummary {
+  count: number;
+  total: number;
+  /** The most recent transfer — "what landed in the bank last". */
+  latest: Payout | null;
+  rows: Payout[];
+}
+
+/**
+ * Money Amazon actually transferred to the bank.
+ *
+ * This is the only genuinely *cash* number in the system. Everything else on the
+ * money page is what Amazon owes or has booked; this is what left Amazon and
+ * arrived. They differ by whatever is still in reserve or in flight, and the gap
+ * is real rather than an error.
+ *
+ * `FundTransferDate` is the day the transfer went out, so unlike sales there is
+ * no settlement lag to reason about — a payout is either sent or it is not.
+ */
+export async function payouts(start: string, end: string): Promise<PayoutSummary> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  const rows = await conn.all<Payout>(
+    `SELECT "FundTransferDate"::text AS "paidOn",
+            ("OriginalTotal"->>'CurrencyAmount')::numeric AS amount,
+            COALESCE("FundTransferStatus", "ProcessingStatus", '') AS status,
+            "FinancialEventGroupStart"::text AS "periodStart",
+            "FinancialEventGroupEnd"::text AS "periodEnd"
+       FROM amazon."ListFinancialEventGroups"
+      WHERE "FundTransferDate" IS NOT NULL
+        AND "FundTransferDate" >= ? AND "FundTransferDate" < ?
+      ORDER BY "FundTransferDate" DESC`,
+    [from, end]
+  );
+  return {
+    count: rows.length,
+    total: rows.reduce((n, r) => n + Number(r.amount ?? 0), 0),
+    latest: rows[0] ?? null,
+    rows,
+  };
+}
