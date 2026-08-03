@@ -1980,3 +1980,56 @@ Both were verified end to end through a temporary unauthenticated harness agains
 production, read-only, deleted afterwards.
 
 No data was changed.
+
+---
+
+## 3 Aug 2026 — the Amazon returns queue is retired
+
+The owner: *"we honestly can't use Amazon's API for the returns, it's a bitch and
+a half… I want you to remove the API bullshit."* Then, importantly: *"use
+Amazon's API for the pricing metrics, but just not for the whole notification
+awaiting checking."*
+
+That split is the whole change. The **money** stays on Amazon; the **workflow**
+comes off it.
+
+**What the queue was doing.** `return_requests` recorded returns Amazon said were
+*coming* — 664 of them. A row appeared when Amazon printed the return label, days
+before the box landed, and then somebody was expected to watch it, receive it,
+check it in and mark the refund. But that lead time is not a fact the floor can
+act on. The box either turns up or it does not, and when it does somebody scans
+it in. Watching for it was work that produced nothing.
+
+**What is gone.** `returns-import.ts`, `returns-sync.ts`, `returns-desk.ts`, the
+`/admin/returns/desk` page, `desk-actions.ts`, `actions.ts`, `ReturnsBell.tsx`
+and its corner badge. Tables `return_requests` (664 rows) and `returns` (0 rows —
+created and never once written to). `/api/amazon/sync` now does one thing:
+`linkFulfilments()`.
+
+**What is untouched, and this was checked before anything was deleted.** Every
+refund figure on the finance page reads
+`amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE"` directly out of the Airbyte
+schema — `refundsByReason`, `returnLabelCosts` — and never read either dropped
+table. `return-reasons.ts`, the fault classification and the 52 picking errors
+stay exactly as they were. **No reported number moved.**
+
+**The flow it leaves.** It was already built and had never been used: a source
+whose `kind` is `returns`, intake against it, `createUnits` stamps
+`units.returned_at`, QR labels print, the machine walks the normal path. Proof it
+had never run: **0 units carried `returned_at`** and not one of 125 sources was
+kind `returns`.
+
+**Safety.** Both tables exported to `~/UnlimitedAppBackups/retired-tables/` and
+verified by re-reading the files — 664 rows, ids 6..1554 — before a line was
+deleted. `SCHEMA_VERSION` 34 -> 35, the drops guarded so a re-run is harmless.
+
+**Tested in the sandbox, not on production.** `.env.local` hidden, the old tables
+recreated *with rows*, then a fresh process run so `migrate()` fired: both
+dropped, `units` / `scans` / `sources` / `unit_order_link` / `employees` /
+`catalog` all intact. That test caught a real bug — two orphaned indexes on the
+dropped `returns` table that would have crashed every cold start on SQLite.
+Production row counts confirmed unchanged afterwards (664 still there; the drop
+lands on deploy).
+
+Still to build: the returns tally — refunded out, recovered, difference, and the
+value sitting in returns on hand.

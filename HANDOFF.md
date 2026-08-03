@@ -227,7 +227,8 @@ Snapshot, 2 Aug 2026 (grows daily — check the DB for live figures):
     scans          995
     unit_order_link 82 live      which Amazon order a machine sold against,
                                  12 superseded and kept
-    return_requests 661          all from 1 May 2026 on; $92,275 of refunds
+    returns         no table    a return is ordinary stock carrying
+                                units.returned_at. Intake batch, kind=returns.
     employees      8             6 carry a wage
     expenses       0             mechanism live, nothing recorded yet
     invoice_files  0             private Supabase bucket, signed URLs only
@@ -266,8 +267,6 @@ May was **the acquisition**, not growth.
 
     money pages       live. force-dynamic, no cache, no mirror table. They
                       query the amazon schema directly on every load.
-    returns queue     refreshes itself when opened if the last pull is over
-                      30 min old; daily cron is the floor.
     Amazon settlement ~12 days median. Unavoidable, and Amazon's own pace.
 
 **Finance dates are when Amazon POSTED the money, not when the sale happened.**

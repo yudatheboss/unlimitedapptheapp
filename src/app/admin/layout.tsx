@@ -3,9 +3,6 @@ import { canSeeFinance, requireView } from "@/lib/auth";
 import { logoutAction } from "../login/actions";
 import AdminNav from "@/components/AdminNav";
 import AccountMenu from "@/components/AccountMenu";
-import { ReturnsBell } from "@/components/ReturnsBell";
-import { deskCounts } from "@/lib/returns-desk";
-import { stationsOf } from "@/lib/types";
 import { IconQr } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
@@ -19,12 +16,9 @@ const ROLE_BADGE: Record<string, { label: string; cls: string }> = {
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const me = await requireView();
-  // The returns to-do lives in the corner of every page, but only for the
-  // people who can act on it — a cleaner seeing "12 to refund" can do nothing
-  // about it, so it would be noise.
-  const worksReturns =
-    me.role === "admin" || me.role === "manager" || stationsOf(me).includes("returns");
-  const returns = worksReturns ? await deskCounts() : null;
+  /* The returns bell is gone with the returns desk. It counted boxes Amazon
+     said were coming, which nobody could act on: the box either arrives or it
+     does not, and when it does somebody scans it in. */
   return (
     <div className="flex flex-1 flex-col">
       <header className="no-print sticky top-0 z-20 border-b border-slate-800 bg-slate-900 text-white">
@@ -41,9 +35,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {returns && (
-              <ReturnsBell toProcess={returns.toProcess} toRefund={returns.toRefund} stale={returns.stale} />
-            )}
             {ROLE_BADGE[me.role] && (
               <span className={`rounded-md px-2 py-1 text-[11px] font-semibold ${ROLE_BADGE[me.role].cls}`}>
                 {ROLE_BADGE[me.role].label}

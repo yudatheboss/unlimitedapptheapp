@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 34;
+const SCHEMA_VERSION = 35;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -225,56 +225,6 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          NULL = plain trash, which is also every unit scrapped before this. */
       disposition TEXT,
       created_at TEXT NOT NULL`),
-    // Returns Amazon has told us about, pulled from the Reports API.
-    //
-    // Deliberately separate from `returns`: that table records a return we have
-    // already taken back (refund, who worked it). This one is the *queue* —
-    // requests, most of which have not physically arrived yet. A row appears
-    // when Amazon creates the return label, which is days before the box lands,
-    // and that lead time is the whole point.
-    t("return_requests", `
-      __ID__,
-      /* Amazon's id for the request. The upsert key — rows mutate retroactively
-         (status, delivery date, refund fields fill in later), so this table is
-         always upserted, never appended. */
-      rma_id TEXT NOT NULL UNIQUE,
-      order_id TEXT NOT NULL,
-      /* The tracking number on the label the customer ships back with. Blank
-         whenever Amazon did not issue the label (buyer self-ship, returnless
-         refund) — common enough that the RMA has to work as a fallback. */
-      tracking_id TEXT,
-      carrier TEXT,
-      sku TEXT,
-      asin TEXT,
-      item_name TEXT,
-      /* Resolved against our catalog when the SKU or ASIN is recognised. */
-      model_number TEXT,
-      quantity INTEGER NOT NULL DEFAULT 1,
-      reason TEXT,
-      customer_comment TEXT,
-      requested_at TEXT NOT NULL,
-      /* When the carrier delivered it to us, when Amazon says so. The refund
-         clock runs from this, not from the request. */
-      delivered_at TEXT,
-      amazon_status TEXT,
-      /* open = waiting for the box · received = we processed it
-         closed = no longer actionable (customer cancelled, or never arrived) */
-      status TEXT NOT NULL DEFAULT 'open',
-      received_at TEXT,
-      received_by INTEGER REFERENCES employees(id),
-      /* The unit this became, so machine and return point at each other. */
-      serial TEXT,
-      outcome TEXT,
-      /* pending = somebody still has to refund this in Seller Central. */
-      refund_state TEXT NOT NULL DEFAULT 'pending',
-      refund_marked_at TEXT,
-      refund_marked_by INTEGER REFERENCES employees(id),
-      refund_amount DOUBLE PRECISION,
-      /* The original row, kept verbatim: Amazon's columns are not stable, so
-         anything we failed to map can still be recovered without re-pulling. */
-      raw TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL`),
     t("scans", `
       __ID__,
       serial TEXT NOT NULL,
@@ -335,26 +285,6 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       last_serial TEXT,
       printed_by INTEGER REFERENCES employees(id),
       printed_at TEXT NOT NULL`),
-    // A machine that went out and came back.
-    //
-    // Records what the sale was worth so the money can be taken back off, and
-    // who last did each step, so returns can be read as a quality signal per
-    // person rather than a mystery.
-    t("returns", `
-      __ID__,
-      serial TEXT NOT NULL,
-      model_number TEXT,
-      returned_at TEXT NOT NULL,
-      logged_by INTEGER REFERENCES employees(id),
-      /* what came off the books: the customer sale, or this unit's share of a client move */
-      refund DOUBLE PRECISION NOT NULL DEFAULT 0,
-      sold_as TEXT NOT NULL DEFAULT 'customer' CHECK (sold_as IN ('customer','client','unsold')),
-      buyer_id INTEGER REFERENCES buyers(id),
-      /* who last performed each step on this machine before it shipped */
-      tested_by INTEGER REFERENCES employees(id),
-      cleaned_by INTEGER REFERENCES employees(id),
-      packed_by INTEGER REFERENCES employees(id),
-      reason TEXT`),
     // Password reset links. Only the SHA-256 of the token is stored, so a copy
     // of this table cannot be used to take over an account.
     t("password_resets", `
@@ -367,17 +297,12 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
 })();
 
 const INDEXES = [
-  "CREATE INDEX IF NOT EXISTS idx_returns_time ON returns(returned_at)",
-  "CREATE INDEX IF NOT EXISTS idx_returns_cleaner ON returns(cleaned_by)",
   "CREATE INDEX IF NOT EXISTS idx_resets_employee ON password_resets(employee_id, created_at)",
   "CREATE INDEX IF NOT EXISTS idx_units_state ON units(state, model_number)",
   "CREATE INDEX IF NOT EXISTS idx_units_source ON units(source_id)",
   "CREATE INDEX IF NOT EXISTS idx_scans_employee ON scans(employee_id, scanned_at)",
   "CREATE INDEX IF NOT EXISTS idx_scans_serial ON scans(serial, scanned_at)",
   "CREATE INDEX IF NOT EXISTS idx_scans_time ON scans(scanned_at)",
-  "CREATE INDEX IF NOT EXISTS idx_return_requests_status ON return_requests(status, delivered_at)",
-  "CREATE INDEX IF NOT EXISTS idx_return_requests_tracking ON return_requests(tracking_id)",
-  "CREATE INDEX IF NOT EXISTS idx_return_requests_order ON return_requests(order_id)",
 ];
 
 async function migrate(c: Conn) {
@@ -713,6 +638,26 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v35 — the Amazon returns queue is retired.
+     `return_requests` held returns Amazon said were *coming*; `returns` was an
+     older idea that was never written to (0 rows, ever). Neither carried money:
+     every refund figure reads Airbyte's copy of Amazon's returns report, so
+     dropping these changed nothing on the finance page.
+     Both were exported to ~/UnlimitedAppBackups/retired-tables/ first —
+     return_requests-2026-08-03.json (664 rows, ids 6..1554) and
+     returns-2026-08-03.json (0 rows) — because retiring means exporting, never
+     dropping. Guarded so a re-run is harmless. */
+  for (const ddl of [
+    "DROP TABLE IF EXISTS return_requests",
+    "DROP TABLE IF EXISTS returns",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // already gone
+    }
+  }
   }
 
   // v28: a client sale records which shelf it came off, so selling broken

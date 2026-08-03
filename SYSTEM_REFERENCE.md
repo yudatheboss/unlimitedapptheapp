@@ -360,36 +360,26 @@ amount double precision NOT NULL, date text NOT NULL (YYYY-MM-DD),
 entered_by → employees(id), is_demo, created_at
 ```
 
-### return_requests  (the Amazon returns queue)
-```
-id              serial PK
-rma_id          text NOT NULL UNIQUE   -- Amazon's id; the upsert key
-order_id        text NOT NULL
-tracking_id     text                   -- return-leg tracking; NULL when Amazon issued no label
-carrier         text
-sku / asin      text
-item_name       text
-model_number    text                   -- resolved when the SKU matches the catalog, else NULL
-quantity        integer NOT NULL DEFAULT 1
-reason          text                   -- Amazon's reason code
-customer_comment text                  -- what the customer actually wrote
-requested_at    text NOT NULL          -- when the return was opened (days before arrival)
-delivered_at    text                   -- carrier delivery scan; the refund clock runs from here
-amazon_status   text
-status          text NOT NULL DEFAULT 'open'   -- open | received | closed
-received_at / received_by              -- who processed the box, and when
-serial          text                   -- the unit it became
-outcome         text
-refund_state    text NOT NULL DEFAULT 'pending'  -- pending | refunded | not_refunded | replaced
-refund_marked_at / refund_marked_by / refund_amount
-raw             text                   -- the original row, verbatim
-created_at / updated_at
-```
-**Upserted, never appended.** Amazon back-fills rows after the fact, so the same
-RMA is seen repeatedly with more filled in each time. A sync only ever writes
-Amazon's own columns — the workflow columns (`status`, `received_at`, `serial`,
-`outcome`, `refund_state`) are never touched, or re-pulling the window would
-undo the warehouse's work.
+### Returns  (there is no returns table)
+
+A returned machine is **ordinary stock carrying a date**. It comes in as an
+intake batch whose source `kind` is `returns`; `createUnits` stamps
+`units.returned_at`, the machine gets a serial and a QR label like any other, and
+it walks the normal path — UNPROCESSED, tested, cleaned, sold again. The Returns
+page is a **lens on Inventory** (`/admin/inventory?view=returns`), not a place of
+its own.
+
+There was a `return_requests` queue fed from Amazon, and a `returns` table that
+was never written to. Both were dropped in v35. The queue tracked what Amazon
+said was *coming back*, which is not a fact anyone on the floor can act on: the
+box either arrives or it does not, and when it does somebody scans it in.
+
+**The refund money still comes from Amazon and did not move.** `refundsByReason`
+and `returnLabelCosts` read
+`amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE"` straight out of the Airbyte
+schema, and never read either dropped table. `return-reasons.ts` and its fault
+classification are unchanged.
+
 
 ### sessions / settings / trash_reasons
 ```
@@ -465,6 +455,7 @@ also run manually against production and inspected before deploying.
 | v31 | `trash_reasons.employee_ids` — a reason can be aimed at named people, not just a station. Nullable, so every existing reason keeps its current audience |
 | v32 | `platform_map` — what a selling platform calls a machine we already have a model number for, plus a unique index on `(platform, external_id)` so re-importing cannot double the table. Additive only: no existing row was read or written by the migration |
 | v34 | `unit_order_link_one_claim` — a partial unique index so two machines can never claim the same order line. The matcher already avoided it in memory; the database enforces it now. Plus `invoice_files` — the document behind an expense, with the file itself in Supabase Storage |
+| v35 | `return_requests` and `returns` **dropped**. The Amazon returns queue is retired: it recorded returns Amazon said were *coming*, which the floor cannot act on. Neither table held money — every refund figure reads Airbyte's copy of Amazon's returns report — so no reported number changed. Both exported to `~/UnlimitedAppBackups/retired-tables/` first: `return_requests-2026-08-03.json` (664 rows, ids 6..1554) and `returns-2026-08-03.json` (0 rows, never written to) |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---
@@ -787,7 +778,6 @@ apply to refurbished stock.
   token and says in words whether the credentials work.
 - `GET /api/amazon/sync` — hourly Vercel cron (Bearer `CRON_SECRET`), or an
   admin/manager on demand. Pulls `GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE` for
-  a rolling 30-day window and upserts it into `return_requests`.
 
 Credentials live in three env vars — `SPAPI_CLIENT_ID`, `SPAPI_CLIENT_SECRET`,
 `SPAPI_REFRESH_TOKEN`. Without them the app runs exactly as before; the Amazon
