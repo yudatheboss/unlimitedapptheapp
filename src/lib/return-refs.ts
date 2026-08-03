@@ -149,3 +149,76 @@ export async function previewRef(
   }
   return { ok: true, ref, facts };
 }
+
+export interface ReturnsMoney {
+  /** Machines carrying a reference Amazon recognised. */
+  linked: number;
+  /** Returned machines in total, linked or not. */
+  total: number;
+  /** Refunded on the linked machines. Not the whole refund bill. */
+  refunded: number;
+  /** What linked machines earned when they sold again. */
+  recovered: number;
+}
+
+/**
+ * What returns cost and what came back, for the machines we can actually price.
+ *
+ * The tiles on the returns lens value stock at `catalog.avg_price` — an estimate
+ * that was retired when Amazon's ledger arrived, and `units.sold_price` is no
+ * longer stamped by the scanner at all. Those numbers are decoration. These are
+ * not: **refunded** is Amazon's own figure for the returns somebody linked, and
+ * **recovered** is what those same machines fetched the second time, read
+ * through the order link the nightly matcher already makes.
+ *
+ * It deliberately covers only linked machines and says so. Half a real number
+ * with its denominator visible beats a whole invented one — the honest reading
+ * is "of the 12 we linked, $3,100 went out and $2,400 came back".
+ *
+ * Not the Finance page and not a rival to it: Finance answers what the business
+ * earned, this answers whether the returns shelf is worth working.
+ */
+export async function returnsMoney(): Promise<ReturnsMoney> {
+  const conn = await db();
+  const counts = await conn.get<{ linked: number; total: number }>(
+    `SELECT COUNT(r.serial) AS linked, COUNT(*) AS total
+       FROM units u
+       LEFT JOIN unit_return_ref r ON r.serial = u.serial AND r.superseded_at IS NULL
+      WHERE u.returned_at IS NOT NULL`
+  );
+  let refunded = 0;
+  let recovered = 0;
+  try {
+    const m = await conn.get<{ refunded: number }>(
+      `SELECT COALESCE(SUM(
+                (SELECT COALESCE(SUM(CASE WHEN g."Refunded_Amount" ~ '^[0-9]'
+                                     THEN g."Refunded_Amount"::numeric ELSE 0 END), 0)
+                   FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" g
+                  WHERE UPPER(TRIM(CASE WHEN r.ref_type = 'order'
+                                        THEN g."Order_ID" ELSE g."Amazon_RMA_ID" END)) = r.ref_norm)
+              ), 0) AS refunded
+         FROM unit_return_ref r
+         JOIN units u ON u.serial = r.serial
+        WHERE r.superseded_at IS NULL AND u.returned_at IS NOT NULL`
+    );
+    refunded = Number(m?.refunded ?? 0);
+    const rec = await conn.get<{ recovered: number }>(
+      `SELECT COALESCE(SUM(
+                (SELECT COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0)
+                   FROM amazon."OrderItems" i WHERE i."OrderItemId" = l.order_item_id)
+              ), 0) AS recovered
+         FROM unit_order_link l
+         JOIN units u ON u.serial = l.serial
+        WHERE l.superseded_at IS NULL AND u.returned_at IS NOT NULL`
+    );
+    recovered = Number(rec?.recovered ?? 0);
+  } catch {
+    // No copy of Amazon's data here (the sandbox). Counts still stand.
+  }
+  return {
+    linked: Number(counts?.linked ?? 0),
+    total: Number(counts?.total ?? 0),
+    refunded,
+    recovered,
+  };
+}

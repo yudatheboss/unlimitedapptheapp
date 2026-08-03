@@ -6,6 +6,8 @@ import { db, nowIso } from "@/lib/db";
 import { requireInventoryWrite } from "@/lib/auth";
 import { createUnits } from "@/lib/scan";
 import { previewRef } from "@/lib/return-refs";
+import { reasonInfo } from "@/lib/return-reasons";
+import { money2 } from "@/lib/format";
 import type { Conn } from "@/lib/db";
 
 /**
@@ -170,4 +172,37 @@ export async function addUnitsAction(formData: FormData) {
   for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage, condition);
   revalidatePath(`/admin/intake/${sourceId}`);
   redirect(`/admin/intake/${sourceId}/print?since=${encodeURIComponent(since)}`);
+}
+
+/**
+ * Check a return ID the moment the bench moves on from it.
+ *
+ * There is no Sync button on purpose. A button is a step somebody can skip, and
+ * a skipped check is exactly the phantom link this was meant to prevent — a
+ * number typed wrong, saved anyway, pointing at a return that does not exist.
+ * Leaving the field is already the signal that they are done with it, so the
+ * check rides on that and nothing has to be remembered.
+ *
+ * Read-only: it looks the reference up and reports, it stores nothing. The write
+ * happens when the batch is created, and re-validates then.
+ */
+export async function checkReturnRefAction(
+  raw: string
+): Promise<{ ok: boolean; message: string }> {
+  await requireInventoryWrite();
+  const typed = String(raw ?? "").trim();
+  if (!typed) return { ok: false, message: "" };
+  try {
+    const seen = await previewRef(typed);
+    if (!seen.ok) return { ok: false, message: seen.message };
+    const f = seen.facts;
+    const money = f.refunded > 0 ? ` · ${money2(f.refunded)} refunded` : "";
+    const many = f.lines > 1 ? ` · ${f.lines} returns on this order` : "";
+    return {
+      ok: true,
+      message: `${reasonInfo(f.reason).label}${money}${many}`,
+    };
+  } catch {
+    return { ok: false, message: "Couldn't reach Amazon — save it and link later." };
+  }
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import type { CatalogModel } from "@/lib/types";
 import { SOURCE_KINDS } from "@/lib/types";
 import { inputCls } from "@/components/ui";
+import { checkReturnRefAction } from "@/app/admin/intake/actions";
 
 /**
  * Returns are a **mode**, not a fourth entry in a dropdown.
@@ -30,9 +31,33 @@ import { inputCls } from "@/components/ui";
  * the ID box steps aside above a quantity of one rather than inviting one number
  * to be spread across machines that were never part of that return.
  */
+type Check = { state: "checking" | "ok" | "bad"; message: string };
+
 export function ReturnsMode({ catalog }: { catalog: CatalogModel[] }) {
   const [returns, setReturns] = useState(false);
   const [qty, setQty] = useState<Record<string, string>>({});
+  /* What Amazon said about each typed reference. Checked when the field is
+     left, not on a button: a button is a step that can be skipped, and a
+     skipped check is the phantom link this exists to prevent. Moving on is
+     already the signal that they are done with the field. */
+  const [checks, setChecks] = useState<Record<string, Check>>({});
+  const [, startCheck] = useTransition();
+
+  const check = (model: string, value: string) => {
+    const typed = value.trim();
+    if (!typed) {
+      setChecks((c) => ({ ...c, [model]: undefined as unknown as Check }));
+      return;
+    }
+    setChecks((c) => ({ ...c, [model]: { state: "checking", message: "Checking…" } }));
+    startCheck(async () => {
+      const r = await checkReturnRefAction(typed);
+      setChecks((c) => ({
+        ...c,
+        [model]: { state: r.ok ? "ok" : "bad", message: r.message },
+      }));
+    });
+  };
 
   const kinds = SOURCE_KINDS.filter((k) => k.value !== "returns");
 
@@ -130,14 +155,37 @@ export function ReturnsMode({ catalog }: { catalog: CatalogModel[] }) {
                         one by one afterwards, or log them as separate rows.
                       </p>
                     ) : (
-                      <input
-                        name={`rma_${m.model_number}`}
-                        placeholder="Order ID or RMA — optional"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5 font-mono text-xs focus:border-amber-500 focus:outline-none"
-                      />
+                      <>
+                        <input
+                          name={`rma_${m.model_number}`}
+                          placeholder="Order ID or RMA — optional"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          onBlur={(e) => check(m.model_number, e.target.value)}
+                          className={`w-full rounded-lg bg-white px-2 py-1.5 font-mono text-xs focus:outline-none ${
+                            checks[m.model_number]?.state === "ok"
+                              ? "border-2 border-emerald-500"
+                              : checks[m.model_number]?.state === "bad"
+                                ? "border-2 border-red-500"
+                                : "border border-amber-300 focus:border-amber-500"
+                          }`}
+                        />
+                        {checks[m.model_number] && (
+                          <p
+                            className={`mt-1 text-[11px] font-medium leading-snug ${
+                              checks[m.model_number].state === "ok"
+                                ? "text-emerald-700"
+                                : checks[m.model_number].state === "bad"
+                                  ? "text-red-700"
+                                  : "text-slate-500"
+                            }`}
+                          >
+                            {checks[m.model_number].state === "ok" ? "✓ " : ""}
+                            {checks[m.model_number].message}
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 )}

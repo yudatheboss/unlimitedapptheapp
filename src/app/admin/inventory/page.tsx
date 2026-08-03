@@ -10,6 +10,7 @@ import {
   returnsSummary,
   unitsByDisposition,
 } from "@/lib/metrics";
+import { returnsMoney } from "@/lib/return-refs";
 import { DISPOSITION_LABELS, type Disposition } from "@/lib/types";
 import { Card, StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
@@ -134,6 +135,7 @@ export default async function InventoryPage({
 
   // Load only what the active lens needs.
   const rsum = isReturns ? await returnsSummary() : null;
+  const rmoney = isReturns ? await returnsMoney() : null;
   const ledger = isReturns ? await returnedUnits(300) : [];
   const disp = lens === "pulled" ? await dispositionCounts(track, shipmentId) : null;
   const PILE_LIST_CAP = 300;
@@ -507,6 +509,55 @@ export default async function InventoryPage({
                 <div className="text-[11px] text-slate-400">of {rsum.totalReturned} returned</div>
               </div>
             </div>
+
+            {/* Real money, kept apart from the tiles above on purpose.
+                Those value stock at `catalog.avg_price`, an estimate retired
+                when Amazon's ledger arrived. These two are Amazon's own figures,
+                and they only cover machines somebody linked to a return — which
+                is why the denominator is printed rather than hidden. Half a real
+                number with its denominator showing beats a whole invented one. */}
+            {showMoney && rmoney && (
+              <div className="mt-5 border-t border-slate-200 pt-4">
+                <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Refunded out
+                    </div>
+                    <div className="mt-0.5 text-2xl font-bold text-red-600">
+                      {money(rmoney.refunded)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Recovered by reselling
+                    </div>
+                    <div className="mt-0.5 text-2xl font-bold text-emerald-700">
+                      {money(rmoney.recovered)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Difference
+                    </div>
+                    <div
+                      className={`mt-0.5 text-2xl font-bold ${
+                        rmoney.recovered - rmoney.refunded < 0 ? "text-red-600" : "text-emerald-700"
+                      }`}
+                    >
+                      {money(rmoney.recovered - rmoney.refunded)}
+                    </div>
+                  </div>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Amazon&rsquo;s own figures, for the{" "}
+                  <span className="font-semibold text-slate-500">
+                    {rmoney.linked} of {rmoney.total}
+                  </span>{" "}
+                  returned machines carrying a return ID. Add the ID at intake to bring a
+                  machine into this. The tiles above still value stock at catalog estimates.
+                </p>
+              </div>
+            )}
           </section>
 
           <div className="grid gap-6 lg:grid-cols-3">

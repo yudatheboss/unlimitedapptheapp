@@ -2120,3 +2120,44 @@ typed.
 
 Nothing about QR generation changed — returns print stickers through the same
 path as any other batch.
+
+---
+
+## 3 Aug 2026 — the check rides on moving to the next box, and the returns tally
+
+*"We don't need a sync button… when we enter the return ID and then you click to
+the next item, then it should check the previous one automatically."*
+
+Better than the button I proposed. A button is a step somebody can skip, and a
+skipped check is exactly the phantom link the check exists to prevent. Leaving
+the field is already the signal that they are done with it, so the check rides on
+that and nothing has to be remembered. The border turns green with the reason and
+the refund, or red with what is wrong — before the batch is even created.
+
+The action is read-only: it looks up and reports, it stores nothing. The write
+happens at batch creation and re-validates then, so a stale green cannot save a
+bad reference.
+
+### The tally, and a duplicate I nearly shipped
+
+`returnsSummary()` **already existed** and already produced exactly the counts he
+asked for — came in today, in stock, sold today, resold all-time. I had a
+`returns-tally.ts` written before noticing. It was deleted rather than merged:
+two functions counting the same thing is how the finance page ended up with
+$23.6M of gross (`LESSONS.md` #2).
+
+What was genuinely missing is that its **money is decoration**. Those tiles value
+stock at `catalog.avg_price` — the estimate retired when Amazon's ledger arrived
+— and at `units.sold_price`, which the scanner stopped stamping deliberately. So
+`returnsMoney()` adds three real figures beneath them: **refunded out** (Amazon's
+own number for the linked returns), **recovered by reselling** (what those same
+machines fetched the second time, read through the order link the nightly matcher
+already makes), and the **difference**.
+
+It covers only machines carrying a return ID, and prints the denominator rather
+than hiding it — "the 12 of 47 returned machines carrying a return ID". Half a
+real number with its denominator showing beats a whole invented one.
+
+Verified by running all three queries against production exactly as written, not
+retyped (`LESSONS.md` #18). They execute and return 0/0/$0 — correct, because no
+return has been logged yet. The first one logged will populate them.
