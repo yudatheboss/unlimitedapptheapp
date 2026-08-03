@@ -379,7 +379,7 @@ export function IntakeComposer({
                           value={r.rma}
                           onChange={(e) => patch(r.model, { rma: e.target.value })}
                           onBlur={(e) => check(r.model, e.target.value)}
-                          placeholder="Order ID or RMA — optional"
+                          placeholder="Tracking, order ID or RMA — optional"
                           autoCapitalize="none"
                           autoCorrect="off"
                           spellCheck={false}

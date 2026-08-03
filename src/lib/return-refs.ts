@@ -11,16 +11,22 @@ import { db } from "./db";
  * which kind of number they are holding. The two are unmistakable by shape, and
  * that was checked against every return on file rather than assumed:
  *
- *   - all 1,575 order ids match `111-7177914-7120243` — 3-7-7 digits
- *   - all 1,561 RMAs are 12 alphanumerics ending "RMA" — `D5qxjSGMRRMA`
- *   - neither pattern ever matches the other. Zero overlap, zero exceptions.
+ *   - all order ids match `111-7177914-7120243` — 3-7-7 digits
+ *   - all RMAs are 12 alphanumerics ending "RMA" — `D5qxjSGMRRMA`
+ *   - tracking numbers are 18-22 characters, 1,522 of 1,545 starting `1Z` (UPS)
+ *   - **no pattern ever matches another.** Zero overlap across all three.
+ *
+ * **Tracking is the one to reach for.** It covers 97.9% of returns, it is
+ * near-unique (1,536 distinct across 1,545), and unlike the other two it is
+ * printed on the outside of the box, already barcoded. The RMA slip is inside —
+ * you have to open the box to read it. The label can be scanned on the pallet.
  *
  * **Matching ignores case.** Amazon's RMA mixes upper and lower and whoever
  * types it will not reproduce that. Checked before relying on it: no two RMAs on
  * file differ only by case, so folding case loses nothing.
  */
 
-export type RefType = "order" | "rma";
+export type RefType = "order" | "rma" | "tracking";
 
 export interface ParsedRef {
   type: RefType;
@@ -33,6 +39,10 @@ export interface ParsedRef {
 const ORDER_RE = /^\d{3}-\d{7}-\d{7}$/;
 /** Exactly 12 alphanumerics ending "RMA" — every one of the 1,561 on file is. */
 const RMA_RE = /^[A-Z0-9]{9}RMA$/;
+/* 18-22 characters. UPS is `1Z` + 16; the rest are long digit strings from other
+   carriers. An order id is 17 digits once its dashes are stripped, so the length
+   floor of 18 keeps the two apart with a digit to spare. */
+const TRACKING_RE = /^(1Z[A-Z0-9]{16}|[0-9]{18,22})$/;
 
 /**
  * Work out which kind of reference this is, or null if it is neither.
@@ -57,6 +67,7 @@ export function parseRef(raw: string): ParsedRef | null {
     return { type: "order", value: cleaned, norm: dashed };
   }
   if (RMA_RE.test(v)) return { type: "rma", value: cleaned, norm: v };
+  if (TRACKING_RE.test(v)) return { type: "tracking", value: cleaned, norm: v };
   return null;
 }
 
@@ -64,9 +75,11 @@ export function parseRef(raw: string): ParsedRef | null {
 export function describeRef(raw: string): string {
   const p = parseRef(raw);
   if (!p) {
-    return "Not recognised — an order id looks like 111-7177914-7120243, an RMA like D5qxjSGMRRMA.";
+    return "Not recognised — an order id looks like 111-7177914-7120243, an RMA like D5qxjSGMRRMA, tracking like 1ZF2C2469067883876.";
   }
-  return p.type === "order" ? "Amazon order" : "Amazon RMA";
+  return p.type === "order" ? "Amazon order"
+       : p.type === "rma" ? "Amazon RMA"
+       : "Return tracking number";
 }
 
 export interface ReturnFacts {
@@ -94,7 +107,10 @@ export interface ReturnFacts {
  */
 export async function factsForRef(p: ParsedRef): Promise<ReturnFacts | null> {
   const conn = await db();
-  const column = p.type === "order" ? `"Order_ID"` : `"Amazon_RMA_ID"`;
+  const column =
+    p.type === "order" ? `"Order_ID"`
+    : p.type === "rma" ? `"Amazon_RMA_ID"`
+    : `"Tracking_ID"`;
   const row = await conn.get<ReturnFacts>(
     `SELECT MIN(NULLIF(TRIM(r."Return_Reason"), '')) AS reason,
             COALESCE(SUM(CASE WHEN r."Refunded_Amount" ~ '^[0-9]'
@@ -144,7 +160,9 @@ export async function previewRef(
       message:
         ref.type === "order"
           ? "No return on file for that order. Check the number, or leave it blank."
-          : "No return on file for that RMA. Check the number, or leave it blank.",
+          : ref.type === "rma"
+            ? "No return on file for that RMA. Check the number, or leave it blank."
+            : "No return on file for that tracking number. Amazon may not have received it yet.",
     };
   }
   return { ok: true, ref, facts };
