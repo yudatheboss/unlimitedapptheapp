@@ -466,16 +466,27 @@ export async function processScan(
     // updates zero rows and is refused.
     let moved;
     if (target === "FULFILLED") {
-      // Stamp what it sold for. Correcting the catalog price later must not
-      // rewrite a sale that already happened.
-      moved = await c.run(
-        `UPDATE units SET state = ?, sold_price = COALESCE(
-           (SELECT CASE WHEN units.condition = 'NEW' AND c.price_new IS NOT NULL
-                        THEN c.price_new ELSE c.avg_price END
-              FROM catalog c WHERE c.model_number = units.model_number), 0
-         ) WHERE serial = ? AND state = ?`,
-        [target, serial, from]
-      );
+      // A scan records that a machine shipped. It does not decide what the
+      // machine sold for, and no longer pretends to.
+      //
+      // Until 2026-08-02 this line also copied `catalog.avg_price` onto the
+      // unit. That was written when nothing else knew the price. Two things
+      // then made it wrong: Amazon's ledger now carries the real figure per
+      // order line, and `avg_price` was relabelled as the **client** price —
+      // what a bulk buyer pays. So every Amazon shipment was being stamped with
+      // a bulk-buyer figure it never sold for. 168 machines carried one,
+      // sometimes $100 out; they are exported to
+      // `sold-price-stamps-*.json` and left in place as a record of what the
+      // old system believed.
+      //
+      // `sold_price` itself stays, and is still written by `bulkMoveToBuyer` —
+      // where a person types the price actually negotiated for a client
+      // shipment. That is a real number about a real sale. This was not.
+      moved = await c.run("UPDATE units SET state = ? WHERE serial = ? AND state = ?", [
+        target,
+        serial,
+        from,
+      ]);
     } else {
       moved = await c.run("UPDATE units SET state = ? WHERE serial = ? AND state = ?", [
         target,

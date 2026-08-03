@@ -27,8 +27,8 @@ Open http://localhost:3000. For a first-ever blank database only, the bootstrap 
 
 ## The system in one paragraph
 
-First upload the reusable **catalog**: model number, item name, and average sale price. Catalog uploads
-accept `.xlsx`, `.xls`, and `.csv` files up to 5 MB / 2,000 rows; model number and average sale price
+First upload the reusable **catalog**: model number and item name. Catalog uploads
+accept `.xlsx`, `.xls`, and `.csv` files up to 5 MB / 2,000 rows; model number
 are required. Then create a shipment, enter quantities for the catalog models, generate a unique QR
 serial for every unit, and print the labels. Units follow a one-way flow:
 **Unprocessed → Tested → Cleaned → Fulfilled**, with a mandatory reason for pulling one from stock.

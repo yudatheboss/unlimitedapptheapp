@@ -159,12 +159,14 @@ see Finance**). Account menu: **Scans · Settings** (admin) **· Scanner**
   Sunday–Saturday rather than as a rolling seven days. The per-person scan timeline is
   **colour-coded by job**. Money on this page is hidden from managers.
 - **Finance** (`/admin/finance`) — one page, one ledger:
+  [RETIRED 2026-08-02 — Finance now reads Amazon's ledger. Kept for history.]
   Revenue (shipped + clients − returns) − platform fees (Amazon/eBay %, set
   inline) − shipping (per-model averages) − payroll − expenses = profit, each
   deduction backed by a plain table below it (payroll per person with hours ×
   wage visible; expenses with add-form and category bars). All figures share
   one definition — shipped revenue, fees and shipping come from the same query.
-  Day-by-day prices are still set on the Processed page (`catalog_prices`).
+  Day-by-day prices were REMOVED 2026-08-02 — the editor rewrote historical
+  sale prices. Amazon's ledger carries the real figure per order line.
 - **Scans** (`/admin/scans`) — full immutable scan log.
 - **Processed** (`/admin/processed`) — the drill-down behind each stage tile.
   Shows **only the stage you clicked**: a bar chart by model, then that stage per
@@ -176,7 +178,9 @@ see Finance**). Account menu: **Scans · Settings** (admin) **· Scanner**
   breaks over an hour.
 - **Losses** — machines genuinely thrown out.
 - **Settings** (`/admin/settings`) — sub-tabs **Catalog / Trash reasons / Test Lab**.
-  - *Catalog* — the model master list. Upload via spreadsheet (SheetJS). A blank
+  - *Catalog* — the model master list. Upload via spreadsheet (SheetJS); the
+    price column is no longer read. The only prices here are CLIENT prices, for
+    bulk buyers. A blank
     cell **never overwrites** an existing value; UPCs and prices can be added in
     separate uploads. UPC is reference-only (for looking a model up online).
 - **Hours & lunch** — a worker's hours are first-scan-to-last-scan of the day.

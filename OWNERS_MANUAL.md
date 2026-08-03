@@ -49,8 +49,8 @@ whenever `migrate()` gains a step — see §6).
 | Table | What it holds |
 |---|---|
 | `employees` | name, email, phone, username, password hash, **role** (admin/partner/manager/worker), station, **stations** (comma list), language, hourly_wage, **per_machine**, active |
-| `catalog` | model_number (PK), item_name, **avg_price** (refurb price), **price_new**, **price_amazon**, **price_ebay**, **price_single**, **price_channel** (which of the three is live), **ship_avg** (avg shipping cost/unit), **upc** |
-| `catalog_prices` | the **price timeline** — a model's sale price *as of* a given day, so history never rewrites (see §10 "Setting what things sold for") |
+| `catalog` | model_number (PK), item_name, **avg_price** and **price_new** — the **client** price for a bulk buyer, the only prices we still set — **upc**, **scrap_route**. The channel prices and `ship_avg` were retired 2026-08-02 and are read by nothing |
+| `catalog_prices` | **retired 2026-08-02.** Was the price timeline. Setting a day's price applied it forward *and reached backwards over earlier $0 sales*, restamping what past machines had sold for. 42 rows kept as a record of what was decided; nothing reads them |
 | `sources` | batches — name, track, **kind** (shipment/existing/returns), created_at, **created_by** (employee id), **shipment_id** (optional group) |
 | `shipments` | optional grouping over batches: id, name, created_by, created_at. Several batches can roll up under one shipment |
 | `units` | one row per physical machine: serial (PK), model_number, source_id, track, **state**, **condition** (REFURBISHED/NEW), buyer_id, **sold_price** (what it actually sold for, stamped at fulfilment), untested_at |
@@ -63,7 +63,7 @@ whenever `migrate()` gains a step — see §6).
 | `expenses` | description, category, amount, date, entered_by |
 | `password_resets` | one-time reset tokens (hashed), expiry |
 | `sessions` | login sessions |
-| `settings` | key/value (schema_version, platform fee %, demo seed flag) |
+| `settings` | key/value (schema_version, demo seed flag, returns_import_at). The `fee_pct_*` rows survive but are read by nothing |
 
 ---
 
@@ -299,29 +299,62 @@ backfilling hundreds of units.
 
 ## 9. The money model — important
 
-There are **two different prices**, and this trips people up:
+**Rewritten 2026-08-02.** Everything below used to describe prices we typed in.
+Amazon now tells us what it actually paid, per order line, and the typed prices
+are gone.
 
-1. **Customer price** — the model's live catalog price. Used when a machine is
-   scanned **Fulfilled** (shipped to an end customer). Each model can carry three
-   channel prices — **Amazon, eBay, and Single** — and a **channel switch**
-   (`price_channel`) that says which one is live. The live price feeds the sale;
-   `avg_price` holds the currently-selected value so older reports keep working.
-2. **Client price** — `bulk_moves.sale_price`. Set **per move** on the Clients
-   page. Wholesale/consignment clients pay different amounts, so this overrides
-   the catalog price for those units.
+### Where money comes from now
 
-**Platform fees and shipping (net vs gross).** A sale's *gross* is the sale
-price. Two costs come off it to reach *net*:
-- **Platform fee** — a percentage the marketplace keeps, set in Finance
-  (`fee_pct_amazon`, `fee_pct_ebay` in settings). The fee follows each model's
-  channel switch: Amazon-channel models lose the Amazon %, eBay-channel models
-  the eBay %, Single-price models carry no platform fee.
-- **Shipping** — each model's flat **average shipping cost per unit**
-  (`ship_avg`), set on the Catalog tab.
+**Amazon sales — from Amazon.** `ListFinancialEvents` carries, for every order
+line: the principal the customer paid, the exact commission Amazon kept, and the
+exact refund if it came back. Nothing is estimated and nothing is typed. Since 1
+May the effective commission is **14.57%**, of which referral commission is
+99.7%.
 
-Both are **reporting math only** — nothing is stamped onto the sale — and both
-**read backwards**: change a percentage or a shipping average and every past
-period recomputes. Client bulk moves are direct deals: no platform, no fee.
+**Client sales — from us.** `bulk_moves.sale_price`, set per move on the Clients
+page. Clients are bulk buyers — EDP, wholesale, consignment. They have nothing to
+do with Amazon, and no API will ever price them. `catalog.avg_price` and
+`price_new` are the defaults that form starts from.
+
+Those are the only two sources. There is no third.
+
+### The two ways of counting, and the slider
+
+Finance has a toggle:
+
+- **What we sold** (accrual) — dated when the customer bought. This is what a
+  P&L uses and what GAAP requires. Recent days are complete for sales, but their
+  *costs* are still arriving, and the page says what share has settled.
+- **What Amazon paid** (cash) — dated when Amazon settled, a median of **12 days**
+  after the sale. Final the moment it appears; it never fills in later.
+
+Neither is the true one. A business can be profitable and still miss payroll,
+which is exactly why real companies keep both.
+
+### What is still missing from profit
+
+- **What the machines cost to buy.**
+- **What they cost to ship.** FedEx labels are bought directly, so Amazon has no
+  record. Amazon's own `PostageBilling` covers only the ~45% labelled through
+  them. Shipping is **absent rather than wrong**, and the Profit card says so.
+
+### What was removed, and why it mattered
+
+- **Channel prices and the channel switch** — an editable estimate beside a
+  measured figure.
+- **The platform fee percentage** — Amazon's real commission replaces it exactly.
+- **The average shipping cost** — an estimate feeding an estimate.
+- **The day-price editor.** The dangerous one. Setting a price for a day applied
+  it forward *and reached backwards over any earlier sale left at $0*, restamping
+  what past machines had sold for. Typing a number rewrote history.
+- **The fulfilment price stamp.** Scanning a machine as shipped used to copy the
+  catalogue price onto it. Once `avg_price` became the *client* price, every
+  Amazon shipment was being stamped with a bulk-buyer figure it never sold for —
+  168 machines, sometimes $100 out. The scan now records that a machine shipped
+  and nothing else.
+
+Nothing was deleted from the database. See
+`~/UnlimitedAppBackups/retired-code/README.md`.
 
 **Revenue (gross) = customer fulfilments (channel price) + client moves (client
 price).** Net of platform costs = gross − platform fees − shipping. This is what
@@ -780,36 +813,28 @@ Two rules keep the number honest:
 Each card shows how many gaps went into it, so you can see whether the number is
 based on real volume or two scans.
 
-### Setting what things sold for — Inventory ▸ Items processed ▸ Fulfilled
+### What things sold for — you no longer set it
 
-You never have to price anything before it ships. Sell five Pixies on Tuesday,
-then open the **Fulfilled** tab: every day's sales are listed, grouped by day and
-model. Type $100 against Tuesday's Pixies and that is the price **from Tuesday
-onward** — Wednesday's, Thursday's and every future sale are $100 too, with
-nothing more to enter.
+**Removed 2026-08-02.** There used to be a screen here where you typed a price
+against a day, and it applied from that day forward. It also reached *backwards*
+over any earlier sale still sitting at $0, restamping what those machines had
+sold for. It made sense when nothing else knew the price.
 
-Come back only when the price actually changes. Put $120 on a later day and that
-day forward becomes $120, while the days before it stay $100. A price is saved
-forever until a newer one supersedes it, so the story of what each period was
-worth never changes on its own.
+Amazon now knows. Every order line carries the exact principal the customer paid,
+the exact commission Amazon kept, and the exact refund if it came back — on
+**Finance**, with each figure openable down to the ledger entries beneath it. You
+never price an Amazon sale, because Amazon already did.
 
-**The first price you set also reaches backwards.** Anything sold before it that
-was never priced — still sitting at $0 — gets filled in at that price too, so no
-sale is left counting as nothing. Sales that already recorded a real price are
-never touched; to change one of those, set the price on its own day.
+The only price you still set is for a **client** — a bulk buyer, on the Clients
+page, per shipment. Those are deals you negotiate and no API will ever know them.
 
-- A day with a price change carries a small **SET** tag. Prices before your first
-  entry are filled in by it, as above.
-- Entering an older price after a newer one is safe: it fills only the stretch up
-  to the next change and leaves later prices alone.
-- *Remove this price change* on a day deletes just that change; the stretch it
-  covered falls back to whatever came before it.
+### Updating the catalogue — re-uploading the master list
 
-### Updating prices — re-uploading the master list
-
-**Only the model number column is required.** Item name and price are optional —
-upload the entire list with no prices at all, take machines in, and print
-stickers the same day. Prices can be filled in whenever, by re-uploading or by
+**Only the model number column is required.** Item name is optional — upload the
+entire list with nothing else, take machines in, and print stickers the same day.
+A price column is no longer read at all: Amazon prices its own sales, and client
+prices are set per model on the Catalog tab. The rest can be filled in whenever,
+by re-uploading or by
 editing a model on the Catalog tab. A model with no price simply counts as $0
 when it sells, which is why the Catalog tab reminds you which ones are still
 blank.

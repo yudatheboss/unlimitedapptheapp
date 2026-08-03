@@ -66,13 +66,13 @@ created_at      text NOT NULL            -- ISO-8601 UTC
 ```
 model_number    text PK                  -- uppercased, whitespace stripped
 item_name       text NOT NULL            -- "DeLonghi La Specialista Maestro"
-avg_price       double precision NOT NULL DEFAULT 0   -- CUSTOMER price = the live channel's price
-price_new       double precision                      -- price when sold new; null = use avg_price
-price_amazon    double precision                      -- channel price
-price_ebay      double precision                      -- channel price
-price_single    double precision                      -- channel price (seeded from old avg_price)
+avg_price       double precision NOT NULL DEFAULT 0   -- CLIENT price (bulk buyers only)
+price_new       double precision                      -- CLIENT price, new in box
+price_amazon    double precision                      -- RETIRED 2026-08-02, unread
+price_ebay      double precision                      -- RETIRED 2026-08-02, unread
+price_single    double precision                      -- RETIRED 2026-08-02, unread
 price_channel   text NOT NULL DEFAULT 'single'        -- which channel is live: amazon | ebay | single
-ship_avg        double precision                      -- avg shipping cost/unit; null = $0 (reporting only)
+ship_avg        double precision                      -- RETIRED 2026-08-02, unread
 upc             text                                  -- reference only; nothing reads it
 scrap_route     text                                  -- where a scrapped one goes: null/'trash' | 'salvage' | 'warranty'
 is_demo         integer NOT NULL DEFAULT 0
@@ -98,9 +98,10 @@ sold for. Its replacement writes two columns and touches nothing else.
 (`salvage`) and every La Specialista / Maestro (`warranty`). It drives the
 disposition routing **and** the two cleaner guardrails in §6. Editable per model
 on Catalog ▸ *When scrapped*.
-The platform fee % per channel lives in `settings` (`fee_pct_amazon`,
-`fee_pct_ebay`), set inline on Finance. Net = gross − fee − ship_avg (reporting
-math only, reads backwards; single-price models carry no platform fee).
+The `fee_pct_amazon` / `fee_pct_ebay` settings rows still exist and are read by
+nothing. Amazon's ledger carries the real commission per order line — **14.57%**
+effective, of which commission is 99.7%. A typed percentage beside a measured one
+is how two numbers start disagreeing.
 
 The catalog holds **265 rows**. Every one carries either a **manufacturer's own
 model code** or, where the product genuinely has none, a **house code prefixed

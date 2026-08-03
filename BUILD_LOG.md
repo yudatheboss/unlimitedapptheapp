@@ -1498,3 +1498,65 @@ never sold for. Nothing reads it — Finance uses Amazon's ledger — so it is
 harmless today and misleading tomorrow.
 
 It is scanner logic, so it stays until the owner says otherwise.
+
+---
+
+## 2026-08-02 — The fulfilment price stamp is gone, and the docs caught up
+
+### The scanner no longer invents a price
+
+`scan.ts` marked a machine `FULFILLED` **and** copied `catalog.avg_price` onto it
+as `sold_price`. That was written when nothing else knew what a machine sold for.
+
+Two things made it wrong. Amazon's ledger now carries the real figure per order
+line, and `avg_price` was relabelled as the **client** price — what a bulk buyer
+pays. So every Amazon shipment was being stamped with a bulk-buyer figure it had
+never sold for. 168 machines carried one, totalling $33,019.84, and comparing
+them against what Amazon actually paid showed some matching by luck and others
+$100 out:
+
+    S48-EC685M-0007-3VJU     stamped $249    Amazon paid $149
+    S39-M16307-0001-DP77     stamped $389    Amazon paid $380
+    S27-ECAM29043SB-0005     stamped $399    Amazon paid $399   (coincidence)
+
+There were **zero** real client shipments — no `bulk_moves`, no `buyer_id` on any
+unit — so all 168 were Amazon sales wearing a client price.
+
+The scan now records that a machine shipped, and nothing else. `sold_price`
+stays on the table and is still written by `bulkMoveToBuyer`, where a person
+types the price actually negotiated. That is a real number about a real sale.
+
+The 168 existing stamps are **left in place**, not zeroed — they record what the
+old system believed — and exported to `sold-price-stamps-*.json`.
+
+### Verified by driving real scans
+
+Scanner logic is the one thing that must not break, so this was checked by
+running machines through the sandbox rather than by reading the diff:
+
+    UNPROCESSED -> REPAIRED   (tester)    accepted
+    REPAIRED    -> CLEANED    (cleaner)   accepted
+    CLEANED     -> FULFILLED  (packer)    accepted   <- the line that changed
+    packer on an UNPROCESSED machine      rejected, "Nobody has worked on it yet"
+    re-scan of a FULFILLED machine        rejected, "It already shipped"
+
+Afterwards: 1 fulfilled, **0 with a stamped price**, and all six scans present in
+the audit log with their from/to states intact. Production untouched — 1,642
+units, 995 scans, no test serial leaked.
+
+### Documentation caught up
+
+The docs still described a world that no longer exists. The owner found it: the
+README told you to upload a spreadsheet **with pricing**.
+
+- `README.md` — catalogue upload no longer mentions a price column.
+- `OWNERS_MANUAL.md` — §9 "The money model" rewritten from scratch. The
+  "Setting what things sold for" how-to replaced with an explanation of why it
+  was removed. Schema table corrected: `catalog_prices` marked retired,
+  `avg_price` described as the client price.
+- `SYSTEM_REFERENCE.md` — retired columns annotated in the schema block; the
+  platform-fee paragraph replaced with Amazon's measured 14.57%.
+- `HANDOFF.md` — the profit formula and the day-price line marked retired.
+
+`BUILD_LOG.md` keeps its old entries unchanged. It is a history, and rewriting
+history is the thing this whole session has been removing.
