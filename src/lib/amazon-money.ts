@@ -564,3 +564,76 @@ export async function settledShare(start: string, end: string): Promise<number> 
   const total = Number(row?.total ?? 0);
   return total > 0 ? Number(row?.settled ?? 0) / total : 1;
 }
+
+export interface RefundReason {
+  reason: string;
+  units: number;
+  refunded: number;
+  /** Share of all refunded money in the period. */
+  share: number;
+}
+
+/**
+ * Why the money went back — the breakdown that matters most on this page.
+ *
+ * Refunds cost more than Amazon's entire commission, so "how much" is only half
+ * the question. This is the other half: a refund because the machine was faulty
+ * is a testing problem, one because the buyer changed their mind is a
+ * restocking-fee we are not charging, and one because we shipped the wrong item
+ * is a picking problem. Three different fixes, and the total alone hides all of
+ * them.
+ *
+ * Scoped by the date the **order** was placed, because Amazon's own return dates
+ * arrive NULL from the connector.
+ */
+export async function refundsByReason(start: string, end: string): Promise<RefundReason[]> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  const rows = await conn.all<{ reason: string; units: number; refunded: number }>(
+    `SELECT COALESCE(NULLIF(TRIM(r."Return_Reason"), ''), 'Not stated') AS reason,
+            COUNT(*) AS units,
+            COALESCE(SUM(CASE WHEN r."Refunded_Amount" ~ '^[0-9]'
+                         THEN r."Refunded_Amount"::numeric ELSE 0 END), 0) AS refunded
+       FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" r
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = r."Order_ID"
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+      GROUP BY 1 ORDER BY refunded DESC`,
+    [from, end]
+  );
+  const total = rows.reduce((n, r) => n + Number(r.refunded), 0);
+  return rows.map((r) => ({
+    reason: r.reason,
+    units: Number(r.units),
+    refunded: Number(r.refunded),
+    share: total > 0 ? Number(r.refunded) / total : 0,
+  }));
+}
+
+export interface ReturnLabelCost {
+  paidBy: string;
+  count: number;
+  cost: number;
+}
+
+/**
+ * What return shipping costs us.
+ *
+ * A real, recurring expense that appears nowhere else: we pay for most return
+ * labels, and nothing in the finances knew about it. Grouped by who Amazon says
+ * is paying, because the split is the interesting part.
+ */
+export async function returnLabelCosts(start: string, end: string): Promise<ReturnLabelCost[]> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  return conn.all<ReturnLabelCost>(
+    `SELECT COALESCE(NULLIF(TRIM(r."Label_to_be_paid_by"), ''), 'Unstated') AS "paidBy",
+            COUNT(*) AS count,
+            COALESCE(SUM(CASE WHEN r."Label_cost" ~ '^[0-9]'
+                         THEN r."Label_cost"::numeric ELSE 0 END), 0) AS cost
+       FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" r
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = r."Order_ID"
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+      GROUP BY 1 ORDER BY cost DESC`,
+    [from, end]
+  );
+}

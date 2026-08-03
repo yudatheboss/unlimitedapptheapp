@@ -8,9 +8,10 @@ import {
 } from "@/lib/metrics";
 import {
   dailyMoney, dailyMoneyAccrual, feeBreakdown, ledgerFor, moneyByModel,
-  moneySummary, moneySummaryAccrual, payouts, settledShare,
-  type Basis, type LineKey,
+  moneySummary, moneySummaryAccrual, payouts, refundsByReason, returnLabelCosts,
+  settledShare, type Basis, type LineKey,
 } from "@/lib/amazon-money";
+import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { BUSINESS_START } from "@/lib/business";
 import { dataHealth } from "@/lib/data-health";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
@@ -105,6 +106,10 @@ export default async function FinancePage({
       : await dailyMoneyAccrual(range.start, range.end)
     : [];
   const feeKinds = open === "fees" ? await feeBreakdown(range.start, range.end, total.gross) : [];
+  // Refunds cost more than Amazon's whole commission, so "how much" is only
+  // half the question. Why is the half that tells you what to fix.
+  const reasons = open === "refunds" ? await refundsByReason(range.start, range.end) : [];
+  const labels = open === "refunds" ? await returnLabelCosts(range.start, range.end) : [];
   const ledger = open ? await ledgerFor(open, range.start, range.end) : [];
 
   const payroll = await payrollInRange(range.start, range.end);
@@ -273,6 +278,94 @@ export default async function FinancePage({
             <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Day by day</div>
             <MoneyChart data={series} color={info.colour} negative={info.negative} />
           </div>
+
+          {open === "refunds" && reasons.length > 0 && (
+            <>
+              <div className="mt-4 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Why the money went back
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50">
+                      <th className={thCls}>Reason</th>
+                      <th className={thCls}>Whose fault</th>
+                      <th className={`${thCls} text-right`}>Returns</th>
+                      <th className={`${thCls} text-right`}>Refunded</th>
+                      <th className={thCls}>What to do</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reasons.map((r) => {
+                      const i = reasonInfo(r.reason);
+                      return (
+                        <tr key={r.reason} className="border-b border-slate-100 last:border-0">
+                          <td className={tdCls}>
+                            <div className="font-medium">{i.label}</div>
+                            <div className="font-mono text-[10px] text-slate-400">{r.reason}</div>
+                          </td>
+                          <td className={`${tdCls} text-xs ${
+                            i.fault === "us" ? "text-red-700 font-semibold"
+                              : i.fault === "buyer" ? "text-sky-700" : "text-slate-500"
+                          }`}>
+                            {FAULT_LABEL[i.fault]}
+                          </td>
+                          <td className={`${tdCls} text-right tabular-nums`}>{r.units}</td>
+                          <td className={`${tdCls} text-right font-bold tabular-nums text-red-600`}>
+                            {money2(-r.refunded)}
+                            <span className="ml-1 text-[11px] font-normal text-slate-400">
+                              {(r.share * 100).toFixed(0)}%
+                            </span>
+                          </td>
+                          <td className={`${tdCls} text-xs`}>
+                            {i.restock ? (
+                              <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-900">
+                                charge a restocking fee
+                              </span>
+                            ) : i.claimable ? (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">
+                                claim it back
+                              </span>
+                            ) : (
+                              <span className="text-slate-500">{i.note}</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {labels.length > 0 && (
+                <div className="mt-4">
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Who paid for the return label
+                  </div>
+                  <div className="flex flex-wrap gap-6 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                    {labels.map((l) => (
+                      <div key={l.paidBy}>
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          {l.paidBy}
+                        </div>
+                        <div className={`mt-0.5 text-lg font-bold tabular-nums ${
+                          l.paidBy === "Seller" ? "text-red-600" : "text-slate-600"
+                        }`}>
+                          {money2(l.paidBy === "Seller" ? -l.cost : l.cost)}
+                        </div>
+                        <div className="text-xs text-slate-400">{l.count} labels</div>
+                      </div>
+                    ))}
+                    <p className="max-w-sm text-xs text-slate-500">
+                      Return postage we pay is a real cost that appears nowhere else in the
+                      accounts. It is shown here rather than folded into the refund, because it
+                      is a separate decision — who pays for a return label is set per listing.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
 
           {/* The models that matter to THIS line, ranked. A single table of
               every model and every column was unreadable and nobody used it —

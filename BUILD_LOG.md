@@ -1560,3 +1560,76 @@ README told you to upload a spreadsheet **with pricing**.
 
 `BUILD_LOG.md` keeps its old entries unchanged. It is a history, and rewriting
 history is the thing this whole session has been removing.
+
+---
+
+## 2026-08-02 — Refunds broken down by reason; the countdown removed
+
+### CR-SWITCHEROO was misread, and it mattered
+
+It was classified as buyer fraud — "they returned something else" — and marked
+claimable against Amazon. **Both wrong**, and the owner caught it by asking a
+question I should have asked myself: how would we even know?
+
+The data settles it. Every `CR-` code is chosen by the *customer*, and all 52 of
+these carry `Return_type: C-Returns`, `In_policy: Y`, `A_to_Z_Claim: N` and the
+same mix of resolutions as an ordinary defective return. The customer is saying
+**we sent the wrong item**.
+
+So it is a picking error, not fraud, and not claimable from anybody: **52 of
+them, $15,740.40 refunded**, spread across models (`DJIMINI3PRORC` 5, `ENV150B`
+4, `ENV120C` 4) rather than concentrated in one bad batch. Reclassified as our
+fault, labelled "We sent the wrong item".
+
+An earlier claim in this log was also overstated: SafeT claims had never been
+filed. Three were, and all three refused — one for
+`SELLER_DID_NOT_REFUND_THE_CUSTOMER_WITHIN_PROCESSING_WINDOW`, which is worth
+knowing before filing more. `claimable` is now scoped to damage and loss only.
+
+### Refunds now say why
+
+Opening **Refunded** breaks the money down by reason, with whose fault it was and
+what to do about it:
+
+    CR-DEFECTIVE            198   $22,463   24%   ours — test before reshipping
+    AMZ-PG-BAD-DESC         114   $16,011   17%   ours — the listing was wrong
+    CR-SWITCHEROO            37   $13,164   14%   ours — picking error
+    CR-UNWANTED_ITEM        108   $12,151   13%   buyer — charge a restocking fee
+    CR-DAMAGED_BY_CARRIER    48    $6,137    7%   claim it back
+    CR-DAMAGED_BY_FC         59    $5,923    6%   claim it back
+
+**Over half the refund money is our own fault** — faulty machines, wrong
+listings, wrong items picked. That is a far more useful sentence than "refunds
+were $92,275", and it was invisible until the reasons were counted.
+
+Also on that panel: **who paid for the return label** — 509 seller-paid labels
+costing **$4,315.27** since May against 158 paid by the customer. A real
+recurring expense that appeared nowhere in the accounts.
+
+### The countdown is gone
+
+It ran from when we first saw the return. Amazon's real clock runs from
+**delivery**, which is one of the four dates the connector nulls — and a customer
+typically ships back 3–7 days after requesting. So a box could read "2 days
+overdue" with five days still on it.
+
+False urgency is worse than none: people stop believing the number, then stop
+believing the ones that are real. And it was solving little — **Amazon refunds
+70.5% of returns itself** (470 of 667) before anybody opens the box, so the
+clock's practical job was only ever ordering the bench.
+
+Replaced with plain **waiting time**, oldest first, which does that job honestly.
+Anything over three weeks is marked, and the corner badge says "sitting weeks"
+rather than "overdue".
+
+Delivery dates were investigated and dropped: Airbyte keeps no raw table (the
+original string is destroyed in transit, and `_airbyte_meta` records only that
+the field was nulled), the XML variant of the returns report is not among the
+available streams, and two carrier integrations for a number that mostly sorts a
+list is not a trade worth making.
+
+### The desk says why, too
+
+The bench now opens with a breakdown of why the waiting boxes came back, coloured
+by fault, with "charge a fee" and "claim it back" marked. A queue of boxes tells
+you nothing; a queue that is 40% "we sent the wrong item" tells you where to go.

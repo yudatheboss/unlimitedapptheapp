@@ -21,30 +21,32 @@ import { reasonInfo, type ReasonInfo } from "./return-reasons";
  */
 
 /**
- * How long the desk has before a return is late.
+ * How long this return has been waiting.
  *
- * Amazon requires a seller to refund within two business days of the return
- * arriving. We do not know when it arrived — that date is one of the four the
- * connector nulls — so the clock runs from when we first saw the return, which
- * the 6-hourly sync puts within hours of Amazon opening it. Erring short is
- * deliberate: a deadline that reads sooner than the real one costs nothing, and
- * one that reads later costs an auto-refund.
+ * **Not a deadline.** There was a countdown here and it was removed, because it
+ * could not be honest. Amazon's refund clock runs from the day the box is
+ * *delivered*, and that date arrives NULL from the connector — so the countdown
+ * ran from when we first saw the return instead, which is 3–7 days earlier. A
+ * box would read "2 days overdue" with five days still on it.
+ *
+ * False urgency is worse than none: people stop believing the number, and then
+ * stop believing the ones that are real. And it was solving little — Amazon
+ * refunds **70%** of returns itself before anybody opens the box, so the clock's
+ * practical job was only ever ordering the bench.
+ *
+ * Age does that job honestly. Oldest first.
  */
-export const REFUND_DAYS = 4;
-
-/** Days left before this one is late. Negative means it already is. */
-export function daysLeft(r: { requested_at: string }, now = new Date()): number {
-  const due = new Date(r.requested_at).getTime() + REFUND_DAYS * 86_400_000;
-  return Math.ceil((due - now.getTime()) / 86_400_000);
+export function daysWaiting(r: { requested_at: string }, now = new Date()): number {
+  return Math.floor((now.getTime() - new Date(r.requested_at).getTime()) / 86_400_000);
 }
 
-/** Plain words for the countdown — a number alone does not say "hurry". */
-export function urgency(days: number): { text: string; tone: string } {
-  if (days < 0) return { text: `${Math.abs(days)}d overdue`, tone: "bg-red-100 text-red-800" };
-  if (days === 0) return { text: "due today", tone: "bg-red-100 text-red-800" };
-  if (days === 1) return { text: "1 day left", tone: "bg-amber-100 text-amber-900" };
-  if (days <= 2) return { text: `${days} days left`, tone: "bg-amber-100 text-amber-900" };
-  return { text: `${days} days left`, tone: "bg-slate-100 text-slate-600" };
+/** Plain words for how long it has sat. Emphasis grows with age, not a deadline. */
+export function waited(days: number): { text: string; tone: string } {
+  if (days <= 0) return { text: "today", tone: "bg-slate-100 text-slate-600" };
+  if (days === 1) return { text: "1 day", tone: "bg-slate-100 text-slate-600" };
+  if (days < 7) return { text: `${days} days`, tone: "bg-slate-100 text-slate-600" };
+  if (days < 21) return { text: `${days} days`, tone: "bg-amber-100 text-amber-900" };
+  return { text: `${days} days`, tone: "bg-red-100 text-red-800" };
 }
 
 export interface DeskReturn {
@@ -139,8 +141,8 @@ export interface DeskCounts {
   toCharge: number;
   /** Money already refunded on boxes still unprocessed — what is at stake. */
   atStake: number;
-  /** Boxes already late, or late today. The number that should make somebody move. */
-  overdue: number;
+  /** Waiting three weeks or more — the ones genuinely going stale. */
+  stale: number;
 }
 
 /**
@@ -168,7 +170,7 @@ export async function deskCounts(): Promise<DeskCounts> {
     atStake: Number(p?.money ?? 0),
     toRefund: rows.length,
     toCharge: rows.filter((r) => reasonInfo(r.reason).restock).length,
-    overdue: open.filter((r) => daysLeft(r) <= 0).length,
+    stale: open.filter((r) => daysWaiting(r) >= 21).length,
   };
 }
 

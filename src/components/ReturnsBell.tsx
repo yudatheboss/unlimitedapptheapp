@@ -14,17 +14,17 @@ import Link from "next/link";
 export function ReturnsBell({
   toProcess,
   toRefund,
-  overdue = 0,
+  stale = 0,
 }: {
   toProcess: number;
   toRefund: number;
-  overdue?: number;
+  stale?: number;
 }) {
   const total = toProcess + toRefund;
   if (total === 0) return null;
-  // Overdue is a different message, not a bigger number: something is already
-  // late and the window does not reopen.
-  const late = overdue > 0;
+  // "Stale" is age, not a deadline. There was a countdown here; it was removed
+  // because Amazon's real clock starts at delivery and that date never arrives.
+  const late = stale > 0;
 
   return (
     <Link
@@ -40,7 +40,7 @@ export function ReturnsBell({
         <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 motion-reduce:animate-none ${late ? "bg-red-400" : "bg-amber-400"}`} />
         <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${late ? "bg-red-400" : "bg-amber-400"}`} />
       </span>
-      {late && <span>{overdue} overdue</span>}
+      {late && <span>{stale} sitting weeks</span>}
       {late && (toRefund > 0 || toProcess > 0) && <span className="opacity-50">·</span>}
       {toRefund > 0 && <span>{toRefund} to refund</span>}
       {toRefund > 0 && toProcess > 0 && <span className="opacity-50">·</span>}

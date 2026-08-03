@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { requireView } from "@/lib/auth";
 import { money2, fmtDate } from "@/lib/format";
-import { advice, daysLeft, deskCounts, findOpen, soldFor, toProcess, toRefund, urgency, OUTCOMES } from "@/lib/returns-desk";
-import { FAULT_LABEL } from "@/lib/return-reasons";
+import { advice, daysWaiting, deskCounts, findOpen, soldFor, toProcess, toRefund, waited, OUTCOMES } from "@/lib/returns-desk";
+import { FAULT_LABEL, reasonInfo } from "@/lib/return-reasons";
 import { stationsOf } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { refreshIfStale } from "@/lib/returns-import";
@@ -74,10 +74,10 @@ export default async function ReturnsDeskPage({
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
-          label={counts.overdue > 0 ? "Overdue" : "On the bench"}
-          value={counts.overdue > 0 ? `${counts.overdue} of ${counts.toProcess}` : String(counts.toProcess)}
-          sub={counts.overdue > 0 ? "past the refund window" : "boxes to open and grade"}
-          tone={counts.overdue > 0 ? "text-red-600" : "text-slate-900"}
+          label="On the bench"
+          value={String(counts.toProcess)}
+          sub={counts.stale > 0 ? `${counts.stale} waiting over 3 weeks` : "boxes to open and grade"}
+          tone={counts.stale > 0 ? "text-red-600" : "text-slate-900"}
         />
         <Tile label="Owed a refund" value={String(counts.toRefund)} sub="you must refund in Seller Central" tone="text-amber-700" />
         <Tile label="Charge a fee" value={String(counts.toCharge)} sub="buyer changed their mind" tone="text-sky-700" />
@@ -118,7 +118,7 @@ export default async function ReturnsDeskPage({
               <Row k="Order" v={working.order_id} mono />
               <Row k="Sold for" v={soldPrice ? money2(soldPrice) : "—"} />
               <Row k="Amazon refunded" v={working.refund_amount ? money2(Number(working.refund_amount)) : "not yet"} />
-              <Row k="Time left" v={urgency(daysLeft(working)).text} />
+              <Row k="Waiting" v={waited(daysWaiting(working)).text} />
             </div>
             <div className="rounded-lg bg-slate-50 p-3 text-sm">
               <div className="font-semibold text-slate-800">{advice(working).label}</div>
@@ -152,6 +152,43 @@ export default async function ReturnsDeskPage({
                 </button>
               </form>
             ))}
+          </div>
+        </Card>
+      )}
+
+      {/* Why the bench looks like it does. A queue of boxes tells you nothing;
+          a queue that is 40% "we sent the wrong item" tells you where to go. */}
+      {bench.length > 0 && (
+        <Card title="Why these came back">
+          <div className="flex flex-wrap gap-2">
+            {[...bench.reduce((m, r) => {
+              const i = reasonInfo(r.reason);
+              const cur = m.get(i.label) ?? { n: 0, fault: i.fault, restock: i.restock, claimable: i.claimable };
+              cur.n += 1;
+              m.set(i.label, cur);
+              return m;
+            }, new Map<string, { n: number; fault: string; restock: boolean; claimable: boolean }>()).entries()]
+              .sort((a, b) => b[1].n - a[1].n)
+              .map(([label, v]) => (
+                <div
+                  key={label}
+                  className={`rounded-lg border px-3 py-2 ${
+                    v.fault === "us" ? "border-red-200 bg-red-50"
+                      : v.fault === "buyer" ? "border-sky-200 bg-sky-50"
+                      : "border-slate-200 bg-slate-50"
+                  }`}
+                >
+                  <div className="text-lg font-bold tabular-nums text-slate-900">{v.n}</div>
+                  <div className="text-xs font-medium text-slate-700">{label}</div>
+                  <div className="text-[10px] text-slate-500">{FAULT_LABEL[v.fault as keyof typeof FAULT_LABEL]}</div>
+                  {v.restock && (
+                    <div className="mt-1 text-[10px] font-bold text-sky-800">charge a fee</div>
+                  )}
+                  {v.claimable && (
+                    <div className="mt-1 text-[10px] font-bold text-amber-800">claim it back</div>
+                  )}
+                </div>
+              ))}
           </div>
         </Card>
       )}
@@ -220,7 +257,7 @@ export default async function ReturnsDeskPage({
             <thead>
               <tr className="border-b border-slate-200">
                 <th className={thCls}>Machine</th>
-                <th className={thCls}>Time left</th>
+                <th className={thCls}>Waiting</th>
                 <th className={thCls}>Why</th>
                 <th className={thCls}>Tracking</th>
                 <th className={`${thCls} text-right`}>Refunded</th>
@@ -238,8 +275,8 @@ export default async function ReturnsDeskPage({
                     <div className="text-[11px] text-slate-400">{fmtDate(r.requested_at)}</div>
                   </td>
                   <td className={tdCls}>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${urgency(daysLeft(r)).tone}`}>
-                      {urgency(daysLeft(r)).text}
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${waited(daysWaiting(r)).tone}`}>
+                      {waited(daysWaiting(r)).text}
                     </span>
                   </td>
                   <td className={`${tdCls} text-sm`}>{advice(r).label}</td>

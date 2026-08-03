@@ -42,7 +42,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
           <div className="flex shrink-0 items-center gap-2">
             {returns && (
-              <ReturnsBell toProcess={returns.toProcess} toRefund={returns.toRefund} overdue={returns.overdue} />
+              <ReturnsBell toProcess={returns.toProcess} toRefund={returns.toRefund} stale={returns.stale} />
             )}
             {ROLE_BADGE[me.role] && (
               <span className={`rounded-md px-2 py-1 text-[11px] font-semibold ${ROLE_BADGE[me.role].cls}`}>
