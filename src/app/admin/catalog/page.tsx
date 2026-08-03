@@ -6,7 +6,7 @@ import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { upsertModelAction } from "./actions";
 import { CatalogUpload } from "./CatalogUpload";
-import ItemPricing from "./ItemPricing";
+import ClientPricing from "./ClientPricing";
 import ScrapRoute from "./ScrapRoute";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +22,9 @@ export default async function CatalogPage({
   const { error, msg } = await searchParams;
   const conn = await db();
   const models = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
+  // Models with no CLIENT price. Not a fault in itself — most machines are only
+  // ever sold on Amazon, which prices itself. It only matters when one is about
+  // to go out on a pallet.
   const missingPrice = models.filter((m) => m.avg_price === 0);
 
   return (
@@ -41,10 +44,11 @@ export default async function CatalogPage({
       {showMoney && missingPrice.length > 0 && (
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
           <span className="font-medium text-slate-700">
-            {missingPrice.length} model{missingPrice.length === 1 ? " has" : "s have"} no price yet.
+            {missingPrice.length} model{missingPrice.length === 1 ? " has" : "s have"} no client
+            price.
           </span>{" "}
-          That is fine — you can take them in and print stickers today. They just count as $0 when
-          sold, so add the prices before you start shipping them:{" "}
+          Only matters if one goes out to a client — Amazon sales carry their own real price from
+          the ledger and need nothing set here:{" "}
           {missingPrice.map((m) => m.item_name).join(", ")}
         </div>
       )}
@@ -70,14 +74,13 @@ export default async function CatalogPage({
               <th className={thCls}>Model number</th>
               <th className={thCls}>UPC</th>
               <th className={thCls}>When scrapped</th>
-              {showMoney && <th className={thCls}>Sale price</th>}
-              {showMoney && <th className={thCls}>Shipping avg</th>}
-              {showMoney && <th className={thCls}>New price</th>}
+              {showMoney && <th className={thCls}>Client price</th>}
+              {showMoney && <th className={thCls}>Client price · new</th>}
             </tr>
           </thead>
           <tbody>
             {models.length === 0 && (
-              <tr><td colSpan={showMoney ? 7 : 4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              <tr><td colSpan={showMoney ? 6 : 4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
             )}
             {models.map((m) => (
               <tr key={m.model_number} className="border-b border-slate-100">
@@ -89,26 +92,17 @@ export default async function CatalogPage({
                 </td>
                 {showMoney && (
                   <td className={tdCls}>
-                    <ItemPricing
+                    <ClientPricing
                       model={m.model_number}
                       itemName={m.item_name}
-                      avgPrice={Number(m.avg_price)}
-                      amazon={m.price_amazon ?? null}
-                      ebay={m.price_ebay ?? null}
-                      single={m.price_single ?? null}
-                      channel={m.price_channel ?? "single"}
-                      shipAvg={m.ship_avg ?? null}
+                      refurb={Number(m.avg_price)}
+                      brandNew={m.price_new ?? null}
                       writable={writable}
                     />
                   </td>
                 )}
                 {showMoney && (
                   <td className={`${tdCls} tabular-nums text-slate-500`}>
-                    {m.ship_avg == null ? "—" : money2(Number(m.ship_avg))}
-                  </td>
-                )}
-                {showMoney && (
-                  <td className={`${tdCls} text-slate-500`}>
                     {m.price_new === null || m.price_new === undefined ? "—" : money2(Number(m.price_new))}
                   </td>
                 )}

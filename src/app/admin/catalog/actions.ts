@@ -55,36 +55,30 @@ async function upsertModel(
 }
 
 /**
- * Set a model's channel prices and which channel is live. The two channels the
- * switch is not on are still saved, so flipping back and forth is lossless. The
- * live price is pushed into the price timeline effective today, which applies it
- * from today forward, backfills every earlier $0 sale of this model, and leaves
- * already-priced sales alone — holding until the next change.
+ * What a client pays for one of these — refurbished, and new in box.
+ *
+ * These are the only prices the catalogue still holds. The per-channel prices,
+ * the channel switch and the average shipping cost were removed on 2026-08-02:
+ * Amazon's ledger supplies the real price, the real commission and the real
+ * refund per order line, and an editable estimate beside a measured figure is
+ * how two numbers start disagreeing.
+ *
+ * The old action did something more dangerous than estimate. It pushed the new
+ * price into the price timeline, which **restamped past sales** — editing a
+ * catalogue price silently rewrote what historical machines had sold for. This
+ * writes two columns and touches nothing else. A client sale still records its
+ * own price at the moment of the move; this is only the figure that form starts
+ * from.
  */
-export async function setItemPricingAction(formData: FormData) {
-  const me = await requireAdmin();
-  const model = normalizeModel(formData.get("model"));
-  const channel = String(formData.get("channel") ?? "single") as Channel;
-  const amazon = priceField(formData.get("price_amazon"));
-  const ebay = priceField(formData.get("price_ebay"));
-  const single = priceField(formData.get("price_single"));
-  const shipAvg = priceField(formData.get("ship_avg"));
+export async function setClientPricesAction(formData: FormData) {
+  await requireAdmin();
+  const model = normalizeModel(formData.get("model_number"));
+  const refurb = priceField(formData.get("avg_price"));
+  const brandNew = priceField(formData.get("price_new"));
 
-  if (!MODEL_NUMBER.test(model) || !CHANNELS.includes(channel)) {
-    redirect("/admin/catalog?error=1");
-  }
-  if ([amazon, ebay, single, shipAvg].some((v) => Number.isNaN(v))) {
+  if (!MODEL_NUMBER.test(model)) redirect("/admin/catalog?error=1");
+  if ([refurb, brandNew].some((v) => Number.isNaN(v))) {
     redirect("/admin/catalog?error=" + encodeURIComponent("Prices must be zero or more."));
-  }
-
-  const active = channel === "amazon" ? amazon : channel === "ebay" ? ebay : single;
-  // Blocked on purpose: switching to a channel with no price would silently set
-  // the model to $0. Make them enter that channel's price first.
-  if (active === null) {
-    redirect(
-      "/admin/catalog?error=" +
-        encodeURIComponent(`Enter ${channel === "single" ? "a price" : "an " + CHANNEL_LABEL[channel] + " price"} before switching to it.`)
-    );
   }
 
   const conn = await db();
@@ -92,28 +86,20 @@ export async function setItemPricingAction(formData: FormData) {
     "SELECT model_number FROM catalog WHERE model_number = ?",
     [model]
   );
-  if (!existing) redirect("/admin/catalog?error=" + encodeURIComponent(`${model} is not in the catalog.`));
+  if (!existing) {
+    redirect("/admin/catalog?error=" + encodeURIComponent(`${model} is not in the catalog.`));
+  }
 
   await conn.run(
-    "UPDATE catalog SET price_amazon = ?, price_ebay = ?, price_single = ?, price_channel = ?, ship_avg = ? WHERE model_number = ?",
-    [amazon, ebay, single, channel, shipAvg, model]
+    "UPDATE catalog SET avg_price = ?, price_new = ? WHERE model_number = ?",
+    [refurb ?? 0, brandNew, model]
   );
-  // active is non-null here (guarded above); the timeline engine does the rest.
-  const { restamped, delta } = await setPriceFrom(model, todayKey(), active as number, me.id);
 
   revalidatePath("/admin/catalog");
-  revalidatePath("/admin/finance");
-  revalidatePath("/admin");
-
-  const moved =
-    delta === 0
-      ? restamped > 0
-        ? ` ${restamped} past sale${restamped === 1 ? "" : "s"} re-priced.`
-        : ""
-      : ` ${restamped} past sale${restamped === 1 ? "" : "s"} re-priced · revenue ${delta > 0 ? "up" : "down"} ${money2(Math.abs(delta))}.`;
+  revalidatePath("/admin/clients");
   redirect(
     "/admin/catalog?msg=" +
-      encodeURIComponent(`${model} is ${money2(active as number)} (${CHANNEL_LABEL[channel]}), today onward.${moved}`)
+      encodeURIComponent(`${model} client price set to ${money2(refurb ?? 0)}.`)
   );
 }
 

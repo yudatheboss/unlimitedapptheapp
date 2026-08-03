@@ -1377,3 +1377,58 @@ in those words.
 
 The daily series reconciles to the summary exactly: $835,023.87 sold,
 −$122,025.85 fees, −$117,176.27 refunds, $15,020.71 credited, across 94 days.
+
+---
+
+## 2026-08-02 — Finance is one page
+
+There were two, and they disagreed. The old Finance page computed money from
+figures a person typed — a per-model sale price that inherited forward day to
+day, a platform-fee percentage, an average shipping cost. The Amazon page showed
+what Amazon actually paid. Two pages meant two answers to the same question, and
+the estimated one was wrong in ways nobody could see.
+
+`/admin/finance` is now the whole thing:
+
+    Amazon's own ledger      sold · fees · refunds · credits · net
+  − our own costs            payroll · expenses
+  = profit
+
+Plus payouts (what actually reached the bank), per-model profitability with
+returns taken off, and the expense form with its optional invoice. Each of the
+five Amazon lines opens to show its meaning, its shape day by day, and the
+ledger entries beneath it. `/admin/finance/amazon` is kept as a redirect so old
+links still work.
+
+### What was retired, and where it went
+
+- `FinanceChart.tsx` and `ItemPricing.tsx` — copied to
+  `~/UnlimitedAppBackups/retired-code/` with a README saying why.
+- `setPlatformFeesAction` — deleted. The fee-percentage editor is gone.
+- `getPlatformFees`, `platformCostsInRange`, `financeDailySeries` in
+  `metrics.ts` — marked `@deprecated` and left in place rather than deleted,
+  since the settings rows they read still exist.
+- Database columns — **none dropped.** `price_amazon`, `price_ebay`,
+  `price_single`, `price_channel`, `ship_avg` and the two `fee_pct_*` settings
+  simply stop being read or written.
+
+### The catalogue's prices, and the dangerous one
+
+`avg_price` and `price_new` survive, relabelled as **client prices** — what a
+client pays for a machine going out by the pallet. That is negotiated, per
+shipment, and no API will ever supply it.
+
+The channel prices, the channel switch and the average shipping cost are gone.
+But the reason to remove the old editor was stronger than "it is an estimate":
+`setItemPricingAction` pushed each new price into the `catalog_prices` timeline,
+which **restamped past sales**. Editing a catalogue price silently rewrote what
+historical machines had sold for. `setClientPricesAction` writes two columns and
+touches nothing else.
+
+### One consequence worth stating
+
+Removing the fee percentage and the shipping average makes profit *look better*,
+because two cost lines vanished with nothing yet replacing the shipping one.
+Amazon's real commission replaces the fee estimate exactly. Shipping does not —
+FedEx labels are bought directly and Amazon has no record of them, so shipping is
+now **absent rather than wrong**, and the Profit card says so in those words.

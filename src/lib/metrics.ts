@@ -1117,6 +1117,18 @@ export interface PlatformFees {
 const FEE_KEYS = { amazonPct: "fee_pct_amazon", ebayPct: "fee_pct_ebay" } as const;
 
 /** The platform fee percentages, as set in Finance. Missing = 0%. */
+/**
+ * @deprecated Estimate machinery, retired 2026-08-02.
+ *
+ * These three functions computed revenue, fees and shipping from numbers a
+ * person typed: a per-model sale price, a platform-fee percentage, and an
+ * average shipping cost. Amazon's ledger now supplies the real principal,
+ * commission and refund per order line, so nothing reads them.
+ *
+ * Left in place rather than deleted because `setPlatformFees` still writes the
+ * settings rows and the columns still hold historical values. See
+ * ~/UnlimitedAppBackups/retired-code/README.md.
+ */
 export async function getPlatformFees(): Promise<PlatformFees> {
   const conn = await db();
   const rows = await conn.all<{ key: string; value: string }>(

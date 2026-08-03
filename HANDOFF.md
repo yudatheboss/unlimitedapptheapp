@@ -204,44 +204,116 @@ double-flashes to recalibrate to the gaps.
 
 ## 6. Current state (production)
 
-Snapshot (grows daily — check the DB for live figures):
+Snapshot, 2 Aug 2026 (grows daily — check the DB for live figures):
 
-    catalog       117 products (channel prices Amazon/eBay/Single; per-day timeline)
-                                87 machines we refurbish + 30 added 2026-08-02:
-                                21 machines we sell but never had (ECP3630 is our
-                                highest-volume machine, 661 orders) and 9
-                                accessories/goods held for the warehouse merge.
-                                18 carry a scrap route: 12 Magnifica -> Sell broken,
-                                6 Specialista/Maestro -> Warranty
-    platform_map   60 listings  Amazon ASIN -> our model. 84% of orders and 84%
-                                of returns. Many ASINs per model is by design:
-                                Amazon mints a SKU per condition (ULN=Mint,
-                                UVG=Very Good) and keeps duplicate listings.
-                                eBay joins as platform='ebay', no schema change.
-    unit_order_link 82 live   which Amazon order each machine was sold against.
-                     12 superseded (kept -- corrections never destroy the guess).
-                     'inferred' = matched on model+grade within 21 days;
-                     'confirmed' = a return named the real order.
-                     units is NEVER written to by this.
-    amazon schema  Airbyte      14,421 orders (from Aug 2024), 14,450 order lines,
-                                1,562 returns. Read-only; nothing writes to it.
-                                Syncs every 6 hours. The financial ledger LAGS
-                                orders (posts at settlement) -- a sale from today
-                                legitimately shows no net yet.
-                                Settlement report syncs 0 rows -- unresolved.
-    employees       8           admin "Yehuda67" · manager "Jason" · workers
-                                cleaners: brenda, Iris, Magaly(+fulfiller)
-                                testers:  Domingo, jancinto
-    buyers          1
-    trash reasons   5  (2 active for the technician: Broken beyond repair,
-                           For parts; "Extremely dirty" is cleaner-only)
-    units         ~900
-    scans         ~500
-    print runs     ~39
-    sources        ~35 batches  (now stamped with creator + optional shipment)
+    catalog        265 products  every one a manufacturer's own code, or a
+                                 house code prefixed UA- where the product has
+                                 none (snacks, blankets, a tumbler)
+    platform_map   252 listings  Amazon ASIN -> our model. 99.3% of order lines
+                                 and 99.1% of returns resolve. eBay joins as
+                                 platform='ebay', no schema change needed.
+    units          1642          all track='main'. Returns are ordinary stock
+                                 carrying returned_at, NOT a separate track.
+    scans          995
+    unit_order_link 82 live      which Amazon order a machine sold against,
+                                 12 superseded and kept
+    return_requests 661          all from 1 May 2026 on; $92,275 of refunds
+    employees      8             6 carry a wage
+    expenses       0             mechanism live, nothing recorded yet
+    invoice_files  0             private Supabase bucket, signed URLs only
 
-No demo/test data in production; everything built with was deleted after. Wages
-are still $0 — set them in Team when ready (they apply retroactively).
+    amazon schema (Airbyte, read-only, syncs every 6h)
+      Orders            14,461      from Aug 2024
+      OrderItems        14,490
+      ListFinancialEvents  244      ~12.5k shipment events inside
+      ListFinancialEventGroups 158  the payouts
+      returns report     1,567
+      merchant listings    466
+      settlement report      0      <- still empty, unresolved
+
+### THE DATE THAT GOVERNS EVERYTHING
+
+**The business was bought on 1 May 2026.** `src/lib/business.ts` holds
+`BUSINESS_START`. The Amazon account carries two years, but everything before
+that date — 7,036 orders, $1.16M of sales, 876 returns — belongs to the previous
+owner. Every derived figure starts at the acquisition. Airbyte keeps syncing the
+full history and that is correct; the raw `amazon` schema is Amazon's record, not
+ours.
+
+This also explains a trap: volume jumping from ~305 units a month to ~2,232 in
+May was **the acquisition**, not growth.
+
+### Money, as of 1 May → 2 Aug
+
+    sold        6,697 units   $835,024
+    Amazon fees              −$122,026     14.57% effective, 99.7% commission
+    refunds       711         −$117,176     14% of sales — costs more than fees
+    credited back              +$15,021
+    net                        $610,843
+    paid to bank               $531,941     91 transfers, daily
+
+### What is live, and what lags
+
+    money pages       live. force-dynamic, no cache, no mirror table. They
+                      query the amazon schema directly on every load.
+    returns queue     refreshes itself when opened if the last pull is over
+                      30 min old; daily cron is the floor.
+    Amazon settlement ~12 days median. Unavoidable, and Amazon's own pace.
+
+**Finance dates are when Amazon POSTED the money, not when the sale happened.**
+A day's figure is final the moment it appears — it does not fill in later.
+Today's sales surface on a row about a fortnight from now. This is stated on the
+page because it is invisible otherwise and silently changes what every number
+means.
+
+## 6b. Traps that have already bitten, in this codebase
+
+Each of these was a real bug, found and fixed. They are listed because the next
+person will otherwise find them again.
+
+**`day` is not a usable bare column alias in Postgres.** `SELECT x::date day`
+throws a syntax error. Use `AS d` or quote it. Cost three separate debugging
+rounds.
+
+**Backticks inside a SQL template literal terminate the string.** A comment
+mentioning `` `invoices` `` inside `db.ts` broke the build twice, months apart.
+
+**Joining two aggregates on a shared key fans out.** Sales joined to refunds on
+SKU produced a cartesian product and reported **$23.6M of gross against a true
+$835k** — 28× inflated, on a page that looked entirely plausible. Total each side
+*before* they meet, and always reconcile a breakdown against a total computed a
+different way.
+
+**Amazon records sales tax twice** — as a `Tax` charge and again as a negative
+`MarketplaceFacilitatorTax` withholding, because Amazon collects and remits it.
+Counting the charge without the withholding inflates every machine by its own
+sales tax (~$18 on a $299 sale, $138k across the ledger).
+
+**`units.track` is effectively always `'main'`.** The Inventory page defaults to
+it. Setting `track='returns'` on a recovered machine makes it *invisible in
+stock* — the one place it most needs to appear. Returns are identified by
+`returned_at`, not by track.
+
+**Airbyte nulls four date columns on the returns report** —
+`DESTINATION_SERIALIZATION_ERROR`, because Amazon sends `DD-MMM-YYYY` and the
+fields were declared as timestamps. Airbyte Cloud offers no type override for a
+pre-built connector. The refund clock therefore runs from first-seen. The real
+fix is UPS tracking: 1,511 of 1,567 returns ship UPS and we hold every number.
+
+**A hardcoded date in derived logic is a slow-acting bug.** The returns import
+briefly carried a fixed `2026-05-01` cutoff for what to queue; a year later that
+would have meant "everything". Rules that age must be expressed as rules, not
+dates.
+
+**Anything reading the `amazon` schema breaks the SQLite sandbox.** That schema
+is Airbyte's and exists only on production Postgres. A page that queries it
+inline cannot open on a fresh install — fetch separately and tolerate failure.
+
+**Never write an invented model code.** Nine were added and removed the same day.
+A made-up identifier cannot be verified, will not match what the next person
+invents, and looks exactly as authoritative as a real one. Where a product
+genuinely has no manufacturer code, use the `UA-` prefix so it can never be
+mistaken for one.
 
 ---
 

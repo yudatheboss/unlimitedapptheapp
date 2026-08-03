@@ -77,6 +77,23 @@ upc             text                                  -- reference only; nothing
 scrap_route     text                                  -- where a scrapped one goes: null/'trash' | 'salvage' | 'warranty'
 is_demo         integer NOT NULL DEFAULT 0
 ```
+**The price columns are mostly retired.** `avg_price` and `price_new` are still
+live, and are now specifically **client prices** — what we charge for a machine
+going out to a client by the pallet. That is a figure we negotiate and no API
+will ever supply.
+
+`price_amazon`, `price_ebay`, `price_single`, `price_channel` and `ship_avg` were
+retired on 2026-08-02 and are no longer read or written by anything. Amazon's
+ledger supplies the real price, the real commission and the real refund per order
+line, and an editable estimate sitting beside a measured figure is how two
+numbers start disagreeing. The columns remain (data is added, never destroyed);
+see `~/UnlimitedAppBackups/retired-code/README.md`.
+
+The action behind the old editor did something worse than estimate: it pushed
+each new price into the `catalog_prices` timeline, which **restamped past
+sales** — editing a catalogue price silently rewrote what historical machines had
+sold for. Its replacement writes two columns and touches nothing else.
+
 `scrap_route` is what makes a model "advanced": it is set on every Magnifica
 (`salvage`) and every La Specialista / Maestro (`warranty`). It drives the
 disposition routing **and** the two cleaner guardrails in §6. Editable per model

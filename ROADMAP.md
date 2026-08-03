@@ -22,6 +22,46 @@ read `HANDOFF.md` for the system as it exists, and this for where it's going.
 
 ---
 
+## Open work, as of 2 Aug 2026
+
+Tracked in the session task list; restated here because that list does not
+survive the conversation.
+
+1. **Accrual / cash slider on Finance.** Today the page is cash-basis — dates are
+   when Amazon posted. Accrual (sale date) answers "how is the business
+   performing" and is what GAAP requires for a P&L. Both are legitimate and real
+   companies keep both. Accrual can use `OrderItems.ItemPrice` by
+   `Orders.PurchaseDate`, which is complete with no settlement lag, but fees only
+   exist after settlement so they must be marked "settled so far".
+
+2. **Admin station options.** The owner wants to tick stations on himself to see
+   each station's screens. `ScannerClient` already holds an `adminStation`
+   variable but renders no picker. Safe: `scan/page.tsx` sets
+   `verifyOnly = role === "admin" || no stations`, so an admin holding stations
+   still cannot move a machine — the safety property is on role, not stations.
+
+3. **Standardise restocking fees per reason.** `return-reasons.ts` already
+   classifies fault and flags which reasons qualify (21% of returns, ~$11k/yr
+   never charged). Needs an amount per reason. Amazon gives sellers no API to
+   charge it, so it stays advice the desk acts on in Seller Central.
+
+4. **UPS delivery dates.** Would let the refund countdown start from real
+   delivery instead of first-seen. See the connector defect in HANDOFF §6b.
+
+5. **eBay.** 38 of the original 87 models sell there, not on Amazon; 94 of 176
+   fulfilments correctly show no money. Joins through the same `platform_map`.
+
+6. **FedEx export → real shipping per machine.** The last estimate. Amazon's own
+   `PostageBilling` covers only the ~45% labelled through them ($79,252).
+
+7. **The 24% "unmapped".** 2,033 units and $182k of gross sold under SKUs absent
+   from the listings report. Money counted; only the model name missing.
+
+8. **Settlement report syncs 0 rows.** Unresolved, and no longer blocking —
+   `ListFinancialEvents` turned out to carry everything needed.
+
+---
+
 ## P0.5 — Amazon is mapped, but not yet joined  `IN PROGRESS`
 
 **Done (2026-08-02).** `platform_map` translates Amazon's ASINs into our model
