@@ -2316,3 +2316,46 @@ Four things now change at once:
 information without the movement.
 
 The footer line grew from a whisper to `Logging Existing stock` at full size.
+
+---
+
+## 3 Aug 2026 — the camera would not focus
+
+*"Workers are saying they've been spending more time trying to scan an item than
+cleaning… their cameras don't focus. Usually the issue is on Android."*
+
+The cause was one line. The scanner called
+`decodeFromVideoDevice(undefined, video, cb)` — **no constraints at all**, so the
+phone chose for itself. On Android that routinely means 640x480 with **fixed
+focus**: a sticker at arm's length never comes in, and no amount of waiting helps.
+
+**Asked for properly now.** High resolution so a small sticker survives being
+sampled, and continuous autofocus in the `advanced` block — where phones ignore
+keys they do not recognise rather than failing, which is why the same request is
+safe on both platforms.
+
+**Tap anywhere to focus.** Continuous autofocus hunts the middle of the frame,
+and a sticker on the corner of a machine often is not there. Android gets a real
+point of interest; iPhone gets the mode bounced, which is enough to shake it off
+a wrong lock. The whole picture is the tap target — someone holding a machine in
+one hand should not have to hit a small control — and a ring lands where they
+tapped so a tap that did nothing looks different from a tap that missed.
+
+**A torch**, shown only where the phone reports one. A warehouse is not a photo
+studio and half these failures are a dark sticker, not a soft one.
+
+**A guide box** in the centre, because autofocus hunts the middle and saying
+where the middle is saves the hunting.
+
+### The iPhone half
+
+Asking for "the back camera" on a recent iPhone can hand you the **ultra-wide**,
+which physically cannot focus on something held at arm's length — it is built for
+landscapes, and a sticker inside its minimum focus distance stays soft however
+long you wait. iOS labels its lenses, so the plain back camera is now asked for
+by name and anything ultra-wide, telephoto or depth is skipped.
+
+Labels are only readable once camera permission has been granted, so the first
+ever scan falls back to a plain `facingMode` request and every scan after that
+gets the right lens. `autoPlay` was also added alongside `playsInline`, which iOS
+wants before it will start a stream without a tap.

@@ -82,6 +82,10 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
+  const [torch, setTorch] = useState(false);
+  const [torchable, setTorchable] = useState(false);
+  const [tapped, setTapped] = useState<{ x: number; y: number; at: number } | null>(null);
+  const trackRef = useRef<MediaStreamTrack | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
@@ -333,13 +337,76 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
     submitSerialRef.current = submitSerial;
   }, [submitSerial]);
 
+  /* The camera, asked for properly.
+     It used to call `decodeFromVideoDevice(undefined, …)`, which hands zxing no
+     constraints at all — so the phone picked for itself, and on Android that
+     routinely meant 640x480 with **fixed focus**. A QR sticker at arm's length
+     never came into focus, and workers reported spending longer scanning a
+     machine than cleaning it.
+     Three things are asked for now, each degrading on its own if the phone will
+     not do it: the rear camera, a high resolution so a small sticker survives
+     being sampled, and continuous autofocus. `advanced` is where focus lives —
+     phones ignore keys they do not know rather than failing, which is why the
+     same block is safe on iPhone, where focus is automatic anyway. */
+  const applyFocus = useCallback(async (track: MediaStreamTrack) => {
+    try {
+      const caps = track.getCapabilities?.() as Record<string, unknown> | undefined;
+      const advanced: Record<string, unknown>[] = [];
+      const modes = caps?.focusMode as string[] | undefined;
+      if (Array.isArray(modes) && modes.includes("continuous")) {
+        advanced.push({ focusMode: "continuous" });
+      }
+      if (advanced.length) {
+        await track.applyConstraints({ advanced } as unknown as MediaTrackConstraints);
+      }
+      setTorchable(Boolean(caps && "torch" in caps));
+    } catch {
+      // The phone refused a hint. It still scans; it just focuses its own way.
+    }
+  }, []);
+
+  /* Which lens, on a phone that has several.
+     This is the iPhone fix. Asking for "the back camera" on a recent iPhone can
+     hand you the **ultra-wide**, which physically cannot focus on something held
+     at arm's length — it is built for landscapes, and a QR sticker inside its
+     minimum focus distance stays soft no matter how long you wait. iOS labels
+     its lenses ("Back Camera", "Back Ultra Wide Camera", "Back Dual Wide
+     Camera"), so the plain back camera can be asked for by name.
+     Labels are only readable after permission has been granted, so this returns
+     nothing the very first time and the plain `facingMode` request is used —
+     which is correct, and it improves on the second scan onward. */
+  const pickRearLens = useCallback(async (): Promise<string | null> => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === "videoinput" && d.label);
+      if (!cams.length) return null;
+      const rear = cams.filter((d) => /back|rear|environment/i.test(d.label));
+      const pool = rear.length ? rear : cams;
+      // Anything ultra-wide or telephoto is wrong for a sticker held close.
+      const plain = pool.find((d) => !/ultra|wide|tele|depth|truedepth/i.test(d.label));
+      return (plain ?? pool[0]).deviceId;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const startCamera = useCallback(async () => {
     setCameraError(null);
     try {
       const { BrowserQRCodeReader } = await import("@zxing/browser");
       const reader = new BrowserQRCodeReader();
-      const controls = await reader.decodeFromVideoDevice(
-        undefined,
+      const lens = await pickRearLens();
+      const controls = await reader.decodeFromConstraints(
+        {
+          video: {
+            ...(lens ? { deviceId: { exact: lens } } : { facingMode: { ideal: "environment" } }),
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            /* iOS honours neither of these and ignores them quietly; Android
+               uses both. Kept in one block so there is one thing to read. */
+            advanced: [{ focusMode: "continuous" }],
+          } as unknown as MediaTrackConstraints,
+        },
         videoRef.current!,
         (res) => {
           if (res) submitSerialRef.current(res.getText());
@@ -347,11 +414,56 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       );
       controlsRef.current = controls;
       setCameraOn(true);
+      const track = (videoRef.current?.srcObject as MediaStream | null)?.getVideoTracks?.()[0];
+      if (track) {
+        trackRef.current = track;
+        await applyFocus(track);
+      }
     } catch {
       setCameraError(dict.camera_error);
       setCameraOn(false);
     }
-  }, [dict]);
+  }, [dict, applyFocus, pickRearLens]);
+
+  /* Tap the picture to focus there.
+     Continuous autofocus hunts for whatever is in the middle of the frame, and
+     a sticker on the corner of a machine often is not. Android exposes a point
+     of interest; iPhone does not, so there the tap still forces a refocus by
+     bouncing the mode, which is enough to shake it off a wrong lock. */
+  const focusAt = useCallback(async (e: React.MouseEvent<HTMLDivElement>) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - box.top) / box.height));
+    setTapped({ x: e.clientX - box.left, y: e.clientY - box.top, at: Date.now() });
+    try {
+      await track.applyConstraints({
+        advanced: [{ pointsOfInterest: [{ x, y }], focusMode: "continuous" }],
+      } as unknown as MediaTrackConstraints);
+    } catch {
+      try {
+        await track.applyConstraints({ advanced: [{ focusMode: "manual" }] } as unknown as MediaTrackConstraints);
+        await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] } as unknown as MediaTrackConstraints);
+      } catch {
+        // nothing to do — the phone focuses how it likes
+      }
+    }
+  }, []);
+
+  /* A torch, because a warehouse is not a photo studio. Half the failures are
+     a dark sticker, not a soft one. */
+  const toggleTorch = useCallback(async () => {
+    const track = trackRef.current;
+    if (!track) return;
+    const next = !torch;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] } as unknown as MediaTrackConstraints);
+      setTorch(next);
+    } catch {
+      setTorchable(false);
+    }
+  }, [torch]);
 
   const stopCamera = useCallback(() => {
     controlsRef.current?.stop();
@@ -522,8 +634,51 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       )}
 
       {/* Camera */}
-      <div className="relative overflow-hidden rounded-2xl bg-black aspect-[4/3]">
-        <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />
+      {/* The whole picture is the focus target — a worker holding a machine in
+          one hand should not have to hit a small control. */}
+      <div
+        className="relative overflow-hidden rounded-2xl bg-black aspect-[4/3]"
+        onClick={cameraOn ? focusAt : undefined}
+      >
+        <video ref={videoRef} className="h-full w-full object-cover" muted autoPlay playsInline />
+
+        {cameraOn && (
+          <>
+            {/* Where to hold the sticker. Autofocus hunts the middle of the
+                frame, so saying where the middle is saves the hunting. */}
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div className="h-40 w-40 rounded-2xl border-2 border-white/70 shadow-[0_0_0_9999px_rgba(0,0,0,0.25)]" />
+            </div>
+            <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] font-medium text-white/80">
+              Tap anywhere to focus
+            </p>
+            {/* The ring lands where they tapped, so a tap that did nothing is
+                distinguishable from a tap that missed. */}
+            {tapped && Date.now() - tapped.at < 1200 && (
+              <span
+                key={tapped.at}
+                aria-hidden="true"
+                className="pointer-events-none absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber-300 animate-[fadeIn_180ms_ease-out]"
+                style={{ left: tapped.x, top: tapped.y }}
+              />
+            )}
+            {torchable && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleTorch();
+                }}
+                aria-pressed={torch}
+                className={`absolute right-3 top-3 rounded-full px-3 py-2 text-lg shadow-lg ${
+                  torch ? "bg-amber-400 text-slate-900" : "bg-black/60 text-white"
+                }`}
+              >
+                {torch ? "🔦" : "💡"}
+              </button>
+            )}
+          </>
+        )}
         {!cameraOn && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
             <p className="text-sm text-slate-400">{dict.point_camera}</p>
