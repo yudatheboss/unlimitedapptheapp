@@ -1,12 +1,10 @@
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
-import { money2 } from "@/lib/format";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { upsertModelAction } from "./actions";
 import { CatalogUpload } from "./CatalogUpload";
-import ClientPricing from "./ClientPricing";
 import ScrapRoute from "./ScrapRoute";
 
 export const dynamic = "force-dynamic";
@@ -74,13 +72,11 @@ export default async function CatalogPage({
               <th className={thCls}>Model number</th>
               <th className={thCls}>UPC</th>
               <th className={thCls}>When scrapped</th>
-              {showMoney && <th className={thCls}>Client price</th>}
-              {showMoney && <th className={thCls}>Client price · new</th>}
             </tr>
           </thead>
           <tbody>
             {models.length === 0 && (
-              <tr><td colSpan={showMoney ? 6 : 4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              <tr><td colSpan={4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
             )}
             {models.map((m) => (
               <tr key={m.model_number} className="border-b border-slate-100">
@@ -90,22 +86,6 @@ export default async function CatalogPage({
                 <td className={tdCls}>
                   <ScrapRoute model={m.model_number} route={m.scrap_route ?? null} writable={writable} />
                 </td>
-                {showMoney && (
-                  <td className={tdCls}>
-                    <ClientPricing
-                      model={m.model_number}
-                      itemName={m.item_name}
-                      refurb={Number(m.avg_price)}
-                      brandNew={m.price_new ?? null}
-                      writable={writable}
-                    />
-                  </td>
-                )}
-                {showMoney && (
-                  <td className={`${tdCls} tabular-nums text-slate-500`}>
-                    {m.price_new === null || m.price_new === undefined ? "—" : money2(Number(m.price_new))}
-                  </td>
-                )}
               </tr>
             ))}
           </tbody>
@@ -120,8 +100,6 @@ export default async function CatalogPage({
         <form action={upsertModelAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
           <input name="model" placeholder="Model number (e.g. SMB5000A)" required className={inputCls} />
           <input name="name" placeholder='Item name (e.g. "Specialista")' required className={inputCls} />
-          <input name="price" type="number" step="0.01" placeholder="Refurbished price $" className={inputCls} />
-          <input name="price_new" type="number" step="0.01" placeholder="New price $ (optional)" className={inputCls} />
           <input name="upc" placeholder="UPC (optional)" className={inputCls} />
           <div>
             <button className={btnCls}>Save model</button>

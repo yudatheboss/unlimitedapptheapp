@@ -2198,3 +2198,27 @@ condition selection the same way because it's perfect"* — and QR generation.
 `qty_<model>`, `rma_<model>`), so a visual rebuild changed no server action and
 no data. `ReturnsMode`, `ShipmentPicker` and `ModelQuantityGrid` are backed up to
 `~/UnlimitedAppBackups/retired-code/` and removed.
+
+---
+
+## 3 Aug 2026 — client pricing off the catalog page
+
+*"Remove the whole client price bullshit… we set the client price in the client's
+tab on each individual product, so it makes no sense to have over there."*
+
+He is right, and the code already agreed with him. `/admin/clients` takes a price
+**per line on the move** (`price__<model>`); the catalog's "Client price" and
+"Client price · new" were only prefilled suggestions. The real price has always
+been the one typed when the machines actually go out.
+
+Removed: the two columns, the `ClientPricing` editor, and the two price inputs on
+the add-a-model form. Backed up to `~/UnlimitedAppBackups/retired-code/`.
+
+**No data was touched.** `catalog.avg_price` and `catalog.price_new` still hold
+every value — 44 models with a price, 6 with a new price, all 266 models intact.
+Only the screens that edited and displayed them are gone, and the clients page
+still reads them as a starting suggestion.
+
+Same lesson as #7: an estimate sitting beside a real figure is how two numbers
+start disagreeing. The estimates were already retired from Finance; this closes
+the last place one could still be typed.
