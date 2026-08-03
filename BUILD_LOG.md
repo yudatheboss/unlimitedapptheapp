@@ -2359,3 +2359,34 @@ Labels are only readable once camera permission has been granted, so the first
 ever scan falls back to a plain `facingMode` request and every scan after that
 gets the right lens. `autoPlay` was also added alongside `playsInline`, which iOS
 wants before it will start a stream without a tap.
+
+---
+
+## 3 Aug 2026 — Android still would not focus: the lens filter was backwards
+
+*"It's still not working on the Android… it just seems out of focus when you get
+close to it. So I guess the camera switching is not working."*
+
+He was right about the camera switching, and the bug was mine from an hour
+earlier. The filter that was meant to skip the ultra-wide read:
+
+```
+/ultra|wide|tele|depth|truedepth/i
+```
+
+**On Android the main camera is usually labelled "wide"** — as opposed to "ultra
+wide". So that pattern threw away the one lens that focuses close, then fell
+through to whatever was first in the list, which is frequently the ultra-wide.
+It was selecting exactly the wrong camera, with confidence. Now only
+`ultra wide`, `telephoto`, `depth`, `monochrome` and `infrared` are skipped.
+
+**Zoom is the real cure and was missing.** Every lens has a minimum focus
+distance; getting nearer than it *guarantees* blur, which is precisely the
+"blurry when you get close" being reported. A zoom slider lets the code fill the
+frame from further back — inside the lens's happy range instead of under its
+nose. Shown only where the phone reports the capability.
+
+**And a lens switcher, because automatic selection reads labels and labels are
+inconsistent between makers.** Rather than keep guessing better, the worker can
+cycle to the next rear camera with one button, and the choice is remembered on
+that phone. A control beats a guess.

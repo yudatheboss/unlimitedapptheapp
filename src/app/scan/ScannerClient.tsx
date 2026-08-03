@@ -86,6 +86,15 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
   const [torchable, setTorchable] = useState(false);
   const [tapped, setTapped] = useState<{ x: number; y: number; at: number } | null>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
+  const startCameraRef = useRef<(() => void) | null>(null);
+  /* Every rear lens the phone offers, and which one is in use. Automatic
+     selection reads labels, and labels are inconsistent enough between makers
+     that it will sometimes pick wrong — so the worker can cycle to the next one
+     and the choice is remembered on that phone. A control beats a guess. */
+  const [lenses, setLenses] = useState<MediaDeviceInfo[]>([]);
+  const [lensIndex, setLensIndex] = useState(0);
+  const [zoomable, setZoomable] = useState<{ min: number; max: number } | null>(null);
+  const [zoom, setZoom] = useState(1);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
@@ -360,6 +369,16 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
         await track.applyConstraints({ advanced } as unknown as MediaTrackConstraints);
       }
       setTorchable(Boolean(caps && "torch" in caps));
+      /* Zoom is the practical cure for "it will not focus close". Every camera
+         has a minimum focus distance; getting nearer than it guarantees a blur.
+         Zooming lets the code fill the frame from further back, which is inside
+         the lens's happy range instead of under its nose. */
+      const z = caps?.zoom as { min?: number; max?: number } | undefined;
+      if (z && typeof z.max === "number" && typeof z.min === "number" && z.max > z.min) {
+        setZoomable({ min: z.min, max: z.max });
+      } else {
+        setZoomable(null);
+      }
     } catch {
       // The phone refused a hint. It still scans; it just focuses its own way.
     }
@@ -377,13 +396,28 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
      which is correct, and it improves on the second scan onward. */
   const pickRearLens = useCallback(async (): Promise<string | null> => {
     try {
+      const saved = typeof localStorage !== "undefined" ? localStorage.getItem("scanLens") : null;
       const devices = await navigator.mediaDevices.enumerateDevices();
+      const rearAll = devices.filter(
+        (d) => d.kind === "videoinput" && (!d.label || /back|rear|environment/i.test(d.label))
+      );
+      setLenses(rearAll);
+      if (saved && rearAll.some((d) => d.deviceId === saved)) {
+        setLensIndex(rearAll.findIndex((d) => d.deviceId === saved));
+        return saved;
+      }
       const cams = devices.filter((d) => d.kind === "videoinput" && d.label);
       if (!cams.length) return null;
       const rear = cams.filter((d) => /back|rear|environment/i.test(d.label));
       const pool = rear.length ? rear : cams;
-      // Anything ultra-wide or telephoto is wrong for a sticker held close.
-      const plain = pool.find((d) => !/ultra|wide|tele|depth|truedepth/i.test(d.label));
+      /* Exclude **ultra**-wide, telephoto and depth — never plain "wide".
+         The first version excluded anything matching /wide/, which on Android is
+         usually the *main* camera ("Back Wide Camera"): it threw away the one
+         lens that focuses close and fell through to whatever was first in the
+         list, often the ultra-wide. That is the opposite of the intent and is
+         why Android stayed soft. */
+      const bad = /ultra[\s-]?wide|telephoto|tele\b|depth|monochrome|infrared/i;
+      const plain = pool.find((d) => !bad.test(d.label));
       return (plain ?? pool[0]).deviceId;
     } catch {
       return null;
@@ -424,6 +458,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       setCameraOn(false);
     }
   }, [dict, applyFocus, pickRearLens]);
+  startCameraRef.current = startCamera;
 
   /* Tap the picture to focus there.
      Continuous autofocus hunts for whatever is in the middle of the frame, and
@@ -450,6 +485,33 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       }
     }
   }, []);
+
+  const applyZoom = useCallback(async (v: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    setZoom(v);
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: v }] } as unknown as MediaTrackConstraints);
+    } catch {
+      setZoomable(null);
+    }
+  }, []);
+
+  /** Move to the next rear lens and remember it on this phone. */
+  const nextLens = useCallback(async () => {
+    if (lenses.length < 2) return;
+    const i = (lensIndex + 1) % lenses.length;
+    setLensIndex(i);
+    try {
+      localStorage.setItem("scanLens", lenses[i].deviceId);
+    } catch {
+      // private mode — the choice just will not survive a reload
+    }
+    controlsRef.current?.stop();
+    controlsRef.current = null;
+    setCameraOn(false);
+    setTimeout(() => startCameraRef.current?.(), 60);
+  }, [lenses, lensIndex]);
 
   /* A torch, because a warehouse is not a photo studio. Half the failures are
      a dark sticker, not a soft one. */
@@ -649,8 +711,9 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="h-40 w-40 rounded-2xl border-2 border-white/70 shadow-[0_0_0_9999px_rgba(0,0,0,0.25)]" />
             </div>
-            <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] font-medium text-white/80">
-              Tap anywhere to focus
+            <p className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-[11px] font-medium text-white/80">
+              Tap to focus{lenses.length > 1 ? " · 🔄 tries another camera" : ""}
+              {zoomable ? " · zoom out and back if it stays blurry" : ""}
             </p>
             {/* The ring lands where they tapped, so a tap that did nothing is
                 distinguishable from a tap that missed. */}
@@ -662,20 +725,54 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 style={{ left: tapped.x, top: tapped.y }}
               />
             )}
-            {torchable && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleTorch();
-                }}
-                aria-pressed={torch}
-                className={`absolute right-3 top-3 rounded-full px-3 py-2 text-lg shadow-lg ${
-                  torch ? "bg-amber-400 text-slate-900" : "bg-black/60 text-white"
-                }`}
+            <div className="absolute right-3 top-3 flex flex-col gap-2">
+              {torchable && (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); toggleTorch(); }}
+                  aria-pressed={torch}
+                  className={`rounded-full px-3 py-2 text-lg shadow-lg ${
+                    torch ? "bg-amber-400 text-slate-900" : "bg-black/60 text-white"
+                  }`}
+                >
+                  {torch ? "🔦" : "💡"}
+                </button>
+              )}
+              {/* Automatic lens choice reads labels, and labels differ enough
+                  between makers that it will sometimes pick wrong. Rather than
+                  guess better, let them cycle — and remember the answer. */}
+              {lenses.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); nextLens(); }}
+                  className="rounded-full bg-black/60 px-3 py-2 text-lg text-white shadow-lg"
+                  title="Try the next camera"
+                >
+                  🔄
+                </button>
+              )}
+            </div>
+
+            {/* Zoom, where the phone offers it. This is the real cure for "it
+                will not focus close": every lens has a minimum focus distance,
+                and getting nearer than it guarantees blur. Zoom fills the frame
+                from further back instead. */}
+            {zoomable && (
+              <div
+                className="absolute inset-x-3 bottom-7 flex items-center gap-2"
+                onClick={(e) => e.stopPropagation()}
               >
-                {torch ? "🔦" : "💡"}
-              </button>
+                <span className="text-xs font-semibold text-white/80">Zoom</span>
+                <input
+                  type="range"
+                  min={zoomable.min}
+                  max={zoomable.max}
+                  step={(zoomable.max - zoomable.min) / 20 || 0.1}
+                  value={zoom}
+                  onChange={(e) => applyZoom(Number(e.target.value))}
+                  className="h-1 flex-1 accent-amber-400"
+                />
+              </div>
             )}
           </>
         )}
