@@ -32,6 +32,8 @@ export interface ShipmentStanding {
   id: number;
   name: string;
   createdAt: string;
+  /** Set once the load is fully QR-coded. Nothing more goes on it. */
+  closedAt: string | null;
   /** Expenses tagged to this truck. */
   cost: number;
   invoices: number;
@@ -70,12 +72,12 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
   const conn = await db();
 
   const base = await conn.all<{
-    id: number; name: string; createdAt: string;
+    id: number; name: string; createdAt: string; closedAt: string | null;
     cost: number; invoices: number;
     machines: number; sold: number; onFloor: number; scrapped: number;
     unprocessed: number; tested: number; cleaned: number; newInBox: number;
   }>(
-    `SELECT sh.id, sh.name, sh.created_at AS "createdAt",
+    `SELECT sh.id, sh.name, sh.created_at AS "createdAt", sh.closed_at AS "closedAt",
             COALESCE((SELECT SUM(e.amount) FROM expenses e WHERE e.shipment_id = sh.id), 0) AS cost,
             COALESCE((SELECT COUNT(*) FROM invoice_files f
                        JOIN expenses e ON e.id = f.expense_id
@@ -91,7 +93,7 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
        FROM shipments sh
        LEFT JOIN sources src ON src.shipment_id = sh.id
        LEFT JOIN units u ON u.source_id = src.id
-      GROUP BY sh.id, sh.name, sh.created_at
+      GROUP BY sh.id, sh.name, sh.created_at, sh.closed_at
       ORDER BY sh.id DESC`
   );
 

@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 37;
+const SCHEMA_VERSION = 38;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -678,6 +678,21 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v38 — a truck can be closed once it is fully QR-coded.
+     Closing is not security, it is *done*: no more machines, no more paperwork.
+     The numbers keep moving afterwards because the machines keep selling, which
+     is the whole point of the page. Nullable, so every existing truck is open. */
+  for (const ddl of [
+    "ALTER TABLE shipments ADD COLUMN closed_at TEXT",
+    "ALTER TABLE shipments ADD COLUMN closed_by INTEGER REFERENCES employees(id)",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // column already exists
+    }
+  }
 
   /* v37 — a shipment's cost is expenses tagged to it.
      Deliberately not a new money table. Invoices already hang off `expenses`

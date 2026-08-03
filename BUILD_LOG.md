@@ -2643,3 +2643,30 @@ deleted. A half-finished invoice never leaves files nobody can reach.
 Verified against the guards as written: three PDFs accepted, mixed PDF and photos
 accepted, an oversized page refused by name, a spreadsheet refused by name, empty
 slots ignored.
+
+---
+
+## 3 Aug 2026 — closing a truck
+
+*"Once it's done being QR coded, there should be a way to close the shipment.
+From then on, it's just a visual explanation."*
+
+**Closed means counted in, not sold and not cleaned.** A closed truck takes no
+more machines and its paperwork is settled — there is no honest reason to alter
+either once the load has been counted. What keeps moving is the standing: the
+machines go on selling and the earned/projected split goes on changing, which is
+the entire point of the page.
+
+`SCHEMA_VERSION` 38 adds `shipments.closed_at` and `closed_by`, nullable, so
+every existing truck is open.
+
+**The screen hides the controls and the server refuses them.** Add-machines,
+add-cost, add-pages and clear-cost all check `closed_at` first, because a hidden
+control is not a rule.
+
+**Reopening is offered.** Closing a truck early is an ordinary mistake, and being
+stuck with a load missing half its machines is worse than the risk of letting it
+be reopened. Who closed it and when is recorded either way.
+
+Verified in the sandbox against the guard as written: open → allowed, closed →
+refused, `closed_at` and `closed_by` both recorded, reopened → allowed again.

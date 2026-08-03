@@ -37,6 +37,7 @@ export async function addShipmentCostAction(formData: FormData) {
     redirect(`${back}?error=${encodeURIComponent("A description, a positive amount and a date are required.")}`);
   }
 
+  await refuseIfClosed(shipmentId, back);
   const conn = await db();
   const truck = await conn.get<{ id: number }>("SELECT id FROM shipments WHERE id = ?", [shipmentId]);
   if (!truck) redirect("/admin/shipments");
@@ -116,6 +117,7 @@ export async function addMachinesToTruckAction(formData: FormData) {
     redirect(`${back}?error=${encodeURIComponent("Say how many of each came off the truck.")}`);
   }
 
+  await refuseIfClosed(shipmentId, back);
   const conn = await db();
   const truck = await conn.get<{ id: number; name: string }>(
     "SELECT id, name FROM shipments WHERE id = ?",
@@ -229,6 +231,7 @@ export async function addInvoicePagesAction(formData: FormData) {
   const bad = validateFiles(files);
   if (bad) redirect(`${back}?error=${encodeURIComponent(bad)}`);
 
+  await refuseIfClosed(shipmentId, back);
   const conn = await db();
   const expense = await conn.get<{ id: number }>(
     "SELECT id FROM expenses WHERE shipment_id = ? ORDER BY id LIMIT 1",
@@ -251,4 +254,46 @@ export async function addInvoicePagesAction(formData: FormData) {
 
   revalidatePath(back);
   redirect(back);
+}
+
+/**
+ * Close a truck, or open it again.
+ *
+ * Closed means **finished being QR-coded**, not sold and not cleaned. From then
+ * on nothing can be added to it and its paperwork is settled, because there is
+ * no honest reason to alter either once the load has been counted in. What keeps
+ * moving is the standing — the machines go on selling, and that is the whole
+ * point of the page.
+ *
+ * Reopening exists because closing early is an ordinary mistake and being stuck
+ * with a truck missing half its machines would be worse than the risk. Who
+ * closed it and when is kept either way.
+ */
+export async function setTruckClosedAction(formData: FormData) {
+  const me = await requireAdmin();
+  const shipmentId = Number(formData.get("shipment_id"));
+  const closing = String(formData.get("closed") ?? "") === "1";
+  const conn = await db();
+  await conn.run(
+    closing
+      ? "UPDATE shipments SET closed_at = ?, closed_by = ? WHERE id = ?"
+      : "UPDATE shipments SET closed_at = NULL, closed_by = NULL WHERE id = ?",
+    closing ? [nowIso(), me.id, shipmentId] : [shipmentId]
+  );
+  revalidatePath(`/admin/shipments/${shipmentId}`);
+  revalidatePath("/admin/shipments");
+  redirect(`/admin/shipments/${shipmentId}`);
+}
+
+/** Refuses anything that would change a closed truck. The screen hides these
+ *  controls, but a hidden control is not a rule. */
+async function refuseIfClosed(shipmentId: number, back: string) {
+  const conn = await db();
+  const t = await conn.get<{ closed_at: string | null }>(
+    "SELECT closed_at FROM shipments WHERE id = ?",
+    [shipmentId]
+  );
+  if (t?.closed_at) {
+    redirect(`${back}?error=${encodeURIComponent("This truck is closed. Reopen it first.")}`);
+  }
 }

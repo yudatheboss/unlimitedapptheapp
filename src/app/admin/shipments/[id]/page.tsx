@@ -10,6 +10,7 @@ import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import {
   addShipmentCostAction, detachShipmentCostAction, addMachinesToTruckAction, addInvoicePagesAction,
+  setTruckClosedAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,7 @@ export default async function ShipmentPage({
   );
 
   const standing = truck.earned + truck.projected - truck.cost;
+  const closed = Boolean(truck.closedAt);
 
   return (
     <div className="flex flex-col gap-6">
@@ -62,8 +64,18 @@ export default async function ShipmentPage({
         <Link href="/admin/shipments" className="text-xs text-sky-700 hover:underline">
           ← All shipments
         </Link>
-        <h1 className="mt-1 text-xl font-bold">{truck.name}</h1>
-        <p className="text-sm text-slate-500">Logged {fmtDate(truck.createdAt)}</p>
+        <h1 className="mt-1 flex items-center gap-2 text-xl font-bold">
+          {truck.name}
+          {closed && (
+            <span className="rounded bg-slate-200 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-700">
+              Closed
+            </span>
+          )}
+        </h1>
+        <p className="text-sm text-slate-500">
+          Logged {fmtDate(truck.createdAt)}
+          {closed && ` · counted in ${fmtDate(truck.closedAt!)}`}
+        </p>
       </div>
 
       {/* 1 — where it stands, with what it cost tucked into the corner.
@@ -87,7 +99,7 @@ export default async function ShipmentPage({
                 ) : (
                   <span className="text-slate-500">no paperwork yet</span>
                 )}
-                {costs[0] && (
+                {costs[0] && !closed && (
                   <form action={detachShipmentCostAction}>
                     <input type="hidden" name="expense_id" value={costs[0].id} />
                     <input type="hidden" name="shipment_id" value={shipmentId} />
@@ -98,6 +110,7 @@ export default async function ShipmentPage({
               {/* Paperwork does not all arrive at once — the bill first, the
                   customs form a week later. Adding pages must not mean
                   re-entering the price, so this touches no money. */}
+              {!closed && (
               <form action={addInvoicePagesAction} encType="multipart/form-data" className="mt-2 flex flex-col gap-1.5">
                 <input type="hidden" name="shipment_id" value={shipmentId} />
                 <input
@@ -109,8 +122,12 @@ export default async function ShipmentPage({
                   Add pages
                 </button>
               </form>
+              )}
             </>
           ) : (
+            closed ? (
+              <p className="mt-1 text-[11px] text-slate-500">No cost was recorded before this truck closed.</p>
+            ) : (
             <form action={addShipmentCostAction} encType="multipart/form-data" className="mt-1 flex flex-col gap-1.5">
               <input type="hidden" name="shipment_id" value={shipmentId} />
               <input type="hidden" name="description" value={`${truck.name} — what the truck cost`} />
@@ -127,6 +144,7 @@ export default async function ShipmentPage({
                 Save
               </button>
             </form>
+            )
           )}
         </div>
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -197,11 +215,13 @@ export default async function ShipmentPage({
       {/* What came off the truck. This page *is* the intake for this load —
           Intake no longer carries a Shipment card, because describing a truck in
           one place and judging it in another meant neither page was the truck. */}
-      <Card title="Add machines to this truck">
-        <form action={addMachinesToTruckAction} className="flex flex-col gap-4">
-          <AddMachines catalog={catalog} shipmentId={shipmentId} />
-        </form>
-      </Card>
+      {!closed && (
+        <Card title="Add machines to this truck">
+          <form action={addMachinesToTruckAction} className="flex flex-col gap-4">
+            <AddMachines catalog={catalog} shipmentId={shipmentId} />
+          </form>
+        </Card>
+      )}
 
       {/* 3 and 4 — where the machines are, and what they earned */}
       <Card title={`What came off it · ${truck.machines} machines`}>
@@ -247,6 +267,26 @@ export default async function ShipmentPage({
           </div>
         )}
       </Card>
+      {/* Closing means the load is fully QR-coded — not sold, not cleaned. From
+          here it is a view: the standing keeps moving because the machines keep
+          selling, which is the point. Reopening is offered because closing early
+          is an ordinary mistake, and being stuck with a truck missing half its
+          machines would be worse than the risk. */}
+      <div className="flex justify-end">
+        <form action={setTruckClosedAction}>
+          <input type="hidden" name="shipment_id" value={shipmentId} />
+          <input type="hidden" name="closed" value={closed ? "0" : "1"} />
+          <button
+            className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+              closed
+                ? "border-slate-300 text-slate-600 hover:border-slate-500"
+                : "border-slate-900 bg-slate-900 text-white hover:bg-slate-700"
+            }`}
+          >
+            {closed ? "Reopen this truck" : "Close this truck — everything is QR-coded"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
