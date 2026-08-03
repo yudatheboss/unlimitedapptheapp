@@ -102,6 +102,40 @@ function sourceKind(formData: FormData): SourceKind {
 }
 
 /**
+ * A name made of what is actually in the batch.
+ *
+ * "ECP3220 x12" tells you what it is from the list without opening it, and it is
+ * different from the last one by construction — which is the point, because the
+ * old failure was being told a typed name already existed and having to invent a
+ * distinguishing word while holding a machine.
+ *
+ * One model gets named after it. Several get the biggest plus a count of the
+ * rest, because "3 models, 20 machines" says nothing you would search for. The
+ * catalog's item name is preferred over the code where there is one — a person
+ * reading the list is looking for "Magnifica Evo", not ECAM29084SB.
+ */
+async function describeBatch(
+  conn: Conn,
+  kind: SourceKind,
+  picked: { model: string; qty: number }[]
+): Promise<string> {
+  const prefix = kind === "returns" ? "Returns" : kind === "delivery" ? "Delivery" : "Stock";
+  if (picked.length === 0) return prefix;
+
+  const sorted = [...picked].sort((a, b) => b.qty - a.qty);
+  const top = sorted[0];
+  const row = await conn.get<{ item_name: string | null }>(
+    "SELECT item_name FROM catalog WHERE model_number = ?",
+    [top.model]
+  );
+  const label = (row?.item_name ?? "").trim() || top.model;
+  const total = picked.reduce((n, p) => n + p.qty, 0);
+
+  if (sorted.length === 1) return `${prefix} — ${label} x${top.qty}`;
+  return `${prefix} — ${label} +${sorted.length - 1} more, ${total} machines`;
+}
+
+/**
  * One screen, one action: name the batch, say how many of each model there are,
  * and go straight to the sticker sheet.
  */
@@ -113,13 +147,12 @@ export async function createShipmentAction(formData: FormData) {
   // stock and its units simply carry the date they came back (createUnits
   // stamps that from the batch kind). Everything is one inventory.
   const track = "main";
-  /* A shipment batch names itself. The form stopped asking, because a load is
-     already identified by its truck number and a second name for the same thing
-     is a second way to get it wrong. `sources.name` is unique, so several loads
-     off one truck are numbered rather than collided. */
-  if (!name && kind !== "shipment") {
-    redirect("/admin/intake?error=" + encodeURIComponent("Give the batch a name."));
-  }
+  /* Batches name themselves now, all of them.
+     `sources.name` is unique, so anyone typing "ecp3220" for the second time got
+     *"already exists — pick another name"* and had to invent a distinguishing
+     word. That is a puzzle handed to somebody holding a machine, and the answer
+     they invent carries no information. A name derived from the contents is
+     always meaningful, always different from the last one, and never rejected. */
 
   const picked = quantities(formData, kind === "returns");
   if (picked.length === 0) {
@@ -135,6 +168,9 @@ export async function createShipmentAction(formData: FormData) {
 
   const conn = await db();
   const shipmentId = await resolveShipmentId(conn, formData, me.id);
+  if (!name && kind !== "shipment") {
+    name = await describeBatch(conn, kind, picked);
+  }
   if (!name && kind === "shipment") {
     if (!shipmentId) {
       redirect("/admin/intake?error=" + encodeURIComponent("Pick a truck, or start the next one."));
@@ -147,15 +183,28 @@ export async function createShipmentAction(formData: FormData) {
     const load = Number(prior?.n ?? 0) + 1;
     name = truck?.name ? (load > 1 ? `${truck.name} · load ${load}` : truck.name) : `Shipment ${shipmentId}`;
   }
-  let id: number;
-  try {
-    const row = await conn.get<{ id: number }>(
-      "INSERT INTO sources (name, track, kind, created_at, created_by, shipment_id) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-      [name, track, kind, nowIso(), me.id, shipmentId]
-    );
-    id = Number(row!.id);
-  } catch {
-    redirect("/admin/intake?error=" + encodeURIComponent(`"${name}" already exists — pick another name.`));
+  /* Insert, and on a name clash try again with a suffix rather than throwing the
+     problem back at the floor. A typed name can still collide — two people, same
+     word, same morning — and being told to think of another one mid-intake is
+     the thing this replaces. Bounded so a genuine fault cannot spin. */
+  let id: number | null = null;
+  for (let attempt = 1; attempt <= 25 && id === null; attempt++) {
+    const tryName = attempt === 1 ? name : `${name} (${attempt})`;
+    try {
+      const row = await conn.get<{ id: number }>(
+        "INSERT INTO sources (name, track, kind, created_at, created_by, shipment_id) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+        [tryName, track, kind, nowIso(), me.id, shipmentId]
+      );
+      if (row) {
+        id = Number(row.id);
+        name = tryName;
+      }
+    } catch {
+      // name taken — the loop tries the next suffix
+    }
+  }
+  if (id === null) {
+    redirect("/admin/intake?error=" + encodeURIComponent("Could not create the batch. Try again."));
   }
 
   const condition = unitCondition(formData, kind);

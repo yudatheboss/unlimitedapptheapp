@@ -220,12 +220,17 @@ export function IntakeComposer({
              get it wrong. The server derives one. */}
       {!isShipment && (
         <label className="flex max-w-md flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">Name this batch</span>
+          <span className="text-xs font-medium text-slate-500">
+            Name this batch <span className="font-normal text-slate-400">— optional</span>
+          </span>
           <input
             name="name"
-            required
             placeholder={
-              isReturns ? 'e.g. "Returns — Tuesday"' : 'e.g. "Pallet 2" or "Back shelves"'
+              rows.length
+                ? `Leave blank for "${
+                    isReturns ? "Returns" : "Stock"
+                  } — ${rows[0].name} ${rows.length > 1 ? `+${rows.length - 1} more` : `x${rows[0].qty || 1}`}"`
+                : "Named from what is in it, if you leave this blank"
             }
             className={inputCls}
           />

@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 36;
+const SCHEMA_VERSION = 37;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -678,6 +678,22 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v37 — a shipment's cost is expenses tagged to it.
+     Deliberately not a new money table. Invoices already hang off `expenses`
+     and upload to Supabase Storage, and money already has one home; a second
+     one would be a second answer to "what did this truck cost". One nullable
+     column, so every existing expense is untouched and unchanged. */
+  try {
+    await c.run("ALTER TABLE expenses ADD COLUMN shipment_id INTEGER REFERENCES shipments(id)");
+  } catch {
+    // column already exists
+  }
+  try {
+    await c.run("CREATE INDEX IF NOT EXISTS expenses_shipment ON expenses (shipment_id)");
+  } catch {
+    // index already exists
+  }
 
   /* v35 — the Amazon returns queue is retired.
      `return_requests` held returns Amazon said were *coming*; `returns` was an
