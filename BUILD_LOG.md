@@ -2290,3 +2290,29 @@ the placeholder says what the row actually is — "Logged before trucks were
 required" — rather than letting it pass for a load.
 
 Picking a truck is required now, so no new row can land in that state.
+
+---
+
+## 3 Aug 2026 — the intake kind, made unmissable
+
+*"Be very dramatic when we select one of the four boxes… I need to make sure that
+the person understands that they selected that one."*
+
+Right, and for a concrete reason: every question below that choice means
+something different depending on it, and **a batch logged as the wrong kind is
+wrong for good**. A quiet outline on one small tile was not carrying that weight.
+
+Four things now change at once:
+
+- the **whole form** takes the kind's colour, not just the card
+- a **rail down the left edge** in the same colour, so the choice is still
+  visible once the cards have scrolled off
+- the chosen card **lifts** — scaled and shadowed — while the other three fade
+  back to 60%
+- the panel **flashes** on every change, because the panel is re-keyed on the
+  kind, so it replays even if you looked away as you clicked
+
+`prefers-reduced-motion` gets the colour change alone, which carries the same
+information without the movement.
+
+The footer line grew from a whisper to `Logging Existing stock` at full size.

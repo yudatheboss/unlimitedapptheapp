@@ -45,9 +45,15 @@ const KINDS: {
   icon: string;
   ring: string;
   chip: string;
+  /** The wash over the whole form once this kind is chosen. */
+  wash: string;
+  /** The rail down the side, so the choice is visible even scrolled away. */
+  rail: string;
 }[] = [
   {
     value: "existing",
+    wash: "bg-slate-100/70 ring-slate-300",
+    rail: "bg-slate-400",
     label: "Existing stock",
     hint: "Already in the building",
     icon: "🏠",
@@ -56,6 +62,8 @@ const KINDS: {
   },
   {
     value: "shipment",
+    wash: "bg-sky-50 ring-sky-300",
+    rail: "bg-sky-500",
     label: "Shipment",
     hint: "Came off a truck",
     icon: "🚚",
@@ -64,6 +72,8 @@ const KINDS: {
   },
   {
     value: "delivery",
+    wash: "bg-violet-50 ring-violet-300",
+    rail: "bg-violet-500",
     label: "Delivery",
     hint: "Stock we ordered in",
     icon: "📦",
@@ -72,6 +82,8 @@ const KINDS: {
   },
   {
     value: "returns",
+    wash: "bg-amber-50 ring-amber-300",
+    rail: "bg-amber-500",
     label: "Returns",
     hint: "Came back from a customer",
     icon: "↩️",
@@ -156,7 +168,21 @@ export function IntakeComposer({
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    /* The chosen kind washes the entire form, not just the card that was
+       clicked. Every question below means something different depending on this
+       one answer, so a quiet outline on a small tile was not carrying enough —
+       a batch logged as the wrong kind is wrong for good. The colour, the rail
+       down the side and the card lifting off the page all say the same thing at
+       once, and the transition makes the change impossible to miss even if you
+       looked away as you clicked. */
+    <div
+      key={kind}
+      className={`relative flex animate-[fadeIn_180ms_ease-out] flex-col gap-5 rounded-2xl p-4 pl-6 ring-2 transition-colors duration-300 ${active.wash}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute left-0 top-0 h-full w-2 rounded-l-2xl transition-colors duration-300 ${active.rail}`}
+      />
       <input type="hidden" name="kind" value={kind} />
 
       {/* 1 — what kind of intake. Four peers, all on screen, because this
@@ -172,8 +198,10 @@ export function IntakeComposer({
                 type="button"
                 onClick={() => setKind(k.value)}
                 aria-pressed={on}
-                className={`rounded-xl border-2 p-3 text-left transition ${
-                  on ? k.ring : "border-slate-200 bg-white hover:border-slate-300"
+                className={`rounded-xl border-2 p-3 text-left transition-all duration-200 ${
+                  on
+                    ? `${k.ring} scale-[1.04] shadow-lg`
+                    : "border-slate-200 bg-white opacity-60 hover:opacity-100 hover:border-slate-300"
                 }`}
               >
                 <div className="text-2xl leading-none">{k.icon}</div>
@@ -410,12 +438,12 @@ export function IntakeComposer({
         </p>
       )}
 
-      {/* The kind, said once more where the eye lands before submitting. */}
-      <div className="flex items-center gap-2 text-xs">
-        <span className={`rounded px-2 py-1 font-bold uppercase tracking-wider ${active.chip}`}>
-          {active.icon} {active.label}
+      {/* Said once more where the eye lands before submitting. */}
+      <div className="flex items-center gap-2 text-sm">
+        <span className={`rounded-lg px-3 py-1.5 font-bold uppercase tracking-wider ${active.chip}`}>
+          {active.icon} Logging {active.label}
         </span>
-        <span className="text-slate-400">{active.hint}</span>
+        <span className="text-slate-500">{active.hint}</span>
       </div>
     </div>
   );
