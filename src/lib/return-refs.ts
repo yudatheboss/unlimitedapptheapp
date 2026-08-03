@@ -154,6 +154,9 @@ export interface ReturnsMoney {
   /** Every returned machine still here, valued at what its model fetches. */
   onHand: number;
   onHandValue: number;
+  /** Came back today, and went out again today. Eastern days. */
+  inToday: number;
+  outToday: number;
   /** Machines carrying a reference Amazon recognised. */
   linked: number;
   /** Returned machines in total, linked or not. */
@@ -251,9 +254,28 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
     // no copy of Amazon's data here
   }
 
+  /* Counted here rather than derived elsewhere, so the number beside a value
+     and the value itself can never come from two different queries and
+     disagree. Eastern, so "today" is the working day the floor is having. */
+  const day = await conn.get<{ inToday: number; outToday: number }>(
+    `SELECT
+       COUNT(*) FILTER (
+         WHERE (u.returned_at::timestamptz AT TIME ZONE 'America/New_York')::date
+             = (now() AT TIME ZONE 'America/New_York')::date) AS "inToday",
+       COUNT(*) FILTER (
+         WHERE u.state = 'FULFILLED' AND EXISTS (
+           SELECT 1 FROM scans s
+            WHERE s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'FULFILLED'
+              AND (s.scanned_at::timestamptz AT TIME ZONE 'America/New_York')::date
+                = (now() AT TIME ZONE 'America/New_York')::date)) AS "outToday"
+       FROM units u WHERE u.returned_at IS NOT NULL`
+  );
+
   return {
     linked: Number(counts?.linked ?? 0),
     total: Number(counts?.total ?? 0),
+    inToday: Number(day?.inToday ?? 0),
+    outToday: Number(day?.outToday ?? 0),
     onHand,
     onHandValue,
     refunded,

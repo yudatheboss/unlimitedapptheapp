@@ -475,94 +475,69 @@ export default async function InventoryPage({
       {/* ---------- LENS: returns ---------- */}
       {lens === "returns" && rsum && (
         <>
+          {/* Four numbers, not eight.
+
+              It was four tiles each carrying a count *and* a value — and every
+              one of those values came from `catalog.avg_price`, the typed
+              estimate retired when Amazon's ledger arrived. So half the numbers
+              on this panel were decoration, and the two that mattered were
+              buried among them.
+
+              What is left answers the only questions the floor actually asks:
+              is work arriving, how much is sitting here, is it leaving, and are
+              we getting the money back. "Resold, all time" went: it never
+              changed what anybody did today. */}
           <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Came in today</div>
-                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.receivedToday}</div>
-                {showMoney && <div className="text-sm font-bold text-amber-700">{money(rsum.receivedTodayValue)}</div>}
-                <div className="text-[11px] text-slate-400">worth of product back</div>
+                <div className="mt-1 text-3xl font-bold text-slate-900">{rmoney?.inToday ?? rsum.receivedToday}</div>
+                <div className="text-[11px] text-slate-400">machines back</div>
               </div>
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Returns in stock</div>
-                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.inStock}</div>
-                {showMoney && <div className="text-sm font-bold text-amber-700">{money(rsum.inStockValue)}</div>}
-                <div className="text-[11px] text-slate-400">waiting to be resold</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Sitting in returns
+                </div>
+                <div className="mt-1 text-3xl font-bold text-slate-900">
+                  {showMoney && rmoney ? money(rmoney.onHandValue) : rsum.inStock}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  {(rmoney?.onHand ?? rsum.inStock)} waiting to be resold
+                </div>
               </div>
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Sold today</div>
-                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.soldToday}</div>
-                {showMoney && <div className="text-sm font-bold text-emerald-700">{money(rsum.soldTodayValue)}</div>}
-                <div className="text-[11px] text-slate-400">recovered today</div>
+                <div className="mt-1 text-3xl font-bold text-slate-900">{rmoney?.outToday ?? rsum.soldToday}</div>
+                <div className="text-[11px] text-slate-400">went back out</div>
               </div>
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Resold, all time</div>
-                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.resoldAllTime}</div>
-                {showMoney && <div className="text-sm font-bold text-emerald-700">{money(rsum.resoldValue)}</div>}
-                <div className="text-[11px] text-slate-400">of {rsum.totalReturned} returned</div>
-              </div>
-            </div>
-
-            {/* Real money, kept apart from the tiles above on purpose.
-                Those value stock at `catalog.avg_price`, an estimate retired
-                when Amazon's ledger arrived. These two are Amazon's own figures,
-                and they only cover machines somebody linked to a return — which
-                is why the denominator is printed rather than hidden. Half a real
-                number with its denominator showing beats a whole invented one. */}
-            {showMoney && rmoney && (
-              <div className="mt-5 border-t border-slate-200 pt-4">
-                <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Sitting in returns
-                    </div>
-                    <div className="mt-0.5 text-2xl font-bold text-slate-900">
-                      {money(rmoney.onHandValue)}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {rmoney.onHand} machine{rmoney.onHand === 1 ? "" : "s"}
-                    </div>
+              {showMoney && rmoney && (
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Recovered vs refunded
                   </div>
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Refunded out
-                    </div>
-                    <div className="mt-0.5 text-2xl font-bold text-red-600">
-                      {money(rmoney.refunded)}
-                    </div>
+                  <div
+                    className={`mt-1 text-3xl font-bold ${
+                      rmoney.recovered - rmoney.refunded < 0 ? "text-red-600" : "text-emerald-700"
+                    }`}
+                  >
+                    {money(rmoney.recovered - rmoney.refunded)}
                   </div>
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Recovered by reselling
-                    </div>
-                    <div className="mt-0.5 text-2xl font-bold text-emerald-700">
-                      {money(rmoney.recovered)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Difference
-                    </div>
-                    <div
-                      className={`mt-0.5 text-2xl font-bold ${
-                        rmoney.recovered - rmoney.refunded < 0 ? "text-red-600" : "text-emerald-700"
-                      }`}
-                    >
-                      {money(rmoney.recovered - rmoney.refunded)}
-                    </div>
+                  <div className="text-[11px] text-slate-400">
+                    {money(rmoney.recovered)} back on {money(rmoney.refunded)} out
                   </div>
                 </div>
-                <p className="mt-2 text-[11px] text-slate-400">
-                  <strong>Sitting in returns</strong> values every returned machine at what
-                  its own model has fetched on Amazon over the last 90 days — no return ID
-                  needed. Refunded and recovered are exact, and cover the{" "}
-                  <span className="font-semibold text-slate-500">
-                    {rmoney.linked} of {rmoney.total}
-                  </span>{" "}
-                  returned machines carrying a return ID. Add the ID at intake to bring a
-                  machine into this. The tiles above still value stock at catalog estimates.
-                </p>
-              </div>
+              )}
+            </div>
+            {showMoney && rmoney && (
+              <p className="mt-3 text-[11px] text-slate-400">
+                <strong>Sitting in returns</strong> values every returned machine at what its
+                own model has fetched on Amazon in the last 90 days — no return ID needed.
+                Refunded and recovered are Amazon&rsquo;s exact figures and cover the{" "}
+                <span className="font-semibold text-slate-500">
+                  {rmoney.linked} of {rmoney.total}
+                </span>{" "}
+                machines carrying a return ID.
+              </p>
             )}
           </section>
 
