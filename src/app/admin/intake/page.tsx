@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { SOURCE_KINDS, type CatalogModel } from "@/lib/types";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { ModelQuantityGrid } from "@/components/ModelQuantityGrid";
+import { ReturnsMode } from "@/components/ReturnsMode";
 import BatchOptions from "@/components/BatchOptions";
 import ShipmentPicker from "@/components/ShipmentPicker";
 import { createShipmentAction } from "./actions";
@@ -36,7 +36,27 @@ export default async function IntakePage({
      LEFT JOIN units u ON u.source_id = src.id
      LEFT JOIN employees e ON e.id = src.created_by
      LEFT JOIN shipments sh ON sh.id = src.shipment_id
+     WHERE src.kind <> 'returns'
      GROUP BY src.id, src.name, src.track, src.kind, src.created_at, e.name, e.role, sh.name
+     ORDER BY src.id DESC`
+  );
+  /* Returns, counted separately, with how many carry a slip. `linked` is the
+     count of machines whose reference Amazon actually recognised — a typo is
+     never stored, so this is a true count of what can be priced, not of what
+     somebody typed. */
+  const returnBatches = await conn.all<{
+    id: number; name: string; created_at: string; total: number; linked: number; creator: string | null;
+  }>(
+    `SELECT src.id, src.name, src.created_at,
+            COUNT(u.serial) AS total,
+            COUNT(r.serial) AS linked,
+            e.name AS creator
+     FROM sources src
+     LEFT JOIN units u ON u.source_id = src.id
+     LEFT JOIN unit_return_ref r ON r.serial = u.serial AND r.superseded_at IS NULL
+     LEFT JOIN employees e ON e.id = src.created_by
+     WHERE src.kind = 'returns'
+     GROUP BY src.id, src.name, src.created_at, e.name
      ORDER BY src.id DESC`
   );
   const kindLabel = (k: string) =>
@@ -64,33 +84,21 @@ export default async function IntakePage({
             </p>
           ) : (
             <form action={createShipmentAction} className="flex flex-col gap-4">
-              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[2fr_1fr]">
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-slate-500">Batch name</span>
-                  <input
-                    name="name"
-                    placeholder='e.g. "Shipment 3" or "Warehouse — back shelves"'
-                    required
-                    className={inputCls}
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-slate-500">Type</span>
-                  <select name="kind" className={inputCls} defaultValue="existing">
-                    {SOURCE_KINDS.map((k) => (
-                      <option key={k.value} value={k.value}>{k.label}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+              <label className="flex max-w-md flex-col gap-1">
+                <span className="text-xs font-medium text-slate-500">Batch name</span>
+                <input
+                  name="name"
+                  placeholder='e.g. "Shipment 3" or "Warehouse — back shelves"'
+                  required
+                  className={inputCls}
+                />
+              </label>
+              {/* The switch, the kind, and the model grid together: in returns
+                  mode all three change at once, so a batch cannot be logged as
+                  the wrong thing by misreading one dropdown. */}
+              <ReturnsMode catalog={catalog} />
               <div className="sm:max-w-sm">
                 <ShipmentPicker shipments={shipmentOptions} />
-              </div>
-              <div>
-                <div className="mb-2 text-sm font-medium text-slate-600">
-                  How many of each are there?
-                </div>
-                <ModelQuantityGrid catalog={catalog} />
               </div>
               <BatchOptions />
               <div>
@@ -100,6 +108,60 @@ export default async function IntakePage({
           )}
         </Card>
       )}
+
+      {/* Two lists, not one with a Type column. A returns batch and a shipment
+          are different things that happen to share a table, and the whole point
+          of the switch above is that the two are never confused. Splitting them
+          here means a returns batch can be found without reading every row. */}
+      <Card title="Return batches">
+        {returnBatches.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            No returns logged yet. {writable ? "Flip the switch above to log one." : ""}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200">
+                  <th className={thCls}>Batch</th>
+                  <th className={thCls}>Machines</th>
+                  <th className={thCls}>Linked to Amazon</th>
+                  <th className={thCls}>Logged by</th>
+                  <th className={thCls}>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {returnBatches.map((s) => (
+                  <tr key={s.id} className="border-b border-slate-100 hover:bg-amber-50/50">
+                    <td className={tdCls}>
+                      <span className="mr-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">
+                        Return
+                      </span>
+                      <Link href={`/admin/intake/${s.id}`} className="font-medium text-sky-700 hover:underline">
+                        {s.name}
+                      </Link>
+                    </td>
+                    <td className={tdCls}>{s.total}</td>
+                    <td className={tdCls}>
+                      {Number(s.linked) > 0 ? (
+                        <span className="font-semibold text-emerald-700">
+                          {s.linked} of {s.total}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">none yet</span>
+                      )}
+                    </td>
+                    <td className={`${tdCls} text-xs`}>
+                      {s.creator ?? <span className="text-slate-300">—</span>}
+                    </td>
+                    <td className={`${tdCls} text-xs text-slate-500`}>{fmtDateTime(s.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <Card title="Batches">
         {batches.length === 0 ? (

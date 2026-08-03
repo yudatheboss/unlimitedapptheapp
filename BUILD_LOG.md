@@ -2078,3 +2078,45 @@ Production confirmed unchanged afterwards: 1,746 units, 1,038 scans, 8 employees
 **To use it:** tick Returns on the owner's account on the employee page. Nobody
 has any station ticked today, which is why the scanner is verify-only for
 everyone with an admin or manager role right now.
+
+---
+
+## 3 Aug 2026 — returns are a mode, not a dropdown entry
+
+*"Instead of selecting returns batch from the dropdown that says type, it should
+switch the mode… and it should be very clear that it's in returns mode."*
+
+He was pointing at a real hazard. A returns batch was chosen by picking "Returns
+batch" from a Type select sitting between three options that all mean *new
+stock*, and nothing on the page changed afterwards. The only thing standing
+between a returns batch and an ordinary one was whether somebody read a dropdown
+carefully — and a mislabelled returns batch is wrong for good, because
+`returned_at` is stamped at creation and never again.
+
+**The switch changes the whole form.** Amber, a different heading, a different
+question ("What came back?" rather than "How many of each are there?"), and the
+Type picker disappears rather than sitting there contradicting it.
+
+**One at a time by default**, which he corrected me on and was right about:
+*"when items get returned, you process them one at a time. No one is gonna bulk
+do QR codes for returns."* So in returns mode the return-ID box is simply there
+on every row with nothing to click first, and **a blank quantity beside a filled
+ID means one**. Typing the ID is the whole gesture. Several of one model can
+still be logged together when that is genuinely faster, and above a quantity of
+one the ID box steps aside — an RMA names a single machine, and offering it
+against four would invite one number to be spread across machines that were
+never part of that return.
+
+**The ID is checked before it is stored.** `previewRef` asks Amazon first; a
+number matching nothing is dropped rather than saved, so a typo cannot become a
+link to a return that does not exist. If Amazon is unreachable the machine is
+still created — the reference can be added later, and losing the unit over a
+lookup would be absurd.
+
+**Two batch lists, not one with a Type column.** Return batches have their own
+card, with a count of how many carry a slip Amazon recognised. That count is of
+*validated* references, so it says what can be priced rather than what somebody
+typed.
+
+Nothing about QR generation changed — returns print stickers through the same
+path as any other batch.

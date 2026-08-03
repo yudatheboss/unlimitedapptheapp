@@ -360,6 +360,26 @@ amount double precision NOT NULL, date text NOT NULL (YYYY-MM-DD),
 entered_by → employees(id), is_demo, created_at
 ```
 
+### Logging a return
+
+Returns are a **mode on the intake page**, not an option in the Type dropdown.
+The switch turns the form amber, changes its heading, and replaces the Type
+picker — because nothing used to look different once "Returns batch" was picked,
+and a mislabelled returns batch is wrong for good (`returned_at` is stamped at
+creation and never again).
+
+In returns mode a return-ID box sits on every row and **a blank quantity means
+one**: returns arrive one at a time, so typing the ID is the whole gesture.
+Above a quantity of one the box steps aside, since an RMA names a single machine.
+
+The ID is validated against Amazon by `previewRef` *before* being written to
+`unit_return_ref`. A number matching nothing is dropped, never stored, so a typo
+cannot become a link to a return that does not exist. If Amazon is unreachable
+the unit is still created and the reference can be added later.
+
+Return batches are listed separately from ordinary batches, with a count of how
+many machines carry a reference Amazon recognised.
+
 ### Who may move a machine
 
 **Your stations decide what you can move.** One rule, and since 3 Aug 2026 it

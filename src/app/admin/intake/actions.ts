@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireInventoryWrite } from "@/lib/auth";
 import { createUnits } from "@/lib/scan";
+import { previewRef } from "@/lib/return-refs";
 import type { Conn } from "@/lib/db";
 
 /**
@@ -54,13 +55,26 @@ function entryState(formData: FormData, condition: UnitCondition): UnitState {
   return condition === "NEW" ? "NEW" : startStage(formData);
 }
 
-/** Pull qty_<model> fields off the form. */
-function quantities(formData: FormData): { model: string; qty: number }[] {
+/**
+ * Pull qty_<model> fields off the form.
+ *
+ * On a returns batch a blank quantity beside a filled-in return ID means **one**.
+ * Returns arrive one at a time — a box turns up, you open it, you log that
+ * machine — so typing the ID is the whole gesture and asking for a "1" as well
+ * is a keystroke that only ever has one right answer.
+ */
+function quantities(formData: FormData, isReturns = false): { model: string; qty: number }[] {
   const out: { model: string; qty: number }[] = [];
   for (const [key, value] of formData.entries()) {
     if (!key.startsWith("qty_")) continue;
-    const qty = Math.floor(Number(value));
-    if (Number.isFinite(qty) && qty > 0) out.push({ model: key.slice(4), qty });
+    const model = key.slice(4);
+    const raw = String(value).trim();
+    const qty = Math.floor(Number(raw));
+    if (raw !== "" && Number.isFinite(qty) && qty > 0) {
+      out.push({ model, qty });
+    } else if (isReturns && raw === "" && String(formData.get(`rma_${model}`) ?? "").trim()) {
+      out.push({ model, qty: 1 });
+    }
   }
   return out;
 }
@@ -85,9 +99,16 @@ export async function createShipmentAction(formData: FormData) {
   const track = "main";
   if (!name) redirect("/admin/intake?error=" + encodeURIComponent("Give the batch a name."));
 
-  const picked = quantities(formData);
+  const picked = quantities(formData, kind === "returns");
   if (picked.length === 0) {
-    redirect("/admin/intake?error=" + encodeURIComponent("Enter a quantity for at least one model."));
+    redirect(
+      "/admin/intake?error=" +
+        encodeURIComponent(
+          kind === "returns"
+            ? "Say which machine came back — a quantity, or a return ID."
+            : "Enter a quantity for at least one model."
+        )
+    );
   }
 
   const conn = await db();
@@ -106,7 +127,30 @@ export async function createShipmentAction(formData: FormData) {
   const condition = unitCondition(formData);
   const stage = entryState(formData, condition);
   const since = nowIso();
-  for (const { model, qty } of picked) await createUnits(id!, model, qty, stage, condition);
+  for (const { model, qty } of picked) {
+    const serials = await createUnits(id!, model, qty, stage, condition);
+    /* The slip that came in the box. Only ever attached where the row is a
+       single machine — an RMA names one return — and only after Amazon has
+       confirmed it exists. A number that matches nothing is dropped rather
+       than stored, so a typo can never become a link to a return that is not
+       there. Failing to attach it must not lose the machine: the unit is
+       already created and the reference can be added afterwards. */
+    if (kind !== "returns" || qty !== 1 || !serials[0]) continue;
+    const typed = String(formData.get(`rma_${model}`) ?? "").trim();
+    if (!typed) continue;
+    try {
+      const seen = await previewRef(typed);
+      if (seen.ok) {
+        await conn.run(
+          `INSERT INTO unit_return_ref (serial, ref_type, ref_value, ref_norm, entered_at, entered_by)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [serials[0], seen.ref.type, seen.ref.value, seen.ref.norm, nowIso(), me.id]
+        );
+      }
+    } catch {
+      // Amazon unreachable, or no copy of its data here. The machine still exists.
+    }
+  }
 
   revalidatePath("/admin/intake");
   redirect(`/admin/intake/${id!}/print?since=${encodeURIComponent(since)}`);
