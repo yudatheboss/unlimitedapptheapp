@@ -1692,3 +1692,63 @@ Verified against production, last 30 days: sold $274,443.85 across 2,206
 machines, Amazon's cut −$40,358.29 (14.7%), refunds −$42,708.37 net of $6,054
 credited back, Amazon net $191,377.19, of which $177,627.76 has been paid out
 across 31 payouts and $13,749.43 is still with Amazon.
+
+---
+
+## 2026-08-02 — Finance rebased on order date; LESSONS.md started
+
+### The owner reconciled against Amazon and found a 44% gap
+
+He picked 3 July – 2 August and compared. Amazon Business Reports:
+**$190,848.64**, 1,500 units. The page: **$274,443.85**, 2,206 units.
+
+Nothing was miscalculated. The page dated everything by when Amazon *settled*,
+and Amazon settles a median of twelve days after a sale — so a thirty-day
+settlement window is mostly being paid for the previous month. Confirmed: the
+sales behind that window ran from 1 June to 30 July.
+
+**Every figure was individually correct and the page was still wrong**, because
+the date on it did not mean what any reader would assume.
+
+### Rebased on the order date
+
+Now dated by when the customer bought, which is how Amazon's own reports count.
+For the same window:
+
+    units       1,510      Amazon: 1,500
+    sold     $194,459      Amazon: $190,848.64
+
+The residual is the timezone. Amazon Business Reports run on Pacific; this app
+runs Eastern throughout. Same window on each basis:
+
+    UTC       1,510 units   $194,459   +1.9%
+    Pacific   1,492 units   $188,921   −1.0%
+    Eastern   1,495 units   $189,658   −0.6%
+
+Amazon's figure sits inside that band. The gap is a boundary, not missing money.
+
+### And it exposed the real reason accrual had failed
+
+Refunds were being matched to orders on `OrderItemId`. **Refund adjustment lines
+carry `OrderAdjustmentItemId` and no `OrderItemId` at all** — so the join matched
+nothing, returned $0, and profit was overstated by $117,176. A missing field does
+not error; it returns zero, and zero looks like an answer.
+
+Matched on `AmazonOrderId` instead, which refund events *do* carry: 1,543 of
+1,570 refund lines now resolve to an order.
+
+Sales are complete immediately but their costs are not, so the header states what
+share Amazon has settled (**49%** for that window) rather than letting an
+unfinished period read as a good one.
+
+### LESSONS.md
+
+The owner asked that every mistake be written down so it is not made twice.
+`LESSONS.md` now holds thirteen, each with the rule it bought — a right number on
+a wrong page, cartesian fan-outs, matching on a field that does not exist,
+inventing identifiers, naming a code from the word alone, toggles that reinterpret
+every figure, estimates beside measurements, writes that rewrite history,
+hardcoded dates in ongoing logic, false precision, verifying the scanner by
+running it, environment discipline, and the Postgres/SQLite differences.
+
+`AGENTS.md`, `HANDOFF.md` and `README.md` all point at it.

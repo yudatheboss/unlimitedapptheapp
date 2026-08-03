@@ -6,7 +6,7 @@ import { money2, fmtDate, resolveRange, todayKey } from "@/lib/format";
 import { clientRevenueInRange, expensesByCategory, payrollInRange } from "@/lib/metrics";
 import {
   dailyMoney, feeBreakdown, ledgerFor, moneyByModel, moneySummary, payouts,
-  refundsByReason, returnLabelCosts, type LineKey,
+  refundsByReason, returnLabelCosts, settledShare, type LineKey,
 } from "@/lib/amazon-money";
 import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { BUSINESS_START } from "@/lib/business";
@@ -30,10 +30,19 @@ export const dynamic = "force-dynamic";
  * accrual half silently reported **$0 of refunds**, overstating profit by
  * $117,176.
  *
- * The toggle is gone. **One basis: the day Amazon settled the money.** Every
- * line then means the same thing and every line is complete. Amazon settles a
- * median of twelve days after a sale, which is said once at the top rather than
- * qualifying every figure on the page.
+ * The toggle is gone. **One basis: the day the customer ordered.** That is the
+ * only basis that reconciles with Amazon's own Business Reports, which is the
+ * test that matters — the owner compared the two and they disagreed by 44%.
+ *
+ * The page had been dating by settlement, and showed **$274,443** for a month in
+ * which $190,848 was sold, because Amazon settles a median of twelve days late
+ * so the window was mostly being paid for the previous month. Every figure was
+ * individually correct and the page was still wrong: the date on it did not mean
+ * what any reader would assume.
+ *
+ * Sales are complete immediately; the costs against them are not, so the header
+ * says what share Amazon has settled rather than letting an unfinished period
+ * look like a good one.
  *
  * What is left reads top to bottom as four questions:
  *
@@ -95,6 +104,7 @@ export default async function FinancePage({
   const total = await moneySummary(range.start, range.end);
   const paid = await payouts(range.start, range.end);
   const health = await dataHealth();
+  const settled = await settledShare(range.start, range.end);
   const payroll = await payrollInRange(range.start, range.end);
   const totalPayroll = payroll.reduce((n, p) => n + p.total, 0);
   const categories = await expensesByCategory(range.from, range.to);
@@ -159,11 +169,19 @@ export default async function FinancePage({
           {money2(profit)}
         </div>
         <div className="mt-2 max-w-2xl text-sm text-slate-400">
-          {total.units.toLocaleString()} machines, after Amazon&apos;s cut, refunds, payroll and
-          expenses. Dated when Amazon settled — about{" "}
-          <span className="font-semibold text-slate-300">12 days</span> after each sale, so the
-          last fortnight is still arriving. Not yet counted: what the machines cost to buy, and
-          what they cost to ship.
+          {total.units.toLocaleString()} machines sold, after Amazon&apos;s cut, refunds, payroll
+          and expenses. Dated by <span className="font-semibold text-slate-300">when the customer
+          ordered</span>, which is how Amazon&apos;s own reports count — so these figures reconcile
+          with Seller Central.{" "}
+          {settled < 0.97 && (
+            <>
+              Amazon has settled{" "}
+              <span className="font-semibold text-slate-300">{(settled * 100).toFixed(0)}%</span> of
+              this period; fees and refunds on the rest are still arriving, so profit reads better
+              than it will finish.{" "}
+            </>
+          )}
+          Not yet counted: what the machines cost to buy, and what they cost to ship.
         </div>
       </div>
 

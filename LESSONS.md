@@ -1,0 +1,194 @@
+# Lessons — mistakes made on this project, and the rule each one bought
+
+Read this before writing anything that touches money, dates, or the scanner.
+
+Every entry below is a real mistake that shipped or nearly shipped. They are here
+so the next person — or the next model — does not spend the same hours
+rediscovering them. The rule matters more than the story; the story is only there
+so the rule is believed.
+
+---
+
+## 1. A number can be right and the page still be wrong
+
+**What happened.** The Finance page dated everything by when Amazon *settled* the
+money. Every individual figure was correct. The owner compared it to Amazon's own
+Business Reports for 3 July – 2 August: Amazon said **$190,848.64**, the page said
+**$274,443.85**. A 44% gap.
+
+Nothing was miscalculated. Amazon settles a median of **12 days** after a sale, so
+a 30-day settlement window is mostly being paid for the *previous* month.
+
+**The rule.** A date filter is a claim about meaning, not just a range. Before
+building any period view, ask: *what does a reader assume this date means?* If the
+answer differs from what the code does, the page lies no matter how correct the
+arithmetic.
+
+**The test that catches it.** Reconcile against the source system's own report for
+the same window. It should agree to within a stated, explainable margin — here,
+0.6% once timezone is accounted for. If it does not, the basis is wrong.
+
+---
+
+## 2. Reconcile every breakdown against a total computed a different way
+
+**What happened.** The per-model table joined sales to refunds on SKU. Every sale
+of a SKU paired with every refund of it — a cartesian product. It reported
+**$23.6M of gross against a true $835k**, 28× inflated, on a table that looked
+entirely plausible.
+
+**The rule.** Aggregate each side *before* joining. And never trust a breakdown
+until its total matches a figure computed independently. Nothing about the wrong
+version looked wrong.
+
+---
+
+## 3. Check the field exists before matching on it
+
+**What happened.** Refunds were matched to orders by `OrderItemId`. Refund
+adjustment lines carry `OrderAdjustmentItemId` and **no `OrderItemId` at all**, so
+the join matched nothing, the entire refund column silently returned **$0**, and
+profit was overstated by **$117,176**.
+
+A missing field does not error. It returns zero, and zero looks like an answer.
+
+**The rule.** When joining on a key from a nested or third-party structure, print
+one record and read its keys first. Then assert the match rate — if it is 0% or
+100%, be suspicious of both.
+
+---
+
+## 4. Do not invent identifiers
+
+**What happened.** Nine catalog model codes were invented for products with no
+manufacturer code. They were indistinguishable from real ones and had to be
+removed the same day.
+
+**The rule.** A made-up identifier cannot be verified, will not match what the
+next person invents for the same thing, and looks exactly as authoritative as a
+real one. Where a product genuinely has no code, use a prefix that marks it as
+ours — `UA-` on this project — so it can never be mistaken for a manufacturer's.
+
+---
+
+## 5. Do not name a thing from the word alone
+
+**What happened.** `CR-SWITCHEROO` was classified as buyer fraud — "they returned
+something else" — and flagged as claimable against Amazon. Both wrong. Every `CR-`
+code is chosen by the *customer*, and all 52 carried `Return_type: C-Returns`,
+`In_policy: Y` and the same resolutions as an ordinary defective return. The
+customer was saying **we sent the wrong item**. It is a picking error: 52 of them,
+$15,740.40 refunded.
+
+The owner caught it by asking "how would I even know that?" — the question that
+should have been asked before the classification was written.
+
+**The rule.** Before assigning meaning to a code, look at what else travels with
+it. If rows with that code behave identically to rows without it, the meaning
+being assumed is not in the data.
+
+---
+
+## 6. A toggle that changes every number makes a page unreadable
+
+**What happened.** An accrual/cash slider was added on request. It changed the
+meaning of every figure on the page, its labels ("What we sold" / "What Amazon
+paid") described the same thing twice, and it doubled the code paths — the second
+of which held mistake #3.
+
+**The rule.** Prefer one basis, stated once, over a switch between two. If both
+views are genuinely needed, make the second a *section* with its own heading, not
+a mode that silently reinterprets the first.
+
+---
+
+## 7. Estimates beside measurements are how two numbers start disagreeing
+
+**What happened.** The catalog held typed prices, a platform-fee percentage and an
+average shipping cost, while Amazon's ledger carried the real principal,
+commission and refund per order line. Both fed reports. They could not agree.
+
+**The rule.** When a real source arrives, retire the estimate rather than keeping
+it "for comparison". Keep the *data* (never destroy it) but stop reading it, and
+say in the docs that it is retired.
+
+---
+
+## 8. Never let a write rewrite history
+
+**What happened.** Two features did this.
+
+The day-price editor applied a price forward *and reached backwards* over earlier
+sales left at $0, restamping what past machines had sold for. Typing a number
+rewrote the past.
+
+The fulfilment scan copied `catalog.avg_price` onto every machine shipped. When
+`avg_price` was relabelled as the *client* price, every Amazon shipment silently
+got stamped with a bulk-buyer figure it never sold for — 168 machines, sometimes
+$100 out.
+
+**The rule.** A record of what happened is written once. Corrections are new rows
+that supersede, never edits that overwrite. If a feature makes a past number
+change when you type a present one, it is a bug wearing a feature's clothes.
+
+---
+
+## 9. A hardcoded date in derived logic is a slow-acting bug
+
+**What happened.** The returns import briefly carried a fixed `2026-05-01` cutoff
+for what to queue. A year later that would have meant "everything", and the queue
+would have filled with stale returns with nobody knowing why.
+
+**The rule.** Rules that age must be expressed as rules. "New to us" survives;
+"after May 2026" does not. A one-off backfill decision belongs in the backfill,
+not in the ongoing code.
+
+---
+
+## 10. A precision you cannot support is worse than none
+
+**What happened.** The returns desk showed a refund countdown. Amazon's clock
+starts at *delivery*; that date arrives NULL from the connector, so the countdown
+ran from when we first saw the return — 3–7 days early. A box could read "2 days
+overdue" with five days still on it.
+
+**The rule.** False urgency destroys trust in every number beside it. If the
+precision is not there, show the honest coarser thing — here, plain waiting time,
+oldest first.
+
+---
+
+## 11. Verify the scanner by running it, never by reading the diff
+
+**What happened.** Nothing — because this rule was followed. The `sold_price`
+removal was checked by driving real machines through every station in the SQLite
+sandbox and asserting the audit log afterwards.
+
+**The rule.** The scanner is the operational heart. Changes to it are proved by
+scanning, not by inspection. Hide `.env.local` so the sandbox is used, seed
+units, run the full path plus the rejections, then check both the units *and* the
+`scans` log.
+
+---
+
+## 12. Environment discipline
+
+- `.env.local` hidden before any sandbox work, restored immediately after, and
+  production row counts checked afterwards to prove nothing leaked.
+- Every destructive change: **export first** to
+  `~/UnlimitedAppBackups/row-level-safety-copies/` with a note saying why, then
+  change inside a transaction, then verify against the export.
+- Retired code goes to `~/UnlimitedAppBackups/retired-code/` with a README
+  entry. Deleted is not the same as gone.
+
+---
+
+## 13. Postgres and SQLite disagree, and this codebase runs both
+
+- `day` is not usable as a bare column alias — `SELECT x::date day` is a syntax
+  error. Use `AS d`. This cost three separate debugging rounds.
+- Backticks inside a SQL template literal terminate the string. A comment
+  mentioning a table name in backticks broke the build twice, months apart.
+- `accepted = 1`, not `accepted = true`.
+- Anything reading the `amazon` schema breaks the sandbox — that schema is
+  Airbyte's and exists only on production. Fetch separately and tolerate failure.

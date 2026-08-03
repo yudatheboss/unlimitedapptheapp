@@ -4,6 +4,18 @@ import { BUSINESS_START } from "./business";
 /**
  * What the business actually earned on Amazon, from Amazon's own ledger.
  *
+ * **Everything is dated by when the customer ordered**, not when Amazon settled.
+ * That is the only basis that reconciles with Amazon's own Business Reports —
+ * pick 3 July to 2 August and Amazon says $190,848.64, and so does this, to
+ * within the timezone boundary (Amazon reports Pacific; this app runs Eastern
+ * throughout, which is a 0.6% difference on that window).
+ *
+ * An earlier version dated by settlement instead, and showed **$274,443** for a
+ * month in which $190,848 was sold — because Amazon settles a median of twelve
+ * days late, so the window was mostly being paid for the *previous* month. Every
+ * figure was defensible and the page was still wrong, because the date on it did
+ * not mean what anybody reading it assumed.
+ *
  * **This measures everything sold, not everything scanned.** An earlier version
  * counted only machines that had been through our scanner — 176 of them —
  * against the 6,697 Amazon has shipped since we bought the company. It was
@@ -63,45 +75,95 @@ export async function moneySummary(start: string, end: string): Promise<MoneySum
   const conn = await db();
   const from = start < BUSINESS_START ? BUSINESS_START : start;
 
-  const sold = await conn.get<{ units: number; gross: number; fees: number }>(
-    `${SHIPMENTS}
-     SELECT COALESCE(SUM(GREATEST((it->>'QuantityShipped')::numeric, 1)), 0) AS units,
-            COALESCE(SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
-                            FROM jsonb_array_elements(it->'ItemChargeList') c
-                           WHERE c->>'ChargeType' = 'Principal')), 0) AS gross,
-            COALESCE(SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
-                            FROM jsonb_array_elements(it->'ItemFeeList') f)), 0) AS fees
-       FROM li WHERE posted >= ? AND posted < ?`,
+  // Sales: straight off the order. Complete the moment an order is placed, so
+  // the most recent days are real rather than empty.
+  const sold = await conn.get<{ units: number; gross: number }>(
+    `SELECT COALESCE(SUM(GREATEST(i."QuantityOrdered", 0)), 0) AS units,
+            COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0) AS gross
+       FROM amazon."OrderItems" i
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+        AND o."OrderStatus" <> 'Canceled'`,
     [from, end]
   );
 
-  const back = await conn.get<{ n: number; refunds: number; fees_back: number }>(
-    `${REFUNDS}
+  // Fees: from the ledger, credited back to the day the order was placed.
+  // Matched on OrderItemId, which shipment events do carry.
+  const fees = await conn.get<{ fees: number }>(
+    `WITH ev AS (
+       SELECT jsonb_array_elements("ShipmentEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL),
+     s AS (SELECT jsonb_array_elements(e->'ShipmentItemList') AS it FROM ev)
+     SELECT COALESCE(SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                            FROM jsonb_array_elements(s.it->'ItemFeeList') f)), 0) AS fees
+       FROM s
+       JOIN amazon."OrderItems" i ON i."OrderItemId" = s.it->>'OrderItemId'
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?`,
+    [from, end]
+  );
+
+  // Refunds: matched on the ORDER id, not the order-item id. Refund adjustments
+  // carry `OrderAdjustmentItemId` and no `OrderItemId` at all — matching on the
+  // latter silently returned $0 and once overstated profit by $117,176.
+  const back = await conn.get<{ n: number; refunds: number; credits: number }>(
+    `WITH ev AS (
+       SELECT jsonb_array_elements("RefundEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "RefundEventList" IS NOT NULL),
+     li AS (SELECT e->>'AmazonOrderId' AS oid,
+                   jsonb_array_elements(e->'ShipmentItemAdjustmentList') AS it FROM ev)
      SELECT COUNT(*) AS n,
             COALESCE(SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
-                            FROM jsonb_array_elements(it->'ItemChargeAdjustmentList') c
+                            FROM jsonb_array_elements(li.it->'ItemChargeAdjustmentList') c
                            WHERE c->>'ChargeType' = 'Principal')), 0) AS refunds,
             COALESCE(SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
-                            FROM jsonb_array_elements(it->'ItemFeeAdjustmentList') f)), 0) AS fees_back
-       FROM li WHERE posted >= ? AND posted < ?`,
+                            FROM jsonb_array_elements(li.it->'ItemFeeAdjustmentList') f)), 0) AS credits
+       FROM li
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = li.oid
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?`,
     [from, end]
   );
 
   const gross = Number(sold?.gross ?? 0);
-  const fees = Number(sold?.fees ?? 0);
+  const f = Number(fees?.fees ?? 0);
   const refunds = Number(back?.refunds ?? 0);
-  const feesReturned = Number(back?.fees_back ?? 0);
+  const feesReturned = Number(back?.credits ?? 0);
 
   return {
     units: Number(sold?.units ?? 0),
-    gross,
-    fees,
-    refunds,
-    feesReturned,
+    gross, fees: f, refunds, feesReturned,
     refundCount: Number(back?.n ?? 0),
-    net: gross + fees + refunds + feesReturned,
+    net: gross + f + refunds + feesReturned,
     refundRate: gross > 0 ? Math.abs(refunds) / gross : 0,
   };
+}
+
+/**
+ * How much of the period Amazon has actually settled.
+ *
+ * Sales are known immediately; the costs against them are not. Below about 90%
+ * the fees and refunds on the rest are still arriving, and profit reads better
+ * than it will finish. Said on the page rather than left to be discovered.
+ */
+export async function settledShare(start: string, end: string): Promise<number> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  const row = await conn.get<{ total: number; settled: number }>(
+    `WITH ev AS (
+       SELECT jsonb_array_elements("ShipmentEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL),
+     posted AS (
+       SELECT jsonb_array_elements(e->'ShipmentItemList')->>'OrderItemId' AS iid FROM ev)
+     SELECT COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE i."OrderItemId" IN (SELECT iid FROM posted)) AS settled
+       FROM amazon."OrderItems" i
+       JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+      WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+        AND o."OrderStatus" <> 'Canceled'`,
+    [from, end]
+  );
+  const total = Number(row?.total ?? 0);
+  return total > 0 ? Number(row?.settled ?? 0) / total : 1;
 }
 
 export interface ModelMoney {
@@ -228,45 +290,59 @@ export interface DayMoney {
 export async function dailyMoney(start: string, end: string): Promise<DayMoney[]> {
   const conn = await db();
   const from = start < BUSINESS_START ? BUSINESS_START : start;
+  // Grouped on the day the customer ordered, so the graph and the figures above
+  // it are counting the same thing. Fees and refunds are attributed back to that
+  // same day rather than the day Amazon got round to posting them.
   return conn.all<DayMoney>(
-    `WITH sev AS (
+    `WITH sale AS (
+       SELECT o."PurchaseDate"::date AS d,
+              SUM((i."ItemPrice"->>'Amount')::numeric) AS sold
+         FROM amazon."OrderItems" i
+         JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+        WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+          AND o."OrderStatus" <> 'Canceled'
+        GROUP BY 1),
+     ev AS (
        SELECT jsonb_array_elements("ShipmentEventList") AS e
          FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL),
-     sold AS (
-       SELECT (e->>'PostedDate')::timestamptz AS posted,
-              jsonb_array_elements(e->'ShipmentItemList') AS it FROM sev),
+     sh AS (SELECT jsonb_array_elements(e->'ShipmentItemList') AS it FROM ev),
+     fee AS (
+       SELECT o."PurchaseDate"::date AS d,
+              SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                     FROM jsonb_array_elements(sh.it->'ItemFeeList') f)) AS fees
+         FROM sh
+         JOIN amazon."OrderItems" i ON i."OrderItemId" = sh.it->>'OrderItemId'
+         JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+        WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+        GROUP BY 1),
      rev AS (
        SELECT jsonb_array_elements("RefundEventList") AS e
          FROM amazon."ListFinancialEvents" WHERE "RefundEventList" IS NOT NULL),
-     back AS (
-       SELECT (e->>'PostedDate')::timestamptz AS posted,
-              jsonb_array_elements(e->'ShipmentItemAdjustmentList') AS it FROM rev),
-     s AS (
-       SELECT posted::date AS d,
+     rl AS (SELECT e->>'AmazonOrderId' AS oid,
+                   jsonb_array_elements(e->'ShipmentItemAdjustmentList') AS it FROM rev),
+     ref AS (
+       SELECT o."PurchaseDate"::date AS d,
               SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
-                     FROM jsonb_array_elements(it->'ItemChargeList') c
-                    WHERE c->>'ChargeType' = 'Principal')) AS sold,
-              SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
-                     FROM jsonb_array_elements(it->'ItemFeeList') f)) AS fees
-         FROM sold WHERE posted >= ? AND posted < ? GROUP BY 1),
-     r AS (
-       SELECT posted::date AS d,
-              SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
-                     FROM jsonb_array_elements(it->'ItemChargeAdjustmentList') c
+                     FROM jsonb_array_elements(rl.it->'ItemChargeAdjustmentList') c
                     WHERE c->>'ChargeType' = 'Principal')) AS refunds,
               SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
-                     FROM jsonb_array_elements(it->'ItemFeeAdjustmentList') f)) AS credits
-         FROM back WHERE posted >= ? AND posted < ? GROUP BY 1)
-     SELECT COALESCE(s.d, r.d)::text AS day,
-            COALESCE(s.sold, 0) AS sold,
-            COALESCE(s.fees, 0) AS fees,
-            COALESCE(r.refunds, 0) AS refunds,
-            COALESCE(r.credits, 0) AS credits,
-            COALESCE(s.sold,0) + COALESCE(s.fees,0)
-              + COALESCE(r.refunds,0) + COALESCE(r.credits,0) AS net
-       FROM s FULL JOIN r ON r.d = s.d
+                     FROM jsonb_array_elements(rl.it->'ItemFeeAdjustmentList') f)) AS credits
+         FROM rl
+         JOIN amazon."Orders" o ON o."AmazonOrderId" = rl.oid
+        WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
+        GROUP BY 1)
+     SELECT COALESCE(sale.d, fee.d, ref.d)::text AS day,
+            COALESCE(sale.sold, 0) AS sold,
+            COALESCE(fee.fees, 0) AS fees,
+            COALESCE(ref.refunds, 0) AS refunds,
+            COALESCE(ref.credits, 0) AS credits,
+            COALESCE(sale.sold,0) + COALESCE(fee.fees,0)
+              + COALESCE(ref.refunds,0) + COALESCE(ref.credits,0) AS net
+       FROM sale
+       FULL JOIN fee ON fee.d = sale.d
+       FULL JOIN ref ON ref.d = COALESCE(sale.d, fee.d)
       ORDER BY 1`,
-    [from, end, from, end]
+    [from, end, from, end, from, end]
   );
 }
 

@@ -85,3 +85,8 @@ To develop locally against Supabase instead of SQLite, put the same `DATABASE_UR
 
 Next.js 16 (App Router) · Supabase Postgres · Tailwind 4 · QR labels / ZPL export ·
 `@zxing/browser` camera scanning · maintained SheetJS-compatible catalog parser · Recharts · bcryptjs
+
+## Before you change anything
+
+Read **`LESSONS.md`** — every mistake this project has already made, and the
+rule each one bought. Especially before touching money, dates, or the scanner.

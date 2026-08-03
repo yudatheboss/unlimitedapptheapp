@@ -278,6 +278,9 @@ means.
 
 ## 6b. Traps that have already bitten, in this codebase
 
+**The full list with reasoning is in `LESSONS.md`.** What follows is the short
+form.
+
 Each of these was a real bug, found and fixed. They are listed because the next
 person will otherwise find them again.
 

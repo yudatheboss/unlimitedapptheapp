@@ -4,6 +4,13 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+# Read LESSONS.md first
+
+`LESSONS.md` records every mistake that has shipped or nearly shipped on this
+project, and the rule each one bought. Read it before writing anything that
+touches money, dates, or the scanner. It is short, and every entry is there
+because the same mistake was made once already.
+
 # Data is added, never replaced
 
 When something new is learned about a record that already exists — which order a
