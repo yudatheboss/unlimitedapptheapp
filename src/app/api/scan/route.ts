@@ -6,11 +6,19 @@ import { stationsOf, type Station } from "@/lib/types";
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  // One rule: your stations decide what you can move. Admins and partners never
-  // hold one, so they can only look (they read position via /api/verify). A
-  // manager holding a station scans exactly that station and nothing else — a
-  // station-less account is caught below by NO_STATION, which explains itself.
-  if (user.role === "admin" || user.role === "partner") {
+  /* One rule, and now it really is one rule: **your stations decide what you can
+     move.** Admin used to be a special case turned away here regardless of what
+     it held, which meant the owner could not process a return on his own
+     warehouse without borrowing a worker's login.
+
+     Nothing was loosened to fix that. An account with no station still cannot
+     move anything — `stationsOf` returns nothing, `stationOverride` stays null,
+     and NO_STATION is raised downstream. An admin who holds no station therefore
+     behaves exactly as before. To move machines an admin must be *given* the
+     station deliberately, on the employee page, like anybody else.
+
+     Partners are still never allowed to move a machine. */
+  if (user.role === "partner") {
     return NextResponse.json({ error: "Verify only — this account can't move machines." }, { status: 403 });
   }
 
@@ -19,10 +27,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "serial required" }, { status: 400 });
   }
 
-  // A worker who covers more than one station says which one they are working
-  // as. Only ever one they are actually assigned — the choice is checked here,
-  // not trusted from the phone. (Only workers reach this point; admins and
-  // managers were already turned away above.)
+  // Whoever covers more than one station says which one they are working as.
+  // Only ever one they are actually assigned: the choice is checked here against
+  // the account, never trusted from the phone. This is the check that makes
+  // letting admins through safe — a phone claiming "returns" gets nowhere unless
+  // the account really holds Returns.
   const asked = body.stationOverride ? (String(body.stationOverride) as Station) : null;
   const allowed = stationsOf(user);
   const stationOverride = asked && allowed.includes(asked) ? asked : null;

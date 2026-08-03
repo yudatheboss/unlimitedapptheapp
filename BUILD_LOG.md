@@ -2033,3 +2033,48 @@ lands on deploy).
 
 Still to build: the returns tally — refunded out, recovered, difference, and the
 value sitting in returns on hand.
+
+---
+
+## 3 Aug 2026 — the owner can work his own returns bench
+
+*"I'm the admin, I don't have the option to select returns… I should be able to
+process returns if I want to test or want to actually process returns."*
+
+He was right, and it was worse than a missing option: the station checkboxes were
+**hidden for the admin role**, so there was no way to give himself Returns even
+deliberately. And `/api/scan` rejected `role === 'admin'` outright, before ever
+looking at what the account held. The owner could not process a return on his own
+warehouse without borrowing a worker's login.
+
+**One rule, applied properly.** The comment in that file already said *"your
+stations decide what you can move"* — the code just did not mean it for admins.
+Now it does. Partners are still refused outright.
+
+Nothing was loosened to achieve it. An account with no station moves nothing:
+`stationsOf` returns nothing, `stationOverride` stays null, `NO_STATION` is
+raised. An admin behaves exactly as before until a station is ticked for them.
+The station a phone claims is still checked against the account server-side, so
+the new picker is convenience, never permission.
+
+**Verify-only is now a switch, not a wall — and it still opens closed.** An admin
+holding a station gets a slider at the top of the scanner reading either
+"Verify only — scans just look" or "Live — scans move machines", plus buttons for
+the stations they actually hold. It starts verify-only every time, because an
+admin at the scanner is usually checking where a machine is, and a scan meant to
+look must never advance a real unit.
+
+**Verified by scanning, per LESSONS #11** — `.env.local` hidden, real units
+created in a returns batch, real scans driven through `processScan`:
+
+```
+admin WITH returns station   UNPROCESSED -> CLEANED   MOVED        accepted=1
+admin WITHOUT any station    UNPROCESSED -> UNPROCESSED  blocked   accepted=0, NO_STATION
+returns batch                3 units, returned_at STAMPED
+```
+
+Production confirmed unchanged afterwards: 1,746 units, 1,038 scans, 8 employees.
+
+**To use it:** tick Returns on the owner's account on the employee page. Nobody
+has any station ticked today, which is why the scanner is verify-only for
+everyone with an admin or manager role right now.

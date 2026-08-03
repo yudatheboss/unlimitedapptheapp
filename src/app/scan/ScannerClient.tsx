@@ -11,6 +11,8 @@ interface Props {
   /** Every station this worker may work. More than one means they must choose. */
   myStations: Station[];
   isAdmin: boolean;
+  /** Admin holding a station: may switch out of verify-only into live scanning. */
+  canGoLive?: boolean;
   trashReasons: { id: number; label: string }[];
 }
 
@@ -76,7 +78,7 @@ function localize(dict: Dict, r: ScanResult): string {
   }
 }
 
-export default function ScannerClient({ dict, station, myStations, isAdmin, trashReasons }: Props) {
+export default function ScannerClient({ dict, station, myStations, isAdmin, canGoLive = false, trashReasons }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
@@ -111,17 +113,15 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
   const [workerStation, setWorkerStation] = useState<Station | null>(
     multi ? null : myStations[0] ?? station ?? null
   );
-  // Admin-only read-only mode: report where a machine is, change nothing.
-  //
-  // It starts ON for admins. An admin opening the scanner is almost always
-  // checking a machine, not doing production work — the workers do that on
-  // their own accounts. Opening in a mode that moved machines meant a scan
-  // meant to *look* would advance a real unit. To actually move machines, an
-  // admin now deliberately switches this off.
-  // Admin and manager scanners are VERIFY-ONLY and locked: they read a unit's
-  // position and never move it (only workers move machines). Not a toggle —
-  // there is no way to switch it into a moving mode.
-  const verifyOnly = isAdmin;
+  /* Look-but-don't-touch, and whether it can be switched off.
+     `isAdmin` here means "holds no usable station" — that stays locked, because
+     there is nothing to switch to. `canGoLive` is the separate case: an admin
+     who has been given a station deliberately. They open in verify-only anyway,
+     because an admin at the scanner is usually checking where a machine is, and
+     a scan meant to *look* must never advance a real unit. Going live is one
+     switch and it says so on screen. */
+  const [live, setLive] = useState(false);
+  const verifyOnly = isAdmin || (canGoLive && !live);
   // The type-it-in box stays out of the way until a label won't scan.
   const [showManual, setShowManual] = useState(false);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
@@ -410,6 +410,64 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, tras
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 max-w-lg w-full mx-auto">
+      {/* An admin who holds a station: which station, and look-or-move.
+          Both are on screen at all times and never inferred, because the whole
+          risk of giving an owner a live scanner is a scan meant to check
+          something quietly advancing a real machine. */}
+      {canGoLive && (
+        <div
+          className={`rounded-xl border-2 p-3 ${
+            live ? "border-red-500/70 bg-red-500/10" : "border-slate-700 bg-slate-900"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                {live ? "Live — scans move machines" : "Verify only — scans just look"}
+              </div>
+              <div className="mt-0.5 text-sm font-semibold text-white">
+                {live ? "Processing as " : "Checking as "}
+                <span className="uppercase">{adminStation}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLive((v) => !v)}
+              aria-pressed={live}
+              className={`relative h-8 w-16 shrink-0 rounded-full transition ${
+                live ? "bg-red-500" : "bg-slate-700"
+              }`}
+            >
+              <span
+                className={`absolute top-1 h-6 w-6 rounded-full bg-white transition-all ${
+                  live ? "left-9" : "left-1"
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Only the stations this account actually holds. The server checks
+              this again — a phone claiming a station it was not given is
+              refused there, so this picker is convenience, not permission. */}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {myStations.map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setAdminStation(st)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                  adminStation === st
+                    ? "border-sky-400 bg-sky-500/20 text-white"
+                    : "border-slate-700 text-slate-400 hover:border-slate-500"
+                }`}
+              >
+                {STATION_EMOJI[st]} {st}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Which station this scan counts as — always on screen, never a guess. */}
       {!isAdmin && workerStation && (
         <div

@@ -30,11 +30,13 @@ export default async function ScanPage() {
   const trashReasons = allReasons
     .filter((r) => reasonVisibleTo(r, user))
     .map((r) => ({ id: r.id, label: (speaksSpanish && r.label_es) || r.label }));
-  // One rule for everyone: your stations decide what you can move. An admin
-  // never has one, so their scanner only looks. A manager may have one — a
-  // manager who also works returns ticks Returns and scans like anyone else,
-  // limited to exactly the stations they hold. No station, no moving.
-  const verifyOnly = user.role === "admin" || myStations.length === 0;
+  /* One rule for everyone: your stations decide what you can move. No station,
+     no moving — and that now applies to admins on the same terms as everybody
+     else rather than as a special case. An admin who has been given Returns
+     scans returns; an admin given nothing still only looks.
+
+     Partners never reach this page at all. */
+  const verifyOnly = myStations.length === 0;
   const inAdminArea = user.role === "admin" || user.role === "manager";
 
   return (
@@ -68,6 +70,10 @@ export default async function ScanPage() {
         station={verifyOnly ? null : myStations[0] ?? null}
         myStations={verifyOnly ? [] : myStations}
         isAdmin={verifyOnly}
+        /* Admins open in look-but-don't-touch and switch to live deliberately.
+           An admin at the scanner is usually checking where a machine is, not
+           doing production work, so the safe mode is the one that greets them. */
+        canGoLive={user.role === "admin" && myStations.length > 0}
         trashReasons={trashReasons}
       />
     </div>

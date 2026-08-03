@@ -360,6 +360,36 @@ amount double precision NOT NULL, date text NOT NULL (YYYY-MM-DD),
 entered_by → employees(id), is_demo, created_at
 ```
 
+### Who may move a machine
+
+**Your stations decide what you can move.** One rule, and since 3 Aug 2026 it
+really is one rule — admin used to be a special case rejected at
+`/api/scan` whatever it held, so the owner could not process a return on his own
+warehouse without borrowing a worker's login.
+
+| Role | May move machines? |
+|---|---|
+| worker | for each station they hold |
+| manager | for each station they hold |
+| **admin** | **for each station they hold** — none by default |
+| partner | never |
+
+Nothing was loosened. An account holding no station still moves nothing:
+`stationsOf` returns nothing, `stationOverride` stays null, and `NO_STATION` is
+raised. An admin therefore behaves exactly as before **until a station is ticked
+for them on the employee page**. The station a phone claims is checked against the
+account server-side, so a scanner asking for `returns` gets nowhere unless the
+account really holds Returns.
+
+**The scanner opens in verify-only for admins**, with a switch to go live that
+states which of the two it is on screen. An admin at the scanner is usually
+checking where a machine is, and a scan meant to look must never advance a real
+unit.
+
+Verified by scanning, not by inspection: an admin holding Returns moved a unit
+UNPROCESSED -> CLEANED with `accepted=1` in the log; an admin holding nothing got
+`NO_STATION`, the unit unchanged, `accepted=0`.
+
 ### Returns  (there is no returns table)
 
 A returned machine is **ordinary stock carrying a date**. It comes in as an

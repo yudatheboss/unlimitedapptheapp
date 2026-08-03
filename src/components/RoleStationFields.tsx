@@ -55,10 +55,12 @@ export default function RoleStationFields({
         <span className="text-xs text-slate-400">{ROLE_HELP[role]}</span>
       </label>
 
-      {/* Stations are what let someone move machines, so managers get them too
-          — a manager who also works returns ticks Returns here. Admins and
-          partners never have one, which is what keeps them verify-only. */}
-      {role === "worker" || role === "manager" ? (
+      {/* Stations are what let someone move machines. Workers, managers **and
+          admins** may hold them — an owner who wants to process returns himself
+          ticks Returns here, and then scans like anyone else. Holding none is
+          what keeps an account verify-only, so an admin with no ticks behaves
+          exactly as before. Partners never hold one. */}
+      {role !== "partner" ? (
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Stations</span>
           <div className="flex flex-wrap gap-2">
