@@ -1,0 +1,376 @@
+"use client";
+
+import { useMemo, useRef, useState, useTransition } from "react";
+import type { CatalogModel } from "@/lib/types";
+import { inputCls } from "@/components/ui";
+import { checkReturnRefAction } from "@/app/admin/intake/actions";
+
+/**
+ * Logging stock in, rebuilt around the four things that actually happen.
+ *
+ * What it replaced, and why each piece had to go:
+ *
+ * - **A switch labelled "New stock / Returns batch."** A switch reads as *on
+ *   turns the label on*, so flipping it looked like it was selecting new stock
+ *   when it was doing the opposite. There is no correct label for a two-state
+ *   control over four states.
+ * - **A Type dropdown** holding shipment / existing / delivery. Three of the
+ *   four kinds hidden inside a control that shows one at a time, next to a
+ *   switch holding the fourth. The same decision in two different widgets.
+ * - **A wall of every model in the catalogue**, 260-odd number boxes, to log the
+ *   two machines actually in front of you.
+ * - **A Shipment dropdown marked "(optional)"** — for the tag the owner uses to
+ *   judge whether a shipment made money. Optional is how that tag goes missing.
+ *
+ * So: the kind is **four cards, always all visible**, because it is one choice
+ * between four peers and each changes what the rest of the form asks. A truck
+ * then *must* be named — pick the one it came off or start a new one, no "none".
+ * And models are searched, not scrolled: type, pick, it becomes a row.
+ *
+ * The condition and start-stage picker is untouched and rendered by the page,
+ * because it already works.
+ *
+ * Field names are deliberately identical to the old form — `kind`,
+ * `shipment_id`, `new_shipment`, `qty_<model>`, `rma_<model>` — so the server
+ * action did not have to change for a visual rebuild.
+ */
+
+type Kind = "shipment" | "delivery" | "existing" | "returns";
+
+const KINDS: {
+  value: Kind;
+  label: string;
+  hint: string;
+  icon: string;
+  ring: string;
+  chip: string;
+}[] = [
+  {
+    value: "shipment",
+    label: "Shipment",
+    hint: "Came off a truck",
+    icon: "🚚",
+    ring: "border-sky-500 bg-sky-50",
+    chip: "bg-sky-100 text-sky-900",
+  },
+  {
+    value: "delivery",
+    label: "Delivery",
+    hint: "Stock we ordered in",
+    icon: "📦",
+    ring: "border-violet-500 bg-violet-50",
+    chip: "bg-violet-100 text-violet-900",
+  },
+  {
+    value: "existing",
+    label: "Existing stock",
+    hint: "Already in the building",
+    icon: "🏠",
+    ring: "border-slate-700 bg-slate-100",
+    chip: "bg-slate-200 text-slate-800",
+  },
+  {
+    value: "returns",
+    label: "Returns",
+    hint: "Came back from a customer",
+    icon: "↩️",
+    ring: "border-amber-500 bg-amber-50",
+    chip: "bg-amber-100 text-amber-900",
+  },
+];
+
+interface Row {
+  model: string;
+  name: string;
+  qty: string;
+  rma: string;
+  check?: { state: "checking" | "ok" | "bad"; message: string };
+}
+
+export function IntakeComposer({
+  catalog,
+  shipments,
+}: {
+  catalog: CatalogModel[];
+  shipments: { id: number; name: string }[];
+}) {
+  const [kind, setKind] = useState<Kind>("shipment");
+  const [rows, setRows] = useState<Row[]>([]);
+  const [query, setQuery] = useState("");
+  const [shipmentId, setShipmentId] = useState<string>(
+    shipments.length ? String(shipments[0].id) : "new"
+  );
+  const [newShipment, setNewShipment] = useState("");
+  const [, startCheck] = useTransition();
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const isReturns = kind === "returns";
+  const isShipment = kind === "shipment";
+  const active = KINDS.find((k) => k.value === kind)!;
+
+  /* Only ever ten suggestions. A search that returns two hundred rows is the
+     wall this replaced, wearing a text box. */
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const taken = new Set(rows.map((r) => r.model));
+    return catalog
+      .filter(
+        (m) =>
+          !taken.has(m.model_number) &&
+          ((m.item_name ?? "").toLowerCase().includes(q) ||
+            m.model_number.toLowerCase().includes(q))
+      )
+      .slice(0, 10);
+  }, [query, catalog, rows]);
+
+  const add = (m: CatalogModel) => {
+    setRows((r) => [
+      ...r,
+      { model: m.model_number, name: m.item_name ?? m.model_number, qty: "", rma: "" },
+    ]);
+    setQuery("");
+    searchRef.current?.focus();
+  };
+
+  const patch = (model: string, p: Partial<Row>) =>
+    setRows((r) => r.map((x) => (x.model === model ? { ...x, ...p } : x)));
+
+  /* Checked when the bench moves on from the box, never on a button — a button
+     is a step that can be skipped, and a skipped check is the phantom link this
+     exists to prevent. */
+  const check = (model: string, value: string) => {
+    const typed = value.trim();
+    if (!typed) return patch(model, { check: undefined });
+    patch(model, { check: { state: "checking", message: "Checking…" } });
+    startCheck(async () => {
+      const r = await checkReturnRefAction(typed);
+      patch(model, { check: { state: r.ok ? "ok" : "bad", message: r.message } });
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <input type="hidden" name="kind" value={kind} />
+
+      {/* 1 — what kind of intake. Four peers, all on screen, because this
+             decides what every question below means. */}
+      <div>
+        <div className="mb-2 text-sm font-medium text-slate-600">What are you logging?</div>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {KINDS.map((k) => {
+            const on = kind === k.value;
+            return (
+              <button
+                key={k.value}
+                type="button"
+                onClick={() => setKind(k.value)}
+                aria-pressed={on}
+                className={`rounded-xl border-2 p-3 text-left transition ${
+                  on ? k.ring : "border-slate-200 bg-white hover:border-slate-300"
+                }`}
+              >
+                <div className="text-2xl leading-none">{k.icon}</div>
+                <div className="mt-1.5 text-sm font-bold text-slate-900">{k.label}</div>
+                <div className="text-[11px] leading-snug text-slate-500">{k.hint}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2 — which truck. Required, and only for a shipment. This tag is how a
+             shipment is judged profitable or not, so there is no "none". */}
+      {isShipment && (
+        <div className="rounded-xl border-2 border-sky-200 bg-sky-50/60 p-3">
+          <div className="text-sm font-semibold text-sky-900">Which truck?</div>
+          <p className="mt-0.5 text-[11px] text-sky-800">
+            Every machine gets tagged with it. This is what lets a whole shipment be judged
+            later, so it cannot be skipped.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {shipments.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setShipmentId(String(s.id))}
+                className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
+                  shipmentId === String(s.id)
+                    ? "border-sky-600 bg-sky-600 text-white"
+                    : "border-sky-300 bg-white text-sky-900 hover:border-sky-500"
+                }`}
+              >
+                {s.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShipmentId("new")}
+              className={`rounded-lg border px-3 py-1.5 text-sm font-semibold transition ${
+                shipmentId === "new"
+                  ? "border-sky-600 bg-sky-600 text-white"
+                  : "border-dashed border-sky-400 bg-white text-sky-700 hover:border-sky-600"
+              }`}
+            >
+              ＋ New truck
+            </button>
+          </div>
+          <input type="hidden" name="shipment_id" value={shipmentId} />
+          {shipmentId === "new" && (
+            <input
+              name="new_shipment"
+              value={newShipment}
+              onChange={(e) => setNewShipment(e.target.value)}
+              required
+              placeholder='Name it — e.g. "Shipment 7"'
+              className={`${inputCls} mt-2 max-w-xs`}
+              autoFocus
+            />
+          )}
+        </div>
+      )}
+
+      {/* 3 — what is in it. Searched, not scrolled. */}
+      <div>
+        <div className="mb-2 text-sm font-medium text-slate-600">
+          {isReturns ? "What came back?" : "What is in it?"}
+        </div>
+
+        <div className="relative max-w-md">
+          <input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (matches[0]) add(matches[0]);
+              }
+            }}
+            placeholder="Type a model or a name…"
+            className={inputCls}
+          />
+          {matches.length > 0 && (
+            <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+              {matches.map((m) => (
+                <button
+                  key={m.model_number}
+                  type="button"
+                  onClick={() => add(m)}
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-sky-50"
+                >
+                  <span className="min-w-0 truncate text-sm font-medium">{m.item_name}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                    {m.model_number}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {rows.length === 0 ? (
+          <p className="mt-3 rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-400">
+            Nothing added yet. Search above and pick a model.
+          </p>
+        ) : (
+          <div className="mt-3 flex flex-col gap-2">
+            {rows.map((r) => (
+              <div
+                key={r.model}
+                className={`rounded-xl border p-3 ${
+                  isReturns ? "border-amber-300 bg-amber-50/50" : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{r.name}</span>
+                    <span className="block font-mono text-[11px] text-slate-400">{r.model}</span>
+                  </span>
+                  <input
+                    type="number"
+                    name={`qty_${r.model}`}
+                    min="1"
+                    value={r.qty}
+                    onChange={(e) => patch(r.model, { qty: e.target.value })}
+                    /* On returns a blank box means one: they arrive one at a
+                       time, so asking for a "1" is a keystroke with one right
+                       answer. */
+                    placeholder={isReturns ? "1" : "0"}
+                    className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right text-sm focus:border-sky-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRows((x) => x.filter((y) => y.model !== r.model))}
+                    aria-label={`Remove ${r.name}`}
+                    className="shrink-0 rounded-lg px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {isReturns && (
+                  <div className="mt-2 border-t border-amber-200 pt-2">
+                    {Number(r.qty || 1) > 1 ? (
+                      <p className="text-[11px] leading-snug text-amber-800">
+                        {r.qty} machines on one row, so no single return ID applies. Add them
+                        as separate rows to attach one, or link them afterwards.
+                      </p>
+                    ) : (
+                      <>
+                        <input
+                          name={`rma_${r.model}`}
+                          value={r.rma}
+                          onChange={(e) => patch(r.model, { rma: e.target.value })}
+                          onBlur={(e) => check(r.model, e.target.value)}
+                          placeholder="Order ID or RMA — optional"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          className={`w-full rounded-lg bg-white px-2 py-1.5 font-mono text-xs focus:outline-none ${
+                            r.check?.state === "ok"
+                              ? "border-2 border-emerald-500"
+                              : r.check?.state === "bad"
+                                ? "border-2 border-red-500"
+                                : "border border-amber-300 focus:border-amber-500"
+                          }`}
+                        />
+                        {r.check && (
+                          <p
+                            className={`mt-1 text-[11px] font-medium leading-snug ${
+                              r.check.state === "ok"
+                                ? "text-emerald-700"
+                                : r.check.state === "bad"
+                                  ? "text-red-700"
+                                  : "text-slate-500"
+                            }`}
+                          >
+                            {r.check.state === "ok" ? "✓ " : ""}
+                            {r.check.message}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+            <p className="text-[11px] text-slate-400">
+              {isReturns
+                ? "One machine per row unless you say otherwise. The ID is optional and can be added later."
+                : `${rows.length} model${rows.length === 1 ? "" : "s"} on this batch.`}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* The kind, said once more where the eye lands before submitting. */}
+      <div className="flex items-center gap-2 text-xs">
+        <span className={`rounded px-2 py-1 font-bold uppercase tracking-wider ${active.chip}`}>
+          {active.icon} {active.label}
+        </span>
+        <span className="text-slate-400">{active.hint}</span>
+      </div>
+    </div>
+  );
+}

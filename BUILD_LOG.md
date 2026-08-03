@@ -2161,3 +2161,40 @@ real number with its denominator showing beats a whole invented one.
 Verified by running all three queries against production exactly as written, not
 retyped (`LESSONS.md` #18). They execute and return 0/0/$0 — correct, because no
 return has been logged yet. The first one logged will populate them.
+
+---
+
+## 3 Aug 2026 — the intake page, rebuilt
+
+*"It is absolutely terrible… the big switch in the middle seems that if you
+switch it, it's gonna turn on new stock, but instead it actually goes to
+returns."*
+
+He was right about the switch and about everything under it.
+
+- **The switch.** A switch reads as *on turns the label on*, so flipping it
+  looked like it selected new stock while doing the opposite. There is no correct
+  label for a two-state control standing over four states. **Four cards now**, all
+  on screen at once: Shipment, Delivery, Existing stock, Returns.
+- **The Type dropdown** held three of the four kinds while the switch held the
+  fourth — the same decision in two widgets. Gone into the cards.
+- **The wall of SKUs**: a number box for every model in the catalogue, 260-odd,
+  to log the two machines in front of you. **Now a search** — type, pick, it
+  becomes a row with a quantity and a remove button. Enter takes the top match.
+  Ten suggestions maximum, because a search returning two hundred rows is the
+  same wall wearing a text box.
+- **The shipment dropdown said "(optional)"** — for the tag he uses to judge
+  whether a shipment made money. *"That's how we're gonna determine if this
+  business makes sense at all."* Optional is how that tag goes missing. On a
+  shipment a truck is now **required**: pick an existing one from chips or start
+  a new one. No "none".
+- **Both batch lists fold away.** They are reference, and open they pushed the
+  form people actually use off the screen.
+
+**Untouched on purpose:** the condition and start-stage picker — *"keep the
+condition selection the same way because it's perfect"* — and QR generation.
+
+**Field names were kept identical** (`kind`, `shipment_id`, `new_shipment`,
+`qty_<model>`, `rma_<model>`), so a visual rebuild changed no server action and
+no data. `ReturnsMode`, `ShipmentPicker` and `ModelQuantityGrid` are backed up to
+`~/UnlimitedAppBackups/retired-code/` and removed.

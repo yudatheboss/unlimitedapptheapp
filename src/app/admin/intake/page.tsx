@@ -4,9 +4,8 @@ import { db } from "@/lib/db";
 import { SOURCE_KINDS, type CatalogModel } from "@/lib/types";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { ReturnsMode } from "@/components/ReturnsMode";
+import { IntakeComposer } from "@/components/IntakeComposer";
 import BatchOptions from "@/components/BatchOptions";
-import ShipmentPicker from "@/components/ShipmentPicker";
 import { createShipmentAction } from "./actions";
 import { fmtDateTime } from "@/lib/format";
 
@@ -83,23 +82,21 @@ export default async function IntakePage({
               — upload the sheet once and it&apos;s here for every batch after that.
             </p>
           ) : (
-            <form action={createShipmentAction} className="flex flex-col gap-4">
+            <form action={createShipmentAction} className="flex flex-col gap-5">
+              {/* Kind, truck and contents in one place: each answer decides what
+                  the next question means, so they belong together rather than
+                  scattered across a switch, a dropdown and a wall of boxes. */}
+              <IntakeComposer catalog={catalog} shipments={shipmentOptions} />
               <label className="flex max-w-md flex-col gap-1">
-                <span className="text-xs font-medium text-slate-500">Batch name</span>
+                <span className="text-xs font-medium text-slate-500">Name this batch</span>
                 <input
                   name="name"
-                  placeholder='e.g. "Shipment 3" or "Warehouse — back shelves"'
+                  placeholder='e.g. "Pallet 2" or "Back shelves"'
                   required
                   className={inputCls}
                 />
               </label>
-              {/* The switch, the kind, and the model grid together: in returns
-                  mode all three change at once, so a batch cannot be logged as
-                  the wrong thing by misreading one dropdown. */}
-              <ReturnsMode catalog={catalog} />
-              <div className="sm:max-w-sm">
-                <ShipmentPicker shipments={shipmentOptions} />
-              </div>
+              {/* Untouched — the condition and start-stage picker already works. */}
               <BatchOptions />
               <div>
                 <button className={btnCls}>Create batch &amp; print stickers</button>
@@ -113,7 +110,14 @@ export default async function IntakePage({
           are different things that happen to share a table, and the whole point
           of the switch above is that the two are never confused. Splitting them
           here means a returns batch can be found without reading every row. */}
-      <Card title="Return batches">
+      {/* Both lists fold away. They are reference — you look one up when you
+          need it — and open they pushed the form that people actually use off
+          the top of the screen. */}
+      <details className="rounded-xl border border-amber-200 bg-white shadow-sm">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-amber-900">
+          Return batches · {returnBatches.length}
+        </summary>
+        <div className="border-t border-amber-100 p-4">
         {returnBatches.length === 0 ? (
           <p className="text-sm text-slate-500">
             No returns logged yet. {writable ? "Flip the switch above to log one." : ""}
@@ -161,9 +165,14 @@ export default async function IntakePage({
             </table>
           </div>
         )}
-      </Card>
+        </div>
+      </details>
 
-      <Card title="Batches">
+      <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">
+          All batches · {batches.length}
+        </summary>
+        <div className="border-t border-slate-100 p-4">
         {batches.length === 0 ? (
           <p className="text-sm text-slate-500">
             No batches yet. {writable ? "Log the first one above." : ""}
@@ -209,7 +218,8 @@ export default async function IntakePage({
             </table>
           </div>
         )}
-      </Card>
+        </div>
+      </details>
     </div>
   );
 }
