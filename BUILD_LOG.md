@@ -2418,3 +2418,36 @@ Now a failure falls back to a plain "any rear camera" request before showing any
 error, and the remembered lens is forgotten on the way out. A bad lens choice can
 strand the scanner for one frame at most, and the phone that gets stuck is the
 one that reloads itself.
+
+---
+
+## 3 Aug 2026 — a technician stuck on his own front camera
+
+*"Domingo just said that it switched to his front facing camera, and he couldn't
+switch it off. So make sure there's a switch button on every single one."*
+
+Two faults, and together they built a trap.
+
+**The switch list held rear cameras only.** So on an iPhone reporting a single
+rear lens the button did not render at all — which is why iPhone showed zoom and
+no switcher. It now lists **every** camera, front ones included. Automatic
+selection still prefers a rear lens; the button only has to be able to *reach*
+every camera, or it cannot rescue anybody.
+
+**And the fallback path never built the list.** When a named lens fails the
+scanner retries with `facingMode: { ideal: "environment" }` — `ideal` is a hint,
+not a rule, so a phone is free to hand back the front camera. That retry started
+a stream and skipped the enumeration, leaving the switch list empty. Wrong camera,
+no button, no way out. Exactly what Domingo hit.
+
+The camera list is now rebuilt after **every** successful start, including the
+fallback. Labels only become readable once permission is granted, so doing it
+after the stream is live is also when it works best.
+
+**And it says so.** If the active track reports `facingMode: user` — or the label
+looks like a front camera — a red banner reads *"This is the front camera — press
+🔄 to switch"*. He sat there not knowing why nothing would scan; the software
+knew and did not mention it.
+
+The button now shows which camera is in use (`2/4`), and the controls sit outside
+every role and station check, so every technician has them.

@@ -95,6 +95,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
   const [lenses, setLenses] = useState<MediaDeviceInfo[]>([]);
   const [lensIndex, setLensIndex] = useState(0);
   const [zoomable, setZoomable] = useState<{ min: number; max: number } | null>(null);
+  const [frontFacing, setFrontFacing] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manual, setManual] = useState("");
@@ -358,6 +359,27 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
      being sampled, and continuous autofocus. `advanced` is where focus lives —
      phones ignore keys they do not know rather than failing, which is why the
      same block is safe on iPhone, where focus is automatic anyway. */
+  /* Runs after any successful start, including the fallback.
+     Camera labels are only readable once permission has been granted, so the
+     list is rebuilt here rather than only before the first request — otherwise
+     the fallback path started a stream and left the switch list empty, hiding
+     the one button that could rescue a phone stuck on its front camera. */
+  const noteActiveCamera = useCallback(async (track: MediaStreamTrack) => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const all = devices.filter((d) => d.kind === "videoinput");
+      setLenses(all);
+      const id = track.getSettings?.().deviceId;
+      const i = all.findIndex((d) => d.deviceId === id);
+      if (i >= 0) setLensIndex(i);
+      const facing = track.getSettings?.().facingMode;
+      const label = all[i]?.label ?? "";
+      setFrontFacing(facing === "user" || /front|face|selfie/i.test(label));
+    } catch {
+      // labels unavailable — the button still cycles by index
+    }
+  }, []);
+
   const applyFocus = useCallback(async (track: MediaStreamTrack) => {
     try {
       const caps = track.getCapabilities?.() as Record<string, unknown> | undefined;
@@ -399,12 +421,19 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
     try {
       const saved = typeof localStorage !== "undefined" ? localStorage.getItem("scanLens") : null;
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const rearAll = devices.filter(
-        (d) => d.kind === "videoinput" && (!d.label || /back|rear|environment/i.test(d.label))
-      );
-      setLenses(rearAll);
-      if (saved && rearAll.some((d) => d.deviceId === saved)) {
-        setLensIndex(rearAll.findIndex((d) => d.deviceId === saved));
+      /* **Every** camera goes in the switch list, front ones included.
+         It used to list rear cameras only, which broke two ways. On an iPhone
+         reporting one rear lens the button vanished entirely. And worse: when a
+         request falls back to `facingMode: environment` — a *hint*, not a rule —
+         a phone can hand back the front camera, and with no button there was no
+         way off it. A technician got stuck exactly there.
+         Automatic selection still prefers a rear lens; this list is only what
+         the button cycles through, and it must be able to reach every camera the
+         phone has, or it cannot rescue anybody. */
+      const all = devices.filter((d) => d.kind === "videoinput");
+      setLenses(all);
+      if (saved && all.some((d) => d.deviceId === saved)) {
+        setLensIndex(all.findIndex((d) => d.deviceId === saved));
         return saved;
       }
       const cams = devices.filter((d) => d.kind === "videoinput" && d.label);
@@ -453,6 +482,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       if (track) {
         trackRef.current = track;
         await applyFocus(track);
+        await noteActiveCamera(track);
       }
     } catch {
       /* A named lens can fail for reasons that have nothing to do with
@@ -483,6 +513,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
         if (track) {
           trackRef.current = track;
           await applyFocus(track);
+          await noteActiveCamera(track);
         }
         return;
       } catch {
@@ -491,7 +522,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       setCameraError(dict.camera_error);
       setCameraOn(false);
     }
-  }, [dict, applyFocus, pickRearLens]);
+  }, [dict, applyFocus, pickRearLens, noteActiveCamera]);
   startCameraRef.current = startCamera;
 
   /* Tap the picture to focus there.
@@ -758,6 +789,14 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="h-40 w-40 rounded-2xl border-2 border-white/70 shadow-[0_0_0_9999px_rgba(0,0,0,0.25)]" />
             </div>
+            {/* Say it plainly when the phone has handed over the wrong camera.
+                A technician sat on his front camera without realising why
+                nothing would scan. */}
+            {frontFacing && (
+              <div className="pointer-events-none absolute inset-x-3 top-3 rounded-lg bg-red-600/90 px-3 py-2 text-center text-xs font-bold text-white">
+                This is the front camera — press 🔄 to switch
+              </div>
+            )}
             <p className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-[11px] font-medium text-white/80">
               Tap to focus{lenses.length > 1 ? " · 🔄 tries another camera" : ""}
               {zoomable ? " · zoom out and back if it stays blurry" : ""}
@@ -788,14 +827,20 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
               {/* Automatic lens choice reads labels, and labels differ enough
                   between makers that it will sometimes pick wrong. Rather than
                   guess better, let them cycle — and remember the answer. */}
+              {/* Always offered when the phone has more than one camera, and it
+                  cycles through all of them. This is the way back from a phone
+                  that handed over its front camera. */}
               {lenses.length > 1 && (
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); nextLens(); }}
-                  className="rounded-full bg-black/60 px-3 py-2 text-lg text-white shadow-lg"
-                  title="Try the next camera"
+                  className="flex items-center gap-1 rounded-full bg-black/60 px-3 py-2 text-white shadow-lg"
+                  title="Switch camera"
                 >
-                  🔄
+                  <span className="text-lg">🔄</span>
+                  <span className="text-[10px] font-semibold">
+                    {lensIndex + 1}/{lenses.length}
+                  </span>
                 </button>
               )}
             </div>
