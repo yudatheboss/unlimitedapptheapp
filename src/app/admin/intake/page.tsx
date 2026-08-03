@@ -5,7 +5,6 @@ import type { CatalogModel } from "@/lib/types";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { IntakeComposer } from "@/components/IntakeComposer";
-import BatchOptions from "@/components/BatchOptions";
 import { createShipmentAction } from "./actions";
 import { fmtDateTime } from "@/lib/format";
 
@@ -111,8 +110,6 @@ export default async function IntakePage({
                 shipments={shipmentOptions}
                 nextShipment={nextShipment}
               />
-              {/* Untouched — the condition and start-stage picker already works. */}
-              <BatchOptions />
               <div>
                 <button className={btnCls}>Create batch &amp; print stickers</button>
               </div>

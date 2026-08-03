@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import type { CatalogModel } from "@/lib/types";
 import { inputCls } from "@/components/ui";
 import { checkReturnRefAction } from "@/app/admin/intake/actions";
+import BatchOptions from "@/components/BatchOptions";
 
 /**
  * Logging stock in, rebuilt around the four things that actually happen.
@@ -390,6 +391,24 @@ export function IntakeComposer({
           </div>
         )}
       </div>
+
+      {/* 4 — condition and starting stage. Rendered here rather than by the page
+             because what a batch can possibly be depends on where it came from,
+             and only this component knows that. A delivery is new stock by
+             definition; a shipment has just come off a truck, so nobody has
+             tested or cleaned it yet. */}
+      <BatchOptions kind={kind} />
+      {kind === "delivery" && (
+        <p className="-mt-2 text-xs text-violet-800">
+          A delivery is stock we ordered in, so it is new in the box. Nothing else applies.
+        </p>
+      )}
+      {isShipment && (
+        <p className="-mt-2 text-xs text-sky-800">
+          Straight off a truck, so nothing has been tested or cleaned yet — those options
+          only apply to stock already in the building.
+        </p>
+      )}
 
       {/* The kind, said once more where the eye lands before submitting. */}
       <div className="flex items-center gap-2 text-xs">

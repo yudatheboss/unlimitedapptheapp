@@ -9,11 +9,33 @@ import { START_STAGES, CONDITIONS } from "@/lib/types";
  * new → shipped), so "already tested" and "already cleaned" are meaningless for
  * it and the picker greys out rather than offering a choice that can't apply.
  */
-export default function BatchOptions() {
-  const [condition, setCondition] = useState<string>("REFURBISHED");
+export default function BatchOptions({ kind = "existing" }: { kind?: string }) {
+  /* What a batch can possibly be depends on where it came from, so the choices
+     narrow rather than sitting there offering impossible answers.
+
+     A **delivery** is new stock we ordered in — there is no such thing as a
+     refurbished one, so the condition is settled and the question is not asked.
+
+     A **shipment** just came off a truck. It can be new-in-box or refurbished,
+     but nobody has touched it yet, so "already tested" and "already cleaned"
+     cannot be true of it. Offering them invites a batch to be logged as further
+     along than it is, and a machine that skips testing because of a wrong click
+     is a machine that ships faulty.
+
+     Existing stock and returns keep every option: existing stock genuinely can
+     be part-worked, and a return can arrive in any state. */
+  const deliveryOnlyNew = kind === "delivery";
+  const stagesLocked = kind === "shipment" || deliveryOnlyNew;
+
+  const [condition, setCondition] = useState<string>(deliveryOnlyNew ? "NEW" : "REFURBISHED");
   const [stage, setStage] = useState<string>("UNPROCESSED");
 
-  const isNew = condition === "NEW";
+  const effectiveCondition = deliveryOnlyNew ? "NEW" : condition;
+  const isNew = effectiveCondition === "NEW";
+  const conditions = deliveryOnlyNew ? CONDITIONS.filter((c) => c.value === "NEW") : CONDITIONS;
+  const stages = stagesLocked
+    ? START_STAGES.filter((s) => s.value === "UNPROCESSED")
+    : START_STAGES;
   const chosenStage = START_STAGES.find((s) => s.value === stage)!;
   const stageWarns = !isNew && stage !== "UNPROCESSED";
 
@@ -23,8 +45,8 @@ export default function BatchOptions() {
       <div className="flex flex-col gap-2">
         <div className="text-sm font-medium text-slate-600">What are these sold as?</div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {CONDITIONS.map((c) => {
-            const on = condition === c.value;
+          {conditions.map((c) => {
+            const on = effectiveCondition === c.value;
             const warn = c.value !== "REFURBISHED";
             return (
               <label
@@ -71,7 +93,7 @@ export default function BatchOptions() {
           )}
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {START_STAGES.map((s) => {
+          {stages.map((s) => {
             const on = !isNew && stage === s.value;
             const warn = s.value !== "UNPROCESSED";
             return (

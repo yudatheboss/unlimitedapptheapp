@@ -461,9 +461,17 @@ async function migrate(c: Conn) {
   }
   try {
     await c.run("UPDATE sources SET kind = 'returns' WHERE track = 'returns'");
+    /* Deliberately lists `delivery` too, even though it was added later.
+       This statement and the one further down both add a constraint called
+       `sources_kind_check`; whichever lands first wins and the other is
+       swallowed by its catch. Production happened to end up with the permissive
+       one, but a database built from scratch could just as easily have taken
+       this one and then rejected every delivery — a rule nobody wrote, decided
+       by the order two migrations ran. Keeping the two lists identical removes
+       the race rather than relying on winning it. */
     await c.run(
       `ALTER TABLE sources ADD CONSTRAINT sources_kind_check
-       CHECK (kind IN ('shipment','existing','returns'))`
+       CHECK (kind IN ('shipment','existing','delivery','returns'))`
     );
   } catch {
     // SQLite, or already migrated

@@ -41,8 +41,16 @@ function startStage(formData: FormData): UnitState {
   return (START_STAGES.some((s) => s.value === raw) ? raw : "UNPROCESSED") as UnitState;
 }
 
-/** Refurbished unless the form explicitly says otherwise. */
-function unitCondition(formData: FormData): UnitCondition {
+/**
+ * Refurbished unless the form explicitly says otherwise — except on a delivery.
+ *
+ * A delivery is stock we ordered in, so it is new in the box by definition. The
+ * form does not offer anything else, but the form is not the guard: a posted
+ * body can say whatever it likes, and narrowing the buttons without narrowing
+ * this would leave the rule cosmetic.
+ */
+function unitCondition(formData: FormData, kind: SourceKind): UnitCondition {
+  if (kind === "delivery") return "NEW";
   const raw = String(formData.get("condition") ?? "REFURBISHED");
   return (CONDITIONS.some((c) => c.value === raw) ? raw : "REFURBISHED") as UnitCondition;
 }
@@ -53,8 +61,14 @@ function unitCondition(formData: FormData): UnitCondition {
  * ready to fulfill, with no check-in scan. The start-stage radios only apply to
  * refurbished stock (unprocessed / already-tested / already-cleaned).
  */
-function entryState(formData: FormData, condition: UnitCondition): UnitState {
-  return condition === "NEW" ? "NEW" : startStage(formData);
+function entryState(formData: FormData, condition: UnitCondition, kind: SourceKind): UnitState {
+  if (condition === "NEW") return "NEW";
+  /* Straight off a truck, so nothing has been tested or cleaned yet. "Already
+     tested" and "already cleaned" cannot be true of a shipment, and a machine
+     that skips testing because of a wrong click is a machine that ships faulty —
+     which is why this is enforced here and not only in the buttons. */
+  if (kind === "shipment") return "UNPROCESSED";
+  return startStage(formData);
 }
 
 /**
@@ -144,8 +158,8 @@ export async function createShipmentAction(formData: FormData) {
     redirect("/admin/intake?error=" + encodeURIComponent(`"${name}" already exists — pick another name.`));
   }
 
-  const condition = unitCondition(formData);
-  const stage = entryState(formData, condition);
+  const condition = unitCondition(formData, kind);
+  const stage = entryState(formData, condition, kind);
   const since = nowIso();
   for (const { model, qty } of picked) {
     const serials = await createUnits(id!, model, qty, stage, condition);
@@ -184,8 +198,14 @@ export async function addUnitsAction(formData: FormData) {
   if (picked.length === 0) {
     redirect(`/admin/intake/${sourceId}?error=${encodeURIComponent("Enter a quantity for at least one model.")}`);
   }
-  const condition = unitCondition(formData);
-  const stage = entryState(formData, condition);
+  /* Adding to a batch that already exists obeys that batch's kind, not whatever
+     the form posts — otherwise the rules could be walked around by topping up a
+     shipment later. */
+  const conn2 = await db();
+  const parent = await conn2.get<{ kind: SourceKind }>("SELECT kind FROM sources WHERE id = ?", [sourceId]);
+  const parentKind = (parent?.kind ?? "existing") as SourceKind;
+  const condition = unitCondition(formData, parentKind);
+  const stage = entryState(formData, condition, parentKind);
   const since = nowIso();
   for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage, condition);
   revalidatePath(`/admin/intake/${sourceId}`);

@@ -168,7 +168,10 @@ export interface CatalogModel {
  * before it was ever entered here — it runs the normal flow, it just didn't
  * arrive on a truck.
  */
-export type SourceKind = "shipment" | "existing" | "returns";
+/* Must list every value in SOURCE_KINDS. `delivery` was missing here while
+   being offered on the form and stored in the database, so any code branching on
+   kind could not see it — a type that quietly disagreed with the data. */
+export type SourceKind = "shipment" | "existing" | "delivery" | "returns";
 
 export const SOURCE_KINDS = [
   {
