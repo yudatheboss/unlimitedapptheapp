@@ -986,3 +986,68 @@ unit_order_link 94 unchanged, zero orphaned map rows.
 
 The 164-return backlog worksheet was discarded unwritten for the same reason —
 roughly half of its proposed codes were guesses.
+
+---
+
+## 2026-08-02 — Every Amazon listing now resolves to a model
+
+201 ASINs mapped, 157 new catalog models created. Coverage went from roughly a
+quarter of order lines to **99.3%**, and returns to **99.1%**. The May-onward
+returns backlog is now **661 of 667 identifiable** — a worker opening a box will
+be told what is in it.
+
+### Where the codes came from, in descending order of trust
+
+**Printed in Amazon's own title (43).** `EC9555M`, `AM06`, `BGR50`, `AV753`,
+`ECAM23120SB`. Nothing inferred.
+
+**Our own listing SKUs (52).** The unlock. `GET_MERCHANT_LISTINGS_ALL_DATA` lists
+*every* listing on an ASIN, while the order history only carries whichever SKU
+actually sold — often an opaque `T3-600W-4HB6`. The listings file exposed
+`ULN-EC9335M`, `ULN-ENV135R`, `ULN-CGH1020D` sitting on ASINs we had written off
+as unidentifiable.
+
+**Researched (66).** Manufacturer designations confirmed online where possible —
+`EN85B` verified on De'Longhi's own site. For Sonos, Dyson, DJI and Theragun the
+product name *is* the model; there is no separate part number.
+
+**Owner's judgement (30).** Narrowed but not pinned: which Midea variant, which
+Roku year, which Vertuo colour. Published with his agreement that they can be
+corrected later.
+
+**House codes (10).** Products with no manufacturer model number at all — rice
+cakes, four blankets, a tumbler. Prefixed **`UA-`** and grouped by type
+(`UA-SNK-`, `UA-BLK-`, `UA-ACC-`). This is the second attempt: nine invented codes
+were removed earlier the same day precisely because nothing marked them as ours.
+The prefix is the fix — a house code that cannot be mistaken for a maker's part
+number is a deliberate internal SKU, not a fake identifier.
+
+### What the UPC hunt actually found
+
+`GET_MERCHANT_LISTINGS_ALL_DATA` was enabled to get UPCs. It has none — all 466
+listings return `product_id_type = 1`, meaning `product_id` merely repeats the
+ASIN, because the listings were matched to existing Amazon catalogue entries
+rather than created with a barcode. `item_name`, `image_url` and
+`item_description` are all empty too.
+
+It was worth enabling anyway, for the 52 ASINs its SKUs resolved.
+
+### Owner's calls, applied
+
+All three Drizzilicious listings collapsed to one `UA-SNK-RICECAKE` — same
+product, three listings. `B0CWCHHDK5` (Magnifica Start, title states a frother
+but not a colour) published as `ECAM22080B`, the black frother model.
+
+### Verified
+
+Backed up first. One transaction. After: **0 of the original 108 catalog rows
+modified, 0 missing**; units 1642, scans 995, links 94, all unchanged; every unit
+still resolving to a catalog row; zero orphaned map rows.
+
+### Known imprecision, recorded deliberately
+
+Nothing here was verified **against the specific ASIN** — Amazon's page does not
+expose the model field to a fetch and the listings report carries no UPC. A
+`RESEARCHED` code is the right model for that product, but inherits any error in
+Amazon's own listing. The 43 title-sourced codes do not have this weakness, which
+is why they are recorded separately.

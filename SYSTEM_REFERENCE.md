@@ -85,8 +85,10 @@ The platform fee % per channel lives in `settings` (`fee_pct_amazon`,
 `fee_pct_ebay`), set inline on Finance. Net = gross − fee − ship_avg (reporting
 math only, reads backwards; single-price models carry no platform fee).
 
-The catalog holds **108 rows**, every one carrying a **manufacturer's own model
-code**. Nine invented codes were added and then removed the same day — products
+The catalog holds **265 rows**. Every one carries either a **manufacturer's own
+model code** or, where the product genuinely has none, a **house code prefixed
+`UA-`** — snacks, blankets, a tumbler. The prefix is the point: a house code must
+never be mistakable for a maker's part number. Nine invented codes were added and then removed the same day — products
 whose Amazon listings contain no model number anywhere (a tumbler, snacks,
 blankets, drone batteries, a pet fence), for which a code had to be made up.
 Made-up codes are not identifiers: they cannot be verified against anything, and
@@ -121,8 +123,13 @@ condition and ASINs do not; a new SKU on a known ASIN therefore maps itself.
 Condition is never inferred from the SKU prefix — Amazon states it outright in
 `OrderItems.ConditionId` / `ConditionSubtypeId`.
 
-Seeded with 51 Amazon ASINs (60 less the nine whose model codes were invented and
-withdrawn). The
+Holds **252 Amazon ASINs**, covering **99.3% of order lines and 99.1% of
+returns**. Codes came from three places, in descending order of trust: printed in
+Amazon's own product title (43); our own listing SKUs, exposed by
+`GET_MERCHANT_LISTINGS_ALL_DATA` which shows every listing on an ASIN rather than
+only the one that sold (52); and manufacturer designations researched online
+(66). Thirty were narrowed but not pinned — usually a colour or year variant the
+listing does not state — and were published on the owner's judgement. The
 remaining 194 ASINs (the other 16%) are not yet mapped. eBay joins as more rows
 with `platform='ebay'`, requiring no schema change.
 
