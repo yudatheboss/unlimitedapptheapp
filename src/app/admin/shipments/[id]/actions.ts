@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { createUnits } from "@/lib/scan";
-import { deleteOrphan, uploadFile } from "@/lib/storage";
+import { deleteOrphan, uploadFile, signedUploadUrl } from "@/lib/storage";
 
 const INVOICE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/heic"];
 
@@ -312,4 +312,70 @@ async function refuseIfClosed(shipmentId: number, back: string) {
   if (t?.closed_at) {
     redirect(`${back}?error=${encodeURIComponent("This truck is closed. Reopen it first.")}`);
   }
+}
+
+/**
+ * A one-shot URL for the browser to upload one invoice page to.
+ *
+ * The secret key never leaves the server; the browser gets a URL that expires on
+ * its own and can write exactly one object. This exists because the files cannot
+ * come through a server action at all — Vercel caps the request body at 4.5MB
+ * and a photographed invoice is routinely larger.
+ */
+export async function signInvoiceUploadAction(
+  filename: string
+): Promise<{ path: string; url: string } | { error: string }> {
+  await requireAdmin();
+  const name = String(filename ?? "invoice").slice(-120);
+  const signed = await signedUploadUrl(name, "expenses");
+  if ("error" in signed) return { error: signed.error };
+  return { path: signed.path, url: signed.url };
+}
+
+/**
+ * Record what a truck cost, with pages already in the bucket.
+ *
+ * Takes paths rather than files, so the request stays a few hundred bytes no
+ * matter how heavy the invoice is. Returns an error instead of redirecting,
+ * because the caller is a client component that wants to show it in place.
+ */
+export async function saveShipmentCostAction(
+  shipmentId: number,
+  amount: number,
+  pages: { path: string; name: string; type: string; size: number }[],
+  truckName: string
+): Promise<{ error: string } | void> {
+  const me = await requireAdmin();
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter what the truck cost." };
+
+  const conn = await db();
+  const truck = await conn.get<{ closed_at: string | null }>(
+    "SELECT closed_at FROM shipments WHERE id = ?",
+    [shipmentId]
+  );
+  if (!truck) return { error: "That truck no longer exists." };
+  if (truck.closed_at) return { error: "This truck is closed. Reopen it first." };
+
+  try {
+    const row = await conn.get<{ id: number }>(
+      `INSERT INTO expenses (description, amount, date, category, entered_by, is_demo, created_at, shipment_id)
+       VALUES (?, ?, ?, 'Equipment', ?, 0, ?, ?) RETURNING id`,
+      [`${truckName} — what the truck cost`, amount, nowIso().slice(0, 10), me.id, nowIso(), shipmentId]
+    );
+    if (!row?.id) throw new Error("expense id missing");
+    for (const p of pages) {
+      await conn.run(
+        `INSERT INTO invoice_files
+           (expense_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [row.id, p.path, p.name.slice(-120), p.type || null, p.size, me.id, nowIso()]
+      );
+    }
+  } catch {
+    await forget(pages.map((p) => p.path));
+    return { error: "The cost was not saved." };
+  }
+
+  revalidatePath(`/admin/shipments/${shipmentId}`);
+  revalidatePath("/admin/shipments");
 }

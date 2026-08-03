@@ -2753,3 +2753,31 @@ S160-G3PRO-0001-ZDVY  tracking 1ZY228K59075890964
 ```
 
 Two of six returns now carry a reference.
+
+---
+
+## 3 Aug 2026 — the invoice never reached the server, and could not
+
+Two wrong answers before the right one.
+
+First I blamed the cleanup, which really could throw out of a `catch` and 500 an
+action — a genuine bug, and not this one. Then the 1MB server-action body limit,
+which was also genuinely wrong and also not enough. **Above both is Vercel's own
+ceiling: a serverless request body is capped at 4.5MB, and that is the platform's
+limit — `serverActions.bodySizeLimit` cannot lift it.**
+
+A phone photo of an invoice is routinely 3–8MB. Two pages were over the limit
+before a line of our code ran, which is exactly why saving "just crashed" with no
+message: the request never arrived, so nothing of ours could report anything.
+
+**The files no longer touch the server.** The browser asks for a one-shot signed
+URL per page, uploads straight to Supabase, and sends the server only the paths.
+The request stays a few hundred bytes however heavy the invoice is, the bucket
+stays private, and the secret key never leaves the server.
+
+Verified against production storage: signing returned 200 and a direct `PUT` with
+the token returned 200 with the object key.
+
+The lesson from #21 stands but was not followed far enough — *find the ceiling
+every layer imposes*. I found the framework's and stopped, when there was a lower
+one underneath it.

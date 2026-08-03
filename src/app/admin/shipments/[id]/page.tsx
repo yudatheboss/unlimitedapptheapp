@@ -2,13 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { money2, fmtDate, todayKey } from "@/lib/format";
+import { money2, fmtDate } from "@/lib/format";
 import type { CatalogModel } from "@/lib/types";
 import { shipmentStandings, shipmentModels } from "@/lib/shipments";
 import { Card, thCls, tdCls } from "@/components/ui";
 import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { addShipmentCostAction, addMachinesToTruckAction, setTruckClosedAction } from "./actions";
+import { addMachinesToTruckAction, setTruckClosedAction } from "./actions";
+import { CostBox } from "./CostBox";
 
 export const dynamic = "force-dynamic";
 
@@ -107,22 +108,7 @@ export default async function ShipmentPage({
           ) : closed ? (
             <p className="mt-1 text-[11px] text-slate-500">No cost was recorded before this truck closed.</p>
           ) : (
-            <form action={addShipmentCostAction} encType="multipart/form-data" className="mt-1 flex flex-col gap-1.5">
-              <input type="hidden" name="shipment_id" value={shipmentId} />
-              <input type="hidden" name="description" value={`${truck.name} — what the truck cost`} />
-              <input type="hidden" name="date" value={todayKey()} />
-              <input
-                name="amount" type="number" step="0.01" min="0.01" required placeholder="$"
-                className="w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-1.5 text-right text-sm text-white focus:border-sky-400 focus:outline-none"
-              />
-              <input
-                name="file" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/heic"
-                className="text-[10px] text-slate-400 file:mr-2 file:rounded file:border-0 file:bg-slate-700 file:px-2 file:py-1 file:text-[10px] file:text-slate-200"
-              />
-              <button className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500">
-                Save
-              </button>
-            </form>
+            <CostBox shipmentId={shipmentId} truckName={truck.name} />
           )}
         </div>
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">

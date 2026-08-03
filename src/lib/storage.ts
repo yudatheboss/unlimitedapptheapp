@@ -106,3 +106,40 @@ export async function deleteOrphan(path: string): Promise<void> {
     headers: headers(cfg.key),
   }).catch(() => {});
 }
+
+/**
+ * A one-shot URL the browser can upload straight to.
+ *
+ * Files used to travel through a server action, which cannot work for invoices:
+ * Vercel caps a serverless request body at **4.5MB** and that ceiling is the
+ * platform's, not the framework's — `serverActions.bodySizeLimit` cannot lift
+ * it. A phone photo of an invoice is routinely 3–8MB, so two pages were over the
+ * limit before anything of ours ran, and the page simply died.
+ *
+ * So the browser uploads to Supabase directly and the server only ever handles
+ * the resulting path — a short string. The signed URL is minted here, server
+ * side, for someone already checked, and expires on its own; the bucket stays
+ * private and the secret key never leaves the server.
+ */
+export async function signedUploadUrl(
+  filename: string,
+  prefix: string
+): Promise<{ path: string; url: string; token: string } | { error: string }> {
+  const cfg = config();
+  if (!cfg) return { error: "File storage is not configured." };
+
+  const safeName = filename.replace(/[^A-Za-z0-9._-]/g, "_").slice(-80);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const rand = Math.random().toString(36).slice(2, 10);
+  const path = `${prefix}/${stamp}-${rand}-${safeName}`;
+
+  const res = await fetch(`${cfg.url}/storage/v1/object/upload/sign/${BUCKET}/${path}`, {
+    method: "POST",
+    headers: { ...headers(cfg.key), "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  if (!res.ok) return { error: `Could not prepare the upload (${res.status}).` };
+  const body = (await res.json()) as { url?: string; token?: string };
+  if (!body.token) return { error: "Could not prepare the upload." };
+  return { path, url: `${cfg.url}/storage/v1${body.url ?? ""}`, token: body.token };
+}
