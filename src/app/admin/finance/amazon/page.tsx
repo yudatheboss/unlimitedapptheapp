@@ -1,46 +1,108 @@
 import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
-import { money2, resolveRange } from "@/lib/format";
-import { moneyByModel, moneySummary } from "@/lib/amazon-money";
+import { money2, fmtDate, resolveRange } from "@/lib/format";
+import {
+  dailyMoney, feeBreakdown, ledgerFor, moneyByModel, moneySummary,
+  type LineKey,
+} from "@/lib/amazon-money";
 import { BUSINESS_START } from "@/lib/business";
 import { dataHealth } from "@/lib/data-health";
 import { Card, tdCls, thCls } from "@/components/ui";
 import { DataHealthBanner } from "@/components/DataHealthBanner";
 import { DateRangePicker } from "@/components/DateRangePicker";
+import MoneyChart from "./MoneyChart";
 
 export const dynamic = "force-dynamic";
 
 /**
- * What the business earned on Amazon, from Amazon's own ledger.
+ * What Amazon paid, and what each number is made of.
  *
- * Measures **everything sold**, not everything scanned. The first version of
- * this page counted only machines that had been through our scanner — 176 of
- * them, against 6,697 Amazon has shipped since the company was bought — and
- * called that revenue. Scanning tracks a machine; the ledger tracks the money,
- * and the money exists whether anybody scanned anything or not.
+ * Every figure is Amazon's own ledger, and every one opens: pick a line and you
+ * get the plain-English meaning, the shape of it over time, and the actual
+ * entries underneath. A number you cannot take apart is a number you have to
+ * take on faith.
  *
- * Refunds are a line of their own because they are the second largest number on
- * the page. At ~14% of gross they cost more than Amazon's entire commission, and
- * omitting them overstated profit by six figures.
+ * The dates are **when Amazon posted the money**, not when the sale happened.
+ * Those are about twelve days apart and the difference matters enormously — see
+ * the note at the top of the page, which exists because that distinction is
+ * invisible otherwise and quietly makes every figure mean something else.
  */
+
+const LINE_INFO: Record<
+  LineKey,
+  { label: string; colour: string; text: string; bg: string; negative: boolean; blurb: string; detail: string }
+> = {
+  sold: {
+    label: "Sold", colour: "#2a78d6", text: "text-sky-700", bg: "hover:border-sky-400",
+    negative: false,
+    blurb: "What customers paid, before anything comes off.",
+    detail:
+      "The principal on every order Amazon settled in this period. Sales tax is not in it — Amazon collects that from the buyer and remits it to the state, so it was never money of ours.",
+  },
+  fees: {
+    label: "Amazon's cut", colour: "#e34948", text: "text-red-600", bg: "hover:border-red-400",
+    negative: true,
+    blurb: "Commission and selling fees Amazon kept.",
+    detail:
+      "Almost entirely referral commission. This is Amazon's own figure per order line, not a percentage we applied — the rate below is calculated from what was actually charged.",
+  },
+  refunds: {
+    label: "Refunded", colour: "#c2410c", text: "text-orange-700", bg: "hover:border-orange-400",
+    negative: true,
+    blurb: "Money handed back to customers.",
+    detail:
+      "The principal returned on every refund Amazon processed. This is the second largest number on the page and costs more than Amazon's entire commission — the returns desk exists to win some of it back by getting the machine resold.",
+  },
+  credits: {
+    label: "Fees credited back", colour: "#1baf7a", text: "text-emerald-700", bg: "hover:border-emerald-400",
+    negative: false,
+    blurb: "Commission Amazon returns when it refunds.",
+    detail:
+      "When a sale is refunded Amazon gives back most of what it took, so a refund does not cost the full commission twice. It offsets roughly an eighth of the refund.",
+  },
+  net: {
+    label: "You kept", colour: "#15803d", text: "text-emerald-800", bg: "hover:border-emerald-500",
+    negative: false,
+    blurb: "Sold, less fees, less refunds, plus credits.",
+    detail:
+      "What actually reached the account. Still before what you paid for the machines and what it cost to ship them — you buy FedEx labels yourself, so Amazon cannot know that.",
+  },
+};
+
+const ORDER: LineKey[] = ["sold", "fees", "refunds", "credits", "net"];
+
 export default async function AmazonFinancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ p?: string; from?: string; to?: string; line?: string }>;
 }) {
   await requireFinanceView();
   const sp = await searchParams;
-  // Amazon posts money at settlement, a median of 12 days after the sale, so
-  // "today" on this page is always empty. 30 days shows money that has settled.
   const range = resolveRange(sp.p || sp.from || sp.to ? sp : { p: "30d" });
+  const open = (ORDER.includes(sp.line as LineKey) ? sp.line : null) as LineKey | null;
 
   const total = await moneySummary(range.start, range.end);
   const models = await moneyByModel(range.start, range.end);
   const health = await dataHealth();
+  const days = open ? await dailyMoney(range.start, range.end) : [];
+  const fees = open === "fees" ? await feeBreakdown(range.start, range.end, total.gross) : [];
+  const ledger = open ? await ledgerFor(open, range.start, range.end) : [];
+
+  const value: Record<LineKey, number> = {
+    sold: total.gross, fees: total.fees, refunds: total.refunds,
+    credits: total.feesReturned, net: total.net,
+  };
+  const sub: Record<LineKey, string> = {
+    sold: `${total.units.toLocaleString()} units`,
+    fees: `${total.gross > 0 ? ((Math.abs(total.fees) / total.gross) * 100).toFixed(1) : "0"}% of sales`,
+    refunds: `${total.refundCount} returns · ${(total.refundRate * 100).toFixed(1)}% of sales`,
+    credits: `${total.refunds !== 0 ? ((total.feesReturned / Math.abs(total.refunds)) * 100).toFixed(0) : "0"}% of refunds back`,
+    net: `${total.gross > 0 ? ((total.net / total.gross) * 100).toFixed(0) : "0"}% of sales`,
+  };
 
   const clipped = range.from < BUSINESS_START;
-  const losers = models.filter((m) => Number(m.net) < 0);
-  const unmapped = models.find((m) => m.model === "unmapped");
+  const info = open ? LINE_INFO[open] : null;
+  const series = days.map((d) => ({ day: d.day, value: Number(d[open ?? "net"]) }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -51,46 +113,153 @@ export default async function AmazonFinancePage({
           </Link>
           <h1 className="text-xl font-bold">What Amazon paid — {range.label}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Everything sold, not just what was scanned. Every figure is Amazon&apos;s own — no
-            percentages, no averages, nothing typed by hand.
+            Everything sold, not just what was scanned. Click any figure to see what it is made of.
           </p>
         </div>
-        <DateRangePicker range={range} basePath="/admin/finance/amazon" />
+        <DateRangePicker range={range} basePath="/admin/finance/amazon" extra={open ? { line: open } : {}} />
       </div>
 
       <DataHealthBanner health={health} />
 
+      {/* The single most misreadable thing on the page, said plainly. */}
+      <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <span className="font-semibold">These dates are when Amazon paid you, not when you sold.</span>{" "}
+        Amazon settles about <span className="font-semibold">12 days</span> after a sale, so money
+        landing today came from sales made around{" "}
+        {fmtDate(new Date(Date.now() - 12 * 86_400_000).toISOString())}. A day&apos;s figure here is
+        final the moment it appears — it does not fill in later. Today&apos;s sales will show up on
+        a day roughly a fortnight from now.
+      </div>
+
       {clipped && (
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
           Starts <span className="font-semibold">1 May 2026</span>, when the business was bought.
-          Anything earlier belonged to the previous owner and is not counted.
+          Earlier money belonged to the previous owner.
         </div>
       )}
 
+      {/* The five lines. Each opens. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Tile label="Sold" value={money2(total.gross)} sub={`${total.units.toLocaleString()} units`} tone="text-slate-900" />
-        <Tile label="Amazon's cut" value={money2(total.fees)} sub="real commission" tone="text-red-600" />
-        <Tile
-          label="Refunded"
-          value={money2(total.refunds)}
-          sub={`${total.refundCount} returns · ${(total.refundRate * 100).toFixed(1)}% of sales`}
-          tone="text-red-600"
-        />
-        <Tile label="Fees credited back" value={money2(total.feesReturned)} sub="Amazon refunds its cut too" tone="text-emerald-700" />
-        <Tile label="You kept" value={money2(total.net)} sub="before shipping and cost of goods" tone="text-emerald-700" />
+        {ORDER.map((k) => {
+          const i = LINE_INFO[k];
+          const active = open === k;
+          return (
+            <Link
+              key={k}
+              href={`/admin/finance/amazon?from=${range.from}&to=${range.to}${active ? "" : `&line=${k}`}`}
+              scroll={false}
+              className={`rounded-xl border-2 bg-white p-4 shadow-sm transition ${
+                active ? "border-slate-900" : `border-slate-200 ${i.bg}`
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="h-2 w-2 rounded-full" style={{ background: i.colour }} />
+                {i.label}
+              </div>
+              <div className={`mt-1 text-xl font-bold tabular-nums ${i.text}`}>{money2(value[k])}</div>
+              <div className="mt-0.5 text-xs text-slate-400">{sub[k]}</div>
+              <div className="mt-2 text-[11px] font-semibold text-slate-400">
+                {active ? "Close ▲" : "What is this? ▾"}
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        <span className="font-semibold">Not yet in these figures:</span> what you paid for the
-        machines, and what it cost to ship them. You buy FedEx labels yourself, so Amazon cannot
-        know that. &ldquo;You kept&rdquo; is money after Amazon&apos;s cut and refunds — not final
-        profit.
-      </div>
+      {open && info && (
+        <Card title={`${info.label} — ${money2(value[open])}`}>
+          <p className="-mt-1 text-sm font-medium text-slate-700">{info.blurb}</p>
+          <p className="mt-1 text-sm text-slate-500">{info.detail}</p>
+
+          {open === "fees" && fees.length > 0 && (
+            <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50">
+                    <th className={thCls}>Fee</th>
+                    <th className={`${thCls} text-right`}>Charged</th>
+                    <th className={`${thCls} text-right`}>Total</th>
+                    <th className={`${thCls} text-right`}>Of sales</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fees.map((f) => (
+                    <tr key={f.fee} className="border-b border-slate-100 last:border-0">
+                      <td className={tdCls}>{f.fee}</td>
+                      <td className={`${tdCls} text-right tabular-nums text-slate-500`}>
+                        {f.count.toLocaleString()}×
+                      </td>
+                      <td className={`${tdCls} text-right font-semibold tabular-nums text-red-600`}>
+                        {money2(f.total)}
+                      </td>
+                      <td className={`${tdCls} text-right tabular-nums`}>
+                        {(f.pctOfSales * 100).toFixed(2)}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="mt-4">
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Day by day
+            </div>
+            <MoneyChart data={series} color={info.colour} negative={info.negative} />
+          </div>
+
+          <div className="mt-5">
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              The ledger behind it
+            </div>
+            <p className="mb-2 text-xs text-slate-400">
+              The {ledger.length} most recent entries. Every one is a real order line from Amazon.
+            </p>
+            <div className="max-h-96 overflow-auto rounded-lg border border-slate-200">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-slate-50">
+                  <tr className="border-b border-slate-200">
+                    <th className={thCls}>Posted</th>
+                    <th className={thCls}>Order</th>
+                    <th className={thCls}>Machine</th>
+                    <th className={`${thCls} text-right`}>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ledger.length === 0 && (
+                    <tr><td colSpan={4} className={tdCls}>Nothing in this period.</td></tr>
+                  )}
+                  {ledger.map((r, i) => (
+                    <tr key={`${r.order_id}-${i}`} className="border-b border-slate-100 last:border-0">
+                      <td className={`${tdCls} whitespace-nowrap text-xs text-slate-500`}>
+                        {fmtDate(r.posted)}
+                      </td>
+                      <td className={`${tdCls} font-mono text-[11px]`}>{r.order_id}</td>
+                      <td className={tdCls}>
+                        <div className="text-xs">{r.model ?? "—"}</div>
+                        <div className="font-mono text-[10px] text-slate-400">{r.sku}</div>
+                      </td>
+                      <td
+                        className={`${tdCls} text-right font-semibold tabular-nums ${
+                          Number(r.amount) < 0 ? "text-red-600" : ""
+                        }`}
+                      >
+                        {money2(Number(r.amount))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Card title="Every model — what it earned, and what came back">
         <p className="-mt-1 mb-3 text-xs text-slate-500">
           Sorted by what was actually kept. A model can sell well and still lose once returns are
-          taken off it, which is the whole reason this column exists.
+          taken off it.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -143,33 +312,7 @@ export default async function AmazonFinancePage({
             </tbody>
           </table>
         </div>
-        <div className="mt-3 flex flex-col gap-1 text-xs text-slate-400">
-          {losers.length > 0 && (
-            <p>
-              <span className="font-semibold text-red-700">{losers.length} models lost money</span>{" "}
-              once refunds were taken off — they are at the bottom of the table.
-            </p>
-          )}
-          {unmapped && (
-            <p>
-              <span className="font-semibold">&ldquo;unmapped&rdquo;</span> is{" "}
-              {Number(unmapped.units).toLocaleString()} units sold under a SKU that no longer
-              appears in the listings report — usually a deleted or inactive listing. The money is
-              counted; only the model name is missing.
-            </p>
-          )}
-        </div>
       </Card>
-    </div>
-  );
-}
-
-function Tile({ label, value, sub, tone }: { label: string; value: string; sub: string; tone: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</div>
-      <div className={`mt-1 text-xl font-bold tabular-nums ${tone}`}>{value}</div>
-      <div className="mt-0.5 text-xs text-slate-400">{sub}</div>
     </div>
   );
 }

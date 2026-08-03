@@ -193,3 +193,185 @@ export async function moneyByModel(start: string, end: string): Promise<ModelMon
     [from, end, from, end]
   );
 }
+
+/* ------------------------------------------------------------------ *
+ *  Drill-downs: what sits behind each number on the money page.
+ * ------------------------------------------------------------------ */
+
+/** The five lines the page is built from, in the order money moves. */
+export const LINES = [
+  { key: "sold",    label: "Sold",              tone: "slate",   sign: 1 },
+  { key: "fees",    label: "Amazon's cut",      tone: "red",     sign: -1 },
+  { key: "refunds", label: "Refunded",          tone: "red",     sign: -1 },
+  { key: "credits", label: "Fees credited back", tone: "emerald", sign: 1 },
+  { key: "net",     label: "You kept",          tone: "emerald", sign: 1 },
+] as const;
+
+export type LineKey = (typeof LINES)[number]["key"];
+
+export interface DayMoney {
+  day: string;
+  sold: number;
+  fees: number;
+  refunds: number;
+  credits: number;
+  net: number;
+}
+
+/**
+ * Every line, day by day — the shape behind the graph.
+ *
+ * Grouped on the day Amazon *posted* the money, not the day of sale. Those are
+ * about twelve days apart, so a chart drawn on sale dates would show the last
+ * fortnight collapsing to nothing and look like the business had stopped.
+ */
+export async function dailyMoney(start: string, end: string): Promise<DayMoney[]> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  return conn.all<DayMoney>(
+    `WITH sev AS (
+       SELECT jsonb_array_elements("ShipmentEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL),
+     sold AS (
+       SELECT (e->>'PostedDate')::timestamptz AS posted,
+              jsonb_array_elements(e->'ShipmentItemList') AS it FROM sev),
+     rev AS (
+       SELECT jsonb_array_elements("RefundEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "RefundEventList" IS NOT NULL),
+     back AS (
+       SELECT (e->>'PostedDate')::timestamptz AS posted,
+              jsonb_array_elements(e->'ShipmentItemAdjustmentList') AS it FROM rev),
+     s AS (
+       SELECT posted::date AS d,
+              SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
+                     FROM jsonb_array_elements(it->'ItemChargeList') c
+                    WHERE c->>'ChargeType' = 'Principal')) AS sold,
+              SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                     FROM jsonb_array_elements(it->'ItemFeeList') f)) AS fees
+         FROM sold WHERE posted >= ? AND posted < ? GROUP BY 1),
+     r AS (
+       SELECT posted::date AS d,
+              SUM((SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
+                     FROM jsonb_array_elements(it->'ItemChargeAdjustmentList') c
+                    WHERE c->>'ChargeType' = 'Principal')) AS refunds,
+              SUM((SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+                     FROM jsonb_array_elements(it->'ItemFeeAdjustmentList') f)) AS credits
+         FROM back WHERE posted >= ? AND posted < ? GROUP BY 1)
+     SELECT COALESCE(s.d, r.d)::text AS day,
+            COALESCE(s.sold, 0) AS sold,
+            COALESCE(s.fees, 0) AS fees,
+            COALESCE(r.refunds, 0) AS refunds,
+            COALESCE(r.credits, 0) AS credits,
+            COALESCE(s.sold,0) + COALESCE(s.fees,0)
+              + COALESCE(r.refunds,0) + COALESCE(r.credits,0) AS net
+       FROM s FULL JOIN r ON r.d = s.d
+      ORDER BY 1`,
+    [from, end, from, end]
+  );
+}
+
+export interface FeeKind {
+  fee: string;
+  count: number;
+  total: number;
+  /** What share of gross sales this fee took. */
+  pctOfSales: number;
+}
+
+/**
+ * What Amazon's cut is actually made of.
+ *
+ * Worth showing because it is almost entirely one thing: commission is 99.7% of
+ * it, at an effective **14.57%** of sales. "Amazon takes about 15%" is true, and
+ * this is where that number comes from rather than being assumed.
+ */
+export async function feeBreakdown(start: string, end: string, gross: number): Promise<FeeKind[]> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  const rows = await conn.all<{ fee: string; count: number; total: number }>(
+    `WITH ev AS (
+       SELECT jsonb_array_elements("ShipmentEventList") AS e
+         FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL),
+     li AS (
+       SELECT (e->>'PostedDate')::timestamptz AS posted,
+              jsonb_array_elements(e->'ShipmentItemList') AS it FROM ev),
+     f AS (SELECT jsonb_array_elements(it->'ItemFeeList') AS x
+             FROM li WHERE posted >= ? AND posted < ?)
+     SELECT x->>'FeeType' AS fee, COUNT(*) AS count,
+            SUM((x->'FeeAmount'->>'CurrencyAmount')::numeric) AS total
+       FROM f GROUP BY 1
+      HAVING SUM((x->'FeeAmount'->>'CurrencyAmount')::numeric) <> 0
+      ORDER BY total`,
+    [from, end]
+  );
+  return rows.map((r) => ({
+    fee: r.fee,
+    count: Number(r.count),
+    total: Number(r.total),
+    pctOfSales: gross > 0 ? Math.abs(Number(r.total)) / gross : 0,
+  }));
+}
+
+export interface LedgerRow {
+  order_id: string;
+  sku: string | null;
+  model: string | null;
+  posted: string;
+  amount: number;
+  qty: number;
+}
+
+/**
+ * The actual ledger entries behind one line.
+ *
+ * Capped, because "sold" alone runs to thousands of rows and nobody reads past
+ * the first page — the point is to prove the number is made of real orders, not
+ * to reprint Amazon's books.
+ */
+export async function ledgerFor(
+  line: LineKey,
+  start: string,
+  end: string,
+  limit = 200
+): Promise<LedgerRow[]> {
+  const conn = await db();
+  const from = start < BUSINESS_START ? BUSINESS_START : start;
+  const refundSide = line === "refunds" || line === "credits";
+
+  const listKey = refundSide ? "RefundEventList" : "ShipmentEventList";
+  const itemsKey = refundSide ? "ShipmentItemAdjustmentList" : "ShipmentItemList";
+  const chargeKey = refundSide ? "ItemChargeAdjustmentList" : "ItemChargeList";
+  const feeKey = refundSide ? "ItemFeeAdjustmentList" : "ItemFeeList";
+
+  // Which number this line is: a charge, or a fee.
+  const amount =
+    line === "fees" || line === "credits"
+      ? `(SELECT SUM((f->'FeeAmount'->>'CurrencyAmount')::numeric)
+            FROM jsonb_array_elements(it->'${feeKey}') f)`
+      : `(SELECT SUM((c->'ChargeAmount'->>'CurrencyAmount')::numeric)
+            FROM jsonb_array_elements(it->'${chargeKey}') c
+           WHERE c->>'ChargeType' = 'Principal')`;
+
+  return conn.all<LedgerRow>(
+    `WITH ev AS (
+       SELECT jsonb_array_elements("${listKey}") AS e
+         FROM amazon."ListFinancialEvents" WHERE "${listKey}" IS NOT NULL),
+     li AS (
+       SELECT (e->>'PostedDate')::timestamptz AS posted,
+              e->>'AmazonOrderId' AS order_id,
+              jsonb_array_elements(e->'${itemsKey}') AS it FROM ev),
+     skumap AS (
+       SELECT DISTINCT l.seller_sku AS sku, pm.model_number AS model
+         FROM amazon."GET_MERCHANT_LISTINGS_ALL_DATA" l
+         JOIN platform_map pm ON pm.external_id = l.asin1 AND pm.platform = 'amazon')
+     SELECT li.order_id, li.it->>'SellerSKU' AS sku, m.model AS model,
+            li.posted::text AS posted,
+            ${amount} AS amount,
+            GREATEST(COALESCE((li.it->>'QuantityShipped')::numeric, 1), 1)::int AS qty
+       FROM li LEFT JOIN skumap m ON m.sku = li.it->>'SellerSKU'
+      WHERE li.posted >= ? AND li.posted < ?
+      ORDER BY li.posted DESC
+      LIMIT ${Number(limit)}`,
+    [from, end]
+  );
+}

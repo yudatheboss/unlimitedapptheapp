@@ -1342,3 +1342,38 @@ box.
     Airbyte pulls it             within 6 hours
     Finance pages show it        next page load
     Returns queue shows it       within 30 minutes of somebody opening the desk
+
+---
+
+## 2026-08-02 — Every figure opens
+
+The five lines on the money page are now clickable. Each gives the plain-English
+meaning, the shape of it day by day, and the actual ledger entries underneath. A
+number you cannot take apart is a number you have to take on faith.
+
+`Amazon's cut` additionally breaks down by fee type, which settles a question by
+showing rather than asserting: **commission is 99.7% of it** — $121,694 of
+$122,026 — at an effective **14.57%** of sales. "Amazon takes about 15%" is true,
+and now it is derived from what was actually charged rather than assumed.
+
+Money leaving is drawn as bars below the axis, not as a positive line. A refund is
+not a smaller sale; the shape should say so before the label is read.
+
+### The label that mattered more than the feature
+
+The owner asked why the page said Sunday when the data is delayed, and whether
+Sunday's figure would fill in over the next twelve days.
+
+It will not, and the page had never said why. **These dates are when Amazon
+posted the money, not when the sale happened.** Proven rather than assumed: money
+posted on 2 August came from sales made 18–24 July, 11.7 days earlier on average.
+Sales made today have 40 order lines and $0 posted.
+
+So a day's figure is *final the moment it appears* — it does not grow — and
+today's sales will surface on a row dated about a fortnight from now. That is a
+cash-basis view, which is legitimate, but reading it as "what we sold on Sunday"
+makes every number mean something else. It is now stated at the top of the page
+in those words.
+
+The daily series reconciles to the summary exactly: $835,023.87 sold,
+−$122,025.85 fees, −$117,176.27 refunds, $15,020.71 credited, across 94 days.
