@@ -15,6 +15,57 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## The rule behind most of it
+
+**A new feature is almost always a lens on an old one.** A returns batch is an
+intake batch. The returns page is a lens on Inventory. A shipment is the machines
+already in inventory that carry its tag. A truck's invoice is an ordinary expense
+with a `shipment_id` — it counts on Finance like any other, and the truck page is
+a viewer for it.
+
+The test: **if the same fact can be reached from two screens, it must be one
+row.** Two rows kept in step always drift, and the day they disagree nobody can
+say which is right. Written up in `AGENTS.md`; check it before building anything
+that looks new.
+
+## 0. What changed on 3 Aug 2026
+
+A long day. In order:
+
+**Finance** — the page was crashing on every load: a subquery aliased `both`, a
+reserved word in Postgres. Fixed. `settledShare` was taking 10.5s on wide ranges,
+past Vercel's limit, and the query kept running after the function gave up, so
+each reload made it worse — rewritten as a semi-join, **10,577ms → 148ms**,
+identical results. The "Amazon is holding" figure was `net − payouts`, an accrual
+minus a cash figure, reading **$18,000** against a true **$3,070.82**; it now
+reads Amazon's own open settlement period. Every figure is one chart line now,
+profit included.
+
+**Returns** — the Amazon returns *queue* is gone (`return_requests`, the desk,
+the import, the sync). The **money** still comes from Amazon and did not move. A
+return is now an intake batch: QR labels, `returned_at`, the ordinary flow. A slip
+in the box can be linked by **tracking number, order id or RMA** — one box, told
+apart by shape, checked against Amazon when the bench moves on so a typo cannot
+become a phantom link. Every return is valued at what its model actually fetches
+on Amazon, whether or not it carries a slip.
+
+**Intake** — rebuilt. Four cards instead of a backwards switch and a dropdown;
+model **search** instead of 260 number boxes; trucks numbered not named; batches
+name themselves from their contents; four separate batch drawers.
+
+**The scanner camera** — workers were spending longer scanning than cleaning. It
+was opening the camera with **no constraints at all**, so Android gave 640x480
+fixed-focus. Now high resolution, continuous autofocus, tap-to-focus, torch, zoom
+and a lens switcher that can reach every camera including the front one.
+
+**Shipments** — a new Inventory tab, admin only. A truck can be started empty,
+carries its own invoices, and shows what it cost, what it earned, what is still
+on the floor and where that work is stuck.
+
+**Permissions** — stations decide who may move a machine, admins included; an
+admin holding a station gets a live/verify switch. Cleaners can mark a *tested*
+machine new-in-box.
+
 ## 1. The idea in one paragraph
 
 Every appliance gets a QR sticker carrying its own serial. From then on the
@@ -222,6 +273,10 @@ Snapshot, 2 Aug 2026 (grows daily — check the DB for live figures):
     platform_map   254 listings  Amazon ASIN -> our model. Every order line
                                  and 99.1% of returns resolve. eBay joins as
                                  platform='ebay', no schema change needed.
+    shipments      a truck        an Inventory tab, admin only. Its cost is
+                                 ordinary `expenses` rows carrying shipment_id,
+                                 so it counts on Finance and the truck page is a
+                                 viewer for the same invoice.
     units          1642          all track='main'. Returns are ordinary stock
                                  carrying returned_at, NOT a separate track.
     scans          995

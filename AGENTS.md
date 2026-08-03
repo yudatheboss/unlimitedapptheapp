@@ -32,6 +32,37 @@ silently replacing it.
 - Retiring anything means **exporting it to a named file first**, never dropping
   it.
 
+# A new feature is almost always a lens on an old one
+
+Before building anything that looks new, work out which existing thing it is a
+view of — and **say so, and get it confirmed, before writing code**.
+
+Nearly every feature here turned out to be one:
+
+- A **returns batch** is not a returns system. It is an intake batch whose units
+  carry `returned_at`, walking the ordinary flow.
+- The **returns page** is not a page. It is a lens on Inventory.
+- A **shipment** is not a second warehouse. It is the machines already in
+  inventory that carry its tag, read a different way.
+- A **shipment's invoice** is not a shipment invoice. It is an ordinary expense
+  with a `shipment_id`, and it counts on the Finance page like any other. The
+  truck page is a *viewer* for it.
+
+The test: **if the same fact can be reached from two screens, it must be one
+row.** Not two rows kept in step — one row, read twice. Two rows always drift,
+and the day they disagree nobody can say which is right.
+
+What this rules out, in practice:
+
+- a second table for money that Finance already holds
+- a "returns" copy of a unit
+- a per-shipment stock count that could differ from the inventory count
+- any figure that is stored when it could be derived
+
+What it asks for instead: a nullable foreign key, or a `WHERE` clause. If the
+new thing needs a whole table of its own, that is the moment to stop and ask
+whether it is really new — say what you think it is a lens on, and wait.
+
 # Never change scanner or data logic without explicit permission
 
 This app runs a live warehouse. The scanner is its operational heart: if it

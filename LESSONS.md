@@ -341,3 +341,29 @@ before reaching for `Promise.all`.
 hangs worse each time you retry it, is a resource problem — look at
 `pg_stat_activity` for `state = active` with a long `query_start`, not at the
 query plans.
+
+---
+
+## 20. Work out what the new thing is a lens on, before building it
+
+**What happened.** Every feature on this project that looked new turned out to be
+a view of something already there — and the ones built as though they were new
+had to be torn out.
+
+A returns *queue* was built with its own table, its own desk and its own import.
+It was deleted: a return is an intake batch whose units carry `returned_at`,
+walking the ordinary flow. The catalog held typed prices beside Amazon's real
+ones; they disagreed, and the typed ones were retired. A shipment was nearly
+given its own money table before it became clear a truck's cost is an ordinary
+expense with a `shipment_id`, counting on the Finance page like any other.
+
+**The rule.** Before building, name the existing thing the new one is a view of,
+and say so out loud. **If the same fact can be reached from two screens, it must
+be one row** — not two rows kept in step. Two rows drift, and the day they
+disagree nobody can say which is right.
+
+**The tell.** Reaching for a new table. Sometimes that is correct, but it is
+always the moment to stop and ask whether a nullable foreign key and a `WHERE`
+clause would do instead. A per-shipment stock count that could differ from the
+inventory count is a bug waiting to be written; a `WHERE shipment_id = ?` cannot
+be.
