@@ -285,3 +285,59 @@ claiming an empty expense line was income.
 **The rule.** When a property is a fact about *what a thing is* rather than about
 its current value, pass it explicitly. A cost is a cost at zero. Deriving it from
 the data works for every value except the one that matters.
+
+---
+
+## 18. Verify the query you are shipping, not one like it
+
+**What happened.** The SKU-mapping fix aliased a subquery `both`. `both` is a
+**reserved word** in Postgres, so `moneyByModel` threw `syntax error at or near
+"both"` on every call.
+
+It was "verified" before shipping — but the verification script had been written
+separately and used the alias `b`. Two queries that differed in one word: the one
+that was tested and the one that was deployed.
+
+It stayed hidden for one commit because `moneyByModel` only ran when you clicked
+a drill-down. The next commit made profit the default view, `moneyByModel` ran on
+every load, and **the finance page died completely**.
+
+**The rule.** Verify by executing the code path, not by re-running a copy of its
+SQL. If a query must be tested standalone, copy it out of the file at test time —
+never retype it, never paraphrase it. A test of a near-identical query proves
+nothing about the one that ships.
+
+**Reserved words that read like column names:** `both`, `end`, `order`, `user`,
+`limit`, `all`, `case`, `check`, `column`, `default`, `desc`, `table`. `day` is
+already lesson #13 on this list. When naming an alias, use something no-one would
+put in a grammar.
+
+---
+
+## 19. Concurrency is not free when the pool is small
+
+**What happened.** The finance page ran ten queries one after another, so the
+page took the *sum* of them. The obvious fix was `Promise.all`, plus another
+inside `payrollInRange`, which runs one three-table join per worker.
+
+It made things far worse. The connection pool is **five**. Ten top-level queries,
+two of which fanned out further, exhausted it; backends sat in `ClientRead` for
+over two minutes and the page stopped responding at all rather than merely being
+slow. Every wedged attempt left a stuck backend behind, so each retry started
+from a worse position — which is what made it look intermittent.
+
+The actual win was elsewhere: `settledShare` was a semi-join written as
+`IN (SELECT …)` over an unnested CTE that read **every financial event ever
+received**, on every page load. Rewritten as a `LEFT JOIN` onto a `DISTINCT` set,
+bounded to events that could possibly settle the window, it went from **10.5
+seconds to 148ms** — identical results on all four windows tested.
+
+**The rule.** Make the slow thing fast before making everything simultaneous.
+Parallelism trades connections for latency, and if you do not have the
+connections to trade, it converts slowness into a hang. Check the pool size
+before reaching for `Promise.all`.
+
+**The tell.** A page that is slow is a query problem. A page that hangs, and
+hangs worse each time you retry it, is a resource problem — look at
+`pg_stat_activity` for `state = active` with a long `query_start`, not at the
+query plans.

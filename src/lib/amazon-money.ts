@@ -148,19 +148,33 @@ export async function moneySummary(start: string, end: string): Promise<MoneySum
 export async function settledShare(start: string, end: string): Promise<number> {
   const conn = await db();
   const from = start < BUSINESS_START ? BUSINESS_START : start;
+  /* Two things make this fast enough to sit on the default page load.
+
+     It is a semi-join, so it is written as one — `IN (SELECT …)` against an
+     unnested CTE made Postgres re-derive the id list per row and took **three
+     seconds on its own**, more than the whole rest of the page put together.
+     A LEFT JOIN onto a DISTINCT set hashes once.
+
+     And the event side is bounded. Amazon cannot post a shipment for an order
+     that has not been placed, so nothing before the window can settle anything
+     inside it. The week of slack absorbs the timezone difference between our
+     Eastern dates and Amazon's Pacific ones. Without this the CTE unnests every
+     financial event we have ever received, on every page load, forever. */
   const row = await conn.get<{ total: number; settled: number }>(
-    `WITH ev AS (
-       SELECT jsonb_array_elements("ShipmentEventList") AS e
-         FROM amazon."ListFinancialEvents" WHERE "ShipmentEventList" IS NOT NULL),
-     posted AS (
-       SELECT jsonb_array_elements(e->'ShipmentItemList')->>'OrderItemId' AS iid FROM ev)
+    `WITH posted AS (
+       SELECT DISTINCT jsonb_array_elements(e->'ShipmentItemList')->>'OrderItemId' AS iid
+         FROM (SELECT jsonb_array_elements("ShipmentEventList") AS e
+                 FROM amazon."ListFinancialEvents"
+                WHERE "ShipmentEventList" IS NOT NULL) ev
+        WHERE (e->>'PostedDate')::timestamptz >= ?::timestamptz - interval '7 days')
      SELECT COUNT(*) AS total,
-            COUNT(*) FILTER (WHERE i."OrderItemId" IN (SELECT iid FROM posted)) AS settled
+            COUNT(p.iid) AS settled
        FROM amazon."OrderItems" i
        JOIN amazon."Orders" o ON o."AmazonOrderId" = i."AmazonOrderId"
+       LEFT JOIN posted p ON p.iid = i."OrderItemId"
       WHERE o."PurchaseDate" >= ? AND o."PurchaseDate" < ?
         AND o."OrderStatus" <> 'Canceled'`,
-    [from, end]
+    [from, from, end]
   );
   const total = Number(row?.total ?? 0);
   return total > 0 ? Number(row?.settled ?? 0) / total : 1;
@@ -241,7 +255,7 @@ export async function moneyByModel(start: string, end: string): Promise<ModelMon
          SELECT i."SellerSKU" AS sku, pm.model_number AS model
            FROM amazon."OrderItems" i
            JOIN platform_map pm ON pm.external_id = i."ASIN" AND pm.platform = 'amazon'
-       ) both
+       ) sku_model
      ),
      joined AS (
        SELECT COALESCE(s.sku, b.sku) AS sku,

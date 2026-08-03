@@ -1914,3 +1914,69 @@ $0.00 rendered as `+ Expenses $0.00`. A cost is a cost at zero; direction is now
 declared, not inferred.
 
 No data was changed. Every query here is read-only.
+
+---
+
+## 3 Aug 2026 — the finance page was down, and it was my fault
+
+The owner: *"The finance page is constantly crashing… error 9572855050… it
+doesn't load. What it loads, it usually crashes. The finance tab is currently
+unusable."*
+
+Two causes, both introduced by me in the last two commits.
+
+### 1. A reserved word — this is what was actually crashing it
+
+The SKU-mapping fix in `480e4fd` aliased a subquery `both`. **`both` is reserved
+in Postgres.** `moneyByModel` threw `syntax error at or near "both"` every time
+it ran.
+
+I had verified that change before shipping — but with a *separate* script that
+used the alias `b`. I tested one query and deployed a different one. That is now
+`LESSONS.md` #18.
+
+It hid for one commit because `moneyByModel` only ran behind a drill-down click.
+The redesign in `9153c1d` made profit the default view, so it ran on **every**
+page load, and the page died outright. Fixed: the alias is now `sku_model`.
+
+### 2. A ten-second query on every load
+
+`settledShare` was a semi-join written as `IN (SELECT …)` over a CTE that unnests
+**every financial event we have ever received**. Measured:
+
+```
+window                old        new      result
+3 Jul – 3 Aug       4,160ms     207ms     identical  (693/1423)
+1 May – 3 Aug      10,577ms     148ms     identical  (6149/6882)
+1 Aug – 3 Aug         923ms     138ms     identical  (0/81)
+1 Jun – 1 Jul       5,787ms     166ms     identical  (3292/3295)
+```
+
+Rewritten as a `LEFT JOIN` onto a `DISTINCT` set, bounded to events that could
+possibly settle the window — Amazon cannot post a shipment for an order that has
+not been placed, with a week of slack for the Eastern/Pacific difference.
+
+At 10.5 seconds the "since 1 May" view was past Vercel's function limit. Worse,
+the query kept running on Postgres after the function gave up, so every reload
+added another. That is why it degraded the more he tried.
+
+### The fix I tried that made it worse, and reverted
+
+`Promise.all` across the page's ten queries, and inside `payrollInRange` across
+its per-worker joins. **The pool is five.** It exhausted it: backends sat in
+`ClientRead` for over two minutes and the page stopped responding entirely
+instead of merely being slow, and each wedged attempt left a stuck backend that
+made the next attempt worse. Reverted to sequential, with a comment on both
+saying why, so nobody re-applies it. `LESSONS.md` #19.
+
+The speed came from fixing the slow query, not from firing everything at once:
+
+```
+30 days (default)   TOTAL 2,719 ms   settledShare 136 ms
+since 1 May         TOTAL 2,964 ms   settledShare 132 ms
+```
+
+Both were verified end to end through a temporary unauthenticated harness against
+production, read-only, deleted afterwards.
+
+No data was changed.

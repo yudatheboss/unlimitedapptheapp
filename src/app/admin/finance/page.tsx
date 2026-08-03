@@ -123,6 +123,22 @@ export default async function FinancePage({
   const view: ViewKey = VIEWS.includes(sp.line as ViewKey) ? (sp.line as ViewKey) : "profit";
   const info = VIEW[view];
 
+  /* The same window immediately before this one, so the headline says whether
+     things are getting better. Skipped when it would reach back past the day the
+     business was bought, because that money was the previous owner's. */
+  const span = Math.max(1, Math.round((+new Date(range.end) - +new Date(range.start)) / 86_400_000));
+  const prevTo = shiftYmd(range.from, -1);
+  const prevFrom = shiftYmd(prevTo, -(span - 1));
+
+  /* Sequential on purpose.
+
+     `Promise.all` over these looked like the obvious win and was tried. It is
+     not safe here: the connection pool is five, this page has ten queries of its
+     own, and two of them fan out further. Under that load backends wedged in
+     `ClientRead` for minutes at a time and the page stopped responding at all —
+     worse than the slowness it was meant to cure. The speed came from making
+     the slow query fast (`settledShare`, 10.5s -> 148ms), not from firing
+     everything at once. Leave this alone unless the pool is sized for it. */
   const total = await moneySummary(range.start, range.end);
   const paid = await payouts(range.start, range.end);
   /* Not date-ranged, and must not be: a balance is a fact about now. */
@@ -130,25 +146,16 @@ export default async function FinancePage({
   const health = await dataHealth();
   const settled = await settledShare(range.start, range.end);
   const payroll = await payrollInRange(range.start, range.end);
-  const totalPayroll = payroll.reduce((n, p) => n + p.total, 0);
   const categories = await expensesByCategory(range.from, range.to);
-  const totalExpenses = categories.reduce((n, c) => n + Number(c.total), 0);
   const clients = await clientRevenueInRange(range.start, range.end);
-  const clientRevenue = Number(clients.revenue ?? 0);
-
   // Always fetched now: the chart is never absent, so neither is its data.
   const series = await financeSeries(range.start, range.end);
+  const prior = prevFrom >= BUSINESS_START ? await priorProfit(prevFrom, prevTo) : null;
 
+  const totalPayroll = payroll.reduce((n, p) => n + p.total, 0);
+  const totalExpenses = categories.reduce((n, c) => n + Number(c.total), 0);
+  const clientRevenue = Number(clients.revenue ?? 0);
   const profit = total.net + clientRevenue - totalPayroll - totalExpenses;
-
-  /* The same window immediately before this one, so the headline says whether
-     things are getting better. Skipped when it would reach back past the day the
-     business was bought, because that money was the previous owner's. */
-  const span = Math.max(1, Math.round((+new Date(range.end) - +new Date(range.start)) / 86_400_000));
-  const prevTo = shiftYmd(range.from, -1);
-  const prevFrom = shiftYmd(prevTo, -(span - 1));
-  const prior =
-    prevFrom >= BUSINESS_START ? await priorProfit(prevFrom, prevTo) : null;
 
   // Only fetched when the matching line is open, so the page stays cheap.
   const feeKinds = view === "fees" ? await feeBreakdown(range.start, range.end, total.gross) : [];
@@ -539,10 +546,12 @@ export default async function FinancePage({
 async function priorProfit(from: string, to: string): Promise<number> {
   const r = resolveRange({ from, to });
   const m = await moneySummary(r.start, r.end);
-  const pay = (await payrollInRange(r.start, r.end)).reduce((n, p) => n + p.total, 0);
-  const exp = (await expensesByCategory(r.from, r.to)).reduce((n, c) => n + Number(c.total), 0);
-  const cli = Number((await clientRevenueInRange(r.start, r.end)).revenue ?? 0);
-  return m.net + cli - pay - exp;
+  const payroll = await payrollInRange(r.start, r.end);
+  const categories = await expensesByCategory(r.from, r.to);
+  const clients = await clientRevenueInRange(r.start, r.end);
+  const pay = payroll.reduce((n, p) => n + p.total, 0);
+  const exp = categories.reduce((n, c) => n + Number(c.total), 0);
+  return m.net + Number(clients.revenue ?? 0) - pay - exp;
 }
 
 /**

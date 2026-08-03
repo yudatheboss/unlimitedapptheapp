@@ -529,6 +529,12 @@ export async function payrollInRange(start: string, end: string): Promise<Payrol
   const workers = await conn.all<Employee>(
     "SELECT * FROM employees WHERE role = 'worker' ORDER BY name"
   );
+  /* Deliberately a sequential loop, not `Promise.all`.
+     `employeeProfit` runs a three-table join over `scans`. Firing one per worker
+     at once turned a queue into a stampede: with a pool of five it starved every
+     other query on the page, and a single one of these was still `active` on the
+     server after two minutes. One at a time this costs about 450ms in total,
+     which is cheaper than the contention. */
   const rows: PayrollRow[] = [];
   for (const w of workers) {
     const p = await employeeProfit(w, start, end);
