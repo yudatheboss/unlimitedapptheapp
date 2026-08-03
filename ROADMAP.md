@@ -487,3 +487,44 @@ guard against our counts being briefly wrong.
 **Cadence problem.** Goflow refreshes every 15 minutes. `vercel.json` has two
 crons, both daily, which is the Hobby limit. A useful push needs a paid plan or
 an outside scheduler. Price it before committing.
+
+---
+
+## Shipments as a first-class view  `GROUNDWORK DONE, PAGES TO BUILD`
+
+Decided 3 Aug 2026 with the owner. The library and schema are committed; the two
+pages are not built.
+
+**What a shipment is.** A lens plus one fact. The machines are already in
+inventory — a shipment reads the ones carrying its tag, it does not copy or move
+anything. The only thing it *owns* is its cost, and that is ordinary expenses
+tagged to it via `expenses.shipment_id` (v37), with invoices attached exactly as
+any expense's are. One home for money, so a truck's cost cannot disagree with the
+finance page.
+
+**Done already:** `SCHEMA_VERSION` 37 adds `expenses.shipment_id`;
+`src/lib/shipments.ts` has `shipmentStandings()` and `shipmentModels()`, reading
+cost, earned (real, from the order links) and still-on-the-floor (projected from
+that model's real Amazon sales in the last 90 days).
+
+**To build:**
+
+1. `/admin/shipments` — one row per truck: paid, machines, sold, still here,
+   standing (earned + still-here − paid), green or red.
+2. `/admin/shipments/[id]` — standing, then what it cost (expense lines with
+   invoices, and an add-cost form), then where the machines are (model x state),
+   then what it earned per model.
+3. Both pages `requireAdmin`.
+4. The **Shipment** card disappears from intake for non-admins, and the server
+   rejects `kind='shipment'` from a non-admin so the hidden card is not the only
+   guard.
+
+**Two rules the owner settled:**
+
+- **A scrapped machine is not a loss against its truck.** It simply stops being
+  profit — no earned, no projected, and *not* subtracted again. The load already
+  paid for it once in the cost; charging it twice would double-count. The scrap
+  count is still shown, so a truck that arrived half-broken is visible.
+- **Only admins touch shipments at all** — not creating one, not adding to one.
+  If a truck lands while the owner is away it goes in as existing stock and gets
+  retagged later.

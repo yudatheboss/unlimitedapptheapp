@@ -18,6 +18,14 @@ import { db } from "./db";
  * is what was typed off an invoice. Only **still on the floor** is projected, and
  * it is projected from real recent sales of that exact model rather than from a
  * price anybody typed. It is labelled as projected wherever it is shown.
+ *
+ * **A scrapped machine is not a loss against its truck — it simply stops being
+ * profit.** The owner's rule, and worth stating because the code looks the same
+ * either way and a future reader could "fix" it. A scrapped unit contributes
+ * nothing to earned and nothing to projected; it is not subtracted a second
+ * time. The load already paid for it once, in the cost, and charging it again
+ * would double-count the same money. The count is carried separately so a truck
+ * that arrived half-broken is still visible as such.
  */
 
 export interface ShipmentStanding {
@@ -36,6 +44,7 @@ export interface ShipmentStanding {
   earned: number;
   /** Unsold machines at what their model has fetched on Amazon lately. */
   projected: number;
+  /* `scrapped` above is shown, never subtracted — see the note at the top. */
 }
 
 /** 90 days: a price from last year is not this machine's price. */
