@@ -142,6 +142,76 @@ as a single stop, and **it is explicitly under review** — ROADMAP carries the
 query and what to do if it is being overused (keep the original row and mark it
 superseded, the way `unit_order_link` already does).
 
+### The scrap piles, and why they kept going wrong
+
+The longest-running confusion of the day, worth reading in full because it was
+solved twice and got worse the first time.
+
+**The symptom.** The owner counted **25 machines** on the broken-machine buyer's
+pallet. The app said **30**.
+
+**The cause.** Domingo does two different things with a machine he pulls, and
+both were landing in one pile:
+
+- **Sells it whole** to the buyer who takes broken machines — 25 of them.
+- **Keeps it and strips it for parts** — 5. Once he has taken a lid off, the
+  machine is *no longer sellable*, so it must come off the pallet.
+
+**Why the first fix made it worse.** Earlier the same day the "I will use for
+parts" reason was retired, on the reasoning that a technician strips what he
+wants and throws the shell out either way. That is true of **jancinto** — he
+takes a lid off a machine that was going in the bin regardless, so recording it
+buys nothing. It is **not** true of Domingo, whose machines are worth money
+whole. Retiring the reason collapsed "sell it" and "strip it" into one pile.
+
+The five were still identifiable afterwards only because **reasons are retired,
+never deleted** — the historical rows still name them. That is the rule from
+`AGENTS.md` paying for itself.
+
+**The real distinction, which is not about people.** The question is never *who
+is holding it*. It is **was this machine worth something whole?** The catalog
+already answers that: 18 models out of 264 carry a `scrap_route`. Stripping a
+machine that would have sold costs money and must be recorded; stripping one
+that was already rubbish costs nothing and needs no record. The data agrees —
+**only Domingo has ever scrapped a saveable machine**, all 30 of them, while
+every other worker has only ever scrapped bin-bound stock.
+
+**The solution, at zero extra taps.** Because the reason is asked *after* the
+scan, the machine is known, so the buttons can differ:
+
+    bin-bound machine            saveable machine
+    Broken beyond repair         Broken beyond repair      -> pallet / warranty
+    Extremely dirty              Extremely dirty           -> pallet / warranty
+    Missing parts                I'm taking parts off it   -> stripping
+
+One tap either way. The destination is not a second question — on a machine
+worth saving it *is* one of the reasons, which is rule 4 in §0c. Nobody working
+cheap stock ever sees the stripping option, and Domingo never sees a second
+screen.
+
+**Stripping is not a final home.** Once he has taken what he wants, the carcass
+is rubbish. Those machines sit on a stripping shelf and are closed out to the
+bin afterwards — unlike the old "parts pile", which pretended to be permanent
+and quietly held stock that would never sell.
+
+### Every problem hit on 4 Aug, and what fixed it
+
+| Problem | Cause | Fix |
+|---|---|---|
+| Kiosk work invisible in the scan log and the whole dashboard | `JOIN employees` on a column that became nullable at v42 | LEFT JOIN, name either actor. **LESSONS #23** |
+| Kiosk offered one trash reason | Filtered to reasons "aimed at nobody"; almost every reason names people | Every active reason, de-duplicated. **LESSONS #24** |
+| Labels/hour read 6 for a bench doing 77 | Span measured first-to-last across the range — 169 hours, mostly overnight | Measure per day, sum. **LESSONS #25** |
+| Expense invoices died with no message | Vercel's 4.5MB body ceiling, not liftable in code | Signed upload straight to storage |
+| A sold machine could not be booked back in | `INSERT INTO returns`, a table dropped at v35, threw on every scan | Removed. **LESSONS #27** |
+| A return booked in on its own sticker vanished from the returns list | The list was built from batches; that route creates no batch | List machines, not batches. **LESSONS #28** |
+| A newly added model was missing at the kiosk | The station holds the catalog from page load and is never refreshed | Re-reads when a search finds nothing |
+| A search for "espresso" hid the product wanted | 99 matches, capped at 8, alphabetical, cap never stated | Rank by relevance, state the cap. **LESSONS #26** |
+| A serial typed by hand was refused | Exact match only | Case, dashes, spaces ignored; near misses suggested |
+| Removing a machine cost three touches | A `<select>` under the slider, plus a half-armed state | Reasons open with the slide. **§0c rules 2 and 3** |
+| Buyer's pallet said 30, the pallet held 25 | "Sell whole" and "strip for parts" collapsed into one pile | Destination folded into the reason list. **§0c rule 4** |
+| Two catalog rows for one white Vertuo Up | One held the machines, the other the Amazon listing | Merged onto the one carrying the serials |
+| A return with no order read as a fault | It is not one — the label names the order | Read it off the label, record as confirmed |
+
 ### Production data corrected (all backed up, none annotated)
 
 The owner's standing rule: **a corrected row must read exactly like a normal
@@ -202,6 +272,42 @@ on the floor and where that work is stuck.
 **Permissions** — stations decide who may move a machine, admins included; an
 admin holding a station gets a live/verify switch. Cleaners can mark a *tested*
 machine new-in-box.
+
+## 0c. The scanner's design rule: count the taps
+
+**Every tap is multiplied by six thousand.** A control that costs one extra
+touch costs a day of somebody's life across a warehouse this size, and the
+workers pay it, not the person who added it. So the scanner is designed by
+counting taps, and a feature that cannot be added without adding a tap is
+usually the wrong shape.
+
+Four rules fall out of that, and they are worth applying before writing any
+scanner UI:
+
+**1. Ask after the scan, not before.** The machine identifies itself. Anything
+asked beforehand has to be answered blind, which means it must cover every
+case, which means it is longer than it needs to be. Asked afterwards, the
+question can be narrowed to the machine actually in their hands — and the
+worker sees which machine they scanned, which is a free confirmation.
+
+**2. A dropdown is two touches.** Open, then choose. A list of two or three
+options should be on screen already; a `<select>` is only worth it past about
+six. Removing a machine went from three touches to two on this basis alone.
+
+**3. Never leave a half-armed state.** If a mode needs two things set, the
+second one should *be* what arms it. Trash mode used to arm on the slide and
+then wait for a reason, so a scan in between was refused and wasted. Choosing
+the reason now arms it, and backing out turns it off.
+
+**4. Fold a second question into the first when the answer set allows it.**
+Two questions with three and two answers is two taps. One question with three
+answers — where the third answer implies the second question — is one tap.
+This is how the scrap destination is captured without a second screen: on a
+machine worth saving, "I'm taking parts off it" simply *is* one of the reasons.
+
+The test for any new control: **how many touches does the common case cost, and
+how many does the rare one?** If the rare case makes the common one slower, it
+is in the wrong place.
 
 ## 1. The idea in one paragraph
 
