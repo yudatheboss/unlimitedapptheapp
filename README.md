@@ -9,9 +9,14 @@ backups, and the risks worth knowing.
 
 ### Then, as needed
 
+- **[GUARDRAILS.md](GUARDRAILS.md)** — every rule that refuses something, and
+  why. **Read before removing anything**; a guardrail deleted by accident fails
+  silently, months later
 - **[OWNERS_MANUAL.md](OWNERS_MANUAL.md)** — running it day to day
 - **[SYSTEM_REFERENCE.md](SYSTEM_REFERENCE.md)** — schema, migrations, invariants
+- **[LESSONS.md](LESSONS.md)** — every mistake that shipped, and the rule it bought
 - **[BUILD_LOG.md](BUILD_LOG.md)** — every decision and why
+- **[ROADMAP.md](ROADMAP.md)** — what is planned, and what is knowingly deferred
 
 ---
 

@@ -1,0 +1,236 @@
+# Guardrails
+
+Every rule in this system that stops somebody doing something, in one place —
+what it refuses, why it exists, and where it lives in the code.
+
+**This is not a list of features. It is a list of the things that have to keep
+being true**, and it is written for whoever inherits the repository. A guardrail
+removed by accident does not fail loudly; it fails the first time somebody makes
+the mistake it was there to catch, which may be months later and may cost money.
+
+Two rules about this file:
+
+- **Adding a guardrail means adding a row here.** A rule that is not written
+  down is a rule the next person will "simplify".
+- **Removing one means saying so here, with the reason.** If a guardrail turns
+  out to be wrong, that is worth recording more than the rule was.
+
+---
+
+## 1. Who may do anything at all — roles
+
+`src/lib/auth.ts`. Four account types, and the guard each one passes.
+
+| Guard | Lets through | Refuses |
+|---|---|---|
+| `requireUser` | anybody signed in | signed-out |
+| `requireView` | admin, partner, manager | worker |
+| `requireInventoryWrite` / `canManageInventory` | admin, manager | partner, worker |
+| `requireFinanceView` / `canSeeFinance` | admin, partner | **manager, worker** |
+| `requireShipmentView` / `canSeeShipments` | admin, partner | manager, worker |
+| `requireAdmin` | admin | everyone else |
+
+**A manager never sees money.** Not on screen and **not in the page source**:
+figures are stripped server-side before the HTML is built, because Next
+serialises every prop a client component receives. Hiding a number in a
+component is not hiding it from the reader. (`src/app/admin/page.tsx`, the
+`showMoney` branches.)
+
+**Workers never reach `/admin` at all.** They have the scanner and nothing else.
+
+---
+
+## 2. Who may move a machine — the scanner
+
+`src/lib/scan.ts`. This is the operational heart: if it breaks, the warehouse
+stops.
+
+| Refusal | When | Why it exists |
+|---|---|---|
+| `NO_STATION` | the account holds no station | a station is what decides what a scan *does*; without one there is no answer |
+| `WRONG_TRACK` | a returns-track machine scanned by tester/cleaner/fulfiller | the returns worker takes a return start to finish |
+| `ALREADY_PAST` | the machine is further along than this station's move | stops a machine being knocked backwards |
+| `NEEDS_TESTING` / `NOT_READY` | scanned out of order | the flow is a sequence, not a menu |
+| `TRASH_NOT_ALLOWED` | a **fulfiller** tries to remove anything | by packing time it has passed two people; a packer pulling stock is a mis-scan |
+| `TRASH_NOT_ALLOWED` | a **cleaner or returns worker** tries to remove a machine with a `scrap_route` | see §3 — this is the money one |
+| `TRASH_NOT_ALLOWED` | anyone but a tester picks "I'm taking parts off it", or the model has no `scrap_route` | re-checked on commit; the phone is not the only way in |
+| `TRASH_REASON_REQUIRED` | a removal arrives with no reason | no reason, no trash. Unreachable from the scanner since the reason became a tap *after* the scan, but the API is still reachable without the UI |
+| `MARK_NEW_BAD` | anyone but a cleaner marks new-in-box, or the machine is past that point | |
+| `TOO_SOON` | a machine scanned back as a return within **2 days** of shipping (`RETURN_MIN_MS`) | a machine cannot ship and come home the same afternoon; that is a mis-scanned fulfilment |
+
+**Admins and managers get a verify-only scanner, locked.** `/api/verify` writes
+nothing — no state change, no `scans` row — so checking a thousand fresh
+stickers cannot advance a unit or inflate anyone's numbers. `/api/scan` rejects
+admin and manager server-side. **Only workers move machines.** An admin toggle
+into move mode existed once and was removed after it knocked new-in-box units
+back to be re-cleaned.
+
+An admin *holding a station* may scan live — on the same terms as everybody
+else, not as a special case.
+
+---
+
+## 3. Which machines are protected, and why it is the expensive one
+
+**Only a tester may remove a machine that has a `scrap_route`.**
+
+18 models out of 264 carry one: **12 route to `salvage`** (the Magnifica /
+ECAM family, sold whole to a broken-machine buyer) and **6 to `warranty`**
+(Specialista and Maestro, the EC9xxx family). Everything else has no route and
+goes in the bin.
+
+A cleaner who finds one of these dead does not throw it out — it goes back to
+the technician, who is the one who judges whether it is worth money broken. This
+is the guardrail with the largest amount of money behind it: those machines are
+worth real money as scrap, and once binned they are gone.
+
+The full station × model × button table is in `SYSTEM_REFERENCE.md` §6b-i.
+
+### The guardrail we have deliberately NOT added
+
+**Which technician may scrap which model.** Right now "tester" is one role: any
+tester may scrap any model. In practice only Domingo touches Magnificas and
+Specialistas, and jancinto never does — but nothing enforces that, and a
+Magnifica scrapped by the wrong person can land in the bin instead of on the
+pallet.
+
+The narrow fix would be a rule naming a person against a model family. **It has
+been considered and rejected**, because the right shape is not a special case
+for one man:
+
+> **Technicians should hold model families, the way they already hold stations.**
+> A "Magnifica technician" and a "general technician" are different jobs with
+> different judgement behind them, and the system should say so — models
+> assigned to people, checked the same way stations are checked today.
+
+That is the direction whenever this is next touched. Until then the risk is
+carried knowingly, and it is carried because it has never happened: every
+saveable machine ever scrapped — all 30 — was scrapped by Domingo.
+
+**A related mine, documented and left alone:** trash reason id **6** carries
+`disposition = 'trash'` and is pinned to jancinto. A reason's disposition beats
+the model, so were he ever to scrap a Magnifica with it, the machine would go in
+the bin rather than to the pallet. Only the strip reason should carry a
+disposition; id 6's is a leftover. Not cleared, because he does not touch those
+machines. (HANDOFF §0d.)
+
+---
+
+## 4. What a worker may undo
+
+Two different rules, often confused:
+
+**Correcting your own stop.** If a machine is standing where *you* put it and
+nobody has touched it since, removing it **replaces** that scan rather than
+adding one — a tester who marks a machine tested and then finds it is scrap
+leaves `UNPROCESSED → TRASH`, not `UNPROCESSED → REPAIRED → TRASH`. Both
+conditions are required: the last accepted scan is yours, **and** it is the one
+that put the machine where it is. The moment the next station touches it, it is
+no longer yours to change.
+
+Never somebody else's stop — partly because it is their work, and partly because
+per-machine pay is attached to it.
+
+**The 15-minute clean undo** (`SELF_CLEAN_UNDO_MS`). The worker who *just*
+cleaned a machine may still scrap it, to undo a clean that was meant to be a
+removal. After the window it is locked and only a database edit can change it.
+
+**Re-classifying a removed machine** is neither of those — it is a *new event*.
+A machine on the buyer's pallet that the technician decides to strip really did
+move between piles, so the row is **added beside** the original, not over it.
+Bounded by station, not by authorship: any tester may revise a tester-level
+decision; a cleaner may revise nothing a cleaner could not have made.
+
+**Nothing else can be undone.** There is no reverse-scan, no unit delete, no
+batch delete in the UI. A wrong scan or a wrong intake is permanent without
+direct database access. This is the single largest gap in the system and it is
+deliberate for now — see `HANDOFF.md` §7.
+
+---
+
+## 5. What a station (kiosk) may do
+
+`src/lib/kiosk.ts`. A kiosk is a principal in its own right: it signs in at
+`/login` like a person, and does exactly what an admin has granted it.
+
+- **`requireKiosk(capability)`** on every kiosk action — `returns`, `existing`,
+  `shipment`, checked server-side on each call. A hidden button is not a rule,
+  and capabilities are re-read every time, so revoking one takes effect now
+  rather than at the next restart.
+- **A kiosk sees only its own batches.** It is signed in all day on a shared PC
+  and must not become a key to the whole warehouse.
+- **A kiosk reaches no money, no staff records, no admin pages.**
+- **The kiosk's trash-reason rule is deliberately different** from the
+  scanner's: every active reason, de-duplicated, ignoring `reasonVisibleTo` —
+  because a station is not a person and filtering by visibility left it with one
+  option. Two rules, not interchangeable. (LESSONS #24.)
+
+---
+
+## 6. What stops the same thing being counted twice
+
+| Guardrail | Where | Stops |
+|---|---|---|
+| **One live reference per return** | `unit_return_ref_live` unique index | a machine carrying two conflicting return labels |
+| **A reference is spendable once** | `refUsage`, checked **before** anything is created | one return label printing a second machine that does not exist. The allowance is the number of lines Amazon says it covers, so a genuine two-item return still works (LESSONS #22) |
+| **One live order link per machine** | `unit_order_link_live` | a machine credited to two sales |
+| **One claim per order line** | `unit_order_link_one_claim` | two machines credited to one sale |
+| **State re-assertion on every move** | `UPDATE … WHERE serial = ? AND state = ?` | two scans of one sticker both succeeding. If the row did not change, somebody got there first and the scan is refused |
+| **Latest removal only** | LATERAL in `lossPerSource`, `trashedUnits` | a re-classified machine counted once per pile it has ever been in |
+| **Unique batch and shipment names** | `sources_name_key`, `shipments_name_key` | two batches nobody can tell apart |
+
+---
+
+## 7. What protects the data itself
+
+- **Corrections supersede, they never overwrite.** A return that proves an
+  order link wrong marks the old one `superseded_at` and writes a new one. Both
+  stay readable. (`confirmFromReturn`.)
+- **Retire, never delete.** Trash reasons are set `active = 0`, so machines
+  scrapped under them still read correctly years later. This is what allowed the
+  five machines Domingo stripped to be identified *after* the reason had been
+  retired — see HANDOFF §0.
+- **Every production change is backed up first**, to
+  `~/UnlimitedAppBackups/row-level-safety-copies/` or `deleted-records/`, made
+  inside a transaction with a row-count assertion, and verified after.
+- **Never seed or test against production.** Hide `.env.local` so the local
+  SQLite sandbox is used, and restore it afterwards.
+- **Deletions are scoped to exactly what was named**, never the whole batch.
+- **A corrected row reads exactly like a normal one.** No annotations, no
+  "[corrected]" notes.
+- **The nightly backup** runs at 22:00 UTC (`/api/backup`, Vercel cron).
+
+---
+
+## 8. What protects the money figures
+
+- **Finance dates are when Amazon *posted* the money**, not when the sale
+  happened. A day's figure is final the moment it appears.
+- **Everything starts at the acquisition**, 1 May 2026 (`BUSINESS_START` in
+  `src/lib/business.ts`). The Amazon account carries two years; 7,036 orders and
+  $1.16M before that date belong to the previous owner.
+- **A scrapped machine is not charged against its truck twice.** It contributes
+  nothing to earned and nothing to projected, and is *not* subtracted again —
+  the load already paid for it once, in the cost.
+- **Only real trash counts as a loss.** Parts, salvage and warranty are held
+  goods and are excluded from `lossPerSource`, so they never inflate the number
+  used to negotiate with suppliers.
+- **A sale price is recorded at the moment of fulfilment.** Correcting a catalog
+  price does not rewrite last month's figures.
+- **`CRON_SECRET`** authenticates the scheduled jobs; without it they fall back
+  to requiring an admin session.
+
+---
+
+## 9. Where a guardrail has to be re-checked
+
+Anything enforced only in the browser is not enforced. Every one of these is
+checked again server-side, on purpose:
+
+- kiosk capabilities — on every action, not just at sign-in
+- the strip reason — on commit, not only when the buttons are drawn
+- the trash reason requirement — even though the UI can no longer omit it
+- role guards — on the page *and* in the action behind it
+- station gating — the route checks the requested station is really theirs
+
+**The rule: if the UI is the only thing stopping it, it is not stopped.**

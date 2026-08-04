@@ -63,6 +63,16 @@ What it asks for instead: a nullable foreign key, or a `WHERE` clause. If the
 new thing needs a whole table of its own, that is the moment to stop and ask
 whether it is really new — say what you think it is a lens on, and wait.
 
+# Read GUARDRAILS.md before removing anything
+
+Every rule that refuses something — roles, station gating, protected models,
+single-use return labels, the indexes that stop double counting — is listed in
+`GUARDRAILS.md` with what it refuses and why. A guardrail does not fail loudly
+when it is removed; it fails the first time somebody makes the mistake it was
+there to catch.
+
+If you add one, add a row. If you remove one, say so there and say why.
+
 # Never change scanner or data logic without explicit permission
 
 This app runs a live warehouse. The scanner is its operational heart: if it

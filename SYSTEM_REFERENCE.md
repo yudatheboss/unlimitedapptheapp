@@ -966,6 +966,10 @@ The scan confirmation names the destination — "set aside to sell for parts",
 "set aside for a warranty claim", or "thrown out" — so the worker can see the
 machine was saved rather than binned.
 
+> Every refusal in this section is catalogued in **`GUARDRAILS.md`** alongside
+> the rest of the system's rules, including the per-model technician permission
+> that has deliberately *not* been built.
+
 ### 6b-i. The full removal truth table
 
 Generated from the live rules, 4 Aug 2026. "not shown" means the button is

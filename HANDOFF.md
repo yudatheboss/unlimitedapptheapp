@@ -273,6 +273,23 @@ on the floor and where that work is stuck.
 admin holding a station gets a live/verify switch. Cleaners can mark a *tested*
 machine new-in-box.
 
+## 0c-i. Every guardrail is in `GUARDRAILS.md`
+
+Added 4 Aug 2026. Every rule that stops somebody doing something — role guards,
+station gating, protected models, the one-shot return label, the unique indexes
+that stop double-counting, what may and may not be undone — is listed in one
+place, with what it refuses and why it exists.
+
+**Adding a guardrail means adding a row there. Removing one means saying so,
+with the reason.** A guardrail deleted by accident does not fail loudly; it
+fails the first time somebody makes the mistake it existed to catch, which may
+be months later.
+
+It also records the guardrails deliberately **not** built, and why — most
+importantly that technicians should eventually hold **model families** the way
+they hold stations, rather than one flat "tester" role that lets any technician
+scrap any machine.
+
 ## 0c. The scanner's design rule: count the taps
 
 **Every tap is multiplied by six thousand.** A control that costs one extra

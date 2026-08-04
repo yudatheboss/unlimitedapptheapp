@@ -623,3 +623,29 @@ decision the owner has not been asked about.
 **No code change without that decision.** If the answer is "no", the guard
 becomes `unit.track !== stationTrack` in both directions, which is a two-line
 change and needs its own truth-table update.
+
+
+---
+
+## Technicians should hold model families, not one flat "tester" role  `DESIGN`
+
+Raised 4 Aug 2026, deliberately not built.
+
+Today "tester" is a single role: **any technician may scrap any model.** In
+practice only Domingo touches Magnificas and Specialistas and jancinto never
+does — but nothing enforces it, and one of those machines scrapped by the wrong
+person lands in the bin instead of on the buyer's pallet, which is real money
+gone silently.
+
+The narrow fix — naming a person against a model family — was considered and
+rejected. It encodes one man into the schema and will be wrong the day he
+changes job.
+
+**The right shape:** technicians hold **model families the way they already hold
+stations.** A "Magnifica technician" and a general technician are different jobs
+with different judgement behind them, and the system should say so. Models
+assigned to people, checked exactly as stations are checked now.
+
+Until then the risk is carried knowingly: every saveable machine ever scrapped —
+all 30 — was scrapped by Domingo. Recorded in `GUARDRAILS.md` §3 so it is not
+rediscovered as a surprise.
