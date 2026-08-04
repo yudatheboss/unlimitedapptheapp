@@ -3325,3 +3325,21 @@ He also asked that it be watched, which is in ROADMAP with the query: if the
 rate is high the cause is not clumsiness but something worth asking about. The
 fix in that case is not to remove the ability but to record it — keep the
 original row and mark it superseded, as `unit_order_link` does.
+
+## 4 Aug 2026 — A return can come back on the sticker it left with
+
+A machine came back still wearing our QR code. Printing a new one would have
+created a second record for one physical machine — stock that does not exist,
+while the original stayed sold and the sale never showed as returned.
+
+Building it uncovered that the path was broken anyway: `scan.ts` still wrote to
+the `returns` table, dropped in v35, so the employees' scanner threw on every
+attempt to book a sold machine back in. Six such scans exist, all from before
+the drop. Removed; the facts it wrote live on `units` and in the scan history.
+
+The kiosk now checks our own serials before the carrier formats. It shows the
+order the machine was sold against — which it reads rather than creates, because
+the link was made the day it sold. Coming back does not reveal the order, it
+confirms it, so the link is upgraded and the guess kept beneath it.
+
+Refused when the unit is not FULFILLED: that is a sticker scanned off the shelf.

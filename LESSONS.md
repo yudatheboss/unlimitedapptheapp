@@ -504,3 +504,27 @@ left open, so its copy of the catalog was as old as the page; a model added at
 lunchtime was invisible until somebody happened to know to refresh. A search that
 finds nothing now re-reads the catalog once before believing itself. Knowing to
 press refresh is not a thing a person at a labelling station should have to know.
+
+---
+
+## 27. Dropping a table means grepping for its name
+
+**What happened.** v35 dropped the `returns` table when a return stopped being a
+record of its own and became ordinary stock carrying `returned_at`. One
+`INSERT INTO returns` was left behind in `scan.ts`, on the path that books a sold
+machine back in.
+
+That path threw and rolled back from that day on. A machine coming home still
+wearing our sticker **could not be received at all** — and nobody noticed,
+because the failure looked like a refused scan, which is an ordinary thing at a
+bench. The data says it plainly: six scans ever came from `FULFILLED`, all
+before the drop, and zero units are both once-sold and marked returned.
+
+**The rule.** A migration that drops a table is not finished when the migration
+is written. Grep the whole codebase for the table's name and delete every
+reference in the same commit. A dropped table fails at *run* time, on whichever
+path happens to touch it — which may be a path nobody walks for weeks.
+
+**And rarely-walked paths need a test, not a reading.** This one was reviewed
+several times over. Reading it never caught it, because the line looked exactly
+like the working code around it. Running it caught it in a second.

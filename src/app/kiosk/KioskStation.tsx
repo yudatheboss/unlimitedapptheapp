@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogModel, UnitCondition } from "@/lib/types";
 import {
   kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskSignOutAction,
-  kioskScanReturnAction, kioskCatalogAction,
+  kioskScanReturnAction, kioskCatalogAction, kioskReceiveReturnAction,
   type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
 import type { Capability, KioskTrashReason } from "@/lib/kiosk";
@@ -200,16 +200,32 @@ export function KioskStation({
     try {
       const res =
         mode === "returns"
-          ? await kioskReturnAction(
-              scanned?.model ?? "",
-              grade ?? "unprocessed",
-              reference,
-              trashReasonId ?? null
-            )
+          ? scanned?.serial
+            ? /* Our own sticker: the machine exists, so nothing is created and
+                 nothing prints. */
+              await kioskReceiveReturnAction(
+                scanned.serial,
+                grade ?? "unprocessed",
+                trashReasonId ?? null
+              )
+            : await kioskReturnAction(
+                scanned?.model ?? "",
+                grade ?? "unprocessed",
+                reference,
+                trashReasonId ?? null
+              )
           : mode === "shipment"
             ? await kioskShipmentAction(Number(truckId), lines, condition)
             : await kioskStockAction(lines, condition);
       setResult(res);
+      if (res.ok && !res.printUrl) {
+        /* Booked back in on its own label — there is no sheet, so the station
+           simply clears itself for the next box. */
+        setScanned(null);
+        setAskingWhy(false);
+        setReference("");
+        setPrinted((n) => n + 1);
+      }
       if (res.ok && res.printUrl) {
         /* Cleared so the next box can be scanned straight away — the scan is the
            whole gesture and nothing should be left over from the last one. */
@@ -343,12 +359,38 @@ export function KioskStation({
 
           {scanned?.ok && (
             <>
-              <div className="rounded-xl border-2 border-emerald-500 bg-emerald-50 px-4 py-3">
-                <div className="text-xl font-bold text-emerald-900">{scanned.modelName}</div>
-                <div className="text-xs text-emerald-800">
-                  {scanned.reason ?? "no reason given"}
-                  {scanned.refunded ? ` · $${scanned.refunded.toFixed(2)} refunded` : ""}
+              <div
+                className={`rounded-xl border-2 px-4 py-3 ${
+                  scanned.serial
+                    ? "border-sky-500 bg-sky-50"
+                    : "border-emerald-500 bg-emerald-50"
+                }`}
+              >
+                <div
+                  className={`text-xl font-bold ${
+                    scanned.serial ? "text-sky-900" : "text-emerald-900"
+                  }`}
+                >
+                  {scanned.modelName}
                 </div>
+                {scanned.serial ? (
+                  /* Our own label. Say so plainly, and say which sale it is
+                     coming back from — that is the fact the bench cannot see. */
+                  <div className="text-xs text-sky-800">
+                    <span className="font-semibold">Ours — already labelled.</span> No new sticker.
+                    <span className="mt-0.5 block font-mono text-[11px] text-sky-700">
+                      {scanned.serial}
+                    </span>
+                    <span className="block">
+                      {scanned.orderId ? `Order ${scanned.orderId}` : "No Amazon order on file"}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-xs text-emerald-800">
+                    {scanned.reason ?? "no reason given"}
+                    {scanned.refunded ? ` · $${scanned.refunded.toFixed(2)} refunded` : ""}
+                  </div>
+                )}
               </div>
               {/* The only thing left for a person to decide is the condition,
                   because it is the one thing the label cannot say. */}

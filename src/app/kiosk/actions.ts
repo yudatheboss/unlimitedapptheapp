@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db, nowIso } from "@/lib/db";
 import { createUnits } from "@/lib/scan";
 import { previewRef, refUsage } from "@/lib/return-refs";
+import { confirmFromReturn } from "@/lib/order-linking";
 import { requireKiosk, currentKiosk, signOutKiosk, type Capability } from "@/lib/kiosk";
 import type { CatalogModel, UnitCondition, UnitState } from "@/lib/types";
 
@@ -287,6 +288,12 @@ export interface ScannedReturn {
   modelName?: string;
   reason?: string | null;
   refunded?: number;
+  /* Set when the code scanned was **our own sticker**, still on the machine
+     from when we shipped it. Then there is nothing to create: the machine
+     already exists, and so does the order it was sold against. */
+  serial?: string;
+  orderId?: string | null;
+  soldOn?: string | null;
 }
 
 /**
@@ -309,6 +316,15 @@ export async function kioskScanReturnAction(reference: string): Promise<ScannedR
   if (!kiosk) return { ok: false, message: "This station is not set up for returns." };
   const typed = reference.trim();
   if (!typed) return { ok: false, message: "Scan a label." };
+
+  /* Our own sticker first.
+     A machine that comes back still wearing the label we shipped it with does
+     not need a new one — printing one would create a second record for a single
+     physical machine, leaving stock that does not exist while the original sat
+     FULFILLED and the sale never showed as returned. Checked before the carrier
+     formats because a serial cannot be mistaken for a tracking number. */
+  const ours = await ourSticker(typed);
+  if (ours) return ours;
 
   let seen;
   try {
@@ -345,6 +361,64 @@ export async function kioskScanReturnAction(reference: string): Promise<ScannedR
     modelName: f.modelName ?? f.model,
     reason: f.reason,
     refunded: f.refunded,
+  };
+}
+
+/**
+ * Is this one of our own serials, and can it come back in?
+ *
+ * Returns null when the code is not ours at all, so the caller carries on and
+ * tries the carrier formats. Everything else is an answer — including a refusal,
+ * because "this machine never left" is more useful at a bench than silence.
+ */
+async function ourSticker(code: string): Promise<ScannedReturn | null> {
+  const conn = await db();
+  const serial = code.toUpperCase();
+  const unit = await conn.get<{
+    serial: string; model_number: string; state: string; item_name: string | null;
+  }>(
+    `SELECT u.serial, u.model_number, u.state, c.item_name
+       FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
+      WHERE u.serial = ?`,
+    [serial]
+  );
+  if (!unit) return null;
+
+  const name = unit.item_name ?? unit.model_number;
+  /* Only a machine that actually left can come back. Anything else is a sticker
+     scanned off a machine on the shelf. */
+  if (unit.state !== "FULFILLED") {
+    return {
+      ok: false,
+      message:
+        unit.state === "TRASH"
+          ? `${name} was scrapped — it cannot come back in.`
+          : `${name} never shipped (it is ${unit.state.toLowerCase()}), so it is not a return.`,
+    };
+  }
+
+  /* The order is already known: it was linked the day the machine sold. This
+     reads it, it does not create it. */
+  const link = await conn.get<{ order_id: string; sold_on: string | null }>(
+    `SELECT l.order_id,
+            (SELECT MAX(s.scanned_at) FROM scans s
+              WHERE s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'FULFILLED') AS sold_on
+       FROM units u LEFT JOIN unit_order_link l
+         ON l.serial = u.serial AND l.superseded_at IS NULL
+      WHERE u.serial = ?`,
+    [serial]
+  );
+
+  return {
+    ok: true,
+    message: name,
+    model: unit.model_number,
+    modelName: name,
+    serial: unit.serial,
+    orderId: link?.order_id ?? null,
+    soldOn: link?.sold_on ?? null,
+    reason: null,
+    refunded: 0,
   };
 }
 
@@ -399,4 +473,93 @@ export async function kioskCatalogAction(): Promise<CatalogModel[]> {
   if (!kiosk) return [];
   const conn = await db();
   return conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name, model_number");
+}
+
+/**
+ * Book a machine back in on the sticker it already carries.
+ *
+ * The counterpart to `kioskReturnAction`, and deliberately a different function:
+ * that one *creates* a machine and prints a label, this one creates nothing. One
+ * physical machine is one record, so a return that still has our QR on it moves
+ * the record it already has rather than growing a second one.
+ *
+ * What it does not have to do is find the order. That link was made the day the
+ * machine sold; coming back does not reveal it, it confirms it — so the link is
+ * upgraded from inferred to confirmed and the guess stays visible beneath it.
+ */
+export async function kioskReceiveReturnAction(
+  serial: string,
+  grade: ReturnGrade,
+  trashReasonId?: number | null
+): Promise<KioskResult> {
+  const kiosk = await requireKiosk("returns");
+  if (!kiosk) return denied("returns");
+  if (grade === "trash" && !trashReasonId) {
+    return { ok: false, message: "Say why it is being thrown out." };
+  }
+
+  const conn = await db();
+  const unit = await conn.get<{ serial: string; model_number: string; item_name: string | null }>(
+    `SELECT u.serial, u.model_number, c.item_name
+       FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
+      WHERE u.serial = ? AND u.state = 'FULFILLED'`,
+    [String(serial).trim().toUpperCase()]
+  );
+  if (!unit) return { ok: false, message: "That machine is not out with a customer." };
+  const name = unit.item_name ?? unit.model_number;
+  const g = GRADE[grade] ?? GRADE.unprocessed;
+  const now = nowIso();
+
+  /* Re-asserted on FULFILLED so two benches scanning one box cannot both book
+     it in. */
+  const back = await conn.run(
+    "UPDATE units SET state = ?, condition = ?, returned_at = ? WHERE serial = ? AND state = 'FULFILLED'",
+    [g.state, g.condition, now, unit.serial]
+  );
+  if (back.changes === 0) return { ok: false, message: `${name} was just booked in by someone else.` };
+
+  if (g.state === "TRASH") {
+    const route = await conn.get<{ scrap_route: string | null }>(
+      "SELECT scrap_route FROM catalog WHERE model_number = ?",
+      [unit.model_number]
+    );
+    await conn.run("UPDATE units SET disposition = ? WHERE serial = ?", [
+      route?.scrap_route ?? "trash",
+      unit.serial,
+    ]);
+  }
+
+  await conn.run(
+    `INSERT INTO scans (serial, model_number, employee_id, kiosk_id, scanned_at,
+                        from_state, to_state, trash_reason_id, accepted, message)
+     VALUES (?, ?, NULL, ?, ?, 'FULFILLED', ?, ?, 1, ?)`,
+    [
+      unit.serial,
+      unit.model_number,
+      kiosk.id,
+      now,
+      g.state,
+      g.state === "TRASH" ? trashReasonId ?? null : null,
+      `${name}: came back on its own sticker.`,
+    ]
+  );
+
+  const link = await conn.get<{ order_id: string; order_item_id: string | null; confidence: string }>(
+    `SELECT order_id, order_item_id, confidence FROM unit_order_link
+      WHERE serial = ? AND platform = 'amazon' AND superseded_at IS NULL`,
+    [unit.serial]
+  );
+  if (link?.order_id) {
+    /* The machine in our hands is proof of which order it came from, so the
+       link stops being a guess. */
+    await confirmFromReturn(unit.serial, link.order_id, link.order_item_id);
+  }
+
+  return {
+    ok: true,
+    message: `${name} · ${g.label}`,
+    detail: link?.order_id
+      ? `Back in on its own label · order ${link.order_id}`
+      : "Back in on its own label · no Amazon order on file",
+  };
 }

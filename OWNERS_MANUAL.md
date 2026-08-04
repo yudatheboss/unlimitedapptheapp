@@ -886,6 +886,25 @@ records what it sold for at the moment it is marked Fulfilled. Correct a price
 in the catalog and last month's numbers stay exactly as they were; only future
 sales use the new price. Client bulk moves have always worked this way.
 
+### A return that still has our sticker on it
+
+Sometimes a machine comes back wearing the QR code we shipped it with. **Scan
+that sticker instead of printing a new one.** The station recognises it as ours,
+says so, and shows the order it was sold against — then the same four condition
+buttons put it back into stock. Nothing prints, because it is already labelled.
+
+This matters beyond saving a label. Printing a new one would create a *second*
+record for a single physical machine: stock that does not exist, while the
+original stayed sold, so the sale never showed as returned. One machine, one
+record.
+
+The order does not have to be found — it was linked the day the machine sold.
+Holding the machine only proves it, so the link stops being a guess and is
+marked confirmed, with the original guess kept beneath it.
+
+If the sticker belongs to a machine that never shipped, the station refuses it:
+that is a label scanned off the shelf, not a return.
+
 ### Scrapping a return at the kiosk
 
 Choosing **Trash** on a return asks one more question before it does anything:

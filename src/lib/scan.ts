@@ -220,36 +220,14 @@ export async function processScan(
       if (back.changes === 0) {
         return reject("ALREADY_PAST", `${itemName} was just booked back in by someone else.`);
       }
-      // Record the return itself, not only the unit's new state. This path used
-      // to write nothing: the machine quietly reappeared in stock, no refund was
-      // taken off, and it showed on none of the returns reporting — while the
-      // same event logged by an admin *did* book a refund. Two ways to receive
-      // one machine produced two different sets of books.
-      const lastBy = async (state: string) =>
-        (
-          await c.get<{ employee_id: number }>(
-            `SELECT employee_id FROM scans
-              WHERE serial = ? AND accepted = 1 AND to_state = ?
-              ORDER BY scanned_at DESC LIMIT 1`,
-            [serial, state]
-          )
-        )?.employee_id ?? null;
-      await c.run(
-        `INSERT INTO returns
-           (serial, model_number, returned_at, logged_by, refund, sold_as, buyer_id,
-            tested_by, cleaned_by, packed_by, reason)
-         VALUES (?, ?, ?, ?, ?, 'customer', NULL, ?, ?, ?, NULL)`,
-        [
-          serial,
-          unit.model_number,
-          now,
-          employee.id,
-          Number(unit.sold_price ?? 0),
-          (await lastBy("REPAIRED")) ?? (await lastBy("NEW")),
-          await lastBy("CLEANED"),
-          await lastBy("FULFILLED"),
-        ]
-      );
+      /* The `returns` table this used to write to was dropped in v35, when a
+         return stopped being a record of its own and became ordinary stock
+         carrying `returned_at`. The INSERT was left behind, so every scan down
+         this path threw and rolled back: a machine coming home still wearing our
+         sticker could not be booked in at all. Nothing has come through here
+         since. The facts it wrote — who tested, cleaned and packed it, what it
+         sold for — were never lost; they are on `units` and in the scan history,
+         which is why one row could go. */
       const msg = `${itemName}: came back — added to unprocessed stock.`;
       await logScan(c, serial, unit.model_number, employee.id, "FULFILLED", "UNPROCESSED", true, msg);
       return {

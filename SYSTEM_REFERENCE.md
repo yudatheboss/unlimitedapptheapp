@@ -434,6 +434,20 @@ is. Anything listing who did something joins to the actor with a **LEFT JOIN**
 and names the employee *or* the station — never an inner join on `employee_id`,
 which drops every station row without saying so (LESSONS #23).
 
+**A return may arrive on its own sticker.** `kioskScanReturnAction` tries
+`ourSticker()` *before* the carrier formats: if the scanned code is one of our
+serials the machine already exists, so `kioskReceiveReturnAction` moves that
+record instead of creating a second one, and prints nothing. Refused unless the
+unit is `FULFILLED` — anything else is a label scanned off the shelf. The Amazon
+order is read, never created: it was linked when the machine sold, and the
+return upgrades it through `confirmFromReturn` (inferred → confirmed, the guess
+superseded, not overwritten).
+
+The employees' scanner reaches the same event by its own route (`processScan`,
+`FULFILLED` + station `returns`). **That path was broken from v35 until 4 Aug
+2026** — it still wrote to the dropped `returns` table and threw on every scan.
+LESSONS #27.
+
 **Scrapping at the kiosk asks why.** Choosing *Trash* on a return opens the
 reason list before it commits; nothing is created until a reason is chosen, the
 same "no reason, no trash" rule `moveUnit` holds every station to. The reason is
