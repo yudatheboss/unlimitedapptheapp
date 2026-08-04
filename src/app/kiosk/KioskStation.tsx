@@ -9,6 +9,7 @@ import {
 } from "./actions";
 import type { Capability, KioskTrashReason } from "@/lib/kiosk";
 import { BatchHistory } from "./BatchHistory";
+import { ReturnsHistory } from "./ReturnsHistory";
 
 /**
  * The labelling station. Six thousand machines, so every click is six thousand
@@ -733,7 +734,15 @@ export function KioskStation({
       {/* What this station has printed for this mode. A jammed sheet or a closed
           tab used to lose the run entirely — the only link to it was the tab
           that opened when it printed. */}
-      <BatchHistory kind={mode === "returns" ? "returns" : mode === "shipment" ? "shipment" : "existing"} refreshKey={printed} />
+      {/* Returns are listed by machine, not by batch — one that comes back on
+          its own sticker never makes a batch, so the batch list could not see
+          it. Stock and truck runs are still batches, because that is exactly
+          what they are: a sheet of labels that may need reprinting. */}
+      {mode === "returns" ? (
+        <ReturnsHistory refreshKey={printed} />
+      ) : (
+        <BatchHistory kind={mode === "shipment" ? "shipment" : "existing"} refreshKey={printed} />
+      )}
 
       {result && (
         <div

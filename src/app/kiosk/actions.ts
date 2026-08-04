@@ -487,6 +487,51 @@ export async function kioskBatchesAction(kind: string): Promise<KioskBatch[]> {
 }
 
 /**
+ * Returns this station has taken in, newest first — **machines, not batches.**
+ *
+ * The batch list cannot answer this. A return that arrives still wearing our
+ * sticker creates no batch at all: the machine already exists, so it stays in
+ * whichever batch it was first labelled under, and a history built from
+ * `sources` simply never sees it. One Pixie went in and vanished from the
+ * screen that exists to show what went in.
+ *
+ * So returns are listed by the thing that actually happened — a machine
+ * carrying `returned_at` — which covers both routes: the ones given a fresh
+ * label, and the ones booked back in on the label they left with.
+ */
+export interface KioskReturn {
+  serial: string;
+  itemName: string | null;
+  state: string;
+  returnedAt: string;
+  /** Null when it came back on its own sticker: there is no sheet to reprint. */
+  batchId: number | null;
+  orderId: string | null;
+  reference: string | null;
+}
+
+export async function kioskReturnsAction(): Promise<KioskReturn[]> {
+  const kiosk = await currentKiosk();
+  if (!kiosk) return [];
+  const conn = await db();
+  return conn.all<KioskReturn>(
+    `SELECT u.serial, c.item_name AS "itemName", u.state, u.returned_at AS "returnedAt",
+            CASE WHEN src.kind = 'returns' AND src.kiosk_id = ? THEN src.id ELSE NULL END AS "batchId",
+            (SELECT l.order_id FROM unit_order_link l
+              WHERE l.serial = u.serial AND l.superseded_at IS NULL LIMIT 1) AS "orderId",
+            (SELECT r.ref_value FROM unit_return_ref r
+              WHERE r.serial = u.serial AND r.superseded_at IS NULL LIMIT 1) AS reference
+       FROM units u
+       LEFT JOIN catalog c ON c.model_number = u.model_number
+       LEFT JOIN sources src ON src.id = u.source_id
+      WHERE u.returned_at IS NOT NULL
+      ORDER BY u.returned_at DESC
+      LIMIT 200`,
+    [kiosk.id]
+  );
+}
+
+/**
  * The catalog as it stands right now.
  *
  * The station is opened in the morning and left open, so its copy of the

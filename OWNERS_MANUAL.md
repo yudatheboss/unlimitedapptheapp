@@ -929,6 +929,17 @@ them against each other and says so plainly:
 If only the label is given, it works exactly as it always has. If only the serial
 is given, the machine is booked back in on the sticker it already has.
 
+### The returns list at the bottom of the screen
+
+It shows **machines that came back**, newest first — both kinds together: the
+ones given a fresh label and the ones booked in on the sticker they left with.
+Each row names what it was matched to (the order, or the tracking number if
+there is no order yet) and where it went (unprocessed, cleaned, trash).
+
+Only rows that had a sheet printed carry a **reprint** link. A machine that came
+back on its own sticker has nothing to print, so it has no link — that is not a
+fault.
+
 ### A return that still has our sticker on it
 
 Sometimes a machine comes back wearing the QR code we shipped it with. **Scan

@@ -528,3 +528,27 @@ path happens to touch it — which may be a path nobody walks for weeks.
 **And rarely-walked paths need a test, not a reading.** This one was reviewed
 several times over. Reading it never caught it, because the line looked exactly
 like the working code around it. Running it caught it in a second.
+
+---
+
+## 28. A history built from the wrong noun goes blind to half its subject
+
+**What happened.** The returns screen listed **batches**. That was right while
+every return got a fresh label, because a label run *is* a batch. Then returns
+gained a second route — a machine coming back on the sticker it left with — and
+that route deliberately creates no batch: the machine already exists and stays
+in whichever batch first labelled it.
+
+So a Pixie was booked in correctly, with its tracking number and its order, and
+**did not appear on the screen whose entire job is to show what came in.** The
+data was right. The question the page asked was wrong.
+
+**The rule.** A list must be built from the noun it claims to show. "Returns
+today" is a list of *machines that came back*, not of *batches of returns* —
+those coincided until they didn't. When a feature grows a second path to the
+same outcome, check every screen that counts the outcome: the ones that count a
+side effect of the old path will quietly under-report and never error.
+
+**The tell:** the fix changed a `FROM sources` into a `FROM units WHERE
+returned_at IS NOT NULL`. If a list's FROM clause is not the thing in its title,
+it is counting a proxy.
