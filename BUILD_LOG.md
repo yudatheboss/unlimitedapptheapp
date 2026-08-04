@@ -3034,3 +3034,30 @@ units created: 3 — the refusals made none
 
 The same rule now applies on the intake form, because the same mistake is
 possible there.
+
+---
+
+## 4 Aug 2026 — I deleted the model search making returns scan-first
+
+*"I just clicked on existing stock and truck stock, and they both have nothing
+that comes up."*
+
+Mine, and a bad one. Rewriting the returns branch to be scan-first meant
+replacing a region of the file, and the replacement swallowed the **model search**
+along with it. The comment above it survived, which is why it read as intact.
+
+Everything in the stock modes is gated on having chosen a model, and there was no
+longer any way to choose one — so Existing stock and Truck stock rendered a mode
+picker and nothing else.
+
+Restored, and this time each mode was checked for the controls it needs rather
+than trusting the diff:
+
+```
+returns   scan box · three condition buttons     ok
+stock     model search · quantity · generate     ok
+shipment  truck picker                           ok
+```
+
+A replacement that spans a region has to be verified by what the region now
+*contains*, not by whether it compiles. This compiled perfectly and did nothing.

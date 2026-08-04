@@ -238,7 +238,64 @@ export function KioskStation({
         </>
       ) : (
         <>
-      {/* Which machine. */}
+          {/* Which machine. Restored: replacing the returns branch took this
+              search with it, so Existing stock and Truck stock rendered nothing
+              at all — there was no way to choose a model, and everything below
+              is gated on having one. */}
+          <div>
+            <div className="mb-1 text-sm font-semibold text-slate-600">
+              {model ? "Machine" : "Which machine?"}
+            </div>
+            {model ? (
+              <button
+                type="button"
+                onClick={() => reset(false)}
+                className="flex w-full items-center justify-between rounded-xl border-2 border-slate-900 bg-white px-4 py-3 text-left"
+              >
+                <span>
+                  <span className="block text-lg font-bold">
+                    {model.item_name ?? model.model_number}
+                  </span>
+                  <span className="block font-mono text-xs text-slate-400">{model.model_number}</span>
+                </span>
+                <span className="text-xs font-semibold text-slate-400">change</span>
+              </button>
+            ) : (
+              <div className="relative">
+                <input
+                  ref={searchRef}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && matches[0]) {
+                      e.preventDefault();
+                      pick(matches[0]);
+                    }
+                  }}
+                  placeholder="Type a model or a name…"
+                  className="w-full rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
+                />
+                {matches.length > 0 && (
+                  <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+                    {matches.map((m) => (
+                      <button
+                        key={m.model_number}
+                        type="button"
+                        onClick={() => pick(m)}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-sky-50"
+                      >
+                        <span className="truncate font-medium">{m.item_name}</span>
+                        <span className="shrink-0 font-mono text-xs text-slate-400">
+                          {m.model_number}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
       {model && mode === "shipment" && trucks.length > 0 && (
         <div>
           <div className="mb-1 text-sm font-semibold text-slate-600">Which truck?</div>
