@@ -2805,3 +2805,37 @@ Before $10,270 · after $5,135, against the real rows.
 Also renamed the expense: it said *"Shipment 1 — what the truck cost"*, which is
 invented copy on a screen that only ever needs the truck's name. It is now
 `Shipment 1`, in the database and for every truck logged from here.
+
+---
+
+## 3 Aug 2026 — the labelling kiosk
+
+*"We have close to six thousand units we need to put a QR code on. I want it to
+be as fast as fucking possible."*
+
+At that volume every extra click is six thousand clicks and every extra page load
+is six thousand page loads, so both flows finish in **one** round trip and open
+the sticker sheet themselves.
+
+**The scanner is a keyboard.** A USB barcode reader types the code and presses
+Enter — so Enter *is* the action: scan a return label and it logs the machine as
+unprocessed and prints, hands never leaving the scanner. **New in box** sits
+beside it as one press, because the condition and the command are the same
+decision and splitting them would be two actions where one will do.
+
+The model stays selected between scans; only the barcode box clears and takes
+focus back. A hundred returns of one model is a hundred scans and nothing else.
+
+**Existing stock** needs no scanner at all: model, quantity, Enter.
+
+The sheet opens in a **new tab** so the kiosk keeps its state — the next machine
+is scanned while the last one prints.
+
+Verified in the sandbox: three consecutive returns of one model produced
+UNPROCESSED/REFURBISHED, NEW/NEW, UNPROCESSED/REFURBISHED, each with
+`returned_at` stamped and its own batch; existing stock produced 40 serials in
+one batch.
+
+**Not built yet, and recorded in `ROADMAP.md`:** the kiosk as its own account
+with its own sign-in and toggleable capabilities. It borrows an admin login for
+now, which is enough to start labelling tomorrow but is not what was asked for.

@@ -548,3 +548,36 @@ with a one-shot signed URL (`signedUploadUrl` in `src/lib/storage.ts`,
 Both will fail on any real scan or photo. The fix is the same each time: sign,
 upload direct, post only the path. Do it before anyone uploads a large expense
 invoice, because the failure looks like a crash rather than an error.
+
+---
+
+## The kiosk  `SCREEN BUILT · ACCOUNT AND ROLES TO DO`
+
+Built 3 Aug 2026 for the ~6,000 machines that need labelling.
+
+**Live now** at `/admin/kiosk` — log the warehouse PC in once as an admin and
+leave it there. Two modes, one at a time:
+
+- **Returns** — pick the model once, then scan · Enter · print, over and over.
+  The USB scanner is a keyboard: it types the barcode and presses Enter, so Enter
+  means *unprocessed and print*, which is the common case and needs no mouse.
+  **New in box** is one button beside it. The model stays selected between scans;
+  only the barcode box clears.
+- **Existing stock** — model, quantity, Enter. One batch, straight to the sheet.
+
+Both finish in **one** round trip and open the sticker sheet in a new tab, so the
+next machine can be scanned while the last one prints. At 6,000 units every extra
+click is 6,000 clicks.
+
+**Still to build: the kiosk as its own account.** Right now it borrows an admin
+login. What the owner asked for:
+
+- a `kiosks` table — a name, a short code to sign in with, and **capabilities**
+  the admin toggles (returns / existing stock / shipments), so a station can be
+  cut down to returns-only later without touching anyone's user account
+- its own sign-in at `/kiosk`, not the staff login
+- the kiosk treated as a principal in its own right in the audit log, so a scan
+  reads as "the returns kiosk" rather than as whoever logged the PC in
+
+Shipment mode is not in the kiosk yet either — a truck's machines are logged on
+the truck's own page today.
