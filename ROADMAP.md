@@ -531,20 +531,20 @@ that model's real Amazon sales in the last 90 days).
 
 ---
 
-## Two more uploads still post through a server action  `KNOWN BUG`
+## One upload still posts through a server action  `KNOWN BUG`
 
 Found 3 Aug 2026 while fixing the truck invoice. Vercel caps a serverless request
 body at **4.5MB** — the platform's ceiling, which `serverActions.bodySizeLimit`
 cannot lift — so any file bigger than that never reaches our code and the page
 dies with a **413** and no message.
 
-The truck's invoice was fixed by uploading straight to Supabase from the browser
-with a one-shot signed URL (`signedUploadUrl` in `src/lib/storage.ts`,
-`CostBox.tsx` for the client half). **Two forms still have the old shape:**
+The fix each time is the same: sign, upload direct from the browser, post only
+the path. Done for the truck's invoice (`CostBox.tsx`) and, on 4 Aug 2026, for
+the expense invoice on Finance (`ExpenseFiler.tsx`) — which also gained
+multi-page upload, since a paper invoice is rarely one sheet.
 
-- `src/app/admin/finance/page.tsx` — the expense invoice upload
-- `src/app/admin/catalog/CatalogUpload.tsx` — the catalog sheet
-
-Both will fail on any real scan or photo. The fix is the same each time: sign,
-upload direct, post only the path. Do it before anyone uploads a large expense
-invoice, because the failure looks like a crash rather than an error.
+**Still on the old shape:** `src/app/admin/catalog/CatalogUpload.tsx`, the
+catalog sheet. Lower risk — a spreadsheet of a few thousand rows is well under
+the cap, and it is uploaded by an admin once in a while rather than daily — but
+it will fail the same way on a large enough file, and the failure looks like a
+crash rather than an error.

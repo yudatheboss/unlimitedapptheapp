@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { EXPENSE_CATEGORIES, type Expense } from "@/lib/types";
-import { money2, fmtDate, resolveRange, shiftYmd, todayKey } from "@/lib/format";
+import type { Expense } from "@/lib/types";
+import { money2, fmtDate, resolveRange, shiftYmd } from "@/lib/format";
 import { clientRevenueInRange, expensesByCategory, payrollInRange } from "@/lib/metrics";
 import {
   amazonBalance, feeBreakdown, ledgerFor, moneyByModel, moneySummary, payouts,
@@ -12,12 +12,13 @@ import { financeSeries, type FinanceDay } from "@/lib/finance-series";
 import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { BUSINESS_START } from "@/lib/business";
 import { dataHealth } from "@/lib/data-health";
-import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { Card, tdCls, thCls } from "@/components/ui";
 import { DataHealthBanner } from "@/components/DataHealthBanner";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import TrendChart from "./TrendChart";
 import { Waterfall, type Step } from "./Waterfall";
-import { addExpenseAction, deleteExpenseAction } from "./actions";
+import { deleteExpenseAction } from "./actions";
+import { ExpenseFiler } from "./ExpenseFiler";
 
 export const dynamic = "force-dynamic";
 
@@ -623,42 +624,8 @@ async function ExpensesCard({
           </div>
         )}
 
-        {writable && (
-          <form action={addExpenseAction} className="mb-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Description</span>
-              <input name="description" placeholder="What was it for?" required className={inputCls} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Category</span>
-              <select name="category" className={inputCls} defaultValue="Other">
-                {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Amount</span>
-              <input name="amount" type="number" step="0.01" min="0.01" placeholder="$" required className={inputCls} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Date</span>
-              <input name="date" type="date" defaultValue={todayKey()} required className={inputCls} />
-            </label>
-            <button className={btnCls}>Add</button>
-            <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-5">
-              <span className="text-xs font-medium text-slate-500">
-                Invoice or receipt <span className="font-normal text-slate-400">— optional</span>
-              </span>
-              <input
-                name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/heic"
-                className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
-              />
-              <span className="text-[11px] text-slate-400">
-                PDF or photo, up to 25MB. Filed under{" "}
-                <Link href="/admin/finance/invoices" className="text-sky-700 hover:underline">Invoices</Link>.
-              </span>
-            </label>
-          </form>
-        )}
+        {writable && <ExpenseFiler />}
+
 
         <table className="w-full">
           <tbody>
