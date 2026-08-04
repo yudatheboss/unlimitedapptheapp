@@ -907,6 +907,24 @@ The station's name is on all of it. A kiosk is treated as an employee wherever
 work is attributed — it shows up in the scan log as **Who**, filterable like any
 person, tagged *station*.
 
+### If a model is missing at the kiosk
+
+Two things were fixed on 4 Aug 2026 after a newly added travel mug appeared to be
+missing:
+
+- **The station now looks again by itself.** A kiosk is opened in the morning and
+  left open all day, so its list of models was as old as the page — anything
+  added since was invisible. A search that finds nothing now re-reads the
+  catalog before saying so. Nobody needs to know to refresh the page.
+- **The search ranks, and admits when it is holding results back.** Typing a
+  common word like "espresso" matches 99 products, because *Nespresso* contains
+  it. Only eight fit on screen, and the list used to show them with no hint
+  there were more — so a mug sitting at #55 looked like a missing product. It now
+  puts specific matches first and says "showing 8 of 99".
+
+If something is still missing after that, it genuinely is not in the catalog:
+add it under **Catalog**.
+
 ### Fixing a scan you just made
 
 A tester marks a machine tested and then finds it is scrap. That happens — the

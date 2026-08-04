@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogModel, UnitCondition } from "@/lib/types";
 import {
   kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskSignOutAction,
-  kioskScanReturnAction,
+  kioskScanReturnAction, kioskCatalogAction,
   type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
 import type { Capability, KioskTrashReason } from "@/lib/kiosk";
@@ -28,7 +28,7 @@ type Mode = Capability;
 export function KioskStation({
   kioskName,
   capabilities,
-  catalog,
+  catalog: initialCatalog,
   trucks,
   trashReasons,
 }: {
@@ -63,6 +63,12 @@ export function KioskStation({
   /* Trash asks one more question before it commits: why. Set while the reason
      buttons are up, cleared the moment the machine is done with. */
   const [askingWhy, setAskingWhy] = useState(false);
+  /* The station is opened in the morning and left open, so the catalog it was
+     given is however old the page is. A model added at lunchtime was invisible
+     until somebody knew to refresh. This copy can be re-read without one. */
+  const [catalog, setCatalog] = useState(initialCatalog);
+  const [lookingUp, setLookingUp] = useState(false);
+  const refreshedFor = useRef<string>("");
   const [scanning, setScanning] = useState(false);
   /* Bumped after every print so the history below picks the new batch up
      without the operator reloading anything. */
@@ -83,17 +89,63 @@ export function KioskStation({
     else searchRef.current?.focus();
   }, [mode, model, scanned]);
 
-  const matches = useMemo(() => {
+  /* Ranked, not merely filtered.
+     A plain substring match ordered the whole catalog alphabetically and showed
+     the first eight, which buried anything specific: "espresso" matches 99
+     products — "Nespresso" contains "espresso" — so a travel mug sat at #55 and
+     simply did not exist as far as the bench was concerned. Nothing on screen
+     said results had been cut.
+
+     So: an exact model number first, then things that *start* with what was
+     typed, then a word beginning with it, then anything containing it. A
+     specific word now wins over a common one, and `total` lets the list say
+     when it is holding some back. */
+  const MAX_MATCHES = 8;
+  const { matches, total } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return catalog
-      .filter(
-        (m) =>
-          (m.item_name ?? "").toLowerCase().includes(q) ||
-          m.model_number.toLowerCase().includes(q)
-      )
-      .slice(0, 8);
+    if (!q) return { matches: [], total: 0 };
+    const scored: { m: CatalogModel; score: number }[] = [];
+    for (const m of catalog) {
+      const name = (m.item_name ?? "").toLowerCase();
+      const code = m.model_number.toLowerCase();
+      let score = -1;
+      if (code === q) score = 0;
+      else if (code.startsWith(q) || name.startsWith(q)) score = 1;
+      else if (name.split(/[\s,()/-]+/).some((w) => w.startsWith(q))) score = 2;
+      else if (name.includes(q) || code.includes(q)) score = 3;
+      if (score >= 0) scored.push({ m, score });
+    }
+    scored.sort(
+      (a, b) => a.score - b.score || (a.m.item_name ?? "").localeCompare(b.m.item_name ?? "")
+    );
+    return { matches: scored.slice(0, MAX_MATCHES).map((x) => x.m), total: scored.length };
   }, [query, catalog]);
+
+  /* Nothing found? Look again before believing it.
+     A search that comes up empty is exactly the moment the copy might be stale,
+     so the catalog is re-read once per search term. Once per term, tracked in a
+     ref, so holding a key down cannot fire a request per keystroke. */
+  useEffect(() => {
+    const q = query.trim();
+    if (mode === "returns" || q.length < 2 || total > 0) return;
+    if (refreshedFor.current === q) return;
+    refreshedFor.current = q;
+    let live = true;
+    setLookingUp(true);
+    kioskCatalogAction()
+      .then((fresh) => {
+        if (live && fresh.length) setCatalog(fresh);
+      })
+      .catch(() => {
+        // offline or signed out: the old list is still better than none
+      })
+      .finally(() => {
+        if (live) setLookingUp(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [query, total, mode]);
 
   function reset(keepModel: boolean) {
     setReference("");
@@ -357,8 +409,17 @@ export function KioskStation({
                   placeholder="Type a model or a name…"
                   className="w-full rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
                 />
-                {matches.length > 0 && (
+                {/* A list that hides results has to say so. "espresso" matches
+                    99 products, because "Nespresso" contains it — showing eight
+                    of them silently is how a travel mug at #55 came to look
+                    like a missing product. */}
+                {(matches.length > 0 || (query.trim().length >= 2 && !lookingUp)) && (
                   <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+                    {matches.length === 0 && (
+                      <div className="px-4 py-3 text-sm text-slate-500">
+                        Nothing matches “{query.trim()}”.
+                      </div>
+                    )}
                     {matches.map((m) => (
                       <button
                         key={m.model_number}
@@ -372,6 +433,16 @@ export function KioskStation({
                         </span>
                       </button>
                     ))}
+                    {total > matches.length && (
+                      <div className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+                        Showing {matches.length} of {total} — keep typing to narrow it down.
+                      </div>
+                    )}
+                  </div>
+                )}
+                {lookingUp && (
+                  <div className="absolute z-20 mt-1 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-xl">
+                    Checking for newly added models…
                   </div>
                 )}
               </div>

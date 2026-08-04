@@ -5,7 +5,7 @@ import { db, nowIso } from "@/lib/db";
 import { createUnits } from "@/lib/scan";
 import { previewRef, refUsage } from "@/lib/return-refs";
 import { requireKiosk, currentKiosk, signOutKiosk, type Capability } from "@/lib/kiosk";
-import type { UnitCondition, UnitState } from "@/lib/types";
+import type { CatalogModel, UnitCondition, UnitState } from "@/lib/types";
 
 export async function kioskSignOutAction() {
   await signOutKiosk();
@@ -381,4 +381,22 @@ export async function kioskBatchesAction(kind: string): Promise<KioskBatch[]> {
       LIMIT 200`,
     [kiosk.id, kind]
   );
+}
+
+/**
+ * The catalog as it stands right now.
+ *
+ * The station is opened in the morning and left open, so its copy of the
+ * catalog is however old the page is. A model added at lunchtime simply did not
+ * exist at the bench, and the only cure was knowing to refresh — which is not
+ * something a person at a labelling station should have to know.
+ *
+ * Called when a search finds nothing, so the answer to "it isn't here" is one
+ * more look rather than a phone call.
+ */
+export async function kioskCatalogAction(): Promise<CatalogModel[]> {
+  const kiosk = await currentKiosk();
+  if (!kiosk) return [];
+  const conn = await db();
+  return conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name, model_number");
 }

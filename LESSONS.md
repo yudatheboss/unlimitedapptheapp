@@ -475,3 +475,32 @@ working are not slow work.
 error only appeared at seven days, which is the range anybody actually uses to
 judge a bench. A metric verified on a single window has been verified on the
 window least likely to expose it.
+
+---
+
+## 26. A list that hides results must say so
+
+**What happened.** The kiosk's model search showed the first eight matches,
+alphabetically, with nothing on screen to say there were more. A newly added
+travel mug came up as **#55 of 99** for the word "espresso" — because
+"N-espresso" contains "espresso", so nearly the whole catalog matches it. From
+the bench the product simply did not exist.
+
+Two separate faults, and the second is the dangerous one:
+
+1. **Alphabetical is not relevance.** A common word buried a specific one.
+   Ranking now goes: exact code, then starts-with, then a word starting with it,
+   then contains.
+2. **Silent truncation.** "8 results" and "8 of 99" look identical when the
+   count is never shown. The user concludes the record is missing and goes
+   looking for a bug in the data.
+
+**The rule.** Any capped list states its cap against the true total. If a screen
+can only show part of an answer, showing part of it without saying so is worse
+than showing none — it converts "look harder" into "it isn't there".
+
+**A stale list fails the same way.** The station is opened in the morning and
+left open, so its copy of the catalog was as old as the page; a model added at
+lunchtime was invisible until somebody happened to know to refresh. A search that
+finds nothing now re-reads the catalog once before believing itself. Knowing to
+press refresh is not a thing a person at a labelling station should have to know.
