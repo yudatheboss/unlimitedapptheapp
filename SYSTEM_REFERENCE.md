@@ -392,6 +392,31 @@ Never from CLEANED, NEW, FULFILLED or TRASH — those are either already there o
 already gone, and reopening them would be rewriting history rather than
 classifying a machine. Cleaners only; a tester asking is refused.
 
+### Where every machine came from
+
+**Every unit has a first `scans` row naming the doorway it came through** —
+`SHIPMENT`, `DELIVERY`, `EXISTING` or `RETURNS` — to whatever state it started
+in. These are not states a machine can be in; they are how it entered, and it
+passes through exactly one, once.
+
+Before this a unit simply appeared in a state and `scans` only knew about it once
+somebody moved it, so a machine scrapped on arrival was indistinguishable from
+one that had always been scrap, and nothing recorded that it had ever been on a
+truck. The history started mid-sentence.
+
+`createUnits` writes it, so every path gets it at once — intake, the truck page
+and the kiosk — and the author is the person, or the station where a station did
+it. 2,034 rows were backfilled for machines already in the database on 4 Aug
+2026, reconstructed from the earliest scan's `from_state` where one existed and
+the current state where the machine had never moved.
+
+Reading a machine's history in time order now starts somewhere real:
+
+```
+RETURNS     -> UNPROCESSED   by the returns station
+UNPROCESSED -> TRASH         by the returns station
+```
+
 ### Kiosks  (a station, not a person)
 
 It signs in at `/login` like a person and is simply sent to `/kiosk` instead of
@@ -594,6 +619,7 @@ also run manually against production and inspected before deploying.
 | v39 | `unit_return_ref.ref_type` widened to include `tracking`. The tracking number was added as a third way to link a return and its shape rules, case folding and lookup were all verified — but never its **insert**, so the CHECK still read `('order','rma')` and the first real save failed |
 | v40 | `kiosks` — a labelling station as its own principal: a name, a short sign-in code, and comma-separated `capabilities` an admin toggles. Plus `sources.kiosk_id`, nullable, so a batch records the station that made it rather than borrowing a person's name |
 | v41 | `kiosks.username` / `password_hash` — a station signs in like every other account. The six-character code it replaced was justified by "typed on a shared warehouse keyboard", which does not survive the fact that it is typed once a year. Any kiosk made before this keeps its old code as a username so none is stranded |
+| v42 | `scans.kiosk_id`, and `scans.employee_id` made nullable — one or the other, never both. A station could not author anything before this, so a return scrapped at the kiosk left no trace that it had ever been a return or who decided. Every existing row keeps its employee |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---

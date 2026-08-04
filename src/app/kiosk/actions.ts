@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { db, nowIso } from "@/lib/db";
 import { createUnits } from "@/lib/scan";
 import { previewRef, refUsage } from "@/lib/return-refs";
-import { requireKiosk, signOutKiosk, type Capability } from "@/lib/kiosk";
+import { requireKiosk, currentKiosk, signOutKiosk, type Capability } from "@/lib/kiosk";
 import type { UnitCondition, UnitState } from "@/lib/types";
 
 export async function kioskSignOutAction() {
@@ -335,4 +335,39 @@ export async function kioskScanReturnAction(reference: string): Promise<ScannedR
     reason: f.reason,
     refunded: f.refunded,
   };
+}
+
+export interface KioskBatch {
+  id: number;
+  name: string;
+  kind: string;
+  units: number;
+  createdAt: string;
+}
+
+/**
+ * What this station has printed, newest first.
+ *
+ * A sheet gets jammed, a label peels, somebody closes the tab — and without this
+ * the run is unreachable, because the only link to it was the tab that opened
+ * when it printed. Every batch this station made stays one click from being
+ * reprinted.
+ *
+ * Only this station's own batches, for the same reason its print page is: a
+ * kiosk is signed in all day on a shared PC and must not be a key to the whole
+ * warehouse.
+ */
+export async function kioskBatchesAction(kind: string): Promise<KioskBatch[]> {
+  const kiosk = await currentKiosk();
+  if (!kiosk) return [];
+  const conn = await db();
+  return conn.all<KioskBatch>(
+    `SELECT s.id, s.name, s.kind, s.created_at AS "createdAt",
+            (SELECT COUNT(*) FROM units u WHERE u.source_id = s.id) AS units
+       FROM sources s
+      WHERE s.kiosk_id = ? AND s.kind = ?
+      ORDER BY s.id DESC
+      LIMIT 200`,
+    [kiosk.id, kind]
+  );
 }

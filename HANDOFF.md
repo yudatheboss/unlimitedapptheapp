@@ -15,6 +15,17 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## Every machine has a starting point
+
+A unit is created with a first `scans` row naming where it came from — SHIPMENT,
+DELIVERY, EXISTING or RETURNS — so the log is a complete history rather than
+starting at the first time somebody moved something. 2,034 existing machines were
+backfilled on 4 Aug 2026; none is without one.
+
+A station can be the author of a movement (`scans.kiosk_id`), because a labelling
+kiosk is used by whoever walks up to it and naming a person there would be a
+guess dressed as a record.
+
 ## The rule behind most of it
 
 **A new feature is almost always a lens on an old one.** A returns batch is an

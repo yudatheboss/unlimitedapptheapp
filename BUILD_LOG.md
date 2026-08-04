@@ -3215,3 +3215,34 @@ said** and **what we did with it** — and neither is inferred from the other.
 Showing one as though it explained the other would quietly turn a claim into a
 finding. A machine with no return ID simply has no customer reason, which is
 honest rather than a gap to fill.
+
+---
+
+## 4 Aug 2026 — the station remembers what it printed
+
+A sheet jams, a label peels, somebody closes the tab — and the run was gone,
+because the only link to it was the tab that opened when it printed.
+
+Each mode now ends with **what this station has printed for that mode**. Today is
+expanded, because that is what gets reprinted; everything older is one click
+away rather than absent. It refreshes itself after every print, so the batch you
+just made is at the top without reloading anything.
+
+Only this station's own batches, for the same reason its print page is limited
+that way: a kiosk is signed in all day on a shared PC and must not be a key to
+the whole warehouse. Verified against production — the station sees its own 4
+existing, 1 returns and 4 shipment batches, and **141 batches made by people or
+other stations are not shown**.
+
+### And the two corrections the owner asked for
+
+The 32 TrueBrew logged as existing stock were off Shipment 1: the batch is
+retagged and renamed, and all 32 origin rows read `SHIPMENT -> UNPROCESSED`.
+Truck 1 holds 44 machines.
+
+The Aeroccino return was found broken. It reads:
+
+```
+RETURNS     -> UNPROCESSED   by returns/existing inventory (station)
+UNPROCESSED -> TRASH         by returns/existing inventory (station)
+```

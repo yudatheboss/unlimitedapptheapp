@@ -8,6 +8,7 @@ import {
   type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
 import type { Capability } from "@/lib/kiosk";
+import { BatchHistory } from "./BatchHistory";
 
 /**
  * The labelling station. Six thousand machines, so every click is six thousand
@@ -58,6 +59,9 @@ export function KioskStation({
      by the scan itself. */
   const [scanned, setScanned] = useState<ScannedReturn | null>(null);
   const [scanning, setScanning] = useState(false);
+  /* Bumped after every print so the history below picks the new batch up
+     without the operator reloading anything. */
+  const [printed, setPrinted] = useState(0);
   /* A pallet is mixed, so lines are collected before anything prints. Forcing
      one model per batch meant one print run per model and a stack of sheets for
      a single pallet. */
@@ -113,6 +117,7 @@ export function KioskStation({
            whole gesture and nothing should be left over from the last one. */
         setScanned(null);
         setLines([]);
+        setPrinted((n) => n + 1);
         /* Straight to the stickers. A new tab so the kiosk keeps its state and
            the next machine can be scanned while the sheet prints. */
         window.open(res.printUrl, "_blank", "noopener");
@@ -454,6 +459,11 @@ export function KioskStation({
 
         </>
       )}
+
+      {/* What this station has printed for this mode. A jammed sheet or a closed
+          tab used to lose the run entirely — the only link to it was the tab
+          that opened when it printed. */}
+      <BatchHistory kind={mode === "returns" ? "returns" : mode === "shipment" ? "shipment" : "existing"} refreshKey={printed} />
 
       {result && (
         <div
