@@ -2839,3 +2839,41 @@ one batch.
 **Not built yet, and recorded in `ROADMAP.md`:** the kiosk as its own account
 with its own sign-in and toggleable capabilities. It borrows an admin login for
 now, which is enough to start labelling tomorrow but is not what was asked for.
+
+---
+
+## 3 Aug 2026 — the kiosk is its own account
+
+I built the kiosk screen and then stopped, leaving the account and roles in the
+roadmap. That was wrong: the owner asked for the whole thing and there was no
+reason to defer it. Finished.
+
+**A kiosk is a station, not a person.** `kiosks` (v40) holds a name, a short
+sign-in code and comma-separated capabilities. `sources.kiosk_id` records which
+station made a batch, so a run is attributed to *the returns bench* rather than
+to whoever happened to log the PC in.
+
+**It signs in at `/kiosk`**, outside `/admin`, and never sees the admin
+navigation. The session lasts a year — a station should not be logged out because
+a weekend went by.
+
+**Capabilities are toggled at `/admin/kiosks`** and re-read on every action, so
+taking Returns away from a station takes effect on its next press rather than at
+its next restart. A hidden button is not a rule.
+
+**The code is not a password and is not treated as one.** It is six unambiguous
+characters typed on a shared warehouse keyboard. What protects the business is
+the ceiling: a kiosk reaches no money, no staff records and no scanner, cannot
+move a machine, and its print page will only render a batch that same station
+created.
+
+**Three return grades**, on the owner's correction: unprocessed on Enter (the
+scanner presses it itself), **used** — CLEANED, ready to sell — and new in box.
+Used is the one that saves the work: a machine that came back working and clean
+needs neither testing nor cleaning, and without that button it walks the whole
+cycle again for nothing.
+
+Verified in the sandbox: a returns-only station reports `existing? false` while a
+full one reports true; a code typed as `" ab3k7m "` normalises to `AB3K7M`; the
+three buttons produce UNPROCESSED/REFURBISHED, CLEANED/REFURBISHED and NEW/NEW,
+each with `returned_at` stamped; and every batch carries the station that made it.

@@ -392,6 +392,28 @@ Never from CLEANED, NEW, FULFILLED or TRASH — those are either already there o
 already gone, and reopening them would be rewriting history rather than
 classifying a machine. Cleaners only; a tester asking is refused.
 
+### Kiosks  (a station, not a person)
+
+A labelling PC is signed in all day and used by whoever walks up to it. Borrowing
+a staff login was wrong twice over: every batch was attributed to somebody who
+might have been at lunch, and narrowing the station meant editing that person's
+account.
+
+So a kiosk signs in at **`/kiosk`** with its own short code and holds its own
+`capabilities` — `returns`, `existing`, `shipment` — toggled by an admin at
+`/admin/kiosks`. Every kiosk action re-reads them, so removing one takes effect
+on the station's next press rather than at its next restart.
+
+The code is typed on a shared keyboard and is **not** a password. What protects
+the business is the ceiling: a kiosk reaches no money, no staff records and no
+scanner, cannot move a machine, and its print page will only show a batch that
+same station created. It creates stock and prints labels.
+
+Returns offer three grades, because those are the three states a box is in when
+it is opened: **unprocessed** (Enter — the scanner presses it by itself),
+**used** (CLEANED, ready to sell, skipping testing and cleaning for a machine
+that came back working), and **new in box**.
+
 ### Shipments  (admin only)
 
 **A tab under Inventory**, not a rival to it — a truck *is* inventory: the whole
@@ -563,6 +585,7 @@ also run manually against production and inspected before deploying.
 | v37 | `expenses.shipment_id` — a truck's cost is ordinary expenses tagged to it, not a second money table. Invoices already hang off `expenses` and upload to Supabase Storage, so a truck's paperwork comes free and counts on Finance like any other spend. One nullable column; every existing expense untouched |
 | v38 | `shipments.closed_at` / `closed_by` — a truck is closed once it is fully QR-coded. Closing is *done*, not security: nothing more is added and the paperwork is settled, while the standing keeps moving because the machines keep selling. Nullable, so every existing truck is open. Reopening clears both, because closing early is an ordinary mistake |
 | v39 | `unit_return_ref.ref_type` widened to include `tracking`. The tracking number was added as a third way to link a return and its shape rules, case folding and lookup were all verified — but never its **insert**, so the CHECK still read `('order','rma')` and the first real save failed |
+| v40 | `kiosks` — a labelling station as its own principal: a name, a short sign-in code, and comma-separated `capabilities` an admin toggles. Plus `sources.kiosk_id`, nullable, so a batch records the station that made it rather than borrowing a person's name |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---

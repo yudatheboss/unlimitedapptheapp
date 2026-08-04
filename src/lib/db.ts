@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 39;
+const SCHEMA_VERSION = 40;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -137,6 +137,29 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       linked_at TEXT NOT NULL,
       /* Set when a better link replaces this one. The old row stays. */
       superseded_at TEXT`),
+    /* A kiosk is a **station, not a person.**
+       The labelling PC in the corner is signed in all day and used by whoever
+       walks up to it. Making it borrow somebody's staff login was wrong twice
+       over: every batch it created was attributed to a person who may have been
+       at lunch, and cutting the station down to returns-only would have meant
+       editing that person's account.
+       So it signs in with its own short code and carries its own capabilities,
+       which an admin toggles. Nothing here can move a machine — a kiosk creates
+       and labels stock, and the scanner still decides what happens to it. */
+    t("kiosks", `
+      __ID__,
+      name TEXT NOT NULL UNIQUE,
+      /* Short and typed on a shared keyboard, so it is not a password and is not
+         pretending to be one. It admits a station to a labelling screen; it
+         reaches no money, no staff records and no scanner. */
+      code TEXT NOT NULL UNIQUE,
+      /* Comma-separated: returns, existing, shipment. An empty list is a kiosk
+         that can sign in and do nothing, which is how one is retired without
+         deleting the batches it made. */
+      capabilities TEXT NOT NULL DEFAULT 'returns,existing',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      last_seen_at TEXT`),
     /* The slip that came back in the box.
        Sometimes a returned machine arrives with paperwork naming the Amazon
        order or the RMA. Where it does, that one string is worth a great deal: it
@@ -678,6 +701,15 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v40 — batches remember which kiosk made them.
+     `created_by` names a person, and a station is not one. Nullable, so every
+     existing batch keeps exactly the attribution it already had. */
+  try {
+    await c.run("ALTER TABLE sources ADD COLUMN kiosk_id INTEGER REFERENCES kiosks(id)");
+  } catch {
+    // column already exists
+  }
 
   /* v39 — `tracking` joins the reference types.
      The tracking number was added as a third way to link a return, and it was

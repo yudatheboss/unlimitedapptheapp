@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogModel, UnitCondition } from "@/lib/types";
-import { kioskReturnAction, kioskStockAction, type KioskResult } from "./actions";
+import {
+  kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskSignOutAction,
+  type KioskResult, type ReturnGrade,
+} from "./actions";
+import type { Capability } from "@/lib/kiosk";
 
 /**
  * The labelling station. Six thousand machines, so every click is six thousand
@@ -17,10 +21,24 @@ import { kioskReturnAction, kioskStockAction, type KioskResult } from "./actions
  * station where the wrong one is running. The admin will be able to switch a
  * kiosk to returns-only later; the shape is here for that.
  */
-type Mode = "returns" | "stock";
+type Mode = Capability;
 
-export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
-  const [mode, setMode] = useState<Mode>("returns");
+export function KioskStation({
+  kioskName,
+  capabilities,
+  catalog,
+  trucks,
+}: {
+  kioskName: string;
+  capabilities: Capability[];
+  catalog: CatalogModel[];
+  trucks: { id: number; name: string }[];
+}) {
+  /* Only what this station was granted. An admin narrowing a kiosk to
+     returns-only means it now, not at the next restart — and every action
+     re-checks server side, because a hidden button is not a rule. */
+  const modes = capabilities;
+  const [mode, setMode] = useState<Mode>(modes[0] ?? "returns");
   const [query, setQuery] = useState("");
   const [model, setModel] = useState<CatalogModel | null>(null);
   const [reference, setReference] = useState("");
@@ -28,6 +46,7 @@ export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
   const [condition, setCondition] = useState<UnitCondition>("REFURBISHED");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<KioskResult | null>(null);
+  const [truckId, setTruckId] = useState<string>(trucks[0] ? String(trucks[0].id) : "");
 
   const scanRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -61,15 +80,17 @@ export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
     }
   }
 
-  async function go(cond?: UnitCondition) {
+  async function go(grade?: ReturnGrade) {
     if (busy || !model) return;
     setBusy(true);
     setResult(null);
     try {
       const res =
         mode === "returns"
-          ? await kioskReturnAction(model.model_number, cond ?? "REFURBISHED", reference)
-          : await kioskStockAction(model.model_number, Number(qty || 0), condition, "UNPROCESSED");
+          ? await kioskReturnAction(model.model_number, grade ?? "unprocessed", reference)
+          : mode === "shipment"
+            ? await kioskShipmentAction(Number(truckId), model.model_number, Number(qty || 0), condition)
+            : await kioskStockAction(model.model_number, Number(qty || 0), condition);
       setResult(res);
       if (res.ok && res.printUrl) {
         /* Straight to the stickers. A new tab so the kiosk keeps its state and
@@ -93,14 +114,23 @@ export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      {/* Mode. Big, because getting this wrong mislabels a whole run. */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-bold text-slate-500">{kioskName}</span>
+        <form action={kioskSignOutAction}>
+          <button className="text-xs text-slate-400 underline">sign this station out</button>
+        </form>
+      </div>
+
+      {/* Mode. Big, because getting this wrong mislabels a whole run. Only the
+          modes this station holds are shown at all. */}
+      <div className={`grid gap-3 ${modes.length > 2 ? "grid-cols-3" : "grid-cols-2"}`}>
         {(
           [
             ["returns", "Returns", "Scan the label, pick the condition"],
-            ["stock", "Existing stock", "Type the model and how many"],
+            ["existing", "Existing stock", "Type the model and how many"],
+            ["shipment", "Truck stock", "Label against a shipment"],
           ] as [Mode, string, string][]
-        ).map(([m, label, hint]) => (
+        ).filter(([m]) => modes.includes(m)).map(([m, label, hint]) => (
           <button
             key={m}
             type="button"
@@ -113,7 +143,9 @@ export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
               mode === m
                 ? m === "returns"
                   ? "border-amber-500 bg-amber-50"
-                  : "border-sky-500 bg-sky-50"
+                  : m === "shipment"
+                    ? "border-violet-500 bg-violet-50"
+                    : "border-sky-500 bg-sky-50"
                 : "border-slate-200 bg-white opacity-60 hover:opacity-100"
             }`}
           >
@@ -189,7 +221,7 @@ export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
                    means "unprocessed and print" — the common case, hands free. */
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  go("REFURBISHED");
+                  go("unprocessed");
                 }
               }}
               autoCapitalize="none"
@@ -201,12 +233,18 @@ export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
           </div>
           {/* Two buttons, no dropdown: the condition *is* the action, so picking
               it and printing are one press rather than two. */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* Three, because those are the three states a box is actually in
+              when it is opened. **Used** is the one that saves the work: a
+              machine that came back working and clean needs neither testing nor
+              cleaning, and without this button it walks the whole cycle again
+              for nothing. Unprocessed stays on Enter because it is the common
+              case and the scanner presses Enter by itself. */}
+          <div className="grid grid-cols-3 gap-3">
             <button
               type="button"
               disabled={busy}
-              onClick={() => go("REFURBISHED")}
-              className="rounded-2xl bg-slate-900 px-4 py-6 text-xl font-bold text-white disabled:opacity-60"
+              onClick={() => go("unprocessed")}
+              className="rounded-2xl bg-slate-900 px-3 py-6 text-lg font-bold text-white disabled:opacity-60"
             >
               Unprocessed
               <span className="mt-0.5 block text-xs font-normal text-slate-400">Enter</span>
@@ -214,8 +252,17 @@ export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
             <button
               type="button"
               disabled={busy}
-              onClick={() => go("NEW")}
-              className="rounded-2xl bg-emerald-600 px-4 py-6 text-xl font-bold text-white disabled:opacity-60"
+              onClick={() => go("used")}
+              className="rounded-2xl bg-sky-600 px-3 py-6 text-lg font-bold text-white disabled:opacity-60"
+            >
+              Used
+              <span className="mt-0.5 block text-xs font-normal text-sky-100">ready to sell</span>
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => go("new")}
+              className="rounded-2xl bg-emerald-600 px-3 py-6 text-lg font-bold text-white disabled:opacity-60"
             >
               New in box
             </button>
@@ -223,7 +270,29 @@ export function KioskClient({ catalog }: { catalog: CatalogModel[] }) {
         </>
       )}
 
-      {model && mode === "stock" && (
+      {model && mode === "shipment" && trucks.length > 0 && (
+        <div>
+          <div className="mb-1 text-sm font-semibold text-slate-600">Which truck?</div>
+          <div className="flex flex-wrap gap-2">
+            {trucks.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTruckId(String(t.id))}
+                className={`rounded-lg border-2 px-3 py-2 text-sm font-semibold ${
+                  truckId === String(t.id)
+                    ? "border-sky-600 bg-sky-600 text-white"
+                    : "border-slate-200 text-slate-600"
+                }`}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {model && (mode === "existing" || mode === "shipment") && (
         <>
           <div>
             <div className="mb-1 text-sm font-semibold text-slate-600">How many?</div>
