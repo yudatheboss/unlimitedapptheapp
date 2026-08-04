@@ -108,3 +108,37 @@ export async function requireKiosk(c: Capability): Promise<Kiosk | null> {
 export function hashKioskPassword(pw: string): string {
   return hashPassword(pw);
 }
+
+export interface KioskTrashReason {
+  id: number;
+  label: string;
+}
+
+/**
+ * The reasons a kiosk may give for throwing a return out — all of them.
+ *
+ * Deliberately *not* filtered by `reasonVisibleTo`. That helper narrows a list
+ * to one person: a reason naming employees belongs to those employees, because
+ * two technicians genuinely differ on what is worth stripping for parts. A
+ * station is not one of those people, and running it through that filter left
+ * the kiosk with "Extremely dirty" alone — "Broken beyond repair" is pinned to
+ * five named cleaners, which is exactly the reason the bench needs most.
+ *
+ * So the station gets every active reason. Labels are de-duplicated because the
+ * list carries two rows both reading "Broken beyond repair", aimed at different
+ * people; showing the same words twice at a bench is a coin toss, not a choice.
+ * The lowest id wins, which is the one already used on 37 machines.
+ */
+export async function kioskTrashReasons(): Promise<KioskTrashReason[]> {
+  const conn = await db();
+  const rows = await conn.all<KioskTrashReason>(
+    "SELECT id, label FROM trash_reasons WHERE active = 1 ORDER BY id"
+  );
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const key = r.label.trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

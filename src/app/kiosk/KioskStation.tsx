@@ -7,7 +7,7 @@ import {
   kioskScanReturnAction,
   type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
-import type { Capability } from "@/lib/kiosk";
+import type { Capability, KioskTrashReason } from "@/lib/kiosk";
 import { BatchHistory } from "./BatchHistory";
 
 /**
@@ -30,11 +30,13 @@ export function KioskStation({
   capabilities,
   catalog,
   trucks,
+  trashReasons,
 }: {
   kioskName: string;
   capabilities: Capability[];
   catalog: CatalogModel[];
   trucks: { id: number; name: string }[];
+  trashReasons: KioskTrashReason[];
 }) {
   /* Only what this station was granted. An admin narrowing a kiosk to
      returns-only means it now, not at the next restart — and every action
@@ -58,6 +60,9 @@ export function KioskStation({
      machine, so there is nothing to choose before scanning — this is filled in
      by the scan itself. */
   const [scanned, setScanned] = useState<ScannedReturn | null>(null);
+  /* Trash asks one more question before it commits: why. Set while the reason
+     buttons are up, cleared the moment the machine is done with. */
+  const [askingWhy, setAskingWhy] = useState(false);
   const [scanning, setScanning] = useState(false);
   /* Bumped after every print so the history below picks the new batch up
      without the operator reloading anything. */
@@ -99,7 +104,7 @@ export function KioskStation({
     }
   }
 
-  async function go(grade?: ReturnGrade) {
+  async function go(grade?: ReturnGrade, trashReasonId?: number) {
     if (busy) return;
     if (mode === "returns" ? !scanned?.model : lines.length === 0) return;
     setBusy(true);
@@ -107,7 +112,12 @@ export function KioskStation({
     try {
       const res =
         mode === "returns"
-          ? await kioskReturnAction(scanned?.model ?? "", grade ?? "unprocessed", reference)
+          ? await kioskReturnAction(
+              scanned?.model ?? "",
+              grade ?? "unprocessed",
+              reference,
+              trashReasonId ?? null
+            )
           : mode === "shipment"
             ? await kioskShipmentAction(Number(truckId), lines, condition)
             : await kioskStockAction(lines, condition);
@@ -116,6 +126,7 @@ export function KioskStation({
         /* Cleared so the next box can be scanned straight away — the scan is the
            whole gesture and nothing should be left over from the last one. */
         setScanned(null);
+        setAskingWhy(false);
         setLines([]);
         setPrinted((n) => n + 1);
         /* Straight to the stickers. A new tab so the kiosk keeps its state and
@@ -216,6 +227,10 @@ export function KioskStation({
                 if (!typed || scanning) return;
                 setScanning(true);
                 setResult(null);
+                /* A fresh box is a fresh question. Leaving the reason buttons
+                   up would let the next machine be thrown out under the last
+                   one's verdict. */
+                setAskingWhy(false);
                 try {
                   const s = await kioskScanReturnAction(typed);
                   setScanned(s);
@@ -249,27 +264,57 @@ export function KioskStation({
                   still counted as a return — the refund went out either way —
                   it simply never enters the work queue. Where it then goes is
                   decided by its model, the same as at the tester's station. */}
-              <div className="grid grid-cols-4 gap-2">
-                {(
-                  [
-                    ["unprocessed", "Unprocessed", "bg-slate-900", ""],
-                    ["used", "Used", "bg-sky-600", "ready to sell"],
-                    ["new", "New in box", "bg-emerald-600", ""],
-                    ["trash", "Trash", "bg-red-600", "dead on arrival"],
-                  ] as [ReturnGrade, string, string, string][]
-                ).map(([g, label, colour, hint]) => (
+              {askingWhy ? (
+                /* Why it is being thrown out. One more tap, and only on trash —
+                   every other grade still finishes in a single gesture. The
+                   machine is still in their hands at this point, so this is the
+                   only moment the reason can be had at all. */
+                <div className="flex flex-col gap-2">
+                  <div className="text-sm font-semibold text-slate-600">
+                    Why is it being thrown out?
+                  </div>
+                  {trashReasons.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => go("trash", r.id)}
+                      className="rounded-2xl bg-red-600 px-4 py-6 text-lg font-bold text-white disabled:opacity-60"
+                    >
+                      {r.label}
+                    </button>
+                  ))}
                   <button
-                    key={g}
                     type="button"
-                    disabled={busy}
-                    onClick={() => go(g)}
-                    className={`rounded-2xl ${colour} px-2 py-6 text-base font-bold text-white disabled:opacity-60`}
+                    onClick={() => setAskingWhy(false)}
+                    className="rounded-xl border-2 border-slate-300 px-4 py-3 text-base font-semibold text-slate-600"
                   >
-                    {label}
-                    {hint && <span className="mt-0.5 block text-xs font-normal opacity-80">{hint}</span>}
+                    Back
                   </button>
-                ))}
-              </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-4 gap-2">
+                  {(
+                    [
+                      ["unprocessed", "Unprocessed", "bg-slate-900", ""],
+                      ["used", "Used", "bg-sky-600", "ready to sell"],
+                      ["new", "New in box", "bg-emerald-600", ""],
+                      ["trash", "Trash", "bg-red-600", "dead on arrival"],
+                    ] as [ReturnGrade, string, string, string][]
+                  ).map(([g, label, colour, hint]) => (
+                    <button
+                      key={g}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => (g === "trash" ? setAskingWhy(true) : go(g))}
+                      className={`rounded-2xl ${colour} px-2 py-6 text-base font-bold text-white disabled:opacity-60`}
+                    >
+                      {label}
+                      {hint && <span className="mt-0.5 block text-xs font-normal opacity-80">{hint}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </>

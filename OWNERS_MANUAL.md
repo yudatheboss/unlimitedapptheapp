@@ -876,6 +876,27 @@ records what it sold for at the moment it is marked Fulfilled. Correct a price
 in the catalog and last month's numbers stay exactly as they were; only future
 sales use the new price. Client bulk moves have always worked this way.
 
+### Scrapping a return at the kiosk
+
+Choosing **Trash** on a return asks one more question before it does anything:
+*why*. Broken beyond repair, extremely dirty, or keeping it for parts — the same
+options a cleaner has. Nothing is created until one is chosen, so a machine can
+never be thrown out with no verdict on it.
+
+The reason matters afterwards, in two places. It appears on the **Returns** page
+beside what the *customer* said, and those are deliberately two columns: a box
+can arrive marked "defective" and work perfectly, or arrive marked "didn't want
+it" and be dead. What they claimed and what the bench found are separate facts.
+It also drives the **Losses** page, which can only say what a truck cost you in
+scrap if every scrapped machine carries a reason.
+
+Choosing *keep it for parts* sends the machine to the parts pile rather than the
+bin, exactly as it would at the tester's station.
+
+The station's name is on all of it. A kiosk is treated as an employee wherever
+work is attributed — it shows up in the scan log as **Who**, filterable like any
+person, tagged *station*.
+
 ### Printing labels at volume (the 6,000-unit run)
 
 - **Sort by condition first.** The starting stage is set per *batch*, so create

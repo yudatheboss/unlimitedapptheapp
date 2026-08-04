@@ -354,6 +354,11 @@ export interface ScrappedReturn {
   scrappedAt: string | null;
   /** What the *customer* said, if the machine carries a reference. */
   customerReason: string | null;
+  /** What the bench found — the reason given when it was thrown out. */
+  ourReason: string | null;
+  /** Who threw it out: a person, or the station that did. */
+  scrappedBy: string | null;
+  scrappedByStation: boolean;
   refunded: number;
 }
 
@@ -376,6 +381,21 @@ export async function scrappedReturns(limit = 100): Promise<ScrappedReturn[]> {
     return await conn.all<ScrappedReturn>(
       `SELECT u.serial, u.model_number AS model, c.item_name AS "itemName",
               u.disposition, u.returned_at AS "scrappedAt",
+              /* The scrapping scan, and the two things it knows: why, and who.
+                 Newest first, because a machine can be re-scanned and the last
+                 verdict is the one that stands. */
+              (SELECT tr.label FROM scans sc
+                 LEFT JOIN trash_reasons tr ON tr.id = sc.trash_reason_id
+                WHERE sc.serial = u.serial AND sc.to_state = 'TRASH' AND sc.accepted = 1
+                ORDER BY sc.scanned_at DESC LIMIT 1) AS "ourReason",
+              (SELECT COALESCE(e.name, k.name) FROM scans sc
+                 LEFT JOIN employees e ON e.id = sc.employee_id
+                 LEFT JOIN kiosks k ON k.id = sc.kiosk_id
+                WHERE sc.serial = u.serial AND sc.to_state = 'TRASH' AND sc.accepted = 1
+                ORDER BY sc.scanned_at DESC LIMIT 1) AS "scrappedBy",
+              (SELECT sc.kiosk_id IS NOT NULL FROM scans sc
+                WHERE sc.serial = u.serial AND sc.to_state = 'TRASH' AND sc.accepted = 1
+                ORDER BY sc.scanned_at DESC LIMIT 1) AS "scrappedByStation",
               (SELECT MIN(NULLIF(TRIM(g."Return_Reason"), ''))
                  FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" g
                 WHERE UPPER(TRIM(CASE r.ref_type

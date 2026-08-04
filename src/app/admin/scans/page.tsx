@@ -26,6 +26,12 @@ export default async function ScanLogPage({
   const employees = await conn.all<{ id: number; name: string }>(
     "SELECT id, name FROM employees ORDER BY name"
   );
+  /* A station is functionally an employee: it scans, it moves machines, and its
+     work has to be answerable for. It is filtered alongside people, prefixed so
+     one dropdown can carry both without the ids colliding. */
+  const kiosks = await conn.all<{ id: number; name: string }>(
+    "SELECT id, name FROM kiosks ORDER BY name"
+  );
   const models = await conn.all<{ model_number: string; item_name: string }>(
     "SELECT model_number, item_name FROM catalog ORDER BY item_name"
   );
@@ -35,7 +41,10 @@ export default async function ScanLogPage({
 
   const where: string[] = [];
   const params: (string | number)[] = [];
-  if (sp.emp) { where.push("s.employee_id = ?"); params.push(Number(sp.emp)); }
+  if (sp.emp) {
+    if (sp.emp.startsWith("k")) { where.push("s.kiosk_id = ?"); params.push(Number(sp.emp.slice(1))); }
+    else { where.push("s.employee_id = ?"); params.push(Number(sp.emp)); }
+  }
   if (sp.model) { where.push("s.model_number = ?"); params.push(sp.model); }
   if (sp.stage) { where.push("s.to_state = ?"); params.push(sp.stage); }
   if (sp.source) { where.push("u.source_id = ?"); params.push(Number(sp.source)); }
@@ -76,15 +85,23 @@ export default async function ScanLogPage({
   const total = Number(totalRow?.n ?? 0);
 
   const rows = await conn.all<{
-    id: number; serial: string; model_number: string | null; employee_id: number; scanned_at: string;
+    id: number; serial: string; model_number: string | null; employee_id: number | null;
+    kiosk_id: number | null; scanned_at: string;
     from_state: string | null; to_state: string | null; accepted: number; message: string | null;
-    employee_name: string; item_name: string | null; source_name: string | null; trash_reason: string | null;
+    employee_name: string | null; kiosk_name: string | null;
+    item_name: string | null; source_name: string | null; trash_reason: string | null;
   }>(
-    `SELECT s.id, s.serial, s.model_number, s.employee_id, s.scanned_at, s.from_state, s.to_state,
-            s.accepted, s.message,
-            e.name AS employee_name, c.item_name, src.name AS source_name, tr.label AS trash_reason
+    /* LEFT JOIN, not JOIN. An inner join on the employee silently hid every
+       scan a station made — 129 of them, the entire kiosk's work — because a
+       station has no employee id. A log that drops the rows it cannot name is
+       worse than one that names them plainly. */
+    `SELECT s.id, s.serial, s.model_number, s.employee_id, s.kiosk_id, s.scanned_at,
+            s.from_state, s.to_state, s.accepted, s.message,
+            e.name AS employee_name, k.name AS kiosk_name,
+            c.item_name, src.name AS source_name, tr.label AS trash_reason
      FROM scans s
-     JOIN employees e ON e.id = s.employee_id
+     LEFT JOIN employees e ON e.id = s.employee_id
+     LEFT JOIN kiosks k ON k.id = s.kiosk_id
      LEFT JOIN catalog c ON c.model_number = s.model_number
      LEFT JOIN units u ON u.serial = s.serial
      LEFT JOIN sources src ON src.id = u.source_id
@@ -93,6 +110,17 @@ export default async function ScanLogPage({
      ORDER BY s.scanned_at DESC LIMIT ? OFFSET ?`,
     [...params, PAGE_SIZE, (page - 1) * PAGE_SIZE]
   );
+
+  /* Who did it, and where that name points. A person links to their record; a
+     station links to the stations list. Same column, same weight — the station
+     is an actor here, not a footnote. */
+  const actorOf = (s: { employee_id: number | null; employee_name: string | null;
+                        kiosk_id: number | null; kiosk_name: string | null }) =>
+    s.employee_id
+      ? { name: s.employee_name ?? "—", href: `/admin/employees/${s.employee_id}`, station: false }
+      : s.kiosk_id
+        ? { name: s.kiosk_name ?? "Station", href: "/admin/kiosks", station: true }
+        : { name: "—", href: null, station: false };
 
   const qs = (over: Record<string, string | undefined>) => {
     const merged = { ...sp, ...over };
@@ -124,7 +152,10 @@ export default async function ScanLogPage({
             param="emp"
             value={sp.emp ?? ""}
             allLabel="Everyone"
-            options={employees.map((e) => ({ value: String(e.id), label: e.name }))}
+            options={[
+              ...employees.map((e) => ({ value: String(e.id), label: e.name })),
+              ...kiosks.map((k) => ({ value: `k${k.id}`, label: `${k.name} (station)` })),
+            ]}
           />
           <NavSelect
             param="model"
@@ -194,12 +225,20 @@ export default async function ScanLogPage({
                 )}
                 {s.source_name && <span className="text-[11px] text-slate-400">{s.source_name}</span>}
               </div>
-              <Link
-                href={`/admin/employees/${s.employee_id}`}
-                className="mt-2 inline-block rounded-lg bg-slate-50 px-3 py-1.5 text-sm font-medium text-sky-700"
-              >
-                {s.employee_name} →
-              </Link>
+              {(() => {
+                const a = actorOf(s);
+                return a.href ? (
+                  <Link
+                    href={a.href}
+                    className="mt-2 inline-block rounded-lg bg-slate-50 px-3 py-1.5 text-sm font-medium text-sky-700"
+                  >
+                    {a.name}
+                    {a.station && <span className="text-slate-400"> · station</span>} →
+                  </Link>
+                ) : (
+                  <span className="mt-2 inline-block text-sm text-slate-400">{a.name}</span>
+                );
+              })()}
               {(s.trash_reason || (!s.accepted && s.message)) && (
                 <div className="mt-2 text-xs text-slate-500">
                   {s.trash_reason ? `Reason: ${s.trash_reason}` : s.message}
@@ -215,7 +254,7 @@ export default async function ScanLogPage({
               <tr className="border-b border-slate-200">
                 <th className={thCls}>When</th>
                 <th className={thCls}>Item / serial</th>
-                <th className={thCls}>Employee</th>
+                <th className={thCls}>Who</th>
                 <th className={thCls}>Move</th>
                 <th className={thCls}>Source</th>
                 <th className={thCls}>Note</th>
@@ -231,9 +270,21 @@ export default async function ScanLogPage({
                     <div className="font-mono text-[10px] text-slate-400">{s.serial}</div>
                   </td>
                   <td className={tdCls}>
-                    <Link href={`/admin/employees/${s.employee_id}`} className="text-sky-700 hover:underline">
-                      {s.employee_name}
-                    </Link>
+                    {(() => {
+                      const a = actorOf(s);
+                      return a.href ? (
+                        <Link href={a.href} className="text-sky-700 hover:underline">
+                          {a.name}
+                          {a.station && (
+                            <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                              station
+                            </span>
+                          )}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">{a.name}</span>
+                      );
+                    })()}
                   </td>
                   <td className={tdCls}>
                     {s.accepted ? (

@@ -3246,3 +3246,30 @@ The Aeroccino return was found broken. It reads:
 RETURNS     -> UNPROCESSED   by returns/existing inventory (station)
 UNPROCESSED -> TRASH         by returns/existing inventory (station)
 ```
+
+## 4 Aug 2026 — Scrapping a return says why, and a station is an actor
+
+The kiosk could mark a return as trash but never asked why, so the one machine
+it had scrapped sat in Losses as an unexplained write-off. It now asks — the
+full active reason list, de-duplicated by label — and refuses to create anything
+until a reason is given, the same "no reason, no trash" rule every other station
+has always been held to. The reason is written onto the origin scan itself: the
+row that puts the machine in TRASH is the row that says why, rather than a
+second row explaining the first.
+
+**Not the visible-to-a-person list.** The first attempt selected reasons aimed
+at nobody in particular, on the reasoning that a station is nobody in
+particular. That returned one reason out of four — "Broken beyond repair" is
+pinned to five named cleaners, so it read as restricted. Filtering by visibility
+would have quietly removed the reason the bench needs most. LESSONS #24.
+
+**And a station is functionally an employee.** Chasing "it should say by the
+kiosk everywhere" turned up the scan log joining `employees` with an inner join.
+Every scan the kiosk had ever made — 129, its whole history — was missing from
+the page whose entire job is who did what. Correct until v42 made
+`employee_id` nullable, and silent from that moment. Now a LEFT JOIN naming
+either actor, stations in the filter dropdown alongside people, tagged
+*station*. LESSONS #23.
+
+The Returns page gained a third column, so the customer's claim and the bench's
+finding sit side by side without either standing in for the other.

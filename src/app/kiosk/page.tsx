@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
-import { currentKiosk, capabilitiesOf } from "@/lib/kiosk";
+import { currentKiosk, capabilitiesOf, kioskTrashReasons } from "@/lib/kiosk";
 import { KioskStation } from "./KioskStation";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,7 @@ export default async function KioskPage() {
   const trucks = await conn.all<{ id: number; name: string }>(
     "SELECT id, name FROM shipments WHERE closed_at IS NULL ORDER BY id DESC"
   );
+  const trashReasons = await kioskTrashReasons();
 
   return (
     <KioskStation
@@ -36,6 +37,7 @@ export default async function KioskPage() {
       capabilities={capabilitiesOf(kiosk)}
       catalog={catalog}
       trucks={trucks}
+      trashReasons={trashReasons}
     />
   );
 }

@@ -560,8 +560,18 @@ export async function createUnits(
   quantity: number,
   startStage: UnitState = "UNPROCESSED",
   condition: UnitCondition = "REFURBISHED",
-  /** Who logged it. A station where a station did; otherwise a person. */
-  author: { employeeId?: number | null; kioskId?: number | null } = {}
+  /**
+   * Who logged it, and — when the machine is scrap on arrival — why.
+   *
+   * A machine that starts in TRASH is thrown out by this very row, so the
+   * reason belongs on it. Without one the unit reads as scrapped with no
+   * verdict, which is the one thing the Losses page cannot explain.
+   */
+  author: {
+    employeeId?: number | null;
+    kioskId?: number | null;
+    trashReasonId?: number | null;
+  } = {}
 ): Promise<string[]> {
   const conn = await db();
   const source = await conn.get<{ id: number; track: string; kind: string }>(
@@ -605,8 +615,8 @@ export async function createUnits(
          additive: it takes nothing away and changes no state. */
       await c.run(
         `INSERT INTO scans (serial, model_number, employee_id, kiosk_id, scanned_at,
-                            from_state, to_state, accepted, message)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+                            from_state, to_state, trash_reason_id, accepted, message)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
         [
           serial,
           modelNumber,
@@ -615,6 +625,9 @@ export async function createUnits(
           nowIso(),
           ORIGIN_OF[source.kind] ?? "EXISTING",
           startStage,
+          /* Only meaningful when the machine lands in TRASH; anything else has
+             nothing to explain. */
+          startStage === "TRASH" ? author.trashReasonId ?? null : null,
           `Logged in from ${(ORIGIN_OF[source.kind] ?? "EXISTING").toLowerCase()}.`,
         ]
       );

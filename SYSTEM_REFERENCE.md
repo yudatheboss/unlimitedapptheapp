@@ -419,6 +419,22 @@ UNPROCESSED -> TRASH         by the returns station
 
 ### Kiosks  (a station, not a person)
 
+**A station is functionally an employee.** It scans, it moves machines, it
+authors rows, and its work is answerable for in exactly the places a person's
+is. Anything listing who did something joins to the actor with a **LEFT JOIN**
+and names the employee *or* the station — never an inner join on `employee_id`,
+which drops every station row without saying so (LESSONS #23).
+
+**Scrapping at the kiosk asks why.** Choosing *Trash* on a return opens the
+reason list before it commits; nothing is created until a reason is chosen, the
+same "no reason, no trash" rule `moveUnit` holds every station to. The reason is
+written onto the origin scan itself — the row that puts the machine in TRASH is
+the row that says why — and it decides the pile when it names one
+(`disposition`), falling back to the model's `scrap_route`. The kiosk is offered
+**every active reason, de-duplicated by label**, not the subset visible to a
+given person: most reasons are pinned to named employees, so filtering by
+visibility leaves almost nothing (LESSONS #24).
+
 It signs in at `/login` like a person and is simply sent to `/kiosk` instead of
 the dashboard — the credential decides where you land, not which page you start
 from. The station lookup runs only after the staff lookup fails, so a person's

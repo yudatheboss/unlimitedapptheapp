@@ -557,6 +557,7 @@ export default async function InventoryPage({
                     <tr className="border-b border-slate-200">
                       <th className={thCls}>Machine</th>
                       <th className={thCls}>What the customer said</th>
+                      <th className={thCls}>What we found</th>
                       <th className={thCls}>What we did with it</th>
                       {showMoney && <th className={`${thCls} text-right`}>Refunded</th>}
                     </tr>
@@ -578,6 +579,21 @@ export default async function InventoryPage({
                             </>
                           ) : (
                             <span className="text-slate-400">no return ID — nothing on file</span>
+                          )}
+                        </td>
+                        <td className={`${tdCls} text-xs`}>
+                          {r.ourReason ? (
+                            <>
+                              <span className="font-medium">{r.ourReason}</span>
+                              {r.scrappedBy && (
+                                <span className="block text-[11px] text-slate-400">
+                                  by {r.scrappedBy}
+                                  {r.scrappedByStation && " (station)"}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-slate-400">no reason logged</span>
                           )}
                         </td>
                         <td className={tdCls}>
@@ -610,8 +626,9 @@ export default async function InventoryPage({
               <p className="mt-3 text-xs text-slate-400">
                 The customer&rsquo;s reason and the scrapping are separate facts. A machine can
                 arrive marked defective and work, or arrive marked unwanted and be dead — the
-                middle column is what they claimed, the right one is what the bench found. Where
-                a machine goes is decided by its model, not by whoever scrapped it.
+                second column is what they claimed, the third is what the bench found, and the
+                last is where it went. Where a machine goes is decided by its model, not by
+                whoever scrapped it.
               </p>
             </Card>
           )}

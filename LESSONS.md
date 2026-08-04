@@ -414,3 +414,45 @@ row is already there when the answer arrives.
 an order id covers two or three on 3.8% of orders. The allowance is the number of
 lines it actually names, so a genuine two-item return still works and a
 double-scan still does not. A guard that stops legitimate work gets switched off.
+
+---
+
+## 23. An inner join on the actor silently deletes rows from a log
+
+**What happened.** The scan log read `JOIN employees e ON e.id = s.employee_id`.
+A station has no employee id, so **every scan the kiosk had ever made — all 129,
+its entire working history — was absent from the page that exists to show who
+did what.** No error, no empty state, no gap in the numbering. The page looked
+complete.
+
+It had been correct right up until stations became able to scan. Adding a second
+kind of actor did not break the query; it made the query quietly answer a
+narrower question than the one the page was asking.
+
+**The rule.** A log joins to its actor with a **LEFT JOIN**, always, and names
+whatever it finds — a person, a station, or nothing. An inner join in a listing
+is a filter wearing a join's clothes: it decides which rows exist, and the rows
+it removes are exactly the ones nobody thought about.
+
+**The tell.** The moment a column becomes nullable — `employee_id` did, at v42 —
+every inner join on it is now a row filter. Grep for them in the same change,
+not later. The migration is the warning.
+
+---
+
+## 24. "Everyone's list" is not the list everyone sees
+
+**What happened.** The kiosk needed the trash reasons a cleaner sees, so it
+selected the reasons belonging to nobody in particular: no named employees, no
+station. That returned exactly one — "Extremely dirty". The reason the bench
+needs most, "Broken beyond repair", is pinned to five named cleaners, so it
+looked like a restricted reason and was filtered out.
+
+The rule the filter implemented was right. The assumption underneath it — that
+the general list is the union of what people see — was wrong. In practice almost
+every reason is aimed at *someone*, so "aimed at nobody" is close to empty.
+
+**The rule.** When narrowing a list for a new kind of actor, **run the query and
+read the rows** before wiring it up. A permission filter that returns one item
+out of four is not a filter working, it is a filter that has eaten the feature —
+and it fails silently, because a short list looks like a short list.
