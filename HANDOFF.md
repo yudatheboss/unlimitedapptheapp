@@ -39,7 +39,100 @@ row.** Two rows kept in step always drift, and the day they disagree nobody can
 say which is right. Written up in `AGENTS.md`; check it before building anything
 that looks new.
 
-## 0. What changed on 3 Aug 2026
+## 0. What changed on 4 Aug 2026
+
+### The kiosk became a first-class actor
+
+The labelling station could already scan, but the rest of the system did not
+believe in it. **A station is functionally an employee** — it scans, it moves
+machines, it authors rows — and everywhere that showed "who did this" was
+joining `employees` with an **inner join** on `employee_id`. A station has none,
+so every scan the kiosk had ever made was silently absent:
+
+- **The scan log** — 129 rows, the kiosk's entire history, missing from the page
+  whose only job is who did what.
+- **`scansInRange`**, which feeds the *whole dashboard* — so machines the kiosk
+  checked in never counted in "New checked in" or "Pulled from stock".
+
+Both were correct until **v42** made `employee_id` nullable, and silent from that
+moment. The root cause was in `types.ts`: `Scan` still declared
+`employee_id: number` and had no `kiosk_id`, so the type said the actor was
+always a person and both joins looked right. Fixed at the root; the scan log now
+LEFT JOINs, names either actor, tags stations, and offers them in the filter
+beside people. Per-person figures (leaderboard, pace) already skipped
+non-workers, so a station stays off the leaderboard while its work counts in the
+totals. **LESSONS #23.**
+
+### Scrapping a return now says why
+
+Choosing **Trash** at the kiosk used to create the machine immediately with no
+reason, so the one return it had scrapped sat in Losses as an unexplained
+write-off. It now opens the reason list first and creates nothing until one is
+chosen — the same "no reason, no trash" rule `moveUnit` holds every other station
+to. The reason is written **onto the origin scan itself**: the row that puts the
+machine in TRASH is the row that says why, rather than a second row explaining
+the first. If the reason names a destination (`disposition`, e.g. "I will use for
+parts") it wins; otherwise the model's `scrap_route` decides, exactly as at the
+tester's bench.
+
+The list offered is **every active reason, de-duplicated by label** — not the
+subset visible to a given person. The first attempt filtered to "reasons aimed at
+nobody in particular", on the reasoning that a station is nobody in particular.
+That returned one reason out of four: "Broken beyond repair" is pinned to five
+named cleaners, so a visibility filter removed the reason the bench needs most.
+**LESSONS #24.**
+
+The **Returns** page gained a third column. *What the customer said* comes from
+Amazon and is theirs; *what we found* is the bench's verdict; *what we did with
+it* is where it went. A box can arrive marked "defective" and work perfectly, or
+arrive marked "didn't want it" and be dead — so none of the three explains
+another, and the station's name is on the finding.
+
+### QR coding is a dashboard metric
+
+Labels per hour, beside the three paces, broken down per station
+(`labellingRate` in `metrics.ts`). It counts **origin scans** — one row per
+sticker printed — which is why the count equals `units` exactly.
+
+Measured **per day and then summed**, never first-to-last across the range: a
+seven-day span is 169 hours of wall clock, mostly overnight, and reported *6 an
+hour for a bench doing 77*. Days holding a single label have no stretch to
+measure and are excluded from both sides. **LESSONS #25.**
+
+### Expense invoices upload straight to storage
+
+The second of the three forms that posted files through a server action. Vercel
+caps a serverless request body at **4.5MB** — the platform's ceiling, which
+`serverActions.bodySizeLimit` cannot lift — so a scanned invoice never reached
+our code and the page died with a 413 and no message. Now signed direct upload
+to Supabase (`ExpenseFiler.tsx`), several pages at a time, since a paper invoice
+is rarely one sheet. **Only `admin/catalog/CatalogUpload.tsx` still has the old
+shape** — low risk, recorded in ROADMAP.
+
+### Production data corrected (all backed up, none annotated)
+
+The owner's standing rule: **a corrected row must read exactly like a normal
+one.** No "[corrected]" notes, no movement records for a fix. Every change below
+was backed up to `~/UnlimitedAppBackups/row-level-safety-copies/` first, made
+inside a transaction with a row-count assertion, and verified after.
+
+| What | Change |
+|---|---|
+| Batches **172, 173** | Logged as existing stock; they came off **Shipment 1**. Retagged to the truck, renamed to its convention, and the 8 machines' origin scans rewritten `EXISTING → SHIPMENT`. **Deliberately no record of the move** — the owner asked for the data to read as though it had always been right. |
+| **EC9155M / EC9155MB** | Already in the catalog from Amazon's listing feed, with names truncated at 70 chars that did not say which machine they were. Renamed **"DeLonghi La Specialista Arte OLD MODEL"** and **"…Arte Black OLD MODEL"**, so nobody confuses them with the **EC9255M Arte Evo**. |
+| **S17-EC9255M-0001-FZA3** | Physically the old Arte, labelled as an Evo. Model changed to **EC9155MB**; the serial still says `EC9255M` and is untouched, because the sticker is already on the box and must keep scanning. Its scan row follows the corrected model. |
+| **S175-AERO3-0001-8Y37** | The Aeroccino scrapped from returns by the kiosk, with no reason on it. Set to **"Broken beyond repair"** (id 1, the cleaners' own reason). Zero trash scans now lack a reason. |
+| **ENV120WGCA** | Renamed **"Nespresso Vertuo Next White Gold"**, and every stale mention renamed with it: batches **95** and **182**, and 4 scan messages. Serials untouched. |
+
+**ENV120W was NOT deleted, and must not be.** It looks like a duplicate white
+Vertuo Next and holds zero machines, but it is a **different product** —
+ASIN `B084GY7284`, plain white, **5 real sales at ~$85**. `ENV120WGCA` is the
+*White Gold*, ASIN `B0GLFSV2XD`, 141 sales at ~$117. Deleting the empty-looking
+one would orphan those 5 sales back into the unmapped pile.
+
+---
+
+## 0b. What changed on 3 Aug 2026
 
 A long day. In order:
 
@@ -276,28 +369,33 @@ double-flashes to recalibrate to the gaps.
 
 ## 6. Current state (production)
 
-Snapshot, 2 Aug 2026 (grows daily — check the DB for live figures):
+Snapshot, **4 Aug 2026, 11:30 ET** (grows through the day — the kiosk is
+labelling as this is written; check the DB for live figures):
 
-    catalog        265 products  every one a manufacturer's own code, or a
+    catalog        264 products  every one a manufacturer's own code, or a
                                  house code prefixed UA- where the product has
                                  none (snacks, blankets, a tumbler)
-    platform_map   254 listings  Amazon ASIN -> our model. Every order line
+    platform_map   253 listings  Amazon ASIN -> our model. Every order line
                                  and 99.1% of returns resolve. eBay joins as
                                  platform='ebay', no schema change needed.
-    shipments      a truck        an Inventory tab, admin only. Its cost is
-                                 ordinary `expenses` rows carrying shipment_id,
-                                 so it counts on Finance and the truck page is a
-                                 viewer for the same invoice.
-    units          1642          all track='main'. Returns are ordinary stock
+    shipments      1 truck       "Shipment 1", id **5** (not 1 — the id and the
+                                 name are unrelated). 98 machines across 12
+                                 batches, $5,135 of cost against it, still open.
+    units          2,084         all track='main'. Returns are ordinary stock
                                  carrying returned_at, NOT a separate track.
-    scans          995
-    unit_order_link 82 live      which Amazon order a machine sold against,
-                                 12 superseded and kept
-    returns         no table    a return is ordinary stock carrying
-                                units.returned_at. Intake batch, kind=returns.
+      with origin  2,084         every single one — no machine begins mid-story
+    sources        160 batches
+    scans          3,243
+      by a station   160         kiosk-authored; invisible everywhere until
+                                 today (see §0)
+    kiosks         1             "returns/existing inventory", user `qrmonster`
+    unit_order_link 100 live     which Amazon order a machine sold against
+    returns        13 units      ordinary stock carrying returned_at; 1 scrapped
+    unit_return_ref 7            tracking / order id / RMA, single-use
+    expenses       1             the truck's invoice
+    invoice_files  2
     employees      8             6 carry a wage
-    expenses       0             mechanism live, nothing recorded yet
-    invoice_files  0             private Supabase bucket, signed URLs only
+    schema         **v42**       `SCHEMA_VERSION` in `src/lib/db.ts`
 
     amazon schema (Airbyte, read-only, syncs every 6h)
       Orders            14,461      from Aug 2024
@@ -307,6 +405,11 @@ Snapshot, 2 Aug 2026 (grows daily — check the DB for live figures):
       returns report     1,567
       merchant listings    466
       settlement report      0      <- still empty, unresolved
+
+**129 fulfilled machines carry no order link** — 88 sold in July, 41 in August.
+Their money counts nowhere. Two causes, unseparated so far: eBay is not connected
+at all, and some Amazon rows the nightly matcher could not pair. This is the
+largest open hole in the numbers and it grows weekly.
 
 ### THE DATE THAT GOVERNS EVERYTHING
 
@@ -386,6 +489,25 @@ dates.
 **Anything reading the `amazon` schema breaks the SQLite sandbox.** That schema
 is Airbyte's and exists only on production Postgres. A page that queries it
 inline cannot open on a fresh install — fetch separately and tolerate failure.
+
+**Two catalog rows that look like duplicates may be two products.** `ENV120W`
+and `ENV120WGCA` are both "white Vertuo Next"; one is plain white, the other is
+White Gold, and they carry different ASINs and separate sales. The empty-looking
+one held **zero machines but five real sales** — deleting it would have orphaned
+that money. **Before deleting any catalog row, check `platform_map`, `units`,
+`scans` *and the orders on its ASIN*.** Machines held is not evidence of
+disuse. Names are also unreliable evidence: Amazon's feed truncates them at 70
+characters, so two genuinely different products can arrive with identical names.
+
+**A shipment's id is not its number.** "Shipment 1" is row **id 5**. The name is
+a label the owner chose; the id is whatever the sequence gave. Never assume
+`shipments.id = 1` for truck 1 — resolve by name, and note that a query joining
+on the wrong one silently returns zero machines rather than erroring.
+
+**An inner join on the actor is a row filter in disguise.** See §0 — it removed
+129 scans from the log and the whole dashboard without a word. The moment a
+column becomes nullable, every inner join on it changes meaning. Grep for them
+in the same change as the migration, not later.
 
 **Never write an invented model code.** Nine were added and removed the same day.
 A made-up identifier cannot be verified, will not match what the next person

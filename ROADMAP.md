@@ -1,4 +1,22 @@
-# Roadmap — what's next, and why
+# Roadmap
+
+## 129 sold machines earn nothing  `BIGGEST OPEN HOLE`
+
+Found 4 Aug 2026. 129 machines are `FULFILLED` in the scanner but carry no
+`unit_order_link` — 88 sold in July, 41 in August — so their money counts
+nowhere on the Finance page. It grows every week.
+
+Two causes, not yet separated:
+
+1. **eBay is not connected at all.** Anything sold there can never match, because
+   there is nothing to match against. `platform_map` already takes
+   `platform='ebay'` with no schema change.
+2. **Amazon rows the nightly matcher could not pair** — the remainder.
+
+The first step is to split the 129 into those two piles; the fix for each is
+different. Until then every truck's standing and every profit figure is
+understated by whatever those machines sold for.
+
 
 Captured from the owner's braindump. Ordered by **cost of not fixing it**, not by
 how interesting it is to build. This file is the backlog: a fresh session should
