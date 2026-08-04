@@ -869,7 +869,7 @@ line**. Where it actually went is `units.disposition`, one of four piles:
 | Station is **fulfiller** | ⛔ TRASH_NOT_ALLOWED — packers never pull |
 | **Advanced model** (has a `scrap_route`) and station is not tester | ⛔ TRASH_NOT_ALLOWED — "Only the technician can scrap X" |
 | Unit is CLEANED / FULFILLED / BUYER / TRASH | ⛔ ALREADY_PAST — too far along |
-| No reason given | ⛔ TRASH_REASON_REQUIRED |
+| No reason given | ⛔ TRASH_REASON_REQUIRED — unreachable from the scanner since 4 Aug 2026: choosing the reason is what arms the mode, so there is no armed-without-a-reason state. The guard stays, because the API is reachable without the UI |
 | tester/cleaner/returns · state UNPROCESSED/REPAIRED/NEW · reason given | ✅ → TRASH |
 | the worker who cleaned it · state CLEANED · within 15 min · reason given | ✅ → TRASH (self-clean undo) |
 | **the machine is standing at your own stop, untouched since** | ✅ → TRASH, **replacing that stop** rather than adding one (see below) |

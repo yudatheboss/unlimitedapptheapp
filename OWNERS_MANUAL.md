@@ -1008,6 +1008,17 @@ missing:
 If something is still missing after that, it genuinely is not in the catalog:
 add it under **Catalog**.
 
+### Removing a machine is two taps
+
+Slide **remove**, and the reasons are already on screen — tap one and it is
+armed. Then scan the machine. It turns itself off after one.
+
+It used to be three: slide, open a dropdown, choose. That left a moment where
+the mode was armed with no reason picked, and scanning then was refused — the
+machine was never harmed, but the scan was wasted. Now there is no such moment:
+choosing the reason is what arms it, and **Cancel** turns the mode off rather
+than leaving it hanging.
+
 ### Fixing a scan you just made
 
 A tester marks a machine tested and then finds it is scrap. That happens — the

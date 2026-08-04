@@ -3365,3 +3365,19 @@ now narrows by batch — the leading `S53` is short and rarely wrong — and off
 the nearest serial within it by edit distance. Offered, never applied: a tie
 returns the list, because guessing between two machines is how the wrong one
 gets booked in.
+
+## 4 Aug 2026 — Removing a machine is two taps, not three
+
+Slide, open a dropdown, choose, scan. The middle step existed for no reason: the
+reason list is short enough to show outright, and a native select costs two
+touches to answer one question.
+
+Worse, it left a state where the mode was armed and no reason was chosen.
+Scanning there was refused — `TRASH_REASON_REQUIRED`, and the machine was
+neither trashed nor advanced, so nothing was ever corrupted, and the logs show
+it never actually happened. But it was a scan spent on nothing.
+
+The reasons now appear with the slide, already open. Choosing one is what arms
+the mode, so the empty middle state does not exist, and cancelling turns the
+mode off instead of leaving it hanging. The server guard stays: the UI is not
+the only way in.

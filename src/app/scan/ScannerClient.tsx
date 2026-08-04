@@ -1080,6 +1080,40 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
               label={dict.trash_slide}
               onArm={() => setTrashMode(true)}
             />
+          ) : trashReasonId === "" ? (
+            /* The reason list opens with the slide, already open, one tap from
+               done. It used to be a native <select> underneath the slider,
+               which made removing a machine three touches — slide, open the
+               menu, choose — and left a middle state where the mode was armed
+               with no reason chosen. Scanning there was refused ("no reason, no
+               trash"), so nothing was ever harmed, but the scan was wasted and
+               the worker had to start again.
+
+               Now there is no armed-without-a-reason state to be in: choosing
+               is what arms it, and backing out turns the mode off rather than
+               leaving it hanging. */
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-bold text-red-300">{dict.trash_why}</span>
+                <button
+                  onClick={() => setTrashMode(false)}
+                  className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200"
+                >
+                  {dict.trash_off}
+                </button>
+              </div>
+              <div className="mt-2 flex flex-col gap-2">
+                {trashReasons.map((r) => (
+                  <button
+                    key={r.id}
+                    onClick={() => setTrashReasonId(r.id)}
+                    className="w-full rounded-xl border border-red-400/50 bg-slate-950 px-4 py-3.5 text-left text-base font-semibold text-white active:bg-red-900/40"
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </>
           ) : (
             <>
               <div className="flex items-center justify-between gap-3">
@@ -1094,19 +1128,15 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                   {dict.trash_off}
                 </button>
               </div>
-              <select
-                value={trashReasonId}
-                onChange={(e) => setTrashReasonId(e.target.value ? Number(e.target.value) : "")}
-                className="mt-2 w-full rounded-lg border border-red-400/50 bg-slate-950 px-3 py-2.5 text-base text-white"
+              <button
+                onClick={() => setTrashReasonId("")}
+                className="mt-2 w-full rounded-lg border border-red-400/50 bg-slate-950 px-3 py-2.5 text-left text-base text-white"
               >
-                <option value="">{dict.reason}…</option>
-                {trashReasons.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-2 text-xs text-red-200/80">{dict.trash_one_shot}</p>
+                {trashReasons.find((r) => r.id === trashReasonId)?.label ?? dict.reason}
+                <span className="float-right text-xs text-red-200/70">{dict.change}</span>
+              </button>
+              <p className="mt-2 text-sm font-semibold text-red-200">{dict.trash_ready}</p>
+              <p className="mt-1 text-xs text-red-200/70">{dict.trash_one_shot}</p>
             </>
           )}
         </div>
