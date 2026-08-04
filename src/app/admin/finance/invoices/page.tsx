@@ -30,7 +30,11 @@ export default async function InvoicesPage({
   const writable = me.role === "admin";
   const rows = await listInvoices();
   const months = groupByMonth(rows);
-  const total = rows.reduce((n, r) => n + Number(r.amount ?? 0), 0);
+  /* Summed per invoice, not per sheet. Counting each page separately doubled a
+     two-page invoice and inflated the whole total with it. */
+  const total = rows
+    .filter((r) => Number(r.pageNo) === 1)
+    .reduce((n, r) => n + Number(r.amount ?? 0), 0);
   const configured = storageConfigured();
 
   return (
@@ -125,15 +129,32 @@ export default async function InvoicesPage({
                 {g.rows.map((r) => (
                   <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className={tdCls}>
-                      <div className="font-medium">{r.description}</div>
-                      <div className="text-[11px] text-slate-400">
-                        filed by {r.uploadedByName ?? "—"}
-                      </div>
+                      {Number(r.pageNo) === 1 ? (
+                        <>
+                          <div className="font-medium">{r.description}</div>
+                          <div className="text-[11px] text-slate-400">
+                            filed by {r.uploadedByName ?? "—"}
+                            {Number(r.pageCount) > 1 && ` · ${r.pageCount} pages`}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="pl-4 text-[11px] text-slate-400">
+                          page {Number(r.pageNo)} of {r.pageCount}
+                        </div>
+                      )}
                     </td>
-                    <td className={`${tdCls} text-xs text-slate-500`}>{r.category}</td>
-                    <td className={`${tdCls} text-xs text-slate-500`}>{fmtDate(`${r.date}T12:00:00Z`)}</td>
+                    <td className={`${tdCls} text-xs text-slate-500`}>
+                      {Number(r.pageNo) === 1 ? r.category : ""}
+                    </td>
+                    <td className={`${tdCls} text-xs text-slate-500`}>
+                      {Number(r.pageNo) === 1 ? fmtDate(`${r.date}T12:00:00Z`) : ""}
+                    </td>
+                    {/* The amount is the invoice's, not each sheet's. Printing
+                        it on every page made a two-page invoice read as twice
+                        the money — a $5,135 truck showed $10,270 because a
+                        packing slip was filed behind its bill. */}
                     <td className={`${tdCls} text-right font-bold tabular-nums`}>
-                      {money2(Number(r.amount))}
+                      {Number(r.pageNo) === 1 ? money2(Number(r.amount)) : ""}
                     </td>
                     <td className={tdCls}>
                       <a

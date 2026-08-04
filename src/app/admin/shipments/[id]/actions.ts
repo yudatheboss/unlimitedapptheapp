@@ -360,7 +360,7 @@ export async function saveShipmentCostAction(
     const row = await conn.get<{ id: number }>(
       `INSERT INTO expenses (description, amount, date, category, entered_by, is_demo, created_at, shipment_id)
        VALUES (?, ?, ?, 'Equipment', ?, 0, ?, ?) RETURNING id`,
-      [`${truckName} — what the truck cost`, amount, nowIso().slice(0, 10), me.id, nowIso(), shipmentId]
+      [truckName, amount, nowIso().slice(0, 10), me.id, nowIso(), shipmentId]
     );
     if (!row?.id) throw new Error("expense id missing");
     for (const p of pages) {

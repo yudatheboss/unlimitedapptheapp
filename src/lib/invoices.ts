@@ -24,6 +24,9 @@ export interface InvoiceRow {
   sizeBytes: number | null;
   uploadedAt: string;
   uploadedByName: string | null;
+  /** 1 for the first sheet of an invoice; the amount is shown only on that one. */
+  pageNo: number;
+  pageCount: number;
 }
 
 /**
@@ -47,7 +50,15 @@ export async function listInvoices(limit = 300): Promise<InvoiceRow[]> {
             f.content_type AS "contentType",
             f.size_bytes AS "sizeBytes",
             f.uploaded_at AS "uploadedAt",
-            emp.name AS "uploadedByName"
+            emp.name AS "uploadedByName",
+            /* Which page of its invoice this file is.
+               The amount belongs to the **expense**, not to each scanned sheet —
+               listing it per file made a two-page invoice read as twice the
+               money, and the page total doubled with it. A $5,135 truck showed
+               $10,270 because its invoice happened to have a packing slip
+               behind it. */
+            ROW_NUMBER() OVER (PARTITION BY e.id ORDER BY f.uploaded_at, f.id) AS "pageNo",
+            COUNT(*) OVER (PARTITION BY e.id) AS "pageCount"
        FROM invoice_files f
        JOIN expenses e ON e.id = f.expense_id
        LEFT JOIN employees emp ON emp.id = f.uploaded_by

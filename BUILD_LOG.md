@@ -2781,3 +2781,27 @@ the token returned 200 with the object key.
 The lesson from #21 stands but was not followed far enough — *find the ceiling
 every layer imposes*. I found the framework's and stopped, when there was a lower
 one underneath it.
+
+---
+
+## 3 Aug 2026 — a two-page invoice read as twice the money
+
+*"It says five thousand one hundred thirty five and five thousand one hundred
+thirty five. There is only one invoice. The second one is a packing slip."*
+
+**The money was never wrong.** One expense, $5,135, exactly as the Shipments list
+showed. The invoices *page* was the liar: `listInvoices` returns one row per
+**file**, and each row carried the parent expense's full amount — so filing a
+packing slip behind a bill made the invoice read as $10,270, and the page total
+inflated with it.
+
+The amount belongs to the invoice, not to each scanned sheet. Pages are numbered
+now (`ROW_NUMBER() OVER (PARTITION BY e.id)`), the amount, category and date show
+only on the first, later sheets read *"page 2 of 2"*, and the total sums per
+invoice rather than per file.
+
+Before $10,270 · after $5,135, against the real rows.
+
+Also renamed the expense: it said *"Shipment 1 — what the truck cost"*, which is
+invented copy on a screen that only ever needs the truck's name. It is now
+`Shipment 1`, in the database and for every truck logged from here.
