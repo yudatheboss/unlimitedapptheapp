@@ -190,3 +190,53 @@ export async function kioskShipmentAction(
     printUrl: `/kiosk/print/${sourceId}?since=${encodeURIComponent(since)}`,
   };
 }
+
+export interface ScannedReturn {
+  ok: boolean;
+  message: string;
+  model?: string;
+  modelName?: string;
+  reason?: string | null;
+  refunded?: number;
+}
+
+/**
+ * What a scanned label is.
+ *
+ * The bench used to pick the model from a list and *then* scan. That is
+ * backwards: the label already says which machine it is. Amazon states the ASIN
+ * on the return and `platform_map` turns that into one of our models, so the
+ * scan identifies the machine, the reason and the refund in one read — 99.4% of
+ * returns on file resolve. All that is left for a person to decide is the
+ * condition, which is the one thing only they can see.
+ */
+export async function kioskScanReturnAction(reference: string): Promise<ScannedReturn> {
+  const kiosk = await requireKiosk("returns");
+  if (!kiosk) return { ok: false, message: "This station is not set up for returns." };
+  const typed = reference.trim();
+  if (!typed) return { ok: false, message: "Scan a label." };
+
+  let seen;
+  try {
+    seen = await previewRef(typed);
+  } catch {
+    return { ok: false, message: "Amazon could not be reached — pick the machine by hand." };
+  }
+  if (!seen.ok) return { ok: false, message: seen.message };
+
+  const f = seen.facts;
+  if (!f.model) {
+    return {
+      ok: false,
+      message: `${f.itemName ?? "That return"} is not mapped to one of our models — pick it by hand.`,
+    };
+  }
+  return {
+    ok: true,
+    message: f.modelName ?? f.model,
+    model: f.model,
+    modelName: f.modelName ?? f.model,
+    reason: f.reason,
+    refunded: f.refunded,
+  };
+}

@@ -2968,3 +2968,34 @@ gone, or the station switched off — sends you back to the same door.
 Verified in the sandbox: a person lands on `/admin`, `qrmonster` and `QRMonster`
 both land on `/kiosk`, wrong passwords and unknown usernames are refused
 identically, and a station switched off is refused like any bad login.
+
+---
+
+## 4 Aug 2026 — the label already knows which machine it is
+
+*"There's no need to type the machine name. If you scan the tracking number, it
+should automatically pull the data and auto-select the item."*
+
+Right, and the old order was backwards: it asked the bench for a fact the barcode
+already carries, six thousand times over.
+
+Amazon states the **ASIN** on every return, and `platform_map` turns an ASIN into
+one of our models. Checked before relying on it: **1,538 of 1,548 returns with a
+tracking number — 99.4% — resolve to a model we carry.**
+
+So the returns flow is now: **scan → the machine, the reason and the refund
+appear → pick the condition → printed.** No model to choose. The condition is the
+only thing left for a person to decide, because it is the one thing the label
+cannot say.
+
+The box clears itself after each print, so the next one is just another scan.
+
+**The whisk is gone.** Batch 165, "Returns — Aeroccino 3 replacement whisk", one
+unit, a test print — deleted with its unit, exported first. Nothing else touched:
+139 sources and 1,908 units remain.
+
+**Batches now name the station that made them**, with a "station" tag beside it,
+rather than crediting a person who may have been nowhere near the PC.
+
+One more backtick inside a SQL template literal — `LESSONS.md` #13, third time.
+It ends the string and the file stops parsing.

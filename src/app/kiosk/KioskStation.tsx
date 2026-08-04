@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogModel, UnitCondition } from "@/lib/types";
 import {
   kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskSignOutAction,
-  type KioskResult, type ReturnGrade,
+  kioskScanReturnAction,
+  type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
 import type { Capability } from "@/lib/kiosk";
 
@@ -47,6 +48,11 @@ export function KioskStation({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<KioskResult | null>(null);
   const [truckId, setTruckId] = useState<string>(trucks[0] ? String(trucks[0].id) : "");
+  /* What the last scan turned out to be. On returns the label identifies the
+     machine, so there is nothing to choose before scanning — this is filled in
+     by the scan itself. */
+  const [scanned, setScanned] = useState<ScannedReturn | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   const scanRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -55,9 +61,9 @@ export function KioskStation({
   /* The scanner types into whatever has focus, so the barcode box takes it back
      the moment there is nothing else to do. */
   useEffect(() => {
-    if (mode === "returns" && model) scanRef.current?.focus();
+    if (mode === "returns") scanRef.current?.focus();
     else searchRef.current?.focus();
-  }, [mode, model]);
+  }, [mode, model, scanned]);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -81,18 +87,22 @@ export function KioskStation({
   }
 
   async function go(grade?: ReturnGrade) {
-    if (busy || !model) return;
+    if (busy) return;
+    if (mode === "returns" ? !scanned?.model : !model) return;
     setBusy(true);
     setResult(null);
     try {
       const res =
         mode === "returns"
-          ? await kioskReturnAction(model.model_number, grade ?? "unprocessed", reference)
+          ? await kioskReturnAction(scanned?.model ?? "", grade ?? "unprocessed", reference)
           : mode === "shipment"
-            ? await kioskShipmentAction(Number(truckId), model.model_number, Number(qty || 0), condition)
-            : await kioskStockAction(model.model_number, Number(qty || 0), condition);
+            ? await kioskShipmentAction(Number(truckId), model!.model_number, Number(qty || 0), condition)
+            : await kioskStockAction(model!.model_number, Number(qty || 0), condition);
       setResult(res);
       if (res.ok && res.printUrl) {
+        /* Cleared so the next box can be scanned straight away — the scan is the
+           whole gesture and nothing should be left over from the last one. */
+        setScanned(null);
         /* Straight to the stickers. A new tab so the kiosk keeps its state and
            the next machine can be scanned while the sheet prints. */
         window.open(res.printUrl, "_blank", "noopener");
@@ -155,121 +165,80 @@ export function KioskStation({
         ))}
       </div>
 
-      {/* Which machine. */}
-      <div>
-        <div className="mb-1 text-sm font-semibold text-slate-600">
-          {model ? "Machine" : "Which machine?"}
-        </div>
-        {model ? (
-          <button
-            type="button"
-            onClick={() => reset(false)}
-            className="flex w-full items-center justify-between rounded-xl border-2 border-slate-900 bg-white px-4 py-3 text-left"
-          >
-            <span>
-              <span className="block text-lg font-bold">{model.item_name ?? model.model_number}</span>
-              <span className="block font-mono text-xs text-slate-400">{model.model_number}</span>
-            </span>
-            <span className="text-xs font-semibold text-slate-400">change</span>
-          </button>
-        ) : (
-          <div className="relative">
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && matches[0]) {
-                  e.preventDefault();
-                  pick(matches[0]);
-                }
-              }}
-              placeholder="Type a model or a name…"
-              className="w-full rounded-xl border-2 border-slate-300 px-4 py-3 text-lg focus:border-sky-500 focus:outline-none"
-            />
-            {matches.length > 0 && (
-              <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-                {matches.map((m) => (
-                  <button
-                    key={m.model_number}
-                    type="button"
-                    onClick={() => pick(m)}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-sky-50"
-                  >
-                    <span className="truncate font-medium">{m.item_name}</span>
-                    <span className="shrink-0 font-mono text-xs text-slate-400">{m.model_number}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {model && mode === "returns" && (
+      {/* Returns: the label says which machine it is, so nothing is chosen
+          before the scan. Picking a model from a list first was backwards — it
+          asked the bench for a fact the barcode already carries, six thousand
+          times over. */}
+      {mode === "returns" ? (
         <>
           <div>
-            <div className="mb-1 text-sm font-semibold text-slate-600">
-              Scan the return label <span className="font-normal text-slate-400">— optional</span>
-            </div>
+            <div className="mb-1 text-sm font-semibold text-slate-600">Scan the return label</div>
             <input
               ref={scanRef}
               value={reference}
               onChange={(e) => setReference(e.target.value)}
-              onKeyDown={(e) => {
-                /* The USB scanner ends every read with Enter, which is why Enter
-                   means "unprocessed and print" — the common case, hands free. */
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  go("unprocessed");
+              onKeyDown={async (e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                const typed = reference.trim();
+                if (!typed || scanning) return;
+                setScanning(true);
+                setResult(null);
+                try {
+                  const s = await kioskScanReturnAction(typed);
+                  setScanned(s);
+                  if (!s.ok) setResult({ ok: false, message: s.message });
+                } finally {
+                  setScanning(false);
                 }
               }}
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="Scan, or type — tracking, order ID or RMA"
-              className="w-full rounded-xl border-2 border-amber-300 px-4 py-3 font-mono text-lg focus:border-amber-500 focus:outline-none"
+              placeholder="Scan — tracking, order ID or RMA"
+              className="w-full rounded-xl border-2 border-amber-300 px-4 py-4 font-mono text-xl focus:border-amber-500 focus:outline-none"
             />
           </div>
-          {/* Two buttons, no dropdown: the condition *is* the action, so picking
-              it and printing are one press rather than two. */}
-          {/* Three, because those are the three states a box is actually in
-              when it is opened. **Used** is the one that saves the work: a
-              machine that came back working and clean needs neither testing nor
-              cleaning, and without this button it walks the whole cycle again
-              for nothing. Unprocessed stays on Enter because it is the common
-              case and the scanner presses Enter by itself. */}
-          <div className="grid grid-cols-3 gap-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => go("unprocessed")}
-              className="rounded-2xl bg-slate-900 px-3 py-6 text-lg font-bold text-white disabled:opacity-60"
-            >
-              Unprocessed
-              <span className="mt-0.5 block text-xs font-normal text-slate-400">Enter</span>
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => go("used")}
-              className="rounded-2xl bg-sky-600 px-3 py-6 text-lg font-bold text-white disabled:opacity-60"
-            >
-              Used
-              <span className="mt-0.5 block text-xs font-normal text-sky-100">ready to sell</span>
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => go("new")}
-              className="rounded-2xl bg-emerald-600 px-3 py-6 text-lg font-bold text-white disabled:opacity-60"
-            >
-              New in box
-            </button>
-          </div>
-        </>
-      )}
 
+          {scanning && <p className="text-sm font-semibold text-slate-500">Looking it up…</p>}
+
+          {scanned?.ok && (
+            <>
+              <div className="rounded-xl border-2 border-emerald-500 bg-emerald-50 px-4 py-3">
+                <div className="text-xl font-bold text-emerald-900">{scanned.modelName}</div>
+                <div className="text-xs text-emerald-800">
+                  {scanned.reason ?? "no reason given"}
+                  {scanned.refunded ? ` · $${scanned.refunded.toFixed(2)} refunded` : ""}
+                </div>
+              </div>
+              {/* The only thing left for a person to decide is the condition,
+                  because it is the one thing the label cannot say. */}
+              <div className="grid grid-cols-3 gap-3">
+                {(
+                  [
+                    ["unprocessed", "Unprocessed", "bg-slate-900", ""],
+                    ["used", "Used", "bg-sky-600", "ready to sell"],
+                    ["new", "New in box", "bg-emerald-600", ""],
+                  ] as [ReturnGrade, string, string, string][]
+                ).map(([g, label, colour, hint]) => (
+                  <button
+                    key={g}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => go(g)}
+                    className={`rounded-2xl ${colour} px-3 py-6 text-lg font-bold text-white disabled:opacity-60`}
+                  >
+                    {label}
+                    {hint && <span className="mt-0.5 block text-xs font-normal opacity-80">{hint}</span>}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+      {/* Which machine. */}
       {model && mode === "shipment" && trucks.length > 0 && (
         <div>
           <div className="mb-1 text-sm font-semibold text-slate-600">Which truck?</div>
@@ -334,6 +303,8 @@ export function KioskStation({
           >
             {busy ? "Working…" : "Generate & print"}
           </button>
+        </>
+      )}
         </>
       )}
 

@@ -39,18 +39,24 @@ export default async function IntakePage({
      somebody typed. */
   const allBatches = await conn.all<{
     id: number; name: string; kind: string; created_at: string;
-    total: number; linked: number; creator: string | null; shipment: string | null;
+    total: number; linked: number; creator: string | null; byKiosk: boolean; shipment: string | null;
   }>(
     `SELECT src.id, src.name, src.kind, src.created_at,
             COUNT(DISTINCT u.serial) AS total,
             COUNT(DISTINCT r.serial) AS linked,
-            e.name AS creator, sh.name AS shipment
+            /* Who made it — a person, or the station that did. A kiosk is used
+               by whoever walks up to it, so naming the station is the honest
+               answer where naming a person would not be. */
+            COALESCE(e.name, ki.name) AS creator,
+            (ki.id IS NOT NULL) AS "byKiosk",
+            sh.name AS shipment
      FROM sources src
      LEFT JOIN units u ON u.source_id = src.id
      LEFT JOIN unit_return_ref r ON r.serial = u.serial AND r.superseded_at IS NULL
      LEFT JOIN employees e ON e.id = src.created_by
+     LEFT JOIN kiosks ki ON ki.id = src.kiosk_id
      LEFT JOIN shipments sh ON sh.id = src.shipment_id
-     GROUP BY src.id, src.name, src.kind, src.created_at, e.name, sh.name
+     GROUP BY src.id, src.name, src.kind, src.created_at, e.name, ki.id, ki.name, sh.name
      ORDER BY src.id DESC`
   );
   const byKind = {
@@ -142,7 +148,7 @@ export default async function IntakePage({
 
 type BatchRow = {
   id: number; name: string; created_at: string; total: number;
-  creator: string | null; linked?: number;
+  creator: string | null; byKiosk?: boolean; linked?: number;
 };
 
 const ACCENT: Record<string, { border: string; text: string; hover: string }> = {
@@ -239,7 +245,18 @@ function BatchTable({
                 </td>
               )}
               <td className={`${tdCls} text-xs`}>
-                {r.creator ?? <span className="text-slate-300">—</span>}
+                {r.creator ? (
+                  <>
+                    {r.creator}
+                    {r.byKiosk && (
+                      <span className="ml-1 rounded bg-slate-200 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-600">
+                        station
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-slate-300">—</span>
+                )}
               </td>
               <td className={`${tdCls} text-xs text-slate-500`}>{fmtDateTime(r.created_at)}</td>
             </tr>
