@@ -8,7 +8,10 @@ import { requireKiosk, signInKiosk, signOutKiosk, type Capability } from "@/lib/
 import type { UnitCondition, UnitState } from "@/lib/types";
 
 export async function kioskSignInAction(formData: FormData) {
-  const k = await signInKiosk(String(formData.get("code") ?? ""));
+  const k = await signInKiosk(
+    String(formData.get("username") ?? ""),
+    String(formData.get("password") ?? "")
+  );
   redirect(k ? "/kiosk" : "/kiosk?error=1");
 }
 

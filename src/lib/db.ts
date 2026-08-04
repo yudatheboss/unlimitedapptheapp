@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 40;
+const SCHEMA_VERSION = 41;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -149,10 +149,14 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     t("kiosks", `
       __ID__,
       name TEXT NOT NULL UNIQUE,
-      /* Short and typed on a shared keyboard, so it is not a password and is not
-         pretending to be one. It admits a station to a labelling screen; it
-         reaches no money, no staff records and no scanner. */
-      code TEXT NOT NULL UNIQUE,
+      /* Signs in like any other account: a username and a real password.
+         An earlier version used a six-character code, on the reasoning that it
+         is typed on a shared warehouse keyboard — which is worthless reasoning,
+         because it is typed **once a year**. A password typed once a year is no
+         harder than a code typed once a year, it is stronger, and it means one
+         way to sign in to this system rather than two. */
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
       /* Comma-separated: returns, existing, shipment. An empty list is a kiosk
          that can sign in and do nothing, which is how one is retired without
          deleting the batches it made. */
@@ -701,6 +705,31 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v41 — kiosks sign in with a username and password like everything else.
+     The six-character code is dropped: it was justified by "typed on a shared
+     keyboard", which does not survive the fact that it is typed once a year. */
+  for (const ddl of [
+    "ALTER TABLE kiosks ADD COLUMN username TEXT",
+    "ALTER TABLE kiosks ADD COLUMN password_hash TEXT",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // column already exists
+    }
+  }
+  try {
+    /* Any kiosk made before this gets its old code as a username so it is not
+       stranded; the admin can rename it. Nothing is deleted. */
+    await c.run(
+      "UPDATE kiosks SET username = LOWER(code) WHERE username IS NULL AND code IS NOT NULL"
+    );
+    await c.run("ALTER TABLE kiosks ALTER COLUMN code DROP NOT NULL");
+    await c.run("CREATE UNIQUE INDEX IF NOT EXISTS kiosks_username ON kiosks (username)");
+  } catch {
+    // SQLite, or already done
+  }
 
   /* v40 — batches remember which kiosk made them.
      `created_by` names a person, and a station is not one. Nullable, so every

@@ -27,19 +27,26 @@ export default async function KioskPage({
         <form action={kioskSignInAction} className="w-full max-w-sm">
           <h1 className="text-2xl font-bold text-white">Labelling station</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Enter this station&apos;s code. It stays signed in.
+            Sign this station in once. It stays signed in.
           </p>
           <input
-            name="code"
+            name="username"
             autoFocus
-            autoCapitalize="characters"
-            autoComplete="off"
-            placeholder="Station code"
-            className="mt-4 w-full rounded-xl border-2 border-slate-700 bg-slate-900 px-4 py-4 text-center font-mono text-2xl uppercase tracking-[0.3em] text-white focus:border-sky-500 focus:outline-none"
+            autoCapitalize="none"
+            autoComplete="username"
+            placeholder="Username"
+            className="mt-4 w-full rounded-xl border-2 border-slate-700 bg-slate-900 px-4 py-4 text-lg text-white focus:border-sky-500 focus:outline-none"
+          />
+          <input
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Password"
+            className="mt-2 w-full rounded-xl border-2 border-slate-700 bg-slate-900 px-4 py-4 text-lg text-white focus:border-sky-500 focus:outline-none"
           />
           {error && (
             <p className="mt-2 text-sm font-semibold text-red-400">
-              That code does not match a station that is switched on.
+              That does not match a station that is switched on.
             </p>
           )}
           <button className="mt-3 w-full rounded-xl bg-sky-600 px-4 py-4 text-lg font-bold text-white">

@@ -4,29 +4,44 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
-import { CAPABILITIES, newKioskCode, normaliseCode } from "@/lib/kiosk";
+import { CAPABILITIES, hashKioskPassword, normaliseUsername } from "@/lib/kiosk";
 
 export async function createKioskAction(formData: FormData) {
   await requireAdmin();
   const name = String(formData.get("name") ?? "").trim();
-  if (!name) redirect("/admin/kiosks?error=" + encodeURIComponent("Give the station a name."));
+  const username = normaliseUsername(String(formData.get("username") ?? ""));
+  const password = String(formData.get("password") ?? "");
+  const back = "/admin/kiosks?error=";
+  if (!name) redirect(back + encodeURIComponent("Give the station a name."));
+  if (!username) redirect(back + encodeURIComponent("Give it a username."));
+  if (password.length < 6) {
+    redirect(back + encodeURIComponent("The password needs at least six characters."));
+  }
 
   const conn = await db();
-  for (let attempt = 0; attempt < 25; attempt++) {
-    try {
-      await conn.run(
-        `INSERT INTO kiosks (name, code, capabilities, active, created_at)
-         VALUES (?, ?, 'returns,existing', 1, ?)`,
-        [name, newKioskCode(), nowIso()]
-      );
-      break;
-    } catch {
-      // a clashing code or a duplicate name — try again, then give up
-      if (attempt === 24) {
-        redirect("/admin/kiosks?error=" + encodeURIComponent(`"${name}" already exists.`));
-      }
-    }
+  try {
+    await conn.run(
+      `INSERT INTO kiosks (name, username, password_hash, capabilities, active, created_at)
+       VALUES (?, ?, ?, 'returns,existing', 1, ?)`,
+      [name, username, hashKioskPassword(password), nowIso()]
+    );
+  } catch {
+    redirect(back + encodeURIComponent(`"${name}" or "${username}" is already taken.`));
   }
+  revalidatePath("/admin/kiosks");
+  redirect("/admin/kiosks");
+}
+
+/** A new password, for when one has been seen by the wrong person. */
+export async function setKioskPasswordAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("kiosk_id"));
+  const password = String(formData.get("password") ?? "");
+  if (password.length < 6) {
+    redirect("/admin/kiosks?error=" + encodeURIComponent("The password needs at least six characters."));
+  }
+  const conn = await db();
+  await conn.run("UPDATE kiosks SET password_hash = ? WHERE id = ?", [hashKioskPassword(password), id]);
   revalidatePath("/admin/kiosks");
   redirect("/admin/kiosks");
 }
@@ -60,19 +75,3 @@ export async function setKioskActiveAction(formData: FormData) {
   redirect("/admin/kiosks");
 }
 
-/** A new code, for when one has been seen by the wrong person. */
-export async function rollKioskCodeAction(formData: FormData) {
-  await requireAdmin();
-  const id = Number(formData.get("kiosk_id"));
-  const conn = await db();
-  for (let attempt = 0; attempt < 25; attempt++) {
-    try {
-      await conn.run("UPDATE kiosks SET code = ? WHERE id = ?", [normaliseCode(newKioskCode()), id]);
-      break;
-    } catch {
-      // clash — try another
-    }
-  }
-  revalidatePath("/admin/kiosks");
-  redirect("/admin/kiosks");
-}

@@ -399,13 +399,15 @@ a staff login was wrong twice over: every batch was attributed to somebody who
 might have been at lunch, and narrowing the station meant editing that person's
 account.
 
-So a kiosk signs in at **`/kiosk`** with its own short code and holds its own
+So a kiosk signs in at **`/kiosk`** with its own username and password — the same
+way a person does, because it is typed once a year and there is no reason to
+invent a second kind of credential — and holds its own
 `capabilities` — `returns`, `existing`, `shipment` — toggled by an admin at
 `/admin/kiosks`. Every kiosk action re-reads them, so removing one takes effect
 on the station's next press rather than at its next restart.
 
-The code is typed on a shared keyboard and is **not** a password. What protects
-the business is the ceiling: a kiosk reaches no money, no staff records and no
+The password is bcrypt-hashed like any other. What protects the business beyond
+that is the ceiling: a kiosk reaches no money, no staff records and no
 scanner, cannot move a machine, and its print page will only show a batch that
 same station created. It creates stock and prints labels.
 
@@ -586,6 +588,7 @@ also run manually against production and inspected before deploying.
 | v38 | `shipments.closed_at` / `closed_by` — a truck is closed once it is fully QR-coded. Closing is *done*, not security: nothing more is added and the paperwork is settled, while the standing keeps moving because the machines keep selling. Nullable, so every existing truck is open. Reopening clears both, because closing early is an ordinary mistake |
 | v39 | `unit_return_ref.ref_type` widened to include `tracking`. The tracking number was added as a third way to link a return and its shape rules, case folding and lookup were all verified — but never its **insert**, so the CHECK still read `('order','rma')` and the first real save failed |
 | v40 | `kiosks` — a labelling station as its own principal: a name, a short sign-in code, and comma-separated `capabilities` an admin toggles. Plus `sources.kiosk_id`, nullable, so a batch records the station that made it rather than borrowing a person's name |
+| v41 | `kiosks.username` / `password_hash` — a station signs in like every other account. The six-character code it replaced was justified by "typed on a shared warehouse keyboard", which does not survive the fact that it is typed once a year. Any kiosk made before this keeps its old code as a username so none is stranded |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---

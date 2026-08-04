@@ -2877,3 +2877,32 @@ Verified in the sandbox: a returns-only station reports `existing? false` while 
 full one reports true; a code typed as `" ab3k7m "` normalises to `AB3K7M`; the
 three buttons produce UNPROCESSED/REFURBISHED, CLEANED/REFURBISHED and NEW/NEW,
 each with `returned_at` stamped; and every batch carries the station that made it.
+
+---
+
+## 3 Aug 2026 — the kiosk code was a bad idea
+
+*"Can I just create a kiosk the same way I can create an employee, a username and
+a password? You tell me. Do you think it's more optimal, this whole six digit
+code bullshit?"*
+
+No, and the reasoning behind it does not hold. I justified a six-character code
+with *"it is typed on a shared warehouse keyboard"* — which is worthless, because
+it is typed **once a year**. A password typed once a year is no harder than a
+code typed once a year, it is stronger, and it means one way to sign in to this
+system rather than two.
+
+`SCHEMA_VERSION` 41: `kiosks.username` and `password_hash`, bcrypt, through the
+same `hashPassword`/`verifyPassword` the staff login uses. Any kiosk created
+before this keeps its old code as a username so none is stranded, and the admin
+can rename it.
+
+The admin page creates a station with a name, a username and a password, and can
+set a new password later. The ceiling is unchanged and is still the real
+protection: a kiosk reaches no money, no staff records and no scanner, cannot
+move a machine, and its print page renders only a batch that same station made.
+
+Verified in the sandbox: correct credentials sign in; `"  ReturnsBench "` matches
+`returnsbench`; a wrong password and an unknown username are refused; the
+password is stored bcrypt-hashed; and switching a station off refuses it on the
+next attempt.

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { db, nowIso } from "./db";
+import { hashPassword, verifyPassword } from "./auth";
 
 /**
  * A kiosk is a station, not a person.
@@ -9,11 +10,16 @@ import { db, nowIso } from "./db";
  * attributed to somebody who might have been at lunch, and narrowing the station
  * to returns-only would have meant editing that person's account.
  *
- * So it has its own short code and its own capabilities. The code is not a
- * password and does not pretend to be one — it is typed on a shared keyboard in
- * a warehouse. What protects the business is what a kiosk *cannot reach*: no
- * money, no staff records, no scanner, no ability to move a machine. It creates
- * stock and prints labels, and that is all.
+ * So it has its own login — a username and a real password, exactly like a
+ * person's. An earlier version used a six-character code, justified by "it is
+ * typed on a shared warehouse keyboard". That reasoning does not survive the
+ * fact that it is typed **once a year**: a password is no harder to type once a
+ * year than a code is, it is stronger, and it means one way to sign in to this
+ * system instead of two.
+ *
+ * What still protects the business is what a kiosk *cannot reach*: no money, no
+ * staff records, no scanner, no ability to move a machine. It creates stock and
+ * prints labels, and that is all.
  */
 
 const KIOSK_COOKIE = "inv_kiosk";
@@ -30,7 +36,8 @@ export const CAPABILITIES: { value: Capability; label: string; hint: string }[] 
 export interface Kiosk {
   id: number;
   name: string;
-  code: string;
+  username: string;
+  password_hash: string;
   capabilities: string;
   active: number;
   created_at: string;
@@ -46,20 +53,20 @@ export function can(k: { capabilities: string | null } | null, c: Capability): b
   return k ? capabilitiesOf(k).includes(c) : false;
 }
 
-/** Codes are compared without case or spaces — it is typed, often in a hurry. */
-export function normaliseCode(raw: string): string {
-  return raw.replace(/\s+/g, "").toUpperCase();
+/** Usernames are matched without case or stray spaces, as everywhere else. */
+export function normaliseUsername(raw: string): string {
+  return raw.trim().toLowerCase();
 }
 
-export async function signInKiosk(rawCode: string): Promise<Kiosk | null> {
-  const code = normaliseCode(rawCode);
-  if (!code) return null;
+export async function signInKiosk(rawUser: string, password: string): Promise<Kiosk | null> {
+  const username = normaliseUsername(rawUser);
+  if (!username || !password) return null;
   const conn = await db();
   const k = await conn.get<Kiosk>(
-    "SELECT * FROM kiosks WHERE UPPER(code) = ? AND active = 1",
-    [code]
+    "SELECT * FROM kiosks WHERE LOWER(username) = ? AND active = 1",
+    [username]
   );
-  if (!k) return null;
+  if (!k || !verifyPassword(password, k.password_hash)) return null;
   const store = await cookies();
   store.set(KIOSK_COOKIE, String(k.id), {
     httpOnly: true,
@@ -98,10 +105,6 @@ export async function requireKiosk(c: Capability): Promise<Kiosk | null> {
   return k && can(k, c) ? k : null;
 }
 
-/** Short, unambiguous, and readable off a sticky note. No O/0 or I/1. */
-export function newKioskCode(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let out = "";
-  for (let i = 0; i < 6; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return out;
+export function hashKioskPassword(pw: string): string {
+  return hashPassword(pw);
 }

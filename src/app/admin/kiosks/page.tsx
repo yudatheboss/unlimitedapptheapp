@@ -4,7 +4,7 @@ import { fmtDateTime } from "@/lib/format";
 import { CAPABILITIES, capabilitiesOf, type Kiosk } from "@/lib/kiosk";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import {
-  createKioskAction, setKioskCapabilitiesAction, setKioskActiveAction, rollKioskCodeAction,
+  createKioskAction, setKioskCapabilitiesAction, setKioskActiveAction, setKioskPasswordAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ export default async function KiosksPage({
       <div>
         <h1 className="text-xl font-bold">Stations</h1>
         <p className="mt-1 text-sm text-slate-500">
-          A labelling PC signs in with its own code at{" "}
+          A labelling PC signs in with its own username and password at{" "}
           <span className="font-mono font-semibold">/kiosk</span> and does only what you tick here.
           It cannot reach money, staff or the scanner.
         </p>
@@ -59,7 +59,15 @@ export default async function KiosksPage({
             <span className="text-xs font-medium text-slate-500">Name it</span>
             <input name="name" required placeholder='e.g. "Returns bench"' className={inputCls} />
           </label>
-          <button className={btnCls}>Create &amp; get a code</button>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">Username</span>
+            <input name="username" required placeholder="returnsbench" autoCapitalize="none" className={inputCls} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">Password</span>
+            <input name="password" type="password" required minLength={6} className={inputCls} />
+          </label>
+          <button className={btnCls}>Create station</button>
         </form>
       </Card>
 
@@ -69,8 +77,10 @@ export default async function KiosksPage({
           <Card key={k.id} title={k.name}>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Code</div>
-                <div className="font-mono text-3xl font-bold tracking-[0.25em]">{k.code}</div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Signs in as
+                </div>
+                <div className="font-mono text-2xl font-bold">{k.username}</div>
                 <div className="mt-1 text-[11px] text-slate-400">
                   {k.active ? "Switched on" : "Switched off"} ·{" "}
                   {k.last_seen_at ? `last used ${fmtDateTime(k.last_seen_at)}` : "never used"} ·{" "}
@@ -78,10 +88,14 @@ export default async function KiosksPage({
                 </div>
               </div>
               <div className="flex gap-2">
-                <form action={rollKioskCodeAction}>
+                <form action={setKioskPasswordAction} className="flex items-end gap-1">
                   <input type="hidden" name="kiosk_id" value={k.id} />
+                  <input
+                    name="password" type="password" minLength={6} placeholder="new password"
+                    className="w-36 rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                  />
                   <button className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">
-                    New code
+                    Set
                   </button>
                 </form>
                 <form action={setKioskActiveAction}>
