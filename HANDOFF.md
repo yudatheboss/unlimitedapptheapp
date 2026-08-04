@@ -309,6 +309,110 @@ The test for any new control: **how many touches does the common case cost, and
 how many does the rare one?** If the rare case makes the common one slower, it
 is in the wrong place.
 
+## 0d. Removing a machine: what the worker sees vs what actually happens
+
+**Read this before touching `scan.ts`.** Almost all of the logic here is
+invisible to the person holding the phone, deliberately, and it is not
+recoverable by reading the screen.
+
+### What the worker sees
+
+Three things, in order: **slide → scan → tap**. After the scan a short list
+appears — usually two buttons, sometimes three. They tap one. Done, back to
+ordinary scanning.
+
+That is the entire surface. The worker is never told which pile the machine went
+to, never chooses one, and never learns that the same button does different
+things on different machines.
+
+### What actually happens behind each tap
+
+The destination is `units.disposition`, and it is computed, never chosen:
+
+```
+disposition = station is 'tester'
+                ? reason.disposition ?? model.scrap_route ?? 'trash'
+                : 'trash'
+```
+
+So **the same button lands in three different places depending on the machine**:
+
+| Worker taps | on a Magnifica | on a Specialista | on an Aeroccino |
+|---|---|---|---|
+| Broken beyond repair | `salvage` — buyer's pallet | `warranty` — claim pile | `trash` — the bin |
+| Extremely dirty | `salvage` | `warranty` | `trash` |
+| I'm taking parts off it | `parts` — stripping shelf | `parts` | *button not shown* |
+
+Nobody on the floor knows this and nobody needs to. The technician judges the
+machine; the catalog knows what the machine is worth.
+
+### Which buttons appear, and why
+
+The list is built **server-side, per scan**, in the `CHOOSE_REASON` branch of
+`scan.ts` — never fixed on the phone, because it depends on the machine:
+
+1. Start with `trash_reasons WHERE active = 1`.
+2. Filter by `reasonVisibleTo(reason, employee)` — **most specific rule first**:
+   a reason naming `employee_ids` shows only to those people; otherwise one with
+   a `station` shows only to that station; otherwise it belongs to everyone.
+3. De-duplicate by label. Two rows read "Broken beyond repair" (ids 1 and 6),
+   aimed at different people; showing the same words twice at a bench is a coin
+   toss, not a choice.
+4. **Append the strip option** (id 4) only when the model has a `scrap_route`
+   **and** the station is `tester`.
+
+Step 4 is the whole Domingo feature. It is one extra button in the same list —
+not a second question, not a second screen — which is why capturing the scrap
+destination costs zero extra taps. See §0c rule 4.
+
+### Nuances that will bite whoever touches this next
+
+- **Reason id 4 is `active = 0` on purpose.** It must never appear in a general
+  list. The scan fetches it *by id* and appends it. Anything that lists reasons
+  by `active = 1` will correctly not see it. Do not "fix" this.
+- **The commit re-checks it.** `trashReasonId === 4` is rejected unless the model
+  is saveable and the station is tester. The phone is not the only way in.
+- **The `CHOOSE_REASON` scan writes nothing** — no unit change, no `scans` row.
+  It is a question, not a rejected scan, and must not litter the log with one.
+  Every guardrail (station, protected model, how far along) has already run
+  before the worker is asked anything, so a question on screen means the removal
+  is already known to be allowed.
+- **Remove mode stays armed through the question.** It disarms on a completed
+  removal or a cancel, never halfway. `asked` in `ScannerClient` is what holds
+  it open.
+- **The kiosk uses a different rule.** `kioskTrashReasons()` returns *every*
+  active reason de-duplicated, ignoring `reasonVisibleTo`, because a station is
+  not a person and filtering by visibility left it with one option (LESSONS
+  #24). Two reason-selection rules exist in this codebase and they are not
+  interchangeable.
+- **Cleaners and returns workers always produce plain `trash`**, whatever the
+  model — but they can never reach a saveable machine anyway, because the
+  protected-model guard refuses them first. The `: 'trash'` branch is a
+  belt-and-braces default, not a live path.
+- **Re-classification adds a row, it does not edit one.** A machine moved from
+  the pallet to the parts shelf gets a second `TRASH → TRASH` scan. **Anything
+  counting removals must take the latest one only** — `lossPerSource` and
+  `trashedUnits` use a LATERAL for exactly this. A plain join counts a
+  re-classified machine once per pile it has ever been in.
+- **Re-classification is bounded by station, not by authorship.** Any tester may
+  revise any tester-level decision; a cleaner may revise nothing a cleaner could
+  not have made. This is different from the self-correction rule below, which is
+  about *your own* scan.
+
+### A live inconsistency, unresolved
+
+**Reason id 6 carries `disposition = 'trash'`** and is pinned to employee 13
+(jancinto). Under the rule above, a reason's disposition beats the model — so if
+jancinto ever scrapped a Magnifica with it, the machine would go in the **bin
+instead of the buyer's pallet**, losing its value silently.
+
+It has never happened: jancinto has only ever scrapped bin-bound stock, and
+Domingo is the only person who has ever scrapped a saveable machine. But the
+mine is laid. **Only the strip reason should carry a disposition**; id 6's looks
+like a leftover from before the model decided routing. Clearing it to `NULL`
+would make his scraps follow the model like everybody else's. Raised with the
+owner, not yet actioned.
+
 ## 1. The idea in one paragraph
 
 Every appliance gets a QR sticker carrying its own serial. From then on the

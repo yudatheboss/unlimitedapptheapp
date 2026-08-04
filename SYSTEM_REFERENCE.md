@@ -858,6 +858,7 @@ line**. Where it actually went is `units.disposition`, one of four piles:
 
 | Disposition | Shown as | Meaning |
 |---|---|---|
+| `parts` | **For parts** | the technician is stripping it — off the buyer's pallet, because a machine missing a lid cannot be sold whole. A staging state: the carcass is rubbish once he has finished |
 | `salvage` | **Sell broken** | broken, set aside to be sold whole to a client |
 | `warranty` | **Warranty** | set aside to attempt a warranty claim |
 | `trash` (or NULL) | **Thrown out** | genuinely thrown out — the only real write-off |
@@ -964,6 +965,34 @@ scan is rejected, the result carries `canScrap` so the scanner offers a one-tap
 The scan confirmation names the destination — "set aside to sell for parts",
 "set aside for a warranty claim", or "thrown out" — so the worker can see the
 machine was saved rather than binned.
+
+### 6b-i. The full removal truth table
+
+Generated from the live rules, 4 Aug 2026. "not shown" means the button is
+absent from that worker's list on that machine; "refused" means the scan never
+gets as far as asking.
+
+| Station | Model route | Button tapped | Lands on |
+|---|---|---|---|
+| tester | salvage | Broken beyond repair | `salvage` |
+| tester | salvage | Extremely dirty | `salvage` |
+| tester | salvage | I'm taking parts off it | `parts` |
+| tester | warranty | Broken beyond repair | `warranty` |
+| tester | warranty | Extremely dirty | `warranty` |
+| tester | warranty | I'm taking parts off it | `parts` |
+| tester | *(none)* | Broken beyond repair | `trash` |
+| tester | *(none)* | Extremely dirty | `trash` |
+| tester | *(none)* | I'm taking parts off it | **not shown** |
+| cleaner / returns | salvage or warranty | *(anything)* | **refused** — TRASH_NOT_ALLOWED |
+| cleaner / returns | *(none)* | Broken beyond repair | `trash` |
+| cleaner / returns | *(none)* | Extremely dirty | `trash` |
+| cleaner / returns | *(none)* | I'm taking parts off it | **not shown** |
+| fulfiller | *(any)* | *(anything)* | **refused** — packers never pull |
+
+**12 models route to `salvage`** (the Magnifica/ECAM family), **6 to
+`warranty`** (Specialista and Maestro, the EC9xxx family), and the remaining
+**247 have no route** and go to the bin. So the third button exists on 18 models
+out of 264 — and only for a tester.
 
 ### 6c. Returns track
 
