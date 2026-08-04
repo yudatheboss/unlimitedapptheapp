@@ -43,7 +43,7 @@ export async function setKioskPasswordAction(formData: FormData) {
   const conn = await db();
   await conn.run("UPDATE kiosks SET password_hash = ? WHERE id = ?", [hashKioskPassword(password), id]);
   revalidatePath("/admin/kiosks");
-  redirect("/admin/kiosks");
+  redirect(`/admin/kiosks?saved=${id}&pw=1`);
 }
 
 /**
@@ -60,7 +60,10 @@ export async function setKioskCapabilitiesAction(formData: FormData) {
   const conn = await db();
   await conn.run("UPDATE kiosks SET capabilities = ? WHERE id = ?", [caps.join(","), id]);
   revalidatePath("/admin/kiosks");
-  redirect("/admin/kiosks");
+  /* Say so. Saving redirected to the same page with the boxes already ticked the
+     way the operator had just ticked them, so a successful save and a dead
+     button looked identical — and the owner reasonably assumed the latter. */
+  redirect(`/admin/kiosks?saved=${id}`);
 }
 
 /** Switching a station off signs it out everywhere on its next press. Its

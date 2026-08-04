@@ -26,10 +26,10 @@ export const dynamic = "force-dynamic";
 export default async function KiosksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; pw?: string }>;
 }) {
   await requireAdmin();
-  const { error } = await searchParams;
+  const { error, saved, pw } = await searchParams;
   const conn = await db();
   const kiosks = await conn.all<Kiosk & { batches: number; units: number }>(
     `SELECT k.*,
@@ -85,8 +85,14 @@ export default async function KiosksPage({
 
       {kiosks.map((k) => {
         const caps = capabilitiesOf(k);
+        const justSaved = saved === String(k.id);
         return (
           <Card key={k.id} title={k.name}>
+            {justSaved && (
+              <div className="mb-3 rounded-lg border-2 border-emerald-500 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900">
+                ✓ {pw ? "New password set." : `Saved — this station can do: ${caps.length ? caps.map((c) => CAPABILITIES.find((x) => x.value === c)?.label).join(", ") : "nothing yet"}.`}
+              </div>
+            )}
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -148,8 +154,8 @@ export default async function KiosksPage({
                   </label>
                 ))}
               </div>
-              <button className="mt-3 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white">
-                Save
+              <button className="mt-3 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
+                Save what this station may do
               </button>
             </form>
           </Card>

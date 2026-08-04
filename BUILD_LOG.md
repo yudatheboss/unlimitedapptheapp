@@ -2920,3 +2920,25 @@ a URL you had to be told about — which is not somewhere anybody finds anything
 **Team** now has two tabs, **People** and **Stations**, on both pages, and the
 Team item in the navigation stays lit on either. Adding a station is the same
 gesture as adding an employee: a name, a username, a password.
+
+---
+
+## 3 Aug 2026 — the save worked; it just never said so
+
+*"It seems the save button doesn't work when I tick truck stock. Unless it does
+work, I don't even know, to be honest."*
+
+It worked. `capabilities` on his station reads `returns,existing,shipment` in
+production — the tick was saved the first time.
+
+The problem was that saving redirected to the same page with the boxes already
+ticked exactly as he had just ticked them, so **a successful save and a dead
+button looked identical**. Assuming the button was broken was the reasonable
+reading.
+
+It now says what it did: *"Saved — this station can do: Returns, Existing stock,
+Truck stock."* Setting a password confirms too, and the button reads *"Save what
+this station may do"* rather than a bare "Save".
+
+A form whose success looks the same as its failure is a broken form, whatever the
+database says.
