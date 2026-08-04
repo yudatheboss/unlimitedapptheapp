@@ -26,7 +26,14 @@ const NAV: {
       p.startsWith("/admin/shipments"),
   },
   { href: "/admin/clients", label: "Clients", Icon: IconUsers, match: (p: string) => p.startsWith("/admin/clients") },
-  { href: "/admin/employees", label: "Team", Icon: IconBadge, match: (p: string) => p.startsWith("/admin/employees") },
+    {
+    href: "/admin/employees",
+    label: "Team",
+    Icon: IconBadge,
+    // Stations are accounts too, so they live under Team rather than on a URL
+    // somebody has to be told about.
+    match: (p: string) => p.startsWith("/admin/employees") || p.startsWith("/admin/kiosks"),
+  },
   { href: "/admin/finance", label: "Finance", Icon: IconCash, match: (p: string) => p.startsWith("/admin/finance") },
 ];
 

@@ -2906,3 +2906,17 @@ Verified in the sandbox: correct credentials sign in; `"  ReturnsBench "` matche
 `returnsbench`; a wrong password and an unknown username are refused; the
 password is stored bcrypt-hashed; and switching a station off refuses it on the
 next attempt.
+
+---
+
+## 3 Aug 2026 — stations belong with people
+
+*"Why do I have to go to admin slash kiosks? Why can't I just access it the same
+way I would add an employee?"*
+
+No reason. A station is an account, exactly as a person is, and it was sitting on
+a URL you had to be told about — which is not somewhere anybody finds anything.
+
+**Team** now has two tabs, **People** and **Stations**, on both pages, and the
+Team item in the navigation stays lit on either. Adding a station is the same
+gesture as adding an employee: a name, a username, a password.
