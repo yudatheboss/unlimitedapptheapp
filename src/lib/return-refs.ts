@@ -344,3 +344,59 @@ export async function refUsage(norm: string, lines: number): Promise<RefUsage> {
   const allowed = Math.max(1, lines);
   return { used: rows.length, allowed, spent: rows.length >= allowed, serials: rows.map((r) => r.serial) };
 }
+
+export interface ScrappedReturn {
+  serial: string;
+  model: string;
+  itemName: string | null;
+  /** Where it went: trash, salvage (sell for parts) or warranty. */
+  disposition: string | null;
+  scrappedAt: string | null;
+  /** What the *customer* said, if the machine carries a reference. */
+  customerReason: string | null;
+  refunded: number;
+}
+
+/**
+ * Returns that were scrapped, and the two separate facts about each.
+ *
+ * **What the customer said and what we found are different things.** A box can
+ * arrive marked "defective" and work perfectly; another can arrive marked
+ * "didn't want it" and be dead. The customer's reason comes from Amazon and is
+ * theirs; the scrapping is the processor's verdict at the bench. Showing one as
+ * though it explained the other would quietly turn a claim into a finding.
+ *
+ * So both are listed, side by side, and neither is inferred from the other. A
+ * machine with no reference simply has no customer reason — that is honest, not
+ * a gap to fill.
+ */
+export async function scrappedReturns(limit = 100): Promise<ScrappedReturn[]> {
+  const conn = await db();
+  try {
+    return await conn.all<ScrappedReturn>(
+      `SELECT u.serial, u.model_number AS model, c.item_name AS "itemName",
+              u.disposition, u.returned_at AS "scrappedAt",
+              (SELECT MIN(NULLIF(TRIM(g."Return_Reason"), ''))
+                 FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" g
+                WHERE UPPER(TRIM(CASE r.ref_type
+                        WHEN 'order' THEN g."Order_ID"
+                        WHEN 'rma' THEN g."Amazon_RMA_ID"
+                        ELSE g."Tracking_ID" END)) = r.ref_norm) AS "customerReason",
+              COALESCE((SELECT SUM(CASE WHEN g."Refunded_Amount" ~ '^[0-9]'
+                                   THEN g."Refunded_Amount"::numeric ELSE 0 END)
+                 FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" g
+                WHERE UPPER(TRIM(CASE r.ref_type
+                        WHEN 'order' THEN g."Order_ID"
+                        WHEN 'rma' THEN g."Amazon_RMA_ID"
+                        ELSE g."Tracking_ID" END)) = r.ref_norm), 0) AS refunded
+         FROM units u
+         LEFT JOIN catalog c ON c.model_number = u.model_number
+         LEFT JOIN unit_return_ref r ON r.serial = u.serial AND r.superseded_at IS NULL
+        WHERE u.returned_at IS NOT NULL AND u.state = 'TRASH'
+        ORDER BY u.returned_at DESC
+        LIMIT ${Number(limit)}`
+    );
+  } catch {
+    return [];
+  }
+}

@@ -71,7 +71,7 @@ async function nameOf(model: string): Promise<string | null> {
  * box is in front of them; refusing to print because Amazon has not caught up
  * would stop the line over a fact nobody needs yet.
  */
-export type ReturnGrade = "unprocessed" | "used" | "new";
+export type ReturnGrade = "unprocessed" | "used" | "new" | "trash";
 
 /* The three states a box can be in when it is opened at the bench.
    **Used** is the one that saves the most work: a machine that came back
@@ -81,6 +81,11 @@ const GRADE: Record<ReturnGrade, { state: UnitState; condition: UnitCondition; l
   unprocessed: { state: "UNPROCESSED", condition: "REFURBISHED", label: "Unprocessed" },
   used: { state: "CLEANED", condition: "REFURBISHED", label: "Used — ready to sell" },
   new: { state: "NEW", condition: "NEW", label: "New in box" },
+  /* Came back dead and was confirmed dead. It is still labelled and still
+     counted as a return — the refund went out either way, and a machine that
+     cannot be resold is exactly what the returns figures need to show. It just
+     never enters the work queue. */
+  trash: { state: "TRASH", condition: "REFURBISHED", label: "Scrapped" },
 };
 
 export async function kioskReturnAction(
@@ -93,6 +98,7 @@ export async function kioskReturnAction(
   if (!model) return { ok: false, message: "Pick a model first." };
   const label = await nameOf(model);
   if (!label) return { ok: false, message: `${model} is not in the catalog.` };
+  const conn = await db();
 
   /* The label is checked before a machine exists. Creating the unit first and
      refusing afterwards would leave stock in the system for a box that was
@@ -119,6 +125,22 @@ export async function kioskReturnAction(
   const since = nowIso();
   const sourceId = await batchFor("returns", `Returns — ${label}`, kiosk.id);
   const [serial] = await createUnits(sourceId, model, 1, g.state, g.condition);
+
+  /* Where a scrapped machine goes is decided by the model, not the person
+     holding it — the same rule the scanner uses. A Magnifica is sold for parts,
+     a Specialista or Maestro goes to a warranty claim, everything else is
+     thrown out. Setting it here means a return scrapped at the bench lands in
+     the same pile as one scrapped at the tester's station. */
+  if (g.state === "TRASH") {
+    const route = await conn.get<{ scrap_route: string | null }>(
+      "SELECT scrap_route FROM catalog WHERE model_number = ?",
+      [model]
+    );
+    await conn.run("UPDATE units SET disposition = ? WHERE serial = ?", [
+      route?.scrap_route ?? "trash",
+      serial,
+    ]);
+  }
 
   let detail = "No reference — priced from this model's recent sales.";
   const typed = reference.trim();

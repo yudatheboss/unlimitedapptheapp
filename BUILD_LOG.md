@@ -3179,3 +3179,39 @@ machines, 12 unprocessed, 0 sold.
 The tag lives on the batch (`sources.shipment_id`), not on the unit — so a
 machine belongs to a truck because the batch it came in on does, which is one
 row to be right rather than one per machine.
+
+---
+
+## 4 Aug 2026 — a return can be scrapped, and the two facts stay apart
+
+*"If they come back defective and I test them and they look defective, I should
+be able to mark them as trash."* And then, importantly: *"the return reason is
+irrelevant to whether it's in trash or not. The processor has to mark it as
+trash. Those are separate things."*
+
+**A fourth button on returns: Trash.** The label still prints and the machine is
+still counted as a return — the refund went out either way, and a machine that
+cannot be resold is exactly what the returns figures need to show. It simply
+never enters the work queue.
+
+**Where it goes is decided by the model, not the person holding it** — the same
+rule the scanner uses, so a return scrapped at the bench lands in the same pile
+as one scrapped at the tester's station:
+
+```
+Aeroccino 3      -> TRASH  disposition=trash      (thrown out)
+Magnifica Evo    -> TRASH  disposition=salvage    (sold for parts)
+Specialista Opera-> TRASH  disposition=warranty   (warranty claim)
+```
+
+### And the returns page keeps them separate
+
+The customer's reason comes from Amazon and is **theirs**. The scrapping is the
+processor's verdict **at the bench**. A box can arrive marked "defective" and
+work perfectly, or marked "didn't want it" and be dead.
+
+So the new *Scrapped on arrival* card has two columns — **what the customer
+said** and **what we did with it** — and neither is inferred from the other.
+Showing one as though it explained the other would quietly turn a claim into a
+finding. A machine with no return ID simply has no customer reason, which is
+honest rather than a gap to fill.

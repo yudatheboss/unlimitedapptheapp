@@ -240,12 +240,17 @@ export function KioskStation({
               </div>
               {/* The only thing left for a person to decide is the condition,
                   because it is the one thing the label cannot say. */}
-              <div className="grid grid-cols-3 gap-3">
+              {/* Four now. A machine that came back dead is still labelled and
+                  still counted as a return — the refund went out either way —
+                  it simply never enters the work queue. Where it then goes is
+                  decided by its model, the same as at the tester's station. */}
+              <div className="grid grid-cols-4 gap-2">
                 {(
                   [
                     ["unprocessed", "Unprocessed", "bg-slate-900", ""],
                     ["used", "Used", "bg-sky-600", "ready to sell"],
                     ["new", "New in box", "bg-emerald-600", ""],
+                    ["trash", "Trash", "bg-red-600", "dead on arrival"],
                   ] as [ReturnGrade, string, string, string][]
                 ).map(([g, label, colour, hint]) => (
                   <button
@@ -253,7 +258,7 @@ export function KioskStation({
                     type="button"
                     disabled={busy}
                     onClick={() => go(g)}
-                    className={`rounded-2xl ${colour} px-3 py-6 text-lg font-bold text-white disabled:opacity-60`}
+                    className={`rounded-2xl ${colour} px-2 py-6 text-base font-bold text-white disabled:opacity-60`}
                   >
                     {label}
                     {hint && <span className="mt-0.5 block text-xs font-normal opacity-80">{hint}</span>}

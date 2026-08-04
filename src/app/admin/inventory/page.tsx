@@ -10,7 +10,8 @@ import {
   returnsSummary,
   unitsByDisposition,
 } from "@/lib/metrics";
-import { returnsMoney } from "@/lib/return-refs";
+import { returnsMoney, scrappedReturns } from "@/lib/return-refs";
+import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { DISPOSITION_LABELS, type Disposition } from "@/lib/types";
 import { Card, StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
@@ -140,6 +141,7 @@ export default async function InventoryPage({
   // Load only what the active lens needs.
   const rsum = isReturns ? await returnsSummary() : null;
   const rmoney = isReturns ? await returnsMoney() : null;
+  const scrapped = isReturns ? await scrappedReturns() : [];
   const ledger = isReturns ? await returnedUnits(300) : [];
   const disp = lens === "pulled" ? await dispositionCounts(track, shipmentId) : null;
   const PILE_LIST_CAP = 300;
@@ -540,6 +542,79 @@ export default async function InventoryPage({
               </p>
             )}
           </section>
+
+          {/* Scrapped returns, with the two facts kept apart.
+              What the customer said is theirs and comes from Amazon; the
+              scrapping is the processor's verdict at the bench. A box can arrive
+              marked "defective" and work perfectly, or marked "didn't want it"
+              and be dead — so neither column explains the other, and showing one
+              as though it did would turn a claim into a finding. */}
+          {scrapped.length > 0 && (
+            <Card title={`Scrapped on arrival · ${scrapped.length}`}>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      <th className={thCls}>Machine</th>
+                      <th className={thCls}>What the customer said</th>
+                      <th className={thCls}>What we did with it</th>
+                      {showMoney && <th className={`${thCls} text-right`}>Refunded</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scrapped.map((r) => (
+                      <tr key={r.serial} className="border-b border-slate-100">
+                        <td className={tdCls}>
+                          <div className="font-medium">{r.itemName ?? r.model}</div>
+                          <div className="font-mono text-[11px] text-slate-400">{r.serial}</div>
+                        </td>
+                        <td className={`${tdCls} text-xs`}>
+                          {r.customerReason ? (
+                            <>
+                              <span className="font-medium">{reasonInfo(r.customerReason).label}</span>
+                              <span className="block text-[11px] text-slate-400">
+                                {FAULT_LABEL[reasonInfo(r.customerReason).fault]}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-slate-400">no return ID — nothing on file</span>
+                          )}
+                        </td>
+                        <td className={tdCls}>
+                          <span
+                            className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                              r.disposition === "salvage"
+                                ? "bg-amber-100 text-amber-900"
+                                : r.disposition === "warranty"
+                                  ? "bg-sky-100 text-sky-900"
+                                  : "bg-slate-200 text-slate-700"
+                            }`}
+                          >
+                            {r.disposition === "salvage"
+                              ? "Sell for parts"
+                              : r.disposition === "warranty"
+                                ? "Warranty claim"
+                                : "Thrown out"}
+                          </span>
+                        </td>
+                        {showMoney && (
+                          <td className={`${tdCls} text-right tabular-nums text-red-600`}>
+                            {Number(r.refunded) > 0 ? money(Number(r.refunded)) : "—"}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-xs text-slate-400">
+                The customer&rsquo;s reason and the scrapping are separate facts. A machine can
+                arrive marked defective and work, or arrive marked unwanted and be dead — the
+                middle column is what they claimed, the right one is what the bench found. Where
+                a machine goes is decided by its model, not by whoever scrapped it.
+              </p>
+            </Card>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-3">
             <Card title="Coming back today, by hour" className="lg:col-span-2">
