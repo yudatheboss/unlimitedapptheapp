@@ -152,45 +152,73 @@ export async function kioskReturnAction(
   };
 }
 
-/** Existing stock: a model, a count, labels. */
+export interface StockLine {
+  model: string;
+  qty: number;
+}
+
+/**
+ * Existing stock: several models, one batch, one sheet.
+ *
+ * A pallet is mixed. Forcing one model per batch meant one print run per model
+ * and a stack of sheets for a single pallet — so lines are collected first and
+ * the whole batch prints once.
+ */
+async function addLines(
+  kind: string,
+  lines: StockLine[],
+  condition: UnitCondition,
+  kiosk: { id: number },
+  batchLabel: (first: string, total: number, models: number) => string
+): Promise<KioskResult> {
+  const clean = lines
+    .map((l) => ({ model: l.model, qty: Math.floor(l.qty) }))
+    .filter((l) => l.model && Number.isFinite(l.qty) && l.qty > 0);
+  if (clean.length === 0) return { ok: false, message: "Add at least one model." };
+  const total = clean.reduce((n, l) => n + l.qty, 0);
+  if (total > 500) return { ok: false, message: "500 at a time — the sheet has to render." };
+
+  const names: string[] = [];
+  for (const l of clean) {
+    const n = await nameOf(l.model);
+    if (!n) return { ok: false, message: `${l.model} is not in the catalog.` };
+    names.push(n);
+  }
+
+  const since = nowIso();
+  const sourceId = await batchFor(kind, batchLabel(names[0], total, clean.length), kiosk.id);
+  for (const l of clean) {
+    await createUnits(sourceId, l.model, l.qty, condition === "NEW" ? "NEW" : "UNPROCESSED", condition);
+  }
+  return {
+    ok: true,
+    message:
+      clean.length === 1
+        ? `${total} × ${names[0]}`
+        : `${total} machines across ${clean.length} models`,
+    printUrl: `/kiosk/print/${sourceId}?since=${encodeURIComponent(since)}`,
+  };
+}
+
 export async function kioskStockAction(
-  model: string,
-  qty: number,
+  lines: StockLine[],
   condition: UnitCondition
 ): Promise<KioskResult> {
   const kiosk = await requireKiosk("existing");
   if (!kiosk) return denied("existing");
-  if (!model) return { ok: false, message: "Pick a model first." };
-  const n = Math.floor(qty);
-  if (!Number.isFinite(n) || n < 1) return { ok: false, message: "How many?" };
-  if (n > 500) return { ok: false, message: "500 at a time — the sheet has to render." };
-  const label = await nameOf(model);
-  if (!label) return { ok: false, message: `${model} is not in the catalog.` };
-
-  const since = nowIso();
-  const sourceId = await batchFor("existing", `${label} x${n}`, kiosk.id);
-  await createUnits(sourceId, model, n, condition === "NEW" ? "NEW" : "UNPROCESSED", condition);
-
-  return {
-    ok: true,
-    message: `${n} × ${label}`,
-    printUrl: `/kiosk/print/${sourceId}?since=${encodeURIComponent(since)}`,
-  };
+  return addLines("existing", lines, condition, kiosk, (first, total, models) =>
+    models === 1 ? `${first} x${total}` : `${first} +${models - 1} more, ${total} machines`
+  );
 }
 
 /** Truck stock: the same, tagged to a shipment. */
 export async function kioskShipmentAction(
   shipmentId: number,
-  model: string,
-  qty: number,
+  lines: StockLine[],
   condition: UnitCondition
 ): Promise<KioskResult> {
   const kiosk = await requireKiosk("shipment");
   if (!kiosk) return denied("shipment");
-  const label = await nameOf(model);
-  if (!label) return { ok: false, message: `${model} is not in the catalog.` };
-  const n = Math.floor(qty);
-  if (!Number.isFinite(n) || n < 1) return { ok: false, message: "How many?" };
 
   const conn = await db();
   const truck = await conn.get<{ name: string; closed_at: string | null }>(
@@ -200,16 +228,19 @@ export async function kioskShipmentAction(
   if (!truck) return { ok: false, message: "Pick a truck." };
   if (truck.closed_at) return { ok: false, message: `${truck.name} is closed.` };
 
-  const since = nowIso();
-  const sourceId = await batchFor("shipment", `${truck.name} — ${label} x${n}`, kiosk.id);
-  await conn.run("UPDATE sources SET shipment_id = ? WHERE id = ?", [shipmentId, sourceId]);
-  await createUnits(sourceId, model, n, condition === "NEW" ? "NEW" : "UNPROCESSED", condition);
-
-  return {
-    ok: true,
-    message: `${n} × ${label} → ${truck.name}`,
-    printUrl: `/kiosk/print/${sourceId}?since=${encodeURIComponent(since)}`,
-  };
+  const res = await addLines("shipment", lines, condition, kiosk, (first, total, models) =>
+    models === 1
+      ? `${truck.name} — ${first} x${total}`
+      : `${truck.name} — ${models} models, ${total} machines`
+  );
+  if (res.ok && res.printUrl) {
+    /* Tag the batch to the truck. A mixed pallet is one batch on one sheet, and
+       every machine on it belongs to the same load. */
+    const id = Number(res.printUrl.split("/")[3].split("?")[0]);
+    await conn.run("UPDATE sources SET shipment_id = ? WHERE id = ?", [shipmentId, id]);
+    res.message = `${res.message} → ${truck.name}`;
+  }
+  return res;
 }
 
 export interface ScannedReturn {

@@ -58,6 +58,10 @@ export function KioskStation({
      by the scan itself. */
   const [scanned, setScanned] = useState<ScannedReturn | null>(null);
   const [scanning, setScanning] = useState(false);
+  /* A pallet is mixed, so lines are collected before anything prints. Forcing
+     one model per batch meant one print run per model and a stack of sheets for
+     a single pallet. */
+  const [lines, setLines] = useState<{ model: string; name: string; qty: number }[]>([]);
 
   const scanRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -93,7 +97,7 @@ export function KioskStation({
 
   async function go(grade?: ReturnGrade) {
     if (busy) return;
-    if (mode === "returns" ? !scanned?.model : !model) return;
+    if (mode === "returns" ? !scanned?.model : lines.length === 0) return;
     setBusy(true);
     setResult(null);
     try {
@@ -101,13 +105,14 @@ export function KioskStation({
         mode === "returns"
           ? await kioskReturnAction(scanned?.model ?? "", grade ?? "unprocessed", reference)
           : mode === "shipment"
-            ? await kioskShipmentAction(Number(truckId), model!.model_number, Number(qty || 0), condition)
-            : await kioskStockAction(model!.model_number, Number(qty || 0), condition);
+            ? await kioskShipmentAction(Number(truckId), lines, condition)
+            : await kioskStockAction(lines, condition);
       setResult(res);
       if (res.ok && res.printUrl) {
         /* Cleared so the next box can be scanned straight away — the scan is the
            whole gesture and nothing should be left over from the last one. */
         setScanned(null);
+        setLines([]);
         /* Straight to the stickers. A new tab so the kiosk keeps its state and
            the next machine can be scanned while the sheet prints. */
         window.open(res.printUrl, "_blank", "noopener");
@@ -119,6 +124,23 @@ export function KioskStation({
       setBusy(false);
     }
   }
+
+  /** Put the chosen model on the list and clear the picker for the next one. */
+  const addLine = () => {
+    const n = Math.floor(Number(qty));
+    if (!model || !Number.isFinite(n) || n < 1) return;
+    setLines((x) => {
+      const existing = x.find((y) => y.model === model.model_number);
+      if (existing) {
+        return x.map((y) => (y.model === model.model_number ? { ...y, qty: y.qty + n } : y));
+      }
+      return [...x, { model: model.model_number, name: model.item_name ?? model.model_number, qty: n }];
+    });
+    setQty("");
+    setModel(null);
+    setQuery("");
+    setTimeout(() => searchRef.current?.focus(), 30);
+  };
 
   const pick = (m: CatalogModel) => {
     setModel(m);
@@ -301,9 +323,21 @@ export function KioskStation({
             )}
           </div>
 
-      {model && mode === "shipment" && trucks.length > 0 && (
-        <div>
-          <div className="mb-1 text-sm font-semibold text-slate-600">Which truck?</div>
+      {/* Which truck, always on screen and before anything is chosen. It was
+          hidden until a model had been picked, so the operator could load a
+          whole pallet without ever being told where it was going. */}
+      {mode === "shipment" && trucks.length === 0 && (
+        <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+          No open trucks. Start one from Inventory → Shipments first.
+        </div>
+      )}
+      {mode === "shipment" && trucks.length > 0 && (
+        <div className="rounded-xl border-2 border-violet-300 bg-violet-50 p-3">
+          <div className="mb-1 text-sm font-semibold text-violet-900">
+            Labelling for <span className="font-bold">
+              {trucks.find((t) => String(t.id) === truckId)?.name ?? "— pick a truck"}
+            </span>
+          </div>
           <div className="flex flex-wrap gap-2">
             {trucks.map((t) => (
               <button
@@ -312,8 +346,8 @@ export function KioskStation({
                 onClick={() => setTruckId(String(t.id))}
                 className={`rounded-lg border-2 px-3 py-2 text-sm font-semibold ${
                   truckId === String(t.id)
-                    ? "border-sky-600 bg-sky-600 text-white"
-                    : "border-slate-200 text-slate-600"
+                    ? "border-violet-600 bg-violet-600 text-white"
+                    : "border-violet-200 bg-white text-violet-800"
                 }`}
               >
                 {t.name}
@@ -323,10 +357,12 @@ export function KioskStation({
         </div>
       )}
 
+      {/* Add a model to the batch, then another. Nothing prints until the
+          pallet is on the list — a mixed pallet is one batch and one sheet. */}
       {model && (mode === "existing" || mode === "shipment") && (
-        <>
-          <div>
-            <div className="mb-1 text-sm font-semibold text-slate-600">How many?</div>
+        <div className="flex items-end gap-3">
+          <label className="flex-1">
+            <span className="mb-1 block text-sm font-semibold text-slate-600">How many?</span>
             <input
               ref={qtyRef}
               type="number"
@@ -336,20 +372,50 @@ export function KioskStation({
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  go();
+                  addLine();
                 }
               }}
               placeholder="0"
               className="w-full rounded-xl border-2 border-slate-300 px-4 py-3 text-2xl font-bold focus:border-sky-500 focus:outline-none"
             />
+          </label>
+          <button
+            type="button"
+            onClick={addLine}
+            disabled={!qty || Number(qty) < 1}
+            className="rounded-xl bg-slate-900 px-5 py-4 text-base font-bold text-white disabled:opacity-40"
+          >
+            Add to batch
+          </button>
+        </div>
+      )}
+
+      {(mode === "existing" || mode === "shipment") && lines.length > 0 && (
+        <>
+          <div className="rounded-xl border-2 border-slate-200 bg-white">
+            {lines.map((l) => (
+              <div
+                key={l.model}
+                className="flex items-center gap-3 border-b border-slate-100 px-3 py-2 last:border-0"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{l.name}</span>
+                  <span className="block font-mono text-[11px] text-slate-400">{l.model}</span>
+                </span>
+                <span className="text-lg font-bold tabular-nums">{l.qty}</span>
+                <button
+                  type="button"
+                  onClick={() => setLines((x) => x.filter((y) => y.model !== l.model))}
+                  aria-label={`Remove ${l.name}`}
+                  className="rounded-lg px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
           </div>
+
           <div className="flex gap-2">
-            {/* Named for what actually happens to the machine, not for a word
-                on a form. "Refurbished" is the *condition* stored, but what the
-                operator is choosing is where it starts — and REFURBISHED starts
-                a machine at UNPROCESSED. Calling the button Unprocessed says
-                that plainly; calling it Refurbished said something true about a
-                column nobody at the bench reads. */}
             {(["REFURBISHED", "NEW"] as UnitCondition[]).map((c) => (
               <button
                 key={c}
@@ -363,16 +429,24 @@ export function KioskStation({
               </button>
             ))}
           </div>
+
           <button
             type="button"
-            disabled={busy || !qty}
+            disabled={busy || (mode === "shipment" && !truckId)}
             onClick={() => go()}
             className="rounded-2xl bg-sky-600 px-4 py-6 text-xl font-bold text-white disabled:opacity-60"
           >
-            {busy ? "Working…" : "Generate & print"}
+            {busy
+              ? "Working…"
+              : `Print ${lines.reduce((n, l) => n + l.qty, 0)} labels${
+                  mode === "shipment"
+                    ? ` for ${trucks.find((t) => String(t.id) === truckId)?.name ?? "—"}`
+                    : ""
+                }`}
           </button>
         </>
       )}
+
         </>
       )}
 

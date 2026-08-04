@@ -3104,3 +3104,42 @@ UNPROCESSED, verified by creating one of each.
 **And it opens on Existing stock**, which is the bulk of the work — six thousand
 machines to label against a handful of returns a day. It falls back to whatever
 the station actually holds if that capability has been taken away.
+
+---
+
+## 4 Aug 2026 — a mixed pallet is one batch
+
+*"A lot of pallets are mixed. I would like to add multiple different models and
+multiple quantities of each, and then print one batch with all those."*
+
+It forced one model per batch, so a mixed pallet meant a print run per model and
+a stack of sheets for one pallet.
+
+**Add a model, then another, then print.** The quantity box has *Add to batch*
+beside it; each addition drops onto a list and clears the picker for the next
+one. The same model twice adds up rather than making a second line. Nothing
+prints until the whole pallet is on the list, and then it is one batch on one
+sheet.
+
+Verified in the sandbox — three models, one batch, one truck:
+
+```
+Shipment 1 — 3 models, 20 machines
+   CAM51025MB    5
+   EC885M        3
+   ECP3220      12
+   tagged to: Shipment 1 — 20 machines
+```
+
+### And the truck was invisible
+
+*"It doesn't show which shipment it's going to."*
+
+The truck picker was gated behind having chosen a model, so a whole pallet could
+be loaded without ever being told where it was going. It sits at the top of the
+mode now, before anything else, reading **"Labelling for Shipment 1"** — and the
+print button says it again: *"Print 20 labels for Shipment 1"*.
+
+The tag itself was verified rather than assumed: the batch carries `shipment_id`,
+and querying from the truck's side returns all 20 machines. If no truck is open
+the mode says so instead of silently labelling nothing to anything.
