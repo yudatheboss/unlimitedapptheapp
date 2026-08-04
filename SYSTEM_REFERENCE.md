@@ -922,9 +922,20 @@ machine was saved rather than binned.
 A returned machine (see §return-intake) re-enters on the **returns** track and
 is worked start-to-finish by the single **returns** station, which does every
 transition itself: UNPROCESSED→REPAIRED (or →NEW), REPAIRED→CLEANED,
-CLEANED/NEW→FULFILLED. Cross-track scans are refused:
-- Main-track unit scanned by returns → ⛔ WRONG_TRACK.
-- Returns-track unit scanned by tester/cleaner/fulfiller → ⛔ WRONG_TRACK.
+CLEANED/NEW→FULFILLED. The track guard runs in **one direction only**:
+
+- Returns-track unit scanned by tester / cleaner / fulfiller → ⛔ WRONG_TRACK.
+- Main-track unit scanned by **returns** → ✅ **allowed.**
+
+The second line used to say WRONG_TRACK here and that was never true of the
+code (`scan.ts`, the `unit.track === "returns" && station !== "returns"` guard —
+it tests the unit's track, not the worker's). Verified 4 Aug 2026 by running the
+matrix; corrected in favour of what the scanner actually does.
+
+It is allowed on purpose: a returns worker's station covers the whole journey,
+so there is no transition he could make that another station would not also be
+allowed to make. Whether he *should* be working machines that never came back is
+a floor question, not a code one — see ROADMAP.
 
 ### 6d. Guardrails that fire before any transition
 

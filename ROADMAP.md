@@ -600,3 +600,26 @@ testing, and both are worth asking about.
 keep the original row and mark it superseded, the way `unit_order_link` already
 does. That was deliberately not done now because the owner asked for the history
 to read as one stop.
+
+---
+
+## Should a returns worker be able to scan machines that never came back?  `DECISION`
+
+Found 4 Aug 2026 while testing the trash guardrails. The track guard is
+one-directional and always has been (`scan.ts`, unchanged since 28 Jul):
+
+- A **returns-track** machine scanned by tester/cleaner/fulfiller → refused.
+- A **main-track** machine scanned by the **returns** worker → **allowed**.
+
+`SYSTEM_REFERENCE` claimed both directions were refused; the doc was wrong and
+has been corrected to match the code.
+
+The code's reasoning is sound — a returns worker's station covers the whole
+journey, so every transition he can make is one some other station could make
+too, and nothing illegal gets through. But it does mean the returns bench can
+test, clean and pack ordinary stock that never came back, and that is a floor
+decision the owner has not been asked about.
+
+**No code change without that decision.** If the answer is "no", the guard
+becomes `unit.track !== stationTrack` in both directions, which is a two-line
+change and needs its own truth-table update.
