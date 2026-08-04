@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { db, nowIso } from "@/lib/db";
 import { createUnits } from "@/lib/scan";
-import { previewRef } from "@/lib/return-refs";
+import { previewRef, refUsage } from "@/lib/return-refs";
 import { requireKiosk, signOutKiosk, type Capability } from "@/lib/kiosk";
 import type { UnitCondition, UnitState } from "@/lib/types";
 
@@ -93,6 +93,27 @@ export async function kioskReturnAction(
   if (!model) return { ok: false, message: "Pick a model first." };
   const label = await nameOf(model);
   if (!label) return { ok: false, message: `${model} is not in the catalog.` };
+
+  /* The label is checked before a machine exists. Creating the unit first and
+     refusing afterwards would leave stock in the system for a box that was
+     already counted. */
+  const typedRef = reference.trim();
+  if (typedRef) {
+    try {
+      const pre = await previewRef(typedRef);
+      if (pre.ok) {
+        const use = await refUsage(pre.ref.norm, pre.facts.lines);
+        if (use.spent) {
+          return {
+            ok: false,
+            message: `Already scanned — ${use.serials.join(", ")}. Nothing was printed.`,
+          };
+        }
+      }
+    } catch {
+      // Amazon unreachable: the machine is still in front of them, so carry on.
+    }
+  }
 
   const g = GRADE[grade] ?? GRADE.unprocessed;
   const since = nowIso();
@@ -210,6 +231,11 @@ export interface ScannedReturn {
  * returns on file resolve. All that is left for a person to decide is the
  * condition, which is the one thing only they can see.
  */
+/** Narrow helper so the usage check can read `lines` before `facts` is aliased. */
+function f0(seen: { facts: { lines: number } }) {
+  return seen.facts;
+}
+
 export async function kioskScanReturnAction(reference: string): Promise<ScannedReturn> {
   const kiosk = await requireKiosk("returns");
   if (!kiosk) return { ok: false, message: "This station is not set up for returns." };
@@ -223,6 +249,19 @@ export async function kioskScanReturnAction(reference: string): Promise<ScannedR
     return { ok: false, message: "Amazon could not be reached — pick the machine by hand." };
   }
   if (!seen.ok) return { ok: false, message: seen.message };
+
+  /* Refuse a label that has already been spent, **before** a unit exists or a
+     sticker prints. Checking afterwards would mean the machine is already in the
+     system by the time anyone finds out. */
+  const use = await refUsage(seen.ref.norm, f0(seen).lines);
+  if (use.spent) {
+    return {
+      ok: false,
+      message: `Already scanned — ${use.serials.join(", ")}. This label has been used${
+        use.allowed > 1 ? ` for all ${use.allowed} of its machines` : ""
+      }.`,
+    };
+  }
 
   const f = seen.facts;
   if (!f.model) {

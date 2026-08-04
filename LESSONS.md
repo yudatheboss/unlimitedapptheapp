@@ -393,3 +393,24 @@ worst possible way — silently, and nowhere near the code that made the promise
 **The tell.** An error with no error. If the handler's own failure paths would
 have produced a message and none appeared, the request never reached the handler.
 Stop reading the handler and go up a layer.
+
+---
+
+## 22. A reference that creates something must be spendable once
+
+**What happened.** The kiosk let the same return label be scanned twice, and
+printed a second sticker for it. Two machines in the system where one came back —
+inventory that does not exist, and one refund counted against both.
+
+Nothing stopped it. There was a unique index making sure one *machine* has one
+live reference, which is a different sentence: it never asked whether that
+*reference* had already been used.
+
+**The rule.** Anything scanned that creates a record has to be checked for having
+already been spent, **before** the record exists. Checking afterwards means the
+row is already there when the answer arrives.
+
+**And not a flat "once".** Amazon says how many return lines a reference covers —
+an order id covers two or three on 3.8% of orders. The allowance is the number of
+lines it actually names, so a genuine two-item return still works and a
+double-scan still does not. A guard that stops legitimate work gets switched off.

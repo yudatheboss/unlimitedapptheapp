@@ -2999,3 +2999,38 @@ rather than crediting a person who may have been nowhere near the PC.
 
 One more backtick inside a SQL template literal — `LESSONS.md` #13, third time.
 It ends the string and the file stops parsing.
+
+---
+
+## 4 Aug 2026 — a label can only be spent once
+
+*"I just entered the test RMA number and it did success. We cannot have multiple
+of the same things printed."*
+
+Right, and nothing stopped it. There was a unique index making sure one *machine*
+carries one live reference — a different sentence entirely, which never asked
+whether that *reference* had already been used.
+
+**Checked before anything is created**, at the scan and again at the press,
+because those are two requests and a label could be spent in between. Refusing
+after the unit exists would leave stock in the system for a box already counted.
+
+**Not a flat "once".** Amazon says how many return lines a reference covers, and
+an order id covers two or three on 3.8% of orders. The allowance is the number of
+lines it actually names — so a genuine two-item return still works and a
+double-scan still does not. A guard that stops legitimate work gets switched off.
+
+The refusal names the machines already holding it, so the bench can go and look
+rather than guess.
+
+Verified in the sandbox:
+
+```
+single-line label   1st -> printed (1/1)     2nd -> REFUSED, names the serial
+two-line order      1st -> printed (1/2)     2nd -> printed (2/2)
+                    3rd -> REFUSED, names both
+units created: 3 — the refusals made none
+```
+
+The same rule now applies on the intake form, because the same mistake is
+possible there.

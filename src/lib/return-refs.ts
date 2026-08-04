@@ -314,3 +314,33 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
     recovered,
   };
 }
+
+/**
+ * Has this reference already been used, and is there room for another?
+ *
+ * A label must be spendable once. Scanning the same tracking number twice and
+ * getting two stickers means two machines in the system where one came back —
+ * inventory that does not exist, and a refund counted twice against it.
+ *
+ * Not a flat "once", though: an order id covers **two or three** returns on 3.8%
+ * of orders, and a tracking number occasionally covers a multi-item box. Amazon
+ * says how many lines a reference has, so that is the allowance — one machine
+ * per line it actually names, no more.
+ */
+export interface RefUsage {
+  used: number;
+  allowed: number;
+  spent: boolean;
+  /** The machines already logged against it, so the bench can go and look. */
+  serials: string[];
+}
+
+export async function refUsage(norm: string, lines: number): Promise<RefUsage> {
+  const conn = await db();
+  const rows = await conn.all<{ serial: string }>(
+    "SELECT serial FROM unit_return_ref WHERE ref_norm = ? AND superseded_at IS NULL",
+    [norm]
+  );
+  const allowed = Math.max(1, lines);
+  return { used: rows.length, allowed, spent: rows.length >= allowed, serials: rows.map((r) => r.serial) };
+}

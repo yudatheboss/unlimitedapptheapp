@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireInventoryWrite } from "@/lib/auth";
 import { createUnits } from "@/lib/scan";
-import { previewRef } from "@/lib/return-refs";
+import { previewRef, refUsage } from "@/lib/return-refs";
 import { reasonInfo } from "@/lib/return-reasons";
 import { money2 } from "@/lib/format";
 import type { Conn } from "@/lib/db";
@@ -231,7 +231,11 @@ export async function createShipmentAction(formData: FormData) {
     if (!typed) continue;
     try {
       const seen = await previewRef(typed);
-      if (seen.ok) {
+      /* A reference is spendable once — twice would mean two machines in the
+         system where one came back, and its refund counted against both. The
+         same rule the kiosk enforces, because the same mistake is possible here. */
+      const use = seen.ok ? await refUsage(seen.ref.norm, seen.facts.lines) : null;
+      if (seen.ok && use && !use.spent) {
         await conn.run(
           `INSERT INTO unit_return_ref (serial, ref_type, ref_value, ref_norm, entered_at, entered_by)
            VALUES (?, ?, ?, ?, ?, ?)`,
