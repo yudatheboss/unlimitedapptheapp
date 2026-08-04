@@ -3343,3 +3343,25 @@ the link was made the day it sold. Coming back does not reveal the order, it
 confirms it, so the link is upgraded and the guess kept beneath it.
 
 Refused when the unit is not FULFILLED: that is a sticker scanned off the shelf.
+
+## 4 Aug 2026 — The return label can supply the order the sale never did
+
+Three things from a bench session, in the order they came up.
+
+**A missing order link was being reported as a fault.** It is not one. If the
+machine was never paired to an Amazon order — sold before the QR run, or on a
+day with more shipments than orders — the return label carries the answer:
+Amazon's returns report holds the order id against the RMA or tracking number,
+and the customer returned *that machine* against *that order*. That is stronger
+evidence than the matcher's date-and-model inference, so it is written as
+`confirmed`, with the order item resolved so the money lands on the right line.
+The copy now says what is about to be recorded instead of warning about what is
+absent.
+
+**A one-character slip gave a dead end.** `S53-EN127S-0004-3Z6B` is read aloud as
+"…zero zero four three z six b" and written as `0043-Z6B`: right characters,
+wrong group boundary, and no amount of ignoring dashes will find it. The station
+now narrows by batch — the leading `S53` is short and rarely wrong — and offers
+the nearest serial within it by edit distance. Offered, never applied: a tie
+returns the list, because guessing between two machines is how the wrong one
+gets booked in.

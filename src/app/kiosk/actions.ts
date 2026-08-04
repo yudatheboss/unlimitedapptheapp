@@ -313,6 +313,65 @@ export interface ScannedReturn {
  * returns on file resolve. All that is left for a person to decide is the
  * condition, which is the one thing only they can see.
  */
+/**
+ * How many single-character edits separate two strings.
+ *
+ * Bounded: anything past `max` stops early and returns max + 1, because a serial
+ * five edits away is not a typo and there is no reason to finish counting.
+ */
+function editDistance(a: string, b: string, max = 3): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+      if (row[j] < best) best = row[j];
+    }
+    if (best > max) return max + 1;
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * The serial somebody *meant*, when what they typed does not exist.
+ *
+ * Typed off a sticker, the hard part is not the dashes — it is knowing where the
+ * groups end. `S53-EN127S-0004-3Z6B` is read aloud as "…zero zero four three z
+ * six b", and written down as `0043-Z6B`: one character adrift, in the right
+ * order, and no amount of ignoring punctuation will find it.
+ *
+ * So when nothing matches exactly, the batch is used to narrow the field — the
+ * leading `S53` is short and rarely wrong — and the closest serial *within that
+ * batch* is found by edit distance. One clear winner is returned as the answer.
+ * A tie is returned as a list, because guessing between two machines is how the
+ * wrong one gets booked in.
+ */
+async function nearestSerials(loose: string): Promise<string[]> {
+  const conn = await db();
+  const batch = loose.match(/^S(\d+)/)?.[1];
+  const rows = await conn.all<{ serial: string }>(
+    batch
+      ? "SELECT serial FROM units WHERE serial LIKE ?"
+      : "SELECT serial FROM units WHERE UPPER(REPLACE(serial, '-', '')) LIKE ?",
+    [batch ? `S${batch}-%` : `${loose.slice(0, 4)}%`]
+  );
+  if (rows.length === 0 || rows.length > 4000) return [];
+  const scored = rows
+    .map((r) => ({
+      serial: r.serial,
+      d: editDistance(loose, r.serial.replace(/[^A-Za-z0-9]/g, "").toUpperCase()),
+    }))
+    .filter((x) => x.d <= 2)
+    .sort((a, b) => a.d - b.d);
+  if (scored.length === 0) return [];
+  const best = scored[0].d;
+  return scored.filter((x) => x.d === best).map((x) => x.serial);
+}
+
 /** Narrow helper so the usage check can read `lines` before `facts` is aliased. */
 function f0(seen: { facts: { lines: number } }) {
   return seen.facts;
@@ -551,18 +610,47 @@ export async function kioskReceiveReturnAction(
       WHERE serial = ? AND platform = 'amazon' AND superseded_at IS NULL`,
     [unit.serial]
   );
+  let linkedTo = link?.order_id ?? null;
+
   if (link?.order_id) {
     /* The machine in our hands is proof of which order it came from, so the
        link stops being a guess. */
     await confirmFromReturn(unit.serial, link.order_id, link.order_item_id);
+  } else if (typed) {
+    /* No link was ever made — the nightly matcher had nothing to go on, which
+       is the case for a machine that sold before the QR run or on a day with
+       more shipments than orders.
+       But **the return label names the order**. Amazon's returns report carries
+       the order id against the RMA or tracking number, and the customer sent
+       this machine back against that order, so it is not an inference at all —
+       it is the strongest evidence there is, better than the date-and-model
+       guess the matcher makes. */
+    try {
+      const seen = await previewRef(typed);
+      const labelOrder = seen.ok ? seen.facts.orderId : null;
+      if (labelOrder) {
+        /* The line within the order, so the money attaches to the right item
+           when an order held more than one machine. */
+        const item = await conn.get<{ id: string }>(
+          `SELECT i."OrderItemId" AS id
+             FROM amazon."OrderItems" i
+             JOIN platform_map pm ON pm.external_id = i."ASIN" AND pm.platform = 'amazon'
+            WHERE i."AmazonOrderId" = ? AND pm.model_number = ?
+            LIMIT 1`,
+          [labelOrder, unit.model_number]
+        );
+        await confirmFromReturn(unit.serial, labelOrder, item?.id ?? null);
+        linkedTo = labelOrder;
+      }
+    } catch {
+      // Amazon unreachable. The machine is in; the link can be made later.
+    }
   }
 
   return {
     ok: true,
     message: `${name} · ${g.label}`,
-    detail: link?.order_id
-      ? `Back in on its own label · order ${link.order_id}`
-      : "Back in on its own label · no Amazon order on file",
+    detail: linkedTo ? `Back in · order ${linkedTo}` : "Back in",
   };
 }
 
@@ -596,7 +684,21 @@ export async function kioskLookupReturnAction(
   let serialNote: string | undefined;
   if (ser) {
     mine = await ourSticker(ser);
-    if (!mine) serialNote = "Not one of our serials.";
+    if (!mine) {
+      /* One character adrift is the ordinary failure, not a wrong machine: read
+         off a sticker, `S53-EN127S-0004-3Z6B` becomes `0043-Z6B` because the
+         ear puts the group boundary in the wrong place. Naming the serial they
+         almost certainly meant turns a dead end into a correction. It is only
+         ever offered, never applied — guessing between machines is how the
+         wrong one gets booked in. */
+      const near = await nearestSerials(ser.replace(/[^A-Za-z0-9]/g, "").toUpperCase());
+      serialNote =
+        near.length === 1
+          ? `Not found. Did you mean ${near[0]}?`
+          : near.length > 1
+            ? `Not found. Close to: ${near.join(", ")}`
+            : "Not one of our serials.";
+    }
     else if (!mine.ok) serialNote = mine.message;
   }
 
@@ -640,11 +742,15 @@ export async function kioskLookupReturnAction(
   let matched: boolean | null = null;
   let matchNote = "";
   if (f && mine?.ok) {
-    if (!f.orderId || !mine.orderId) {
+    if (!mine.orderId && f.orderId) {
+      /* Not a problem, and certainly not a warning: the label names the order,
+         and the customer returned this machine against it, so the pairing is
+         about to be made from better evidence than the matcher ever had. */
       matched = null;
-      matchNote = !mine.orderId
-        ? "This machine has no Amazon order on file, so there is nothing to check the label against."
-        : "The label names no order, so there is nothing to check the sticker against.";
+      matchNote = `This machine had no order against it — the label supplies one, and it will be linked to ${f.orderId}.`;
+    } else if (!f.orderId || !mine.orderId) {
+      matched = null;
+      matchNote = "";
     } else if (f.orderId === mine.orderId) {
       matched = true;
       matchNote = `Both point at order ${f.orderId}.`;

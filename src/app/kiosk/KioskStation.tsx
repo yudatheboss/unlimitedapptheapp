@@ -431,7 +431,7 @@ export function KioskStation({
                   <div className="mt-0.5 text-xs text-slate-600">
                     <span className="font-semibold text-sky-700">Sticker:</span>{" "}
                     <span className="font-mono">{scanned.serial}</span>
-                    {scanned.orderId ? ` · sold on order ${scanned.orderId}` : " · no order on file"}
+                    {scanned.orderId ? ` · sold on order ${scanned.orderId}` : ""}
                     <span className="ml-1 font-semibold text-sky-700">— no new label needed</span>
                   </div>
                 )}
@@ -450,8 +450,10 @@ export function KioskStation({
                     </span>
                   </div>
                 )}
+                {/* Neutral, not a warning. Nothing here is wrong — it is
+                    telling the bench what is about to be recorded. */}
                 {scanned.matched === null && scanned.matchNote && (
-                  <div className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+                  <div className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-xs font-medium text-sky-800">
                     {scanned.matchNote}
                   </div>
                 )}

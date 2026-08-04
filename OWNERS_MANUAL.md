@@ -896,7 +896,19 @@ these find the same machine:
     S99LOOSE0001AB7X         s99 loose 0001 ab7x
 
 A serial that is genuinely wrong still fails, so this is forgiveness about
-*formatting*, not about accuracy.
+*formatting*, not about accuracy — but if it is only a character out, the
+station names the one you probably meant. Read off a sticker,
+`S53-EN127S-0004-3Z6B` easily becomes `0043-Z6B`, because the ear puts the group
+boundary in the wrong place. Rather than "not one of our serials", it says
+**"Did you mean S53-EN127S-0004-3Z6B?"**. It never picks for you — guessing
+between two machines is how the wrong one gets booked in.
+
+**A return with no order against it is not a problem.** If the machine was never
+paired to an Amazon order, the return label supplies one: Amazon's returns report
+carries the order id against the RMA or tracking number, and the customer sent
+that machine back against that order. That is better evidence than the nightly
+matcher's date-and-model guess, so the link is recorded as confirmed. The screen
+says what it is about to do rather than warning you about what is missing.
 
 ### The two boxes on the returns screen
 
