@@ -62,10 +62,15 @@ export default async function EmployeePage({
   const chartEnd = etDayStartOf(shiftYmd(range.to, 1));
 
   const scans = await conn.all<{
-    scanned_at: string; to_state: string | null; serial: string; item_name: string | null;
+    scanned_at: string; from_state: string | null; to_state: string | null;
+    serial: string; item_name: string | null; source_id: number | null; source_name: string | null;
   }>(
-    `SELECT s.scanned_at, s.to_state, s.serial, c.item_name
-     FROM scans s LEFT JOIN catalog c ON c.model_number = s.model_number
+    `SELECT s.scanned_at, s.from_state, s.to_state, s.serial, c.item_name,
+            u.source_id, src.name AS source_name
+     FROM scans s
+     LEFT JOIN catalog c ON c.model_number = s.model_number
+     LEFT JOIN units u ON u.serial = s.serial
+     LEFT JOIN sources src ON src.id = u.source_id
      WHERE s.employee_id = ? AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
      ORDER BY s.scanned_at`,
     [emp!.id, chartStart.toISOString(), chartEnd.toISOString()]
@@ -80,9 +85,42 @@ export default async function EmployeePage({
     days.push({ day: key, label: fmtDate(dd.toISOString()), points: [] });
   }
   const dayIndex = new Map(days.map((x, i) => [x.day, i]));
+
+  /* **QR-coding is one action, not one action per machine.**
+     A batch of fifteen writes fifteen origin rows inside the same tenth of a
+     second, and plotting them as fifteen dots says the person did fifteen
+     things at 8:03 — which is not work anybody did, it is one form being
+     submitted. Worse, it drowns the real scans either side of it.
+
+     So origin rows are collapsed to one point per batch, carrying the count.
+     Everything else stays one dot per machine, because those genuinely happen
+     one machine at a time. */
+  const ORIGIN = new Set(["EXISTING", "SHIPMENT", "RETURNS", "DELIVERY"]);
+  const batches = new Map<string, {
+    at: string; n: number; names: Set<string>; batch: string | null;
+  }>();
+
   for (const s of scans) {
     const i = dayIndex.get(dayKey(s.scanned_at));
     if (i === undefined) continue;
+
+    if (s.from_state && ORIGIN.has(s.from_state)) {
+      const key = `${s.source_id ?? "?"}|${dayKey(s.scanned_at)}`;
+      const b = batches.get(key);
+      if (b) {
+        b.n += 1;
+        if (s.item_name) b.names.add(s.item_name);
+      } else {
+        batches.set(key, {
+          at: s.scanned_at,
+          n: 1,
+          names: new Set(s.item_name ? [s.item_name] : []),
+          batch: s.source_name,
+        });
+      }
+      continue;
+    }
+
     days[i].points.push({
       // ET minutes, not the server's clock — a 10:32 AM scan plots at 10:32.
       minutes: etMinutesOfDay(s.scanned_at),
@@ -92,6 +130,25 @@ export default async function EmployeePage({
       state: s.to_state ?? "",
     });
   }
+
+  for (const b of batches.values()) {
+    const i = dayIndex.get(dayKey(b.at));
+    if (i === undefined) continue;
+    const names = [...b.names];
+    const what =
+      names.length === 0 ? "machines"
+      : names.length === 1 ? names[0]
+      : `${names[0]} +${names.length - 1} more`;
+    days[i].points.push({
+      minutes: etMinutesOfDay(b.at),
+      cum: days[i].points.length + 1,
+      time: fmtTime(b.at),
+      text: `QR coded ${b.n} × ${what}${b.batch ? ` — ${b.batch}` : ""}`,
+      state: "QRCODED",
+      n: b.n,
+    });
+  }
+  for (const d of days) d.points.sort((a, b) => a.minutes - b.minutes);
 
   // ----- metrics panel -----
   // Every number here answers for the window the picker names. It used to be

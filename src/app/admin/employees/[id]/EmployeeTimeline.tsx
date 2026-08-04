@@ -7,11 +7,22 @@ import {
 export interface DayScans {
   day: string; // YYYY-MM-DD
   label: string; // "Mon 7/14"
-  points: { minutes: number; cum: number; time: string; text: string; state: string }[];
+  points: {
+    minutes: number; cum: number; time: string; text: string; state: string;
+    /** Machines in this batch. Only set on a QR-coding, which is one point for
+     *  a whole batch rather than one per machine. */
+    n?: number;
+  }[];
 }
 
 /** Each job a scan can be gets its own color — validated categorical slots. */
 const JOB: Record<string, { label: string; color: string }> = {
+  /* Labelling a batch is not a stage a machine passes through, it is how a
+     machine *enters*. It gets its own name and colour so it is never mistaken
+     for work done on the floor — and it used to fall through to "Other", or
+     worse, a sealed box logged in read as "New in box", which is a cleaner's
+     action and not what happened at all. */
+  QRCODED: { label: "QR coded into inventory", color: "#c2410c" },
   REPAIRED: { label: "Tested", color: "#2a78d6" },
   CLEANED: { label: "Cleaned", color: "#1baf7a" },
   NEW: { label: "New in box", color: "#4a3aa7" },
@@ -39,7 +50,9 @@ export default function EmployeeTimeline({ days }: { days: DayScans[] }) {
   // Count each job across the whole range, so the legend doubles as a tally —
   // "Cleaned 12 · Shipped 5" at a glance.
   const tally = new Map<string, number>();
-  for (const d of days) for (const p of d.points) tally.set(p.state, (tally.get(p.state) ?? 0) + 1);
+  /* A QR-coding point stands for a whole batch, so it tallies its machines
+     rather than itself — one dot, fifteen machines. */
+  for (const d of days) for (const p of d.points) tally.set(p.state, (tally.get(p.state) ?? 0) + (p.n ?? 1));
   const legend = [...Object.keys(JOB), ...(tally.has("") || [...tally.keys()].some((k) => !JOB[k]) ? ["__other"] : [])]
     .map((state) => {
       const j = state === "__other" ? OTHER : JOB[state];
