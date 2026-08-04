@@ -3406,3 +3406,20 @@ pile it had ever sat in.
 
 And the five machines Domingo strips are off the buyer's pallet, which now reads
 **25** — the number he counted on the floor.
+
+## 4 Aug 2026 — Stations look like people, because that is what they are
+
+The Stations tab dumped a card per kiosk with every control inline, which is
+neither a list nor a record. It is now the People tab's shape: a table you scan
+down — name, username, role, QR coded today, all time, status — with the
+controls moved onto the station's own page, and "+ Add station" at the foot
+where "+ Add employee" sits.
+
+The definition is the point, and is now written down in HANDOFF §0b-i: **a
+station is a team member that is not a person.** Name, login, role, work
+attributed to it in the log. The only difference is that anybody may walk up and
+use it, which is why it signs in as itself rather than borrowing an account. It
+gets no money, no staff records and no scanner — that ceiling is what makes it
+safe to leave signed in all day on a shared PC.
+
+Its capabilities *are* its role, and are shown as such.

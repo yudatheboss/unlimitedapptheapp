@@ -980,6 +980,27 @@ The station's name is on all of it. A kiosk is treated as an employee wherever
 work is attributed — it shows up in the scan log as **Who**, filterable like any
 person, tagged *station*.
 
+### Stations are team members
+
+A station — the labelling PC — is listed under **Team → Stations**, beside your
+people, because that is what it is: a team member that is not a person. It has a
+name, its own login, and a role.
+
+Its **role** is what it may do: returns, existing stock, truck stock. Tick them
+on the station's own page and it takes effect immediately, not when the PC is
+next restarted.
+
+The list shows **QR coded today** for each station, which is its equivalent of a
+person's output. Click the name to open it: what it may do, how much it has
+labelled today, this week and all time, every batch it has made with a link back
+to the labels, and the controls to change its password or switch it off.
+
+**+ Add station** sits at the foot of the list, exactly where **+ Add employee**
+sits on the People tab.
+
+A station never sees money, never appears in payroll, and has no scanner — it
+labels machines, it does not move them.
+
 ### The sticker sheet opens in the same window
 
 It used to open a new tab per batch, so a day of labelling ended with dozens of

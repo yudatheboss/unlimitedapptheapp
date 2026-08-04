@@ -38,12 +38,12 @@ export async function setKioskPasswordAction(formData: FormData) {
   const id = Number(formData.get("kiosk_id"));
   const password = String(formData.get("password") ?? "");
   if (password.length < 6) {
-    redirect("/admin/kiosks?error=" + encodeURIComponent("The password needs at least six characters."));
+    redirect(`/admin/kiosks/${id}?error=` + encodeURIComponent("The password needs at least six characters."));
   }
   const conn = await db();
   await conn.run("UPDATE kiosks SET password_hash = ? WHERE id = ?", [hashKioskPassword(password), id]);
   revalidatePath("/admin/kiosks");
-  redirect(`/admin/kiosks?saved=${id}&pw=1`);
+  redirect(`/admin/kiosks/${id}?saved=1&pw=1`);
 }
 
 /**
@@ -63,7 +63,7 @@ export async function setKioskCapabilitiesAction(formData: FormData) {
   /* Say so. Saving redirected to the same page with the boxes already ticked the
      way the operator had just ticked them, so a successful save and a dead
      button looked identical — and the owner reasonably assumed the latter. */
-  redirect(`/admin/kiosks?saved=${id}`);
+  redirect(`/admin/kiosks/${id}?saved=1`);
 }
 
 /** Switching a station off signs it out everywhere on its next press. Its
@@ -75,6 +75,6 @@ export async function setKioskActiveAction(formData: FormData) {
   const conn = await db();
   await conn.run("UPDATE kiosks SET active = ? WHERE id = ?", [active, id]);
   revalidatePath("/admin/kiosks");
-  redirect("/admin/kiosks");
+  redirect(`/admin/kiosks/${id}?saved=1`);
 }
 

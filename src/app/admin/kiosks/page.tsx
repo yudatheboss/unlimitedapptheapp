@@ -1,42 +1,55 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { fmtDateTime } from "@/lib/format";
+import { etDayStart } from "@/lib/format";
 import { CAPABILITIES, capabilitiesOf, type Kiosk } from "@/lib/kiosk";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
-import {
-  createKioskAction, setKioskCapabilitiesAction, setKioskActiveAction, setKioskPasswordAction,
-} from "./actions";
+import { createKioskAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Stations, not people.
+ * Stations — **a team member that is not a person.**
  *
- * A kiosk is a machine in a corner that anybody walks up to, so it signs in as
- * itself rather than borrowing somebody's account — otherwise every batch it
- * makes is attributed to whoever happened to log it in, and narrowing what it
- * can do means editing that person's permissions.
+ * That is the whole idea, and everything here follows from it. A kiosk has a
+ * name, signs in with its own username and password, holds a role, does work,
+ * and answers for that work in the log exactly as a person does. It is listed
+ * beside people, in the same shape, because it is the same kind of thing: the
+ * only difference is that anybody may walk up and use it.
  *
- * The code is short and typed on a shared keyboard, so it is not a password and
- * is not treated as one. What protects the business is the ceiling: a kiosk
- * reaches no money, no staff records and no scanner. It creates stock and prints
- * labels.
+ * It signs in as itself rather than borrowing somebody's account — otherwise
+ * every batch it makes is attributed to whoever happened to log it in, and
+ * narrowing what it may do means editing that person's permissions.
+ *
+ * Its **capabilities are its role**: returns, existing stock, truck stock. What
+ * protects the business is the ceiling — a station reaches no money, no staff
+ * records and no scanner. It labels machines.
  */
 export default async function KiosksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string; pw?: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
   await requireAdmin();
-  const { error, saved, pw } = await searchParams;
+  const { error } = await searchParams;
   const conn = await db();
-  const kiosks = await conn.all<Kiosk & { batches: number; units: number }>(
+
+  /* Counted the same way the dashboard counts labelling: an **origin scan** is
+     one sticker, so this is machines labelled, not batches made. Today is the
+     figure that matters at a glance — a station is judged by what it got
+     through, the same as anybody else. */
+  const kiosks = await conn.all<Kiosk & { today: number; total: number; batches: number }>(
     `SELECT k.*,
-            (SELECT COUNT(*) FROM sources s WHERE s.kiosk_id = k.id) AS batches,
-            (SELECT COUNT(*) FROM units u JOIN sources s ON s.id = u.source_id
-              WHERE s.kiosk_id = k.id) AS units
-       FROM kiosks k ORDER BY k.id`
+            (SELECT COUNT(*) FROM scans sc
+              WHERE sc.kiosk_id = k.id AND sc.accepted = 1
+                AND sc.from_state IN ('SHIPMENT','DELIVERY','EXISTING','RETURNS')
+                AND sc.scanned_at >= ?) AS today,
+            (SELECT COUNT(*) FROM scans sc
+              WHERE sc.kiosk_id = k.id AND sc.accepted = 1
+                AND sc.from_state IN ('SHIPMENT','DELIVERY','EXISTING','RETURNS')) AS total,
+            (SELECT COUNT(*) FROM sources s WHERE s.kiosk_id = k.id) AS batches
+       FROM kiosks k ORDER BY k.name`,
+    [etDayStart(new Date(), 0).toISOString()]
   );
 
   return (
@@ -53,20 +66,84 @@ export default async function KiosksPage({
           <span className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white">Stations</span>
         </div>
       </div>
-      <div>
-        <p className="mt-1 text-sm text-slate-500">
-          A labelling PC signs in with its own username and password at{" "}
-          <span className="font-mono font-semibold">/kiosk</span> and does only what you tick here.
-          It cannot reach money, staff or the scanner.
-        </p>
-      </div>
+      <p className="-mt-3 text-sm text-slate-500">
+        A station is a team member that is not a person. It signs in at{" "}
+        <span className="font-mono font-semibold">/login</span> like everyone else, holds a role,
+        and its work is answerable for in the scan log under its own name. It reaches no money, no
+        staff records and no scanner.
+      </p>
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
       )}
 
-      <Card title="Add a station">
-        <form action={createKioskAction} className="flex flex-wrap items-end gap-3">
+      <Card>
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-slate-200">
+              <th className={thCls}>Name</th>
+              <th className={thCls}>Username</th>
+              <th className={thCls}>Role</th>
+              <th className={`${thCls} text-right`}>QR coded today</th>
+              <th className={`${thCls} text-right`}>All time</th>
+              <th className={thCls}>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {kiosks.length === 0 && (
+              <tr><td colSpan={6} className={tdCls}>No stations yet.</td></tr>
+            )}
+            {kiosks.map((k) => {
+              const caps = capabilitiesOf(k);
+              return (
+                <tr key={k.id} className="border-b border-slate-100 hover:bg-slate-50">
+                  <td className={tdCls}>
+                    <Link href={`/admin/kiosks/${k.id}`} className="font-medium text-sky-700 hover:underline">
+                      {k.name}
+                    </Link>
+                  </td>
+                  <td className={`${tdCls} font-mono text-xs`}>{k.username}</td>
+                  <td className={tdCls}>
+                    {caps.length === 0 ? (
+                      <span className="text-slate-400">nothing yet</span>
+                    ) : (
+                      <span className="flex flex-wrap gap-1">
+                        {caps.map((c) => (
+                          <span
+                            key={c}
+                            className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700"
+                          >
+                            {CAPABILITIES.find((x) => x.value === c)?.label ?? c}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${tdCls} text-right font-bold tabular-nums`}>
+                    {Number(k.today) || <span className="font-normal text-slate-300">—</span>}
+                  </td>
+                  <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{Number(k.total)}</td>
+                  <td className={tdCls}>
+                    {k.active ? (
+                      <span className="text-emerald-700">active</span>
+                    ) : (
+                      <span className="text-slate-400">switched off</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Card>
+
+      {/* At the foot, exactly where "+ Add employee" sits on the People tab —
+          the same thing in the same place. */}
+      <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!error}>
+        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
+          + Add station
+        </summary>
+        <form action={createKioskAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">Name it</span>
             <input name="name" required placeholder='e.g. "Returns bench"' className={inputCls} />
@@ -79,88 +156,14 @@ export default async function KiosksPage({
             <span className="text-xs font-medium text-slate-500">Password</span>
             <input name="password" type="password" required minLength={6} className={inputCls} />
           </label>
-          <button className={btnCls}>Create station</button>
+          <div className="sm:col-span-3">
+            <button className={btnCls}>Create station</button>
+            <span className="ml-3 text-xs text-slate-500">
+              Choose what it may do after it exists.
+            </span>
+          </div>
         </form>
-      </Card>
-
-      {kiosks.map((k) => {
-        const caps = capabilitiesOf(k);
-        const justSaved = saved === String(k.id);
-        return (
-          <Card key={k.id} title={k.name}>
-            {justSaved && (
-              <div className="mb-3 rounded-lg border-2 border-emerald-500 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900">
-                ✓ {pw ? "New password set." : `Saved — this station can do: ${caps.length ? caps.map((c) => CAPABILITIES.find((x) => x.value === c)?.label).join(", ") : "nothing yet"}.`}
-              </div>
-            )}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Signs in as
-                </div>
-                <div className="font-mono text-2xl font-bold">{k.username}</div>
-                <div className="mt-1 text-[11px] text-slate-400">
-                  {k.active ? "Switched on" : "Switched off"} ·{" "}
-                  {k.last_seen_at ? `last used ${fmtDateTime(k.last_seen_at)}` : "never used"} ·{" "}
-                  {k.batches} batches, {k.units} machines
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <form action={setKioskPasswordAction} className="flex items-end gap-1">
-                  <input type="hidden" name="kiosk_id" value={k.id} />
-                  <input
-                    name="password" type="password" minLength={6} placeholder="new password"
-                    className="w-36 rounded-lg border border-slate-300 px-2 py-2 text-xs"
-                  />
-                  <button className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">
-                    Set
-                  </button>
-                </form>
-                <form action={setKioskActiveAction}>
-                  <input type="hidden" name="kiosk_id" value={k.id} />
-                  <input type="hidden" name="active" value={k.active ? "0" : "1"} />
-                  <button
-                    className={`rounded-lg px-3 py-2 text-xs font-semibold ${
-                      k.active ? "border border-slate-300 text-slate-700" : "bg-slate-900 text-white"
-                    }`}
-                  >
-                    {k.active ? "Switch off" : "Switch on"}
-                  </button>
-                </form>
-              </div>
-            </div>
-
-            <form action={setKioskCapabilitiesAction} className="mt-4 border-t border-slate-100 pt-4">
-              <input type="hidden" name="kiosk_id" value={k.id} />
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                What this station may do
-              </div>
-              <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                {CAPABILITIES.map((c) => (
-                  <label
-                    key={c.value}
-                    className="flex cursor-pointer items-start gap-2 rounded-xl border-2 border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-50"
-                  >
-                    <input
-                      type="checkbox"
-                      name={`cap_${c.value}`}
-                      defaultChecked={caps.includes(c.value)}
-                      className="mt-0.5 h-4 w-4"
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold">{c.label}</span>
-                      <span className="block text-[11px] text-slate-500">{c.hint}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <button className="mt-3 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
-                Save what this station may do
-              </button>
-            </form>
-          </Card>
-        );
-      })}
+      </details>
     </div>
   );
 }

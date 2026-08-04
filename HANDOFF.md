@@ -273,6 +273,50 @@ on the floor and where that work is stuck.
 admin holding a station gets a live/verify switch. Cleaners can mark a *tested*
 machine new-in-box.
 
+## 0b-i. What a kiosk *is*: a team member that is not a person
+
+**Read this before building anything kiosk-shaped.** It is the definition, and
+almost every question about kiosks answers itself from it.
+
+A station is **an altered version of a team member** — that is the whole model,
+not an analogy. It has a name. It signs in at `/login` with its own username and
+password, the same door as everybody else. It holds a **role**. It does work,
+and that work is answerable for in the scan log under its own name. It appears
+under **Team**, in the same shape as people, because it is the same kind of
+thing.
+
+The single difference is that anybody may walk up and use it, which is exactly
+why it signs in as *itself* rather than borrowing somebody's account. Otherwise
+every batch it made would be attributed to whoever happened to log it in, and
+narrowing what it may do would mean editing that person's permissions.
+
+Everything follows from the definition:
+
+| A person has | A station has |
+|---|---|
+| a name | a name |
+| a username and password | a username and password |
+| a role and stations | **capabilities — returns, existing stock, truck stock. These are its role** |
+| a page listing what they did | a page listing what it did |
+| work attributed to them in the log | work attributed to it in the log, tagged *station* |
+| pay | *nothing* — a station is not paid, and appears in no payroll figure |
+| a scanner | *nothing* — it labels machines, it never moves them |
+
+**What it does not get, ever:** money, staff records, the scanner. That ceiling
+is what makes it safe to leave signed in all day on a shared PC in a corner.
+
+**Where it differs in code, and why:** its trash-reason list ignores
+`reasonVisibleTo`, because that helper narrows a list to *one person* and a
+station is not one. Filtering by visibility left it with a single option
+(LESSONS #24). Two reason-selection rules exist and they are not
+interchangeable.
+
+**The Team pages match on purpose** (rebuilt 4 Aug 2026). People and Stations
+are two tabs of one screen; both are a table you scan down, both open a detail
+page, and both have "+ Add …" at the foot. A station's row shows its role and
+**QR coded today**, which is its equivalent of a person's output. Anything added
+to one tab should be asked of the other.
+
 ## 0c-i. Every guardrail is in `GUARDRAILS.md`
 
 Added 4 Aug 2026. Every rule that stops somebody doing something — role guards,

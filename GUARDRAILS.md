@@ -150,8 +150,9 @@ deliberate for now — see `HANDOFF.md` §7.
 
 ## 5. What a station (kiosk) may do
 
-`src/lib/kiosk.ts`. A kiosk is a principal in its own right: it signs in at
-`/login` like a person, and does exactly what an admin has granted it.
+**A station is a team member that is not a person** — see HANDOFF §0b-i for the
+full definition. It signs in at `/login` like anybody else and does exactly what
+an admin has granted it. `src/lib/kiosk.ts`.
 
 - **`requireKiosk(capability)`** on every kiosk action — `returns`, `existing`,
   `shipment`, checked server-side on each call. A hidden button is not a rule,
