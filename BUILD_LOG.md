@@ -3061,3 +3061,25 @@ shipment  truck picker                           ok
 
 A replacement that spans a region has to be verified by what the region now
 *contains*, not by whether it compiles. This compiled perfectly and did nothing.
+
+---
+
+## 4 Aug 2026 — the kiosk prints 2 × 1 by default
+
+The station was printing a three-across cut-out grid, which is not the stock in
+the Zebra. It now uses the **same `label-2x1` markup and the same
+`@page { size: 2in 1in }`** as the admin print page — shared classes, so the two
+cannot drift into printing different labels for the same warehouse.
+
+**By default, with nothing to choose.** The admin page offers sheet or roll and
+defaults to sheet, which is right for a desk. A labelling station should not ask
+a question whose answer is always the same: the roll is what is loaded, so the
+roll is what it prints.
+
+The print margins are zeroed the same way, because the browser's own padding
+prints as a quarter-inch lead-in that pushes the first label across two physical
+stickers.
+
+On the printer itself the driver's stock size still has to be set once to
+2.00 × 1.00 in, and the print dialog wants scale 100% and margins: none. That
+part is on the PC, not in the app, and the page says so on screen.
