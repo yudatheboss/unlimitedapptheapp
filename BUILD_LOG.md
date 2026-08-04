@@ -3381,3 +3381,28 @@ The reasons now appear with the slide, already open. Choosing one is what arms
 the mode, so the empty middle state does not exist, and cancelling turns the
 mode off instead of leaving it hanging. The server guard stays: the UI is not
 the only way in.
+
+## 4 Aug 2026 — The scrap question moved to after the scan
+
+Remove mode asked "why" before the machine was known, so it had to ask blind:
+one list covering every machine, chosen before anyone could see which machine it
+was. Moving the question after the scan means the list can fit the machine —
+which is what makes Domingo's problem cost nothing.
+
+A machine worth money whole now carries a third option, **"I'm taking parts off
+it"**, which takes it off the buyer's pallet. It is not a second question and
+not a second screen: it is one more button in the same list, shown only where it
+can be true. One tap either way, for every worker and every machine.
+
+**Re-classifying.** A machine already pulled can be scanned again and moved
+between piles — pallet to parts shelf when the technician decides to strip one
+after all. Added beside the original rather than replacing it, because the
+machine genuinely moved and both facts were true of their moment. Bounded by the
+same station rules, so nobody can revise a decision they could not have made.
+
+Two queries had to change with it: `lossPerSource` and `trashedUnits` joined
+every removal row, which would have counted a re-classified machine once per
+pile it had ever sat in.
+
+And the five machines Domingo strips are off the buyer's pallet, which now reads
+**25** — the number he counted on the floor.

@@ -1,6 +1,6 @@
 import { db, nowIso, type Conn } from "./db";
 import { duration } from "./format";
-import { STOCK_POOLS } from "./types";
+import { STOCK_POOLS, reasonVisibleTo } from "./types";
 import type {
   CatalogModel,
   Employee,
@@ -260,37 +260,118 @@ export async function processScan(
       // a clean that was meant to be a trash (see SELF_CLEAN_UNDO_MS).
       const undoOwnClean =
         unit.state === "CLEANED" && (await cleanedThisRecently(c, serial, employee.id));
+      /* A machine already pulled from stock may be **re-classified**, and that
+         is not the same as trashing it twice. Domingo puts a broken Magnifica on
+         the buyer's pallet, then later decides to strip it for parts — the
+         machine has physically moved from one pile to another, and the app has
+         to be able to follow it. Re-scanning it in remove mode and choosing a
+         different reason is how.
+
+         It is bounded by the station rules above, which is the whole point: a
+         cleaner cannot re-classify a Magnifica, because a cleaner could not have
+         scrapped it in the first place. Everyone may revise a decision their own
+         station is entitled to make, and nobody may reach past that. */
+      const reclassify = unit.state === "TRASH";
       if (
         unit.state !== "UNPROCESSED" &&
         unit.state !== "REPAIRED" &&
         unit.state !== "NEW" &&
-        !undoOwnClean
+        !undoOwnClean &&
+        !reclassify
       ) {
         return reject(
           "ALREADY_PAST",
           `This item is already ${unit.state}. It cannot be trashed from there.`
         );
       }
+      /* No reason yet? Then this scan is the *question*, not a failure.
+         Everything above has already run — station, protected model, how far
+         along it is — so by the time the worker is asked anything, the machine
+         is known to be one they may remove. Nothing is written: this is not a
+         rejected scan and must not litter the log with one.
+
+         The options depend on the machine, which is exactly why they are
+         computed here rather than fixed on the phone. A machine worth money
+         whole gets one more: stripping it takes it off the buyer's pallet,
+         because a machine with its lid gone cannot be sold. A cheap machine
+         gets no such option — stripping something already bound for the bin
+         changes nothing, so recording it would be noise. */
       if (!opts.trashReasonId) {
-        return reject("TRASH_REASON_REQUIRED", "A trash reason is required. No reason, no trash.");
+        const offered = await c.all<{ id: number; label: string; label_es: string | null;
+          station: string | null; employee_ids: string | null }>(
+          "SELECT id, label, label_es, station, employee_ids FROM trash_reasons WHERE active = 1 ORDER BY id"
+        );
+        const mine = offered.filter((r) => reasonVisibleTo(r, employee));
+        const seen = new Set<string>();
+        const choices = mine
+          .filter((r) => {
+            const k = r.label.trim().toLowerCase();
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          })
+          .map((r) => ({ id: r.id, label: r.label }));
+        if (protectedModel && station === "tester") {
+          const strip = await c.get<{ id: number; label: string }>(
+            "SELECT id, label FROM trash_reasons WHERE id = ?",
+            [STRIP_REASON_ID]
+          );
+          if (strip) {
+            choices.push({
+              id: strip.id,
+              label: strip.label,
+              note:
+                model?.scrap_route === "warranty"
+                  ? "comes off the warranty pile"
+                  : "comes off the buyer's pallet",
+            } as { id: number; label: string; note?: string });
+          }
+        }
+        return {
+          accepted: false,
+          code: "CHOOSE_REASON",
+          serial,
+          itemName,
+          modelNumber: unit.model_number,
+          state: unit.state as UnitState,
+          choices,
+          message: reclassify
+            ? `${itemName} — already pulled. Choose where it goes now.`
+            : `${itemName} — why is it being removed?`,
+        };
+      }
+      /* Stripping is the technician's call on a machine worth saving, and only
+         that. Re-checked here because the phone is not the only way in. */
+      if (opts.trashReasonId === STRIP_REASON_ID && !(protectedModel && station === "tester")) {
+        return reject("TRASH_NOT_ALLOWED", `${itemName} is not one to strip for parts.`);
       }
       const from = unit.state;
-      /* Where the machine actually goes is decided by the **model, and only the
-         model**. The reason says why it is dead; it no longer says where it
-         goes.
+      /* Where the machine goes: the **model decides, unless the reason names a
+         destination**.
 
-         There used to be a "I will use for parts" reason that routed to a parts
-         pile, which made no sense on the floor: a technician strips the parts he
-         wants and then throws the shell out either way, so the pile was a
-         distinction nobody acted on. A Magnifica is worth selling for parts
-         whoever scraps it and whatever they say about it; a Specialista or
-         Maestro is worth a warranty claim on the same terms.
+         The model is the default and the ordinary case — a Magnifica sells for
+         parts, a Specialista or Maestro is worth a warranty claim, everything
+         else is thrown out — and it is right regardless of who is holding the
+         machine or what they say about it.
 
-         Still only the technician's call for a valuable machine — a cleaner or
-         returns worker cannot scrap one at all (guarded above), and what they
-         do throw out is the cheap stock we were never saving. */
+         The single exception is stripping. A machine is only worth selling
+         whole; the moment a technician takes a lid off it, it is not sellable
+         and must leave the pallet. That is a fact about the machine, not an
+         opinion about it, which is why it overrides the model. It is also the
+         only reason that carries a `disposition`, and it is offered only where
+         it can be true.
+
+         A cleaner or returns worker still produces plain trash: they handle the
+         cheap stock nothing was ever going to be recovered from. */
+      const reasonRow = await c.get<{ disposition: string | null }>(
+        "SELECT disposition FROM trash_reasons WHERE id = ?",
+        [opts.trashReasonId]
+      );
       const disposition =
-        station === "tester" ? model?.scrap_route ?? "trash" : "trash";
+        station === "tester"
+          ? reasonRow?.disposition ?? model?.scrap_route ?? "trash"
+          : "trash";
+
       // Same re-assertion as the ordinary move: two scans of one sticker must
       // not both succeed.
       const pulled = await c.run(
@@ -308,7 +389,9 @@ export async function processScan(
         warranty: "set aside for a warranty claim",
         trash: "thrown out",
       };
-      const msg = `${itemName} ${DISPO_MSG[disposition] ?? "pulled from stock"} (from ${from}).`;
+      const msg = reclassify
+        ? `${itemName} moved to: ${DISPO_MSG[disposition] ?? "pulled from stock"}.`
+        : `${itemName} ${DISPO_MSG[disposition] ?? "pulled from stock"} (from ${from}).`;
 
       /* **A worker may correct his own stop, until the machine moves on.**
 
@@ -335,7 +418,14 @@ export async function processScan(
          Expected to be rare. It is a fix for a mis-scan, not a workflow.
          Reviewable with the query in ROADMAP ("Watch the self-correction
          rate") — if it is being used often, something else is wrong. */
-      const lastScan = await c.get<{ id: number; employee_id: number | null; to_state: string | null }>(
+      /* A re-classification is a **new event**, not a correction: the machine
+         genuinely moved from one pile to another, and both facts are true of
+         their moment. So it is added beside the original rather than replacing
+         it, and the piles read from the most recent one. The self-correction
+         below is a different thing — a scan that should never have happened. */
+      const lastScan = reclassify
+        ? null
+        : await c.get<{ id: number; employee_id: number | null; to_state: string | null }>(
         `SELECT id, employee_id, to_state FROM scans
           WHERE serial = ? AND accepted = 1 AND to_state IS NOT NULL
           ORDER BY scanned_at DESC, id DESC LIMIT 1`,
@@ -570,6 +660,16 @@ function randomSuffix(len = 4): string {
  * the `from_state` of a first scan means the history of every machine starts
  * somewhere real instead of starting mid-sentence.
  */
+/**
+ * "I'm taking parts off it" — the one reason that is a destination.
+ *
+ * Kept `active = 0` so it never appears in a general list; it is offered only
+ * by the scan itself, and only on a machine worth money whole, scrapped by the
+ * technician. Its `disposition` is what takes the machine off the buyer's
+ * pallet.
+ */
+const STRIP_REASON_ID = 4;
+
 const ORIGIN_OF: Record<string, string> = {
   shipment: "SHIPMENT",
   delivery: "DELIVERY",

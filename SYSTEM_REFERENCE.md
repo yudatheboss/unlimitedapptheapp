@@ -874,13 +874,47 @@ line**. Where it actually went is `units.disposition`, one of four piles:
 | the worker who cleaned it · state CLEANED · within 15 min · reason given | ✅ → TRASH (self-clean undo) |
 | **the machine is standing at your own stop, untouched since** | ✅ → TRASH, **replacing that stop** rather than adding one (see below) |
 
-**How the pile is chosen — the model decides, and only the model:**
+**How the pile is chosen — the model decides, unless the reason names a
+destination:**
 
 ```
 disposition = station is 'tester'
-                ? model.scrap_route ?? 'trash'
+                ? reason.disposition ?? model.scrap_route ?? 'trash'
                 : 'trash'
 ```
+
+Exactly one reason carries a `disposition`: **"I'm taking parts off it"**
+(id 4, `disposition='parts'`). It is held `active=0` so it never appears in a
+general list — the scan itself offers it, and only on a machine with a
+`scrap_route`, scrapped by a **tester**. Re-checked on commit, because the phone
+is not the only way in.
+
+It overrides the model because it is a fact about the machine rather than an
+opinion of it: a machine is only worth selling whole, so once a lid is off it
+must leave the buyer's pallet.
+
+**The reason is asked *after* the scan.** Remove mode arms on the slide alone;
+scanning with no reason returns `CHOOSE_REASON` carrying the machine and the
+reasons that fit *it* — writing nothing, logging nothing, with every guardrail
+(station, protected model, how far along) already applied. The worker taps one
+and it commits. One tap, and the list is never longer than that machine needs.
+See HANDOFF §0c.
+
+**Remove mode is never sticky.** It arms on the slide and returns to ordinary
+scanning on a completed removal or a cancel — never halfway. The `CHOOSE_REASON`
+scan does *not* disarm it, because the removal has not happened yet.
+
+**A machine already pulled may be re-classified.** Re-scanning it in remove mode
+asks again, and choosing a different reason moves it between piles — the buyer's
+pallet to the parts shelf, say, when the technician decides to strip one after
+all. This is a **new event, not a correction**: the machine really did move, so
+the row is added beside the original and the piles read from the most recent.
+Bounded by the same station rules — a cleaner cannot re-classify a Magnifica,
+because a cleaner could never have scrapped it.
+
+Anything counting removals must therefore take the **latest** removal scan only;
+`lossPerSource` and `trashedUnits` use a LATERAL for this. Joining every removal
+row would count a re-classified machine once per pile it has ever been in.
 
 **The reason says why the machine is dead. It never says where it goes.** A
 `disposition` column still exists on `trash_reasons` and is now ignored by the

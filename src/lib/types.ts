@@ -318,6 +318,7 @@ export interface Expense {
 }
 
 export type ScanResultCode =
+  | "CHOOSE_REASON"
   | "MOVED"
   | "TRASHED"
   | "UNKNOWN_CODE"
@@ -358,5 +359,16 @@ export interface ScanResult {
    * so an accidental clean can be corrected without an admin.
    */
   canScrap?: boolean;
+  /**
+   * The reasons this worker may give for removing **this** machine, returned
+   * when remove mode was armed but no reason chosen yet.
+   *
+   * The list depends on the machine, which is why it comes back from the scan
+   * rather than being fixed on the phone: a machine worth money whole carries
+   * an extra option — stripping it for parts, which takes it off the buyer's
+   * pallet — and a cheap one does not, because stripping something already
+   * bound for the bin changes nothing.
+   */
+  choices?: { id: number; label: string; note?: string }[];
   message: string; // english message, also stored in the log
 }

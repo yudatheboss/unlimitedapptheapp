@@ -321,7 +321,16 @@ export async function lossPerSource() {
      FROM units u
      JOIN sources src ON src.id = u.source_id
      LEFT JOIN catalog c ON c.model_number = u.model_number
-     LEFT JOIN scans s ON s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'TRASH'
+     /* Only the **latest** removal scan. A machine can now be re-classified —
+        put on the buyer's pallet, then pulled back to be stripped for parts —
+        and each of those is its own row. Joining them all would count one
+        machine once per row it has ever carried, and the loss figure is the
+        supplier-negotiation number, so it has to be exact. */
+     LEFT JOIN LATERAL (
+       SELECT sc.trash_reason_id FROM scans sc
+        WHERE sc.serial = u.serial AND sc.accepted = 1 AND sc.to_state = 'TRASH'
+        ORDER BY sc.scanned_at DESC, sc.id DESC LIMIT 1
+     ) s ON TRUE
      LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
      WHERE u.state = 'TRASH' AND (u.disposition IS NULL OR u.disposition = 'trash')
      GROUP BY src.id, src.name, u.model_number, c.item_name, c.avg_price, tr.label`
@@ -432,7 +441,13 @@ export async function unitsByDisposition(disp: string, limit = 300, track?: stri
      FROM units u
      LEFT JOIN catalog c ON c.model_number = u.model_number
      LEFT JOIN sources src ON src.id = u.source_id
-     LEFT JOIN scans s ON s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'TRASH'
+     /* Latest removal only — a re-classified machine has more than one, and
+        listing it once per row would show the same serial twice. */
+     LEFT JOIN LATERAL (
+       SELECT sc.trash_reason_id, sc.scanned_at FROM scans sc
+        WHERE sc.serial = u.serial AND sc.accepted = 1 AND sc.to_state = 'TRASH'
+        ORDER BY sc.scanned_at DESC, sc.id DESC LIMIT 1
+     ) s ON TRUE
      LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
      WHERE ${where.join(" AND ")}
      ORDER BY s.scanned_at DESC`,

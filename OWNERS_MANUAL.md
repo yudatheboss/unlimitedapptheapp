@@ -1008,7 +1008,28 @@ missing:
 If something is still missing after that, it genuinely is not in the catalog:
 add it under **Catalog**.
 
-### Removing a machine is two taps
+### Removing a machine: slide, scan, tap
+
+1. **Slide** remove.
+2. **Scan** the machine. Nothing is committed yet.
+3. **Tap** why. The list fits the machine you just scanned.
+
+Then it goes straight back to ordinary scanning. Remove mode is never left on —
+it ends on the tap, or on **Cancel**, and never in between.
+
+**On a machine worth money whole** — a Magnifica, a Specialista — the technician
+gets one more button: **"I'm taking parts off it"**. That takes the machine off
+the buyer's pallet, because once a lid is gone it cannot be sold whole. Nobody
+else ever sees that button, and it never appears on cheap stock: stripping
+something already bound for the bin changes nothing.
+
+**Changed your mind?** Scan it again in remove mode and pick a different answer.
+A machine on the buyer's pallet can be moved to the parts shelf, and the app
+follows it. You can only revise what your own station could have decided in the
+first place — a cleaner cannot re-classify a Magnifica, because a cleaner could
+never have scrapped one.
+
+### (superseded) Removing a machine is two taps
 
 Slide **remove**, and the reasons are already on screen — tap one and it is
 armed. Then scan the machine. It turns itself off after one.

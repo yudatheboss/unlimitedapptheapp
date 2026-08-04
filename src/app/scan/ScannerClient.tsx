@@ -113,6 +113,8 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
     scrap?: { serial: string };
     /** Set when a packer must confirm a NEW unit before it ships. */
     confirmNew?: { serial: string };
+    /** Remove mode armed, machine identified — now which reason. */
+    choose?: { serial: string; choices: { id: number; label: string; note?: string }[] };
   } | null>(null);
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [trashMode, setTrashMode] = useState(false);
@@ -193,6 +195,11 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
 
       setBusy(true);
       let lastKind: "ok" | "bad" | "info" = "ok";
+      /* The scan that only asked "why". The removal is not finished, so remove
+         mode must stay armed until it is answered or cancelled — the default
+         state of the scanner is ordinary scanning, and it returns there on a
+         completed removal or a cancel, never halfway through one. */
+      let asked = false;
       try {
         // Verify only — a read. Nothing moves, nothing is logged. Any action
         // that actually moves a unit skips this even for an admin.
@@ -276,6 +283,23 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
           return;
         }
 
+        /* The scan asked the question rather than answering it: the machine is
+           known and allowed, so the reasons that fit *this* machine come back
+           with it. Nothing has been written. */
+        if (r.code === "CHOOSE_REASON") {
+          lastKind = "info";
+          asked = true;
+          setResult({
+            kind: "info",
+            title: r.itemName ?? s,
+            sub: r.message,
+            serial: s,
+            choose: { serial: s, choices: r.choices ?? [] },
+          });
+          if (navigator.vibrate) navigator.vibrate(60);
+          return;
+        }
+
         const text = localize(dict, r);
         // A rejection where a *different* station would have taken it: say which
         // one, and if this person covers it, offer to switch and try again.
@@ -314,7 +338,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
         // One arming, one scan — whatever the outcome. Disarming only on
         // success left it live after a rejection or a dropped connection, and
         // the next machine scanned would have been destroyed.
-        if (trashMode) {
+        if (trashMode && !asked) {
           setTrashMode(false);
           setTrashReasonId("");
         }
@@ -327,7 +351,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
         const linger = lastKind === "ok" ? 4200 : 7000;
         if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
         clearTimerRef.current = setTimeout(
-          () => setResult((r) => (r?.fix || r?.scrap || r?.confirmNew ? r : null)),
+          () => setResult((r) => (r?.fix || r?.scrap || r?.confirmNew || r?.choose ? r : null)),
           linger
         );
         // Only chase the cursor back to the box when the box is actually open —
@@ -1022,6 +1046,42 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 confirm and ship. (A "not new — send back" cop-out used to sit
                 here; it silently turned new stock into refurb when tapped by
                 mistake, so it was removed.) */}
+            {/* The one question, after the scan. Big targets, one tap, and the
+                list already fits the machine — a Magnifica carries the option
+                to strip it, an Aeroccino does not. */}
+            {result.choose && (
+              <div className="mt-3 flex w-full max-w-xs flex-col gap-2">
+                {result.choose.choices.map((c) => (
+                  <button
+                    key={c.id}
+                    disabled={busy}
+                    onClick={() => {
+                      const { serial } = result.choose!;
+                      setResult(null);
+                      lastScanRef.current = { code: "", at: 0 }; // same code, on purpose
+                      submitSerial(serial, undefined, c.id);
+                    }}
+                    className="w-full rounded-xl bg-white px-4 py-3.5 text-left text-base font-bold text-slate-900 disabled:opacity-50"
+                  >
+                    {c.label}
+                    {c.note && (
+                      <span className="mt-0.5 block text-xs font-normal text-slate-500">{c.note}</span>
+                    )}
+                  </button>
+                ))}
+                <button
+                  onClick={() => {
+                    setResult(null);
+                    setTrashMode(false);
+                    setTrashReasonId("");
+                  }}
+                  className="text-xs underline opacity-80"
+                >
+                  {dict.trash_off}
+                </button>
+              </div>
+            )}
+
             {result.confirmNew && (
               <div className="mt-3 flex w-full max-w-xs flex-col items-center gap-2">
                 <button
@@ -1080,41 +1140,12 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
               label={dict.trash_slide}
               onArm={() => setTrashMode(true)}
             />
-          ) : trashReasonId === "" ? (
-            /* The reason list opens with the slide, already open, one tap from
-               done. It used to be a native <select> underneath the slider,
-               which made removing a machine three touches — slide, open the
-               menu, choose — and left a middle state where the mode was armed
-               with no reason chosen. Scanning there was refused ("no reason, no
-               trash"), so nothing was ever harmed, but the scan was wasted and
-               the worker had to start again.
-
-               Now there is no armed-without-a-reason state to be in: choosing
-               is what arms it, and backing out turns the mode off rather than
-               leaving it hanging. */
-            <>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-bold text-red-300">{dict.trash_why}</span>
-                <button
-                  onClick={() => setTrashMode(false)}
-                  className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200"
-                >
-                  {dict.trash_off}
-                </button>
-              </div>
-              <div className="mt-2 flex flex-col gap-2">
-                {trashReasons.map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => setTrashReasonId(r.id)}
-                    className="w-full rounded-xl border border-red-400/50 bg-slate-950 px-4 py-3.5 text-left text-base font-semibold text-white active:bg-red-900/40"
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-            </>
           ) : (
+            /* Armed, and that is all it needs. The reason is asked *after* the
+               scan, because only then is the machine known — and only then can
+               the list be the right one for it. Asking first meant asking blind:
+               every option for every machine, chosen before anybody knew which
+               machine it was. See HANDOFF §0c. */
             <>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm font-bold text-red-300">{dict.trash_mode_on}</span>
@@ -1128,14 +1159,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                   {dict.trash_off}
                 </button>
               </div>
-              <button
-                onClick={() => setTrashReasonId("")}
-                className="mt-2 w-full rounded-lg border border-red-400/50 bg-slate-950 px-3 py-2.5 text-left text-base text-white"
-              >
-                {trashReasons.find((r) => r.id === trashReasonId)?.label ?? dict.reason}
-                <span className="float-right text-xs text-red-200/70">{dict.change}</span>
-              </button>
-              <p className="mt-2 text-sm font-semibold text-red-200">{dict.trash_ready}</p>
+              <p className="mt-2 text-base font-semibold text-red-200">{dict.trash_ready}</p>
               <p className="mt-1 text-xs text-red-200/70">{dict.trash_one_shot}</p>
             </>
           )}
