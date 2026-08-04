@@ -3296,3 +3296,32 @@ leaderboard where it belongs while its work now counts in the totals.
 `employee_id: number` and no `kiosk_id`. That is what let the joins look
 correct: the type said the actor was always a person. Corrected at the root, and
 the three places that genuinely need a person now say so.
+
+## 4 Aug 2026 — The parts pile retired, and one stop per worker
+
+Two changes to the scanner, both from the floor rather than from the code.
+
+**"I will use for parts" is gone.** The owner's reasoning: a technician strips
+the parts he wants and throws the shell out either way, so a separate pile was a
+distinction nobody acted on. The reason now says why a machine is dead; the
+**model** says where it goes. The reason row was retired rather than deleted so
+the six machines scrapped under it still read correctly, and all 65 trashed
+machines were re-routed by their model — 32 of them had never had a disposition
+at all.
+
+**A worker may correct his own stop.** A tester marks a machine tested and then
+finds it is scrap; logging both made one decision look like two. Now, while the
+machine is still standing where he put it and nobody has touched it since,
+scrapping it rewrites that row rather than adding another.
+
+This is the only place a `scans` row is rewritten instead of appended, which is
+worth stating plainly because the rest of the system is strictly additive. The
+owner asked for it — "the same way they can add, they should be able to change
+it" — with the boundary that once the machine reaches the next station the stop
+is no longer theirs. Replacing another person's stop is refused, both because it
+is their work and because it would quietly remove their per-machine credit.
+
+He also asked that it be watched, which is in ROADMAP with the query: if the
+rate is high the cause is not clumsiness but something worth asking about. The
+fix in that case is not to remove the ability but to record it — keep the
+original row and mark it superseded, as `unit_order_link` does.

@@ -566,3 +566,37 @@ catalog sheet. Lower risk — a spreadsheet of a few thousand rows is well under
 the cap, and it is uploaded by an admin once in a while rather than daily — but
 it will fail the same way on a large enough file, and the failure looks like a
 crash rather than an error.
+
+---
+
+## Watch the self-correction rate  `REVIEW — set 4 Aug 2026`
+
+A worker may now correct **his own** stop: if a machine is standing where he put
+it and nobody has touched it since, trashing it rewrites that scan row instead of
+adding a second one. It exists because a mis-scan is an ordinary mistake — a
+tester marks a machine tested, then finds the fault.
+
+**It should be rare.** If it is common, the cause is not clumsiness, it is
+something else: a confusing scanner, a station scanning before testing, or
+someone gaming per-machine pay by logging a test and undoing it. Check it:
+
+```sql
+-- corrections: a trash scan whose row started life as another stop
+SELECT e.name, COUNT(*) AS corrections,
+       COUNT(*) FILTER (WHERE s.from_state = 'UNPROCESSED') AS from_unprocessed
+  FROM scans s JOIN employees e ON e.id = s.employee_id
+ WHERE s.to_state = 'TRASH' AND s.scanned_at >= now() - interval '30 days'
+ GROUP BY 1 ORDER BY 2 DESC;
+```
+
+A correction is invisible by design — the rewritten row looks like an ordinary
+one — so this cannot be measured directly from the row. Compare instead: the
+count of trash scans whose `from_state` is `UNPROCESSED` against how many
+machines a tester actually handled. A tester whose trash scans are nearly all
+`UNPROCESSED → TRASH` is either correcting constantly or scrapping without
+testing, and both are worth asking about.
+
+**If it turns out to be abused**, the fix is not to remove it but to record it:
+keep the original row and mark it superseded, the way `unit_order_link` already
+does. That was deliberately not done now because the owner asked for the history
+to read as one stop.

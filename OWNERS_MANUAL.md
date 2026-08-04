@@ -260,7 +260,7 @@ is available for practice.
 | **TRASH** | **Pulled from stock**, with a mandatory reason — see below |
 
 **TRASH does not mean "thrown out".** It means the machine came off the resale
-line. Where it actually went is one of four piles — **For parts**, **Sell
+line. Where it actually went is one of three piles — **Sell
 broken**, **Warranty**, or **Thrown out** — and only the last is a real loss.
 See *Pulling a machine from stock*.
 
@@ -526,7 +526,6 @@ should only ever be thrown out — so they should not see the same options.
 one who judges. His reason list is deliberately two items:
 
 - **Broken beyond repair** → files itself by model, per the table above
-- **For parts** → he keeps it to strip, so he can build complete machines
 
 **Cleaners cannot touch the expensive machines at all.** They don't test, so:
 
@@ -635,6 +634,17 @@ products and sell for different money, so the price fills in from the matching
 catalog price. **Broken machines are priced by hand**, because retail means
 nothing for a machine that doesn't work; the system deliberately refuses to
 pre-fill a number that would be wildly wrong.
+
+**Retired 4 Aug 2026: the "For parts" pile.** There used to be a fourth pile and
+a trash reason to send machines to it. It described nothing real — a technician
+strips the parts he wants and throws the shell out either way — so the pile was
+a distinction nobody acted on. **Where a scrapped machine goes is now decided by
+its model alone:** a Magnifica sells for parts, a Specialista or Maestro goes to
+a warranty claim, everything else is thrown out. The reason a worker gives says
+why the machine is dead, and nothing more.
+
+The paragraph below is kept because it explains the old pile, which six machines
+still carry in their history:
 
 **The technician's "For parts" pile is not for sale.** Those machines are his to
 strip so he can build complete ones, so the shelf isn't offered at all.
@@ -879,8 +889,7 @@ sales use the new price. Client bulk moves have always worked this way.
 ### Scrapping a return at the kiosk
 
 Choosing **Trash** on a return asks one more question before it does anything:
-*why*. Broken beyond repair, extremely dirty, or keeping it for parts — the same
-options a cleaner has. Nothing is created until one is chosen, so a machine can
+*why*. Broken beyond repair, extremely dirty — the same options a cleaner has. Nothing is created until one is chosen, so a machine can
 never be thrown out with no verdict on it.
 
 The reason matters afterwards, in two places. It appears on the **Returns** page
@@ -890,12 +899,35 @@ it" and be dead. What they claimed and what the bench found are separate facts.
 It also drives the **Losses** page, which can only say what a truck cost you in
 scrap if every scrapped machine carries a reason.
 
-Choosing *keep it for parts* sends the machine to the parts pile rather than the
-bin, exactly as it would at the tester's station.
+Where the machine then goes is decided by its **model**, never by the reason: a
+Magnifica sells for parts, a Specialista or Maestro goes to a warranty claim,
+everything else is thrown out.
 
 The station's name is on all of it. A kiosk is treated as an employee wherever
 work is attributed — it shows up in the scan log as **Who**, filterable like any
 person, tagged *station*.
+
+### Fixing a scan you just made
+
+A tester marks a machine tested and then finds it is scrap. That happens — the
+fault shows up while he is working on it. **He can scrap it, and it replaces the
+tested mark instead of sitting after it**, so the machine's history reads
+"came in → thrown out" rather than "passed as good, then condemned".
+
+Two limits, both deliberate:
+
+- **Only his own mark.** If somebody else tested it, scrapping it leaves both
+  records, because that is two people's work — and the first person keeps the
+  per-machine credit they earned.
+- **Only until it moves on.** Once the next station touches the machine, the
+  mark is no longer his to change. A cleaner has the same fifteen-minute window
+  to undo a clean that should have been a scrap.
+
+**This should be rare.** It is there for a mis-scan, not as part of the job. It
+is deliberately being watched: if it starts happening often, the cause is
+something else — a confusing scanner, machines being scanned before they are
+tested, or somebody logging work they did not do. Ask before assuming
+clumsiness.
 
 ### Printing labels at volume (the 6,000-unit run)
 

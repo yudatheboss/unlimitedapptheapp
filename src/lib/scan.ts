@@ -297,19 +297,22 @@ export async function processScan(
         return reject("TRASH_REASON_REQUIRED", "A trash reason is required. No reason, no trash.");
       }
       const from = unit.state;
-      // Where the machine actually goes. Saving a machine is the technician's
-      // call: he's the one who judges a valuable unit worth stripping for parts
-      // or holding for a warranty claim. So the model routing only applies when
-      // the tester scraps — Magnifica → 'salvage' (bulk buyer), Specialista →
-      // 'warranty', and his "For parts" reason → 'parts' (he keeps it to strip).
-      // A cleaner or returns worker who throws something out just trashes it,
-      // exactly as before: they toss the cheap machines we aren't saving.
-      const reasonRow = await c.get<{ disposition: string | null }>(
-        "SELECT disposition FROM trash_reasons WHERE id = ?",
-        [opts.trashReasonId]
-      );
+      /* Where the machine actually goes is decided by the **model, and only the
+         model**. The reason says why it is dead; it no longer says where it
+         goes.
+
+         There used to be a "I will use for parts" reason that routed to a parts
+         pile, which made no sense on the floor: a technician strips the parts he
+         wants and then throws the shell out either way, so the pile was a
+         distinction nobody acted on. A Magnifica is worth selling for parts
+         whoever scraps it and whatever they say about it; a Specialista or
+         Maestro is worth a warranty claim on the same terms.
+
+         Still only the technician's call for a valuable machine — a cleaner or
+         returns worker cannot scrap one at all (guarded above), and what they
+         do throw out is the cheap stock we were never saving. */
       const disposition =
-        station === "tester" ? reasonRow?.disposition ?? model?.scrap_route ?? "trash" : "trash";
+        station === "tester" ? model?.scrap_route ?? "trash" : "trash";
       // Same re-assertion as the ordinary move: two scans of one sticker must
       // not both succeed.
       const pulled = await c.run(
@@ -328,7 +331,49 @@ export async function processScan(
         trash: "thrown out",
       };
       const msg = `${itemName} ${DISPO_MSG[disposition] ?? "pulled from stock"} (from ${from}).`;
-      await logScan(c, serial, unit.model_number, employee.id, from, "TRASH", true, msg, opts.trashReasonId);
+
+      /* **A worker may correct his own stop, until the machine moves on.**
+
+         A tester marks a machine tested and only then finds it is scrap — which
+         is ordinary, because the fault shows up while he is working on it.
+         Logging REPAIRED and then TRASH made one decision look like two, and
+         the history read as though the machine had been passed as good and
+         condemned afterwards by somebody else.
+
+         So if the stop the machine is standing at is **his own**, and nobody
+         has touched it since, trashing it **replaces** that stop instead of
+         adding another. The row that said REPAIRED becomes the row that says
+         TRASH, and the history reads UNPROCESSED → TRASH: what actually
+         happened at his bench.
+
+         Two conditions, both required:
+           - the last accepted scan is *his*, and
+           - it is the one that put the machine where it is now.
+         The moment the next station touches it, that stop is no longer his to
+         change — his own row is not editable retroactively, only while the
+         machine is still in front of him. This is the same permission a worker
+         already has going forward: he can set his stop, so he can correct it.
+
+         Expected to be rare. It is a fix for a mis-scan, not a workflow.
+         Reviewable with the query in ROADMAP ("Watch the self-correction
+         rate") — if it is being used often, something else is wrong. */
+      const lastScan = await c.get<{ id: number; employee_id: number | null; to_state: string | null }>(
+        `SELECT id, employee_id, to_state FROM scans
+          WHERE serial = ? AND accepted = 1 AND to_state IS NOT NULL
+          ORDER BY scanned_at DESC, id DESC LIMIT 1`,
+        [serial]
+      );
+      const correctingOwnStop =
+        lastScan?.employee_id === employee.id && lastScan?.to_state === from;
+      if (correctingOwnStop && lastScan) {
+        await c.run(
+          `UPDATE scans SET to_state = 'TRASH', trash_reason_id = ?, message = ?, scanned_at = ?
+            WHERE id = ?`,
+          [opts.trashReasonId, msg, nowIso(), lastScan.id]
+        );
+      } else {
+        await logScan(c, serial, unit.model_number, employee.id, from, "TRASH", true, msg, opts.trashReasonId);
+      }
       return {
         accepted: true,
         code: "TRASHED",

@@ -137,26 +137,18 @@ export async function kioskReturnAction(
     trashReasonId: trashReasonId ?? null,
   });
 
-  /* Where a scrapped machine goes.
-     The reason wins when it names a destination — "I will use for parts" means
-     parts whoever is holding it — and otherwise the model decides, the same
-     rule the tester's station uses: a Magnifica is sold for parts, a
-     Specialista or Maestro goes to a warranty claim, everything else is thrown
-     out. So a return scrapped at the bench lands in the same pile as one
-     scrapped at the tester's station. */
+  /* Where a scrapped machine goes is decided by the **model**, not by the
+     reason and not by who is holding it — the same rule the tester's bench
+     follows. A Magnifica is sold for parts, a Specialista or Maestro goes to a
+     warranty claim, everything else is thrown out. The reason says why it is
+     dead, nothing more. */
   if (g.state === "TRASH") {
-    const reason = trashReasonId
-      ? await conn.get<{ disposition: string | null }>(
-          "SELECT disposition FROM trash_reasons WHERE id = ?",
-          [trashReasonId]
-        )
-      : null;
     const route = await conn.get<{ scrap_route: string | null }>(
       "SELECT scrap_route FROM catalog WHERE model_number = ?",
       [model]
     );
     await conn.run("UPDATE units SET disposition = ? WHERE serial = ?", [
-      reason?.disposition ?? route?.scrap_route ?? "trash",
+      route?.scrap_route ?? "trash",
       serial,
     ]);
   }

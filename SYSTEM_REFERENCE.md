@@ -844,7 +844,6 @@ line**. Where it actually went is `units.disposition`, one of four piles:
 
 | Disposition | Shown as | Meaning |
 |---|---|---|
-| `parts` | **For parts** | the technician keeps it to strip for parts |
 | `salvage` | **Sell broken** | broken, set aside to be sold whole to a client |
 | `warranty` | **Warranty** | set aside to attempt a warranty claim |
 | `trash` (or NULL) | **Thrown out** | genuinely thrown out — the only real write-off |
@@ -859,20 +858,48 @@ line**. Where it actually went is `units.disposition`, one of four piles:
 | No reason given | ⛔ TRASH_REASON_REQUIRED |
 | tester/cleaner/returns · state UNPROCESSED/REPAIRED/NEW · reason given | ✅ → TRASH |
 | the worker who cleaned it · state CLEANED · within 15 min · reason given | ✅ → TRASH (self-clean undo) |
+| **the machine is standing at your own stop, untouched since** | ✅ → TRASH, **replacing that stop** rather than adding one (see below) |
 
-**How the pile is chosen** — the worker never picks it:
+**How the pile is chosen — the model decides, and only the model:**
 
 ```
 disposition = station is 'tester'
-                ? reason.disposition ?? model.scrap_route ?? 'trash'
+                ? model.scrap_route ?? 'trash'
                 : 'trash'
 ```
 
+**The reason says why the machine is dead. It never says where it goes.** A
+`disposition` column still exists on `trash_reasons` and is now ignored by the
+scanner; the retired "I will use for parts" reason (id 4, `active=0`) is the
+only row that ever carried one.
+
+That reason was retired on 4 Aug 2026 because it described nothing real: a
+technician strips the parts he wants and throws the shell out either way, so a
+separate "parts" pile was a distinction nobody acted on. `disposition='parts'`
+therefore no longer occurs — the 6 machines that carried it were re-routed by
+their model. A Magnifica sells for parts whoever scraps it and whatever they say
+about it; a Specialista or Maestro is worth a warranty claim on the same terms.
+
 Only the technician can *save* a machine, because he is the one who judges it.
 A cleaner or returns worker pulling something always produces plain trash — they
-handle the cheap machines we are not saving. The technician's reason list is
-deliberately two items: **Broken beyond repair** (routes by model) and **For
-parts** (`disposition='parts'`, overrides the model and keeps it for him).
+handle the cheap machines we are not saving.
+
+**Correcting your own stop.** If the machine is standing at a stop *this worker
+made*, and nobody has touched it since, trashing it **rewrites that scan row**
+instead of adding a second one — so a tester who marks a machine tested and then
+finds it is scrap leaves `UNPROCESSED → TRASH`, not `UNPROCESSED → REPAIRED →
+TRASH`. One decision, one row.
+
+Both conditions are required: the last accepted scan must be *his*, and it must
+be the one that put the machine where it is. The moment the next station touches
+it the stop is no longer his to change. This is the same permission he already
+has going forward — he sets his stop, so he may correct it — and it exists
+because a mis-scan is an ordinary mistake, not because history is negotiable.
+Replacing somebody *else's* stop is never allowed, partly because it would
+silently remove the per-machine credit they earned.
+
+**This is being watched.** It should be rare. ROADMAP carries the query and the
+review — if the rate is high, something else is wrong.
 
 Only real trash counts as a loss. Parts / salvage / warranty are held goods and
 are excluded from `lossPerSource`, so they never inflate the Losses number.
@@ -887,8 +914,8 @@ scan is rejected, the result carries `canScrap` so the scanner offers a one-tap
 "you just cleaned this — remove it instead?" recovery (with a reason).
 
 The scan confirmation names the destination — "set aside to sell for parts",
-"set aside for a warranty claim", "kept for parts", or "thrown out" — so the
-worker can see the machine was saved rather than binned.
+"set aside for a warranty claim", or "thrown out" — so the worker can see the
+machine was saved rather than binned.
 
 ### 6c. Returns track
 

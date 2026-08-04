@@ -109,6 +109,39 @@ to Supabase (`ExpenseFiler.tsx`), several pages at a time, since a paper invoice
 is rarely one sheet. **Only `admin/catalog/CatalogUpload.tsx` still has the old
 shape** — low risk, recorded in ROADMAP.
 
+### The parts pile is gone; the model alone decides where scrap goes
+
+There used to be a trash reason "I will use for parts" that routed a machine to
+its own pile. It described nothing real — a technician strips the parts he wants
+and throws the shell out either way — so the pile was a distinction nobody acted
+on. **The reason now says only why the machine is dead. The model says where it
+goes**: a Magnifica sells for parts, a Specialista or Maestro goes to a warranty
+claim, everything else is thrown out.
+
+The reason was **retired, not deleted** (`active=0`), so the six machines
+scrapped under it still read correctly. All 65 trashed machines were re-routed by
+their model — 38 changed, 32 of which had no disposition at all — leaving 36
+`trash` and 29 `salvage`, and nothing on `parts`.
+
+### A worker may correct his own stop, until the machine moves on
+
+A tester marks a machine tested, then finds it is scrap. Logging REPAIRED and
+then TRASH made one decision look like two, and read as though the machine had
+been passed as good and condemned afterwards.
+
+Now, **if the machine is standing at a stop that worker made and nobody has
+touched it since, trashing it rewrites that scan row** instead of adding a
+second. History reads `UNPROCESSED → TRASH`. Both conditions are required — the
+last accepted scan must be his, and it must be the one that put the machine
+where it is. Replacing somebody else's stop is never allowed, partly because it
+would silently remove the per-machine credit they earned for that machine.
+
+This is the one place in the system where a `scans` row is rewritten rather than
+appended. It was done this way because the owner asked for the history to read
+as a single stop, and **it is explicitly under review** — ROADMAP carries the
+query and what to do if it is being overused (keep the original row and mark it
+superseded, the way `unit_order_link` already does).
+
 ### Production data corrected (all backed up, none annotated)
 
 The owner's standing rule: **a corrected row must read exactly like a normal
