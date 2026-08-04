@@ -886,6 +886,18 @@ records what it sold for at the moment it is marked Fulfilled. Correct a price
 in the catalog and last month's numbers stay exactly as they were; only future
 sales use the new price. Client bulk moves have always worked this way.
 
+### Typing a serial by hand
+
+The serial box does not care how you write it. Scanned or typed, upper or lower
+case, with the dashes or without, spaces or underscores in between — all of
+these find the same machine:
+
+    S99-LOOSE-0001-AB7X      s99-loose-0001-ab7x
+    S99LOOSE0001AB7X         s99 loose 0001 ab7x
+
+A serial that is genuinely wrong still fails, so this is forgiveness about
+*formatting*, not about accuracy.
+
 ### The two boxes on the returns screen
 
 **Return label** — tracking number, order ID or RMA, off the carrier's label.

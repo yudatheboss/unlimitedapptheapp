@@ -327,15 +327,29 @@ function f0(seen: { facts: { lines: number } }) {
  */
 async function ourSticker(code: string): Promise<ScannedReturn | null> {
   const conn = await db();
-  const serial = code.toUpperCase();
-  const unit = await conn.get<{
-    serial: string; model_number: string; state: string; item_name: string | null;
-  }>(
-    `SELECT u.serial, u.model_number, u.state, c.item_name
-       FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE u.serial = ?`,
-    [serial]
-  );
+  /* Typed by hand as often as it is scanned, so the serial is met where it is
+     written rather than where it is stored. A scanner sends it exactly; a person
+     reading a sticker across a bench drops the dashes, uses lower case, or adds
+     a space. None of those is a different machine, and refusing them teaches the
+     bench that the box does not work.
+
+     Everything that is not a letter or a digit comes out, and the comparison is
+     upper case on both sides. `REPLACE` rather than a regex because it has to
+     mean the same thing on Postgres and on the SQLite sandbox. The exact match
+     is tried first so the common path still uses the index. */
+  const typed = code.trim();
+  const loose = typed.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (!loose) return null;
+  const SELECT = `SELECT u.serial, u.model_number, u.state, c.item_name
+       FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number`;
+  type Row = { serial: string; model_number: string; state: string; item_name: string | null };
+  let unit = await conn.get<Row>(`${SELECT} WHERE u.serial = ?`, [typed.toUpperCase()]);
+  if (!unit) {
+    unit = await conn.get<Row>(
+      `${SELECT} WHERE UPPER(REPLACE(REPLACE(u.serial, '-', ''), ' ', '')) = ?`,
+      [loose]
+    );
+  }
   if (!unit) return null;
 
   const name = unit.item_name ?? unit.model_number;
@@ -360,7 +374,9 @@ async function ourSticker(code: string): Promise<ScannedReturn | null> {
        FROM units u LEFT JOIN unit_order_link l
          ON l.serial = u.serial AND l.superseded_at IS NULL
       WHERE u.serial = ?`,
-    [serial]
+    /* The stored serial, not what was typed — the lookup above may have found
+       it through the loose form. */
+    [unit.serial]
   );
 
   return {
@@ -455,11 +471,14 @@ export async function kioskReceiveReturnAction(
   }
 
   const conn = await db();
+  /* Same tolerance as the lookup — otherwise a serial typed loosely could be
+     found on screen and then refused on the button press. */
+  const loose = String(serial).replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   const unit = await conn.get<{ serial: string; model_number: string; item_name: string | null }>(
     `SELECT u.serial, u.model_number, c.item_name
        FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE u.serial = ? AND u.state = 'FULFILLED'`,
-    [String(serial).trim().toUpperCase()]
+      WHERE UPPER(REPLACE(REPLACE(u.serial, '-', ''), ' ', '')) = ? AND u.state = 'FULFILLED'`,
+    [loose]
   );
   if (!unit) return { ok: false, message: "That machine is not out with a customer." };
   const name = unit.item_name ?? unit.model_number;

@@ -104,6 +104,13 @@ export const STATE_LABEL: Record<string, string> = {
   TRASH: "TRASH",
   FULFILLED: "FULFILLED",
   BUYER: "CLIENT",
+  /* Where a machine came from. These are not stages a unit sits in — they only
+     ever appear as the *from* side of the first scan — but they read in the log
+     exactly like stages, so they are named and coloured like them. */
+  SHIPMENT: "FROM TRUCK",
+  RETURNS: "FROM RETURN",
+  EXISTING: "FROM STOCK",
+  DELIVERY: "FROM DELIVERY",
 };
 
 export function stateLabel(state: string): string {
@@ -119,6 +126,16 @@ export function StateBadge({ state }: { state: string }) {
     TRASH: "bg-red-100 text-red-800",
     FULFILLED: "bg-violet-100 text-violet-800",
     BUYER: "bg-pink-100 text-pink-800",
+    /* The origins. Outlined rather than filled, because they are where a machine
+       started rather than somewhere it has been — the eye can then separate
+       "came off a truck" from "was tested" without reading either. Each origin
+       gets its own hue so a page of them is scannable at a glance; they were
+       all the same grey, which made the one column that answers "where did this
+       come from" the hardest one to read. */
+    SHIPMENT: "bg-white text-indigo-700 ring-1 ring-inset ring-indigo-300",
+    RETURNS: "bg-white text-amber-700 ring-1 ring-inset ring-amber-300",
+    EXISTING: "bg-white text-slate-600 ring-1 ring-inset ring-slate-300",
+    DELIVERY: "bg-white text-teal-700 ring-1 ring-inset ring-teal-300",
   };
   return (
     <span
