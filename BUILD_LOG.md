@@ -2942,3 +2942,29 @@ this station may do"* rather than a bare "Save".
 
 A form whose success looks the same as its failure is a broken form, whatever the
 database says.
+
+---
+
+## 3 Aug 2026 — one login, not two
+
+*"There's no point in having slash kiosk, it's a regular login like any other
+login."*
+
+Correct, and it explains why signing in had been failing: he was at `/login`,
+which knew nothing about stations, while the station form sat on a page he had no
+reason to visit. A second door for no reason.
+
+**`/login` signs stations in now.** Same page, same form, same habit — the
+credential decides where you land, not which page you start from. A person goes
+to `/admin` or `/scan`; a station goes to `/kiosk`.
+
+The station lookup runs **only after** the staff lookup fails, so a person's
+login is never slowed or altered by it. Both share the same failure counter, so a
+station's password cannot be guessed any faster than a person's.
+
+`/kiosk` no longer has a login form at all. Arriving without a session — cookie
+gone, or the station switched off — sends you back to the same door.
+
+Verified in the sandbox: a person lands on `/admin`, `qrmonster` and `QRMonster`
+both land on `/kiosk`, wrong passwords and unknown usernames are refused
+identically, and a station switched off is refused like any bad login.

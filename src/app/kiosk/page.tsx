@@ -1,7 +1,7 @@
+import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
 import { currentKiosk, capabilitiesOf } from "@/lib/kiosk";
-import { kioskSignInAction } from "./actions";
 import { KioskStation } from "./KioskStation";
 
 export const dynamic = "force-dynamic";
@@ -13,49 +13,14 @@ export const dynamic = "force-dynamic";
  * shows the admin navigation. It signs in as itself, with its own code, and can
  * do exactly what an admin has granted it.
  */
-export default async function KioskPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string }>;
-}) {
-  const { error } = await searchParams;
+export default async function KioskPage() {
   const kiosk = await currentKiosk();
 
-  if (!kiosk) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
-        <form action={kioskSignInAction} className="w-full max-w-sm">
-          <h1 className="text-2xl font-bold text-white">Labelling station</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Sign this station in once. It stays signed in.
-          </p>
-          <input
-            name="username"
-            autoFocus
-            autoCapitalize="none"
-            autoComplete="username"
-            placeholder="Username"
-            className="mt-4 w-full rounded-xl border-2 border-slate-700 bg-slate-900 px-4 py-4 text-lg text-white focus:border-sky-500 focus:outline-none"
-          />
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Password"
-            className="mt-2 w-full rounded-xl border-2 border-slate-700 bg-slate-900 px-4 py-4 text-lg text-white focus:border-sky-500 focus:outline-none"
-          />
-          {error && (
-            <p className="mt-2 text-sm font-semibold text-red-400">
-              That does not match a station that is switched on.
-            </p>
-          )}
-          <button className="mt-3 w-full rounded-xl bg-sky-600 px-4 py-4 text-lg font-bold text-white">
-            Start
-          </button>
-        </form>
-      </div>
-    );
-  }
+  /* No login form here any more. A station signs in at `/login` like everyone
+     else — one door, one habit — and is simply sent here instead of to the
+     dashboard. Arriving without a session means the cookie has gone or the
+     station was switched off, so it goes back to the same door. */
+  if (!kiosk) redirect("/login");
 
   const conn = await db();
   const catalog = await conn.all<CatalogModel>(

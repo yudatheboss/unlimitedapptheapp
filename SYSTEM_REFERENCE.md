@@ -394,12 +394,17 @@ classifying a machine. Cleaners only; a tester asking is refused.
 
 ### Kiosks  (a station, not a person)
 
+It signs in at `/login` like a person and is simply sent to `/kiosk` instead of
+the dashboard — the credential decides where you land, not which page you start
+from. The station lookup runs only after the staff lookup fails, so a person's
+login is never slowed by it, and both share the same failure counter.
+
 A labelling PC is signed in all day and used by whoever walks up to it. Borrowing
 a staff login was wrong twice over: every batch was attributed to somebody who
 might have been at lunch, and narrowing the station meant editing that person's
 account.
 
-So a kiosk signs in at **`/kiosk`** with its own username and password — the same
+So a kiosk signs in at **`/login`**, the same door as everyone else, with its own username and password — the same
 way a person does, because it is typed once a year and there is no reason to
 invent a second kind of credential — and holds its own
 `capabilities` — `returns`, `existing`, `shipment` — toggled by an admin at

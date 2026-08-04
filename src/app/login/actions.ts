@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { createSession, setSessionCookie, verifyPassword, clearSession, DUMMY_HASH } from "@/lib/auth";
 import type { Employee } from "@/lib/types";
+import { signInKiosk } from "@/lib/kiosk";
 
 /**
  * Failed attempts, per username and per browser, held in memory.
@@ -57,7 +58,21 @@ export async function loginAction(formData: FormData) {
   const hash = user?.password_hash ?? DUMMY_HASH;
   const passwordOk = verifyPassword(password, hash);
 
+  /* A station signs in here too.
+     There was a separate `/kiosk` login, which was a second door for no reason:
+     the labelling PC has a username and a password like everybody else, so it
+     types them where everybody else does. Only the landing page differs.
+
+     Tried after the staff lookup and only when that fails, so a person's login
+     is never slowed or altered by this — and the same failure counter covers
+     both, so a station's password cannot be guessed any faster than a
+     person's. */
   if (!user || !user.active || !passwordOk) {
+    const kiosk = await signInKiosk(username, password);
+    if (kiosk) {
+      attempts.delete(key);
+      redirect("/kiosk");
+    }
     noteFailure(key);
     redirect("/login?error=1");
   }

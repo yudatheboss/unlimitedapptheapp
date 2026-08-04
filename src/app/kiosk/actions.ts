@@ -4,20 +4,12 @@ import { redirect } from "next/navigation";
 import { db, nowIso } from "@/lib/db";
 import { createUnits } from "@/lib/scan";
 import { previewRef } from "@/lib/return-refs";
-import { requireKiosk, signInKiosk, signOutKiosk, type Capability } from "@/lib/kiosk";
+import { requireKiosk, signOutKiosk, type Capability } from "@/lib/kiosk";
 import type { UnitCondition, UnitState } from "@/lib/types";
-
-export async function kioskSignInAction(formData: FormData) {
-  const k = await signInKiosk(
-    String(formData.get("username") ?? ""),
-    String(formData.get("password") ?? "")
-  );
-  redirect(k ? "/kiosk" : "/kiosk?error=1");
-}
 
 export async function kioskSignOutAction() {
   await signOutKiosk();
-  redirect("/kiosk");
+  redirect("/login");
 }
 
 /**
