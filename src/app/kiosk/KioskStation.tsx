@@ -67,6 +67,15 @@ export function KioskStation({
      given is however old the page is. A model added at lunchtime was invisible
      until somebody knew to refresh. This copy can be re-read without one. */
   const [catalog, setCatalog] = useState(initialCatalog);
+  /* Where this station was standing. The sticker sheet now opens in the same
+     tab — a labelling run used to leave a tab behind per batch — so coming back
+     is a fresh page load, and without this the worker would land on the default
+     mode and the first truck every time. On a six-thousand machine run that is
+     thousands of taps spent re-choosing what they had already chosen.
+
+     sessionStorage, not localStorage: it belongs to this tab and this shift,
+     and a station reopened tomorrow should start clean. */
+  const [restored, setRestored] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const refreshedFor = useRef<string>("");
   const [scanning, setScanning] = useState(false);
@@ -147,6 +156,33 @@ export function KioskStation({
     };
   }, [query, total, mode]);
 
+  const PLACE_KEY = "kiosk-place";
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(PLACE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw) as { mode?: Mode; truckId?: string; condition?: UnitCondition };
+        if (p.mode && modes.includes(p.mode)) setMode(p.mode);
+        if (p.truckId && trucks.some((t) => String(t.id) === p.truckId)) setTruckId(p.truckId);
+        if (p.condition) setCondition(p.condition);
+      }
+    } catch {
+      // a station that cannot read its own note simply starts where it always did
+    }
+    setRestored(true);
+    // once, on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      sessionStorage.setItem(PLACE_KEY, JSON.stringify({ mode, truckId, condition }));
+    } catch {
+      // private mode, a full quota: not worth failing a label run over
+    }
+  }, [restored, mode, truckId, condition]);
+
   function reset(keepModel: boolean) {
     setReference("");
     setQty("");
@@ -181,10 +217,14 @@ export function KioskStation({
         setAskingWhy(false);
         setLines([]);
         setPrinted((n) => n + 1);
-        /* Straight to the stickers. A new tab so the kiosk keeps its state and
-           the next machine can be scanned while the sheet prints. */
-        window.open(res.printUrl, "_blank", "noopener");
+        /* Straight to the stickers, **in this tab**. It used to open a new one
+           per batch so the station kept its state; a day of labelling then
+           ended with a tab for every batch printed, which on a touchscreen is
+           worse than the problem it solved. The station now writes down where
+           it was standing instead, so "← Back to the station" returns to the
+           same mode and the same truck. */
         reset(mode === "returns");
+        window.location.assign(res.printUrl);
       }
     } catch {
       setResult({ ok: false, message: "That did not go through. Try again." });

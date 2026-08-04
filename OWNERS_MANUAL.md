@@ -907,6 +907,16 @@ The station's name is on all of it. A kiosk is treated as an employee wherever
 work is attributed — it shows up in the scan log as **Who**, filterable like any
 person, tagged *station*.
 
+### The sticker sheet opens in the same window
+
+It used to open a new tab per batch, so a day of labelling ended with dozens of
+them. It now opens in place, and **← Back to the station** returns you to
+exactly where you were — same mode, same truck, same condition. The station
+writes down its position before it goes, so nothing has to be re-chosen.
+
+That memory lasts for the tab. Close the browser and the station starts fresh on
+Existing stock, which is the right default for the morning.
+
 ### If a model is missing at the kiosk
 
 Two things were fixed on 4 Aug 2026 after a newly added travel mug appeared to be

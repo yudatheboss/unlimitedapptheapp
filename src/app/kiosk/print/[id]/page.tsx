@@ -91,8 +91,14 @@ export default async function KioskPrintPage({
             {stickers.length} label{stickers.length === 1 ? "" : "s"} · 2.00 × 1.00 in
           </div>
         </div>
+        {/* The sheet opens in this tab now, so this is the only way back and it
+            is pressed once per batch all day — sized to be hit without looking,
+            like the buttons on the station itself. */}
         <div className="flex gap-2">
-          <a href="/kiosk" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">
+          <a
+            href="/kiosk"
+            className="rounded-xl border-2 border-slate-300 px-5 py-3 text-base font-bold text-slate-700 active:bg-slate-100"
+          >
             ← Back to the station
           </a>
           <PrintNow />

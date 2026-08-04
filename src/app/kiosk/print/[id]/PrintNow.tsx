@@ -6,7 +6,7 @@ export default function PrintNow() {
     <button
       type="button"
       onClick={() => window.print()}
-      className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+      className="rounded-xl bg-slate-900 px-6 py-3 text-base font-bold text-white active:bg-slate-700"
     >
       Print
     </button>
