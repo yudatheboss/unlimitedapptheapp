@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogModel, UnitCondition } from "@/lib/types";
 import {
   kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskSignOutAction,
-  kioskScanReturnAction, kioskCatalogAction, kioskReceiveReturnAction,
+  kioskCatalogAction, kioskReceiveReturnAction, kioskLookupReturnAction,
   type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
 import type { Capability, KioskTrashReason } from "@/lib/kiosk";
@@ -51,6 +51,11 @@ export function KioskStation({
   const [query, setQuery] = useState("");
   const [model, setModel] = useState<CatalogModel | null>(null);
   const [reference, setReference] = useState("");
+  /* The machine's own sticker, when it still has one. Optional: most returns
+     arrive with our label long gone, and the carrier label alone has always
+     been enough. Kept beside the reference rather than sharing one box, because
+     they are two different facts and either can be present without the other. */
+  const [serialRef, setSerialRef] = useState("");
   const [qty, setQty] = useState("");
   const [condition, setCondition] = useState<UnitCondition>("REFURBISHED");
   const [busy, setBusy] = useState(false);
@@ -183,8 +188,28 @@ export function KioskStation({
     }
   }, [restored, mode, truckId, condition]);
 
+  /* One lookup for both boxes. Pressing Enter in either sends whatever is in
+     both, so the bench can fill them in any order and never has to think about
+     which field it is standing in. */
+  async function lookUp() {
+    const ref = reference.trim();
+    const ser = serialRef.trim();
+    if ((!ref && !ser) || scanning) return;
+    setScanning(true);
+    setResult(null);
+    setAskingWhy(false);
+    try {
+      const s = await kioskLookupReturnAction(ref, ser);
+      setScanned(s);
+      if (!s.ok) setResult({ ok: false, message: s.message });
+    } finally {
+      setScanning(false);
+    }
+  }
+
   function reset(keepModel: boolean) {
     setReference("");
+    setSerialRef("");
     setQty("");
     if (!keepModel) {
       setModel(null);
@@ -206,7 +231,8 @@ export function KioskStation({
               await kioskReceiveReturnAction(
                 scanned.serial,
                 grade ?? "unprocessed",
-                trashReasonId ?? null
+                trashReasonId ?? null,
+                reference
               )
             : await kioskReturnAction(
                 scanned?.model ?? "",
@@ -224,6 +250,7 @@ export function KioskStation({
         setScanned(null);
         setAskingWhy(false);
         setReference("");
+        setSerialRef("");
         setPrinted((n) => n + 1);
       }
       if (res.ok && res.printUrl) {
@@ -322,76 +349,119 @@ export function KioskStation({
           times over. */}
       {mode === "returns" ? (
         <>
-          <div>
-            <div className="mb-1 text-sm font-semibold text-slate-600">Scan the return label</div>
-            <input
-              ref={scanRef}
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              onKeyDown={async (e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                const typed = reference.trim();
-                if (!typed || scanning) return;
-                setScanning(true);
-                setResult(null);
-                /* A fresh box is a fresh question. Leaving the reason buttons
-                   up would let the next machine be thrown out under the last
-                   one's verdict. */
-                setAskingWhy(false);
-                try {
-                  const s = await kioskScanReturnAction(typed);
-                  setScanned(s);
-                  if (!s.ok) setResult({ ok: false, message: s.message });
-                } finally {
-                  setScanning(false);
-                }
-              }}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="Scan — tracking, order ID or RMA"
-              className="w-full rounded-xl border-2 border-amber-300 px-4 py-4 font-mono text-xl focus:border-amber-500 focus:outline-none"
-            />
+          {/* Two boxes, because they are two different facts. The carrier label
+              says what the customer sent back, why, and what was refunded. The
+              sticker says which machine is actually on the bench and which order
+              it left on. Either alone is enough; both together can be checked
+              against each other, and a mismatch caught here is a mismatch that
+              never reaches the books. */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <div className="mb-1 text-sm font-semibold text-slate-600">Return label</div>
+              <input
+                ref={scanRef}
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    lookUp();
+                  }
+                }}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="Tracking, order ID or RMA"
+                className="w-full rounded-xl border-2 border-amber-300 px-4 py-4 font-mono text-lg focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <div className="mb-1 text-sm font-semibold text-slate-600">
+                Machine serial{" "}
+                <span className="font-normal text-slate-400">— if it still has our sticker</span>
+              </div>
+              <input
+                value={serialRef}
+                onChange={(e) => setSerialRef(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    lookUp();
+                  }
+                }}
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="Optional — scan our QR code"
+                className="w-full rounded-xl border-2 border-sky-300 px-4 py-4 font-mono text-lg focus:border-sky-500 focus:outline-none"
+              />
+            </div>
           </div>
+
+          {(reference.trim() || serialRef.trim()) && !scanned?.ok && (
+            <button
+              type="button"
+              onClick={lookUp}
+              disabled={scanning}
+              className="rounded-xl bg-slate-900 px-5 py-3 text-base font-bold text-white disabled:opacity-60"
+            >
+              {scanning ? "Looking it up…" : "Look it up"}
+            </button>
+          )}
 
           {scanning && <p className="text-sm font-semibold text-slate-500">Looking it up…</p>}
 
           {scanned?.ok && (
             <>
-              <div
-                className={`rounded-xl border-2 px-4 py-3 ${
-                  scanned.serial
-                    ? "border-sky-500 bg-sky-50"
-                    : "border-emerald-500 bg-emerald-50"
-                }`}
-              >
-                <div
-                  className={`text-xl font-bold ${
-                    scanned.serial ? "text-sky-900" : "text-emerald-900"
-                  }`}
-                >
-                  {scanned.modelName}
-                </div>
-                {scanned.serial ? (
-                  /* Our own label. Say so plainly, and say which sale it is
-                     coming back from — that is the fact the bench cannot see. */
-                  <div className="text-xs text-sky-800">
-                    <span className="font-semibold">Ours — already labelled.</span> No new sticker.
-                    <span className="mt-0.5 block font-mono text-[11px] text-sky-700">
-                      {scanned.serial}
-                    </span>
-                    <span className="block">
-                      {scanned.orderId ? `Order ${scanned.orderId}` : "No Amazon order on file"}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="text-xs text-emerald-800">
+              <div className="rounded-xl border-2 border-slate-300 bg-white px-4 py-3">
+                <div className="text-xl font-bold text-slate-900">{scanned.modelName}</div>
+
+                {/* What the label said */}
+                {scanned.labelOrderId || scanned.reason || scanned.refunded ? (
+                  <div className="mt-1 text-xs text-slate-600">
+                    <span className="font-semibold text-amber-700">Label:</span>{" "}
                     {scanned.reason ?? "no reason given"}
                     {scanned.refunded ? ` · $${scanned.refunded.toFixed(2)} refunded` : ""}
+                    {scanned.labelOrderId ? ` · order ${scanned.labelOrderId}` : ""}
+                  </div>
+                ) : null}
+
+                {/* What our sticker said */}
+                {scanned.serial && (
+                  <div className="mt-0.5 text-xs text-slate-600">
+                    <span className="font-semibold text-sky-700">Sticker:</span>{" "}
+                    <span className="font-mono">{scanned.serial}</span>
+                    {scanned.orderId ? ` · sold on order ${scanned.orderId}` : " · no order on file"}
+                    <span className="ml-1 font-semibold text-sky-700">— no new label needed</span>
+                  </div>
+                )}
+
+                {/* Do they agree? Only asked when both were given. */}
+                {scanned.matched === true && (
+                  <div className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800">
+                    ✓ They match. {scanned.matchNote}
+                  </div>
+                )}
+                {scanned.matched === false && (
+                  <div className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-bold text-red-800">
+                    ✗ These do not match. {scanned.matchNote}
+                    <span className="mt-0.5 block text-xs font-normal">
+                      Check you have the right box for this machine before carrying on.
+                    </span>
+                  </div>
+                )}
+                {scanned.matched === null && scanned.matchNote && (
+                  <div className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+                    {scanned.matchNote}
+                  </div>
+                )}
+                {scanned.serialNote && !scanned.serial && (
+                  <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                    Serial box: {scanned.serialNote}
                   </div>
                 )}
               </div>
+
               {/* The only thing left for a person to decide is the condition,
                   because it is the one thing the label cannot say. */}
               {/* Four now. A machine that came back dead is still labelled and

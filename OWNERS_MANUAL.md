@@ -886,6 +886,25 @@ records what it sold for at the moment it is marked Fulfilled. Correct a price
 in the catalog and last month's numbers stay exactly as they were; only future
 sales use the new price. Client bulk moves have always worked this way.
 
+### The two boxes on the returns screen
+
+**Return label** — tracking number, order ID or RMA, off the carrier's label.
+**Machine serial** — optional, and only if the machine still wears the QR code
+we shipped it with.
+
+Fill in either, or both, and press Enter in whichever box you are standing in.
+
+Filling in **both** is worth doing when you can, because the station then checks
+them against each other and says so plainly:
+
+- **✓ They match** — the label and the sticker point at the same order.
+- **✗ These do not match** — the label is for one order and the machine went out
+  on another. Stop and check you have the right box for the machine in your
+  hand. Everything downstream inherits this, so it is worth thirty seconds now.
+
+If only the label is given, it works exactly as it always has. If only the serial
+is given, the machine is booked back in on the sticker it already has.
+
 ### A return that still has our sticker on it
 
 Sometimes a machine comes back wearing the QR code we shipped it with. **Scan

@@ -294,6 +294,13 @@ export interface ScannedReturn {
   serial?: string;
   orderId?: string | null;
   soldOn?: string | null;
+  /** The order the *return label* names, for comparison with the sticker's. */
+  labelOrderId?: string | null;
+  /** null when only one of the two boxes was filled in — nothing to compare. */
+  matched?: boolean | null;
+  matchNote?: string;
+  /** Whatever went wrong with the serial box alone, so it can be shown there. */
+  serialNote?: string;
 }
 
 /**
@@ -309,59 +316,6 @@ export interface ScannedReturn {
 /** Narrow helper so the usage check can read `lines` before `facts` is aliased. */
 function f0(seen: { facts: { lines: number } }) {
   return seen.facts;
-}
-
-export async function kioskScanReturnAction(reference: string): Promise<ScannedReturn> {
-  const kiosk = await requireKiosk("returns");
-  if (!kiosk) return { ok: false, message: "This station is not set up for returns." };
-  const typed = reference.trim();
-  if (!typed) return { ok: false, message: "Scan a label." };
-
-  /* Our own sticker first.
-     A machine that comes back still wearing the label we shipped it with does
-     not need a new one — printing one would create a second record for a single
-     physical machine, leaving stock that does not exist while the original sat
-     FULFILLED and the sale never showed as returned. Checked before the carrier
-     formats because a serial cannot be mistaken for a tracking number. */
-  const ours = await ourSticker(typed);
-  if (ours) return ours;
-
-  let seen;
-  try {
-    seen = await previewRef(typed);
-  } catch {
-    return { ok: false, message: "Amazon could not be reached — pick the machine by hand." };
-  }
-  if (!seen.ok) return { ok: false, message: seen.message };
-
-  /* Refuse a label that has already been spent, **before** a unit exists or a
-     sticker prints. Checking afterwards would mean the machine is already in the
-     system by the time anyone finds out. */
-  const use = await refUsage(seen.ref.norm, f0(seen).lines);
-  if (use.spent) {
-    return {
-      ok: false,
-      message: `Already scanned — ${use.serials.join(", ")}. This label has been used${
-        use.allowed > 1 ? ` for all ${use.allowed} of its machines` : ""
-      }.`,
-    };
-  }
-
-  const f = seen.facts;
-  if (!f.model) {
-    return {
-      ok: false,
-      message: `${f.itemName ?? "That return"} is not mapped to one of our models — pick it by hand.`,
-    };
-  }
-  return {
-    ok: true,
-    message: f.modelName ?? f.model,
-    model: f.model,
-    modelName: f.modelName ?? f.model,
-    reason: f.reason,
-    refunded: f.refunded,
-  };
 }
 
 /**
@@ -490,7 +444,9 @@ export async function kioskCatalogAction(): Promise<CatalogModel[]> {
 export async function kioskReceiveReturnAction(
   serial: string,
   grade: ReturnGrade,
-  trashReasonId?: number | null
+  trashReasonId?: number | null,
+  /** The carrier label that came with it, if the bench had one. */
+  reference = ""
 ): Promise<KioskResult> {
   const kiosk = await requireKiosk("returns");
   if (!kiosk) return denied("returns");
@@ -544,6 +500,33 @@ export async function kioskReceiveReturnAction(
     ]
   );
 
+  /* Tie the carrier label to the machine as well. Both boxes were filled in,
+     so the pairing is known — and recording it is what lets the same return be
+     found later by either number. */
+  const typed = reference.trim();
+  if (typed) {
+    try {
+      const seen = await previewRef(typed);
+      if (seen.ok) {
+        const already = await conn.get<{ id: number }>(
+          `SELECT id FROM unit_return_ref
+            WHERE serial = ? AND ref_norm = ? AND superseded_at IS NULL`,
+          [unit.serial, seen.ref.norm]
+        );
+        if (!already) {
+          await conn.run(
+            `INSERT INTO unit_return_ref (serial, ref_type, ref_value, ref_norm, entered_at)
+             VALUES (?, ?, ?, ?, ?)`,
+            [unit.serial, seen.ref.type, seen.ref.value, seen.ref.norm, now]
+          );
+        }
+      }
+    } catch {
+      // Amazon unreachable. The machine is booked in either way; the label can
+      // be attached later, and losing it is not worth failing the scan over.
+    }
+  }
+
   const link = await conn.get<{ order_id: string; order_item_id: string | null; confidence: string }>(
     `SELECT order_id, order_item_id, confidence FROM unit_order_link
       WHERE serial = ? AND platform = 'amazon' AND superseded_at IS NULL`,
@@ -561,5 +544,122 @@ export async function kioskReceiveReturnAction(
     detail: link?.order_id
       ? `Back in on its own label · order ${link.order_id}`
       : "Back in on its own label · no Amazon order on file",
+  };
+}
+
+
+/**
+ * Look up a return from **both** boxes at once: the carrier label, and the
+ * machine's own sticker if it still has one.
+ *
+ * They answer different questions and neither is redundant. The label says what
+ * the customer sent back and why, and carries the refund. The sticker says which
+ * machine is physically on the bench and which order it went out on. Having both
+ * lets them be checked against each other — and a mismatch is worth catching at
+ * the bench, because it means the wrong box was opened, or the wrong sticker
+ * read, and every figure downstream inherits the error.
+ *
+ * Either box alone still works. The serial is optional because most returns
+ * arrive with our label long gone.
+ */
+export async function kioskLookupReturnAction(
+  reference: string,
+  serial: string
+): Promise<ScannedReturn> {
+  const kiosk = await requireKiosk("returns");
+  if (!kiosk) return { ok: false, message: "This station is not set up for returns." };
+  const ref = reference.trim();
+  const ser = serial.trim();
+  if (!ref && !ser) return { ok: false, message: "Scan a return label, or the machine's sticker." };
+
+  // --- the machine's own sticker, if one was given ---
+  let mine: ScannedReturn | null = null;
+  let serialNote: string | undefined;
+  if (ser) {
+    mine = await ourSticker(ser);
+    if (!mine) serialNote = "Not one of our serials.";
+    else if (!mine.ok) serialNote = mine.message;
+  }
+
+  // --- the carrier label, if one was given ---
+  let label: Awaited<ReturnType<typeof previewRef>> | null = null;
+  if (ref) {
+    try {
+      label = await previewRef(ref);
+    } catch {
+      return { ok: false, message: "Amazon could not be reached — try the serial on its own." };
+    }
+  }
+
+  /* A label that has already been spent may not print a second machine — but
+     only when it *would* print one. A machine coming back on its own sticker
+     creates nothing, so a reference that names it again is not a second use. */
+  if (label?.ok && !(mine && mine.ok)) {
+    const use = await refUsage(label.ref.norm, f0(label).lines);
+    if (use.spent) {
+      return {
+        ok: false,
+        message: `Already scanned — ${use.serials.join(", ")}. This label has been used${
+          use.allowed > 1 ? ` for all ${use.allowed} of its machines` : ""
+        }.`,
+      };
+    }
+  }
+
+  const f = label?.ok ? label.facts : null;
+
+  // --- neither box produced anything usable ---
+  if (!f && !(mine && mine.ok)) {
+    return {
+      ok: false,
+      message: serialNote ?? (label && !label.ok ? label.message : "Nothing found for that."),
+      serialNote,
+    };
+  }
+
+  // --- do they agree? ---
+  let matched: boolean | null = null;
+  let matchNote = "";
+  if (f && mine?.ok) {
+    if (!f.orderId || !mine.orderId) {
+      matched = null;
+      matchNote = !mine.orderId
+        ? "This machine has no Amazon order on file, so there is nothing to check the label against."
+        : "The label names no order, so there is nothing to check the sticker against.";
+    } else if (f.orderId === mine.orderId) {
+      matched = true;
+      matchNote = `Both point at order ${f.orderId}.`;
+    } else {
+      matched = false;
+      matchNote = `The label is for order ${f.orderId}, but this machine went out on ${mine.orderId}.`;
+    }
+  }
+
+  /* The sticker wins on identity when both are present: it is the machine in
+     their hands, where the label is what the customer says they posted. */
+  const model = mine?.ok ? mine.model : f?.model ?? undefined;
+  const modelName = mine?.ok ? mine.modelName : f?.modelName ?? f?.model ?? undefined;
+  if (!model) {
+    return {
+      ok: false,
+      message: `${f?.itemName ?? "That return"} is not mapped to one of our models — pick it by hand.`,
+      serialNote,
+    };
+  }
+
+  return {
+    ok: true,
+    message: modelName ?? model,
+    model,
+    modelName,
+    reason: f?.reason ?? null,
+    refunded: f?.refunded ?? 0,
+    serial: mine?.ok ? mine.serial : undefined,
+    orderId: mine?.ok ? mine.orderId ?? null : null,
+    soldOn: mine?.ok ? mine.soldOn ?? null : null,
+    labelOrderId: f?.orderId ?? null,
+    matched,
+    matchNote,
+    serialNote,
   };
 }
