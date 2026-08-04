@@ -3083,3 +3083,24 @@ stickers.
 On the printer itself the driver's stock size still has to be set once to
 2.00 × 1.00 in, and the print dialog wants scale 100% and margins: none. That
 part is on the PC, not in the app, and the page says so on screen.
+
+---
+
+## 4 Aug 2026 — the kiosk opens on stock, and the button says what it does
+
+*"Does refurbished do unprocessed? If so, please rename it so it's very clear."*
+
+It does, and it now says so.
+
+`REFURBISHED` is the **condition** stored on the unit; what the operator is
+actually choosing is where the machine *starts*, and REFURBISHED starts it at
+UNPROCESSED. "Refurbished" was true about a column nobody at the bench reads.
+The button says **Unprocessed** now — the same word the returns buttons use, so
+one vocabulary across the whole station.
+
+Nothing about the data changed: the unit is still stored as REFURBISHED /
+UNPROCESSED, verified by creating one of each.
+
+**And it opens on Existing stock**, which is the bulk of the work — six thousand
+machines to label against a handful of returns a day. It falls back to whatever
+the station actually holds if that capability has been taken away.

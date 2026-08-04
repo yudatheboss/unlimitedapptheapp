@@ -39,7 +39,12 @@ export function KioskStation({
      returns-only means it now, not at the next restart — and every action
      re-checks server side, because a hidden button is not a rule. */
   const modes = capabilities;
-  const [mode, setMode] = useState<Mode>(modes[0] ?? "returns");
+  /* Opens on existing stock, because that is the bulk of the work — six
+     thousand machines to label against a handful of returns a day. Falls back to
+     whatever the station actually holds if it has not been given that one. */
+  const [mode, setMode] = useState<Mode>(
+    modes.includes("existing") ? "existing" : modes[0] ?? "returns"
+  );
   const [query, setQuery] = useState("");
   const [model, setModel] = useState<CatalogModel | null>(null);
   const [reference, setReference] = useState("");
@@ -339,6 +344,12 @@ export function KioskStation({
             />
           </div>
           <div className="flex gap-2">
+            {/* Named for what actually happens to the machine, not for a word
+                on a form. "Refurbished" is the *condition* stored, but what the
+                operator is choosing is where it starts — and REFURBISHED starts
+                a machine at UNPROCESSED. Calling the button Unprocessed says
+                that plainly; calling it Refurbished said something true about a
+                column nobody at the bench reads. */}
             {(["REFURBISHED", "NEW"] as UnitCondition[]).map((c) => (
               <button
                 key={c}
@@ -348,7 +359,7 @@ export function KioskStation({
                   condition === c ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600"
                 }`}
               >
-                {c === "NEW" ? "New in box" : "Refurbished"}
+                {c === "NEW" ? "New in box" : "Unprocessed"}
               </button>
             ))}
           </div>
