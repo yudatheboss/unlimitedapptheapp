@@ -539,12 +539,29 @@ function randomSuffix(len = 4): string {
  * Fresh trucks use UNPROCESSED; the other stages exist for stock that was
  * already tested or cleaned before this system was in place.
  */
+/**
+ * Where a machine came from, named for the log.
+ *
+ * These are not states a unit can be in — they are the doorway it came through,
+ * and a machine passes through exactly one of them, once. Writing the origin as
+ * the `from_state` of a first scan means the history of every machine starts
+ * somewhere real instead of starting mid-sentence.
+ */
+const ORIGIN_OF: Record<string, string> = {
+  shipment: "SHIPMENT",
+  delivery: "DELIVERY",
+  existing: "EXISTING",
+  returns: "RETURNS",
+};
+
 export async function createUnits(
   sourceId: number,
   modelNumber: string,
   quantity: number,
   startStage: UnitState = "UNPROCESSED",
-  condition: UnitCondition = "REFURBISHED"
+  condition: UnitCondition = "REFURBISHED",
+  /** Who logged it. A station where a station did; otherwise a person. */
+  author: { employeeId?: number | null; kioskId?: number | null } = {}
 ): Promise<string[]> {
   const conn = await db();
   const source = await conn.get<{ id: number; track: string; kind: string }>(
@@ -577,6 +594,29 @@ export async function createUnits(
         `INSERT INTO units (serial, model_number, source_id, track, state, condition, untested_at, returned_at, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [serial, modelNumber, sourceId, source.track, startStage, condition, nowIso(), returnedAt, nowIso()]
+      );
+      /* Every machine gets a first row saying where it came from.
+         Before this a unit simply appeared in a state, and `scans` only knew
+         about it once somebody moved it — so a machine scrapped on arrival was
+         indistinguishable from one that had always been scrap, and nothing
+         recorded that it had ever been on a truck.
+         The origin is the batch's own kind, so the log reads as a sentence:
+         SHIPMENT -> UNPROCESSED, RETURNS -> TRASH, EXISTING -> CLEANED. Purely
+         additive: it takes nothing away and changes no state. */
+      await c.run(
+        `INSERT INTO scans (serial, model_number, employee_id, kiosk_id, scanned_at,
+                            from_state, to_state, accepted, message)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        [
+          serial,
+          modelNumber,
+          author.kioskId ? null : author.employeeId ?? null,
+          author.kioskId ?? null,
+          nowIso(),
+          ORIGIN_OF[source.kind] ?? "EXISTING",
+          startStage,
+          `Logged in from ${(ORIGIN_OF[source.kind] ?? "EXISTING").toLowerCase()}.`,
+        ]
       );
       serials.push(serial);
     }

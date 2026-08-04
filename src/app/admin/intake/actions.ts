@@ -219,7 +219,7 @@ export async function createShipmentAction(formData: FormData) {
   const stage = entryState(formData, condition, kind);
   const since = nowIso();
   for (const { model, qty } of picked) {
-    const serials = await createUnits(id!, model, qty, stage, condition);
+    const serials = await createUnits(id!, model, qty, stage, condition, { employeeId: me.id });
     /* The slip that came in the box. Only ever attached where the row is a
        single machine — an RMA names one return — and only after Amazon has
        confirmed it exists. A number that matches nothing is dropped rather
@@ -253,7 +253,7 @@ export async function createShipmentAction(formData: FormData) {
 
 /** Add more machines to a batch that already exists. */
 export async function addUnitsAction(formData: FormData) {
-  await requireInventoryWrite();
+  const me = await requireInventoryWrite();
   const sourceId = Number(formData.get("source_id"));
   const picked = quantities(formData);
   if (picked.length === 0) {
@@ -268,7 +268,7 @@ export async function addUnitsAction(formData: FormData) {
   const condition = unitCondition(formData, parentKind);
   const stage = entryState(formData, condition, parentKind);
   const since = nowIso();
-  for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage, condition);
+  for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage, condition, { employeeId: me.id });
   revalidatePath(`/admin/intake/${sourceId}`);
   redirect(`/admin/intake/${sourceId}/print?since=${encodeURIComponent(since)}`);
 }

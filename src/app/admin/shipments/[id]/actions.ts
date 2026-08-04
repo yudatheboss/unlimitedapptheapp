@@ -154,7 +154,7 @@ export async function addMachinesToTruckAction(formData: FormData) {
 
   const since = nowIso();
   for (const { model, qty } of picked) {
-    await createUnits(sourceId!, model, qty, stage, condition);
+    await createUnits(sourceId!, model, qty, stage, condition, { employeeId: me.id });
   }
 
   revalidatePath(back);

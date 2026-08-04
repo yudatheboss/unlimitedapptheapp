@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 41;
+const SCHEMA_VERSION = 42;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -284,7 +284,11 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       __ID__,
       serial TEXT NOT NULL,
       model_number TEXT,
-      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      /* One of these, never both. A person scans, or a station does — and a
+         station is used by whoever walks up to it, so naming a person there
+         would be a guess dressed as a record. */
+      employee_id INTEGER REFERENCES employees(id),
+      kiosk_id INTEGER REFERENCES kiosks(id),
       scanned_at TEXT NOT NULL,
       from_state TEXT,
       to_state TEXT,
@@ -705,6 +709,23 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v42 — a station can be the author of a movement.
+     `scans.employee_id` was NOT NULL, so anything a kiosk did left no trace at
+     all: a return could go straight into TRASH with nothing recording that it
+     had ever been a return, or who decided. Nullable now, with `kiosk_id`
+     beside it — one or the other, never both.
+     Every existing row keeps its employee; nothing is rewritten. */
+  try {
+    await c.run("ALTER TABLE scans ADD COLUMN kiosk_id INTEGER REFERENCES kiosks(id)");
+  } catch {
+    // column already exists
+  }
+  try {
+    await c.run("ALTER TABLE scans ALTER COLUMN employee_id DROP NOT NULL");
+  } catch {
+    // SQLite, or already nullable
+  }
 
   /* v41 — kiosks sign in with a username and password like everything else.
      The six-character code is dropped: it was justified by "typed on a shared

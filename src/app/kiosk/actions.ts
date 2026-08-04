@@ -124,7 +124,7 @@ export async function kioskReturnAction(
   const g = GRADE[grade] ?? GRADE.unprocessed;
   const since = nowIso();
   const sourceId = await batchFor("returns", `Returns — ${label}`, kiosk.id);
-  const [serial] = await createUnits(sourceId, model, 1, g.state, g.condition);
+  const [serial] = await createUnits(sourceId, model, 1, g.state, g.condition, { kioskId: kiosk.id });
 
   /* Where a scrapped machine goes is decided by the model, not the person
      holding it — the same rule the scanner uses. A Magnifica is sold for parts,
@@ -210,7 +210,9 @@ async function addLines(
   const since = nowIso();
   const sourceId = await batchFor(kind, batchLabel(names[0], total, clean.length), kiosk.id);
   for (const l of clean) {
-    await createUnits(sourceId, l.model, l.qty, condition === "NEW" ? "NEW" : "UNPROCESSED", condition);
+    await createUnits(sourceId, l.model, l.qty, condition === "NEW" ? "NEW" : "UNPROCESSED", condition, {
+      kioskId: kiosk.id,
+    });
   }
   return {
     ok: true,
@@ -264,6 +266,8 @@ export async function kioskShipmentAction(
   }
   return res;
 }
+
+
 
 export interface ScannedReturn {
   ok: boolean;
