@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { canSeeFinance, requireView } from "@/lib/auth";
+import { canSeeFinance, canSeeShipments, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
   addedToday,
@@ -162,7 +162,7 @@ export default async function InventoryPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <InventoryTabs active="stock" isAdmin={me.role === "admin"} />
+        <InventoryTabs active="stock" isAdmin={canSeeShipments(me)} />
         {shipments.length > 0 && (
           <div className="w-52">
             <NavSelect

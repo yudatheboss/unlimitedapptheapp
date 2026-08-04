@@ -110,6 +110,27 @@ export async function requireFinanceView(): Promise<Employee> {
 }
 
 /** True when this account is allowed to change data. */
+/**
+ * Who may look at a truck.
+ *
+ * A shipment is the clearest statement this system makes about whether the
+ * business works — what a load cost against what it earned — so a partner sees
+ * it. They still cannot start a truck, price it, close it or label anything
+ * against it: every mutating action on those pages calls `requireAdmin`, so the
+ * read and the write are separate questions with separate answers.
+ */
+export async function requireShipmentView(): Promise<Employee> {
+  const user = await requireUser();
+  if (user.role !== "admin" && user.role !== "partner") {
+    redirect(user.role === "manager" ? "/admin/inventory" : "/scan");
+  }
+  return user;
+}
+
+export function canSeeShipments(user: Employee): boolean {
+  return user.role === "admin" || user.role === "partner";
+}
+
 export function canWrite(user: Employee): boolean {
   return user.role === "admin";
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { requireShipmentView, canSeeShipments } from "@/lib/auth";
 import { money2, fmtDate } from "@/lib/format";
 import { shipmentStandings } from "@/lib/shipments";
 import { Card, btnCls, thCls, tdCls } from "@/components/ui";
@@ -27,7 +27,8 @@ export const dynamic = "force-dynamic";
  * read by the person who paid for it.
  */
 export default async function ShipmentsPage() {
-  await requireAdmin();
+  const me = await requireShipmentView();
+  const writable = me.role === "admin";
   const trucks = await shipmentStandings();
 
   const totals = trucks.reduce(
@@ -43,16 +44,18 @@ export default async function ShipmentsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <InventoryTabs active="shipments" isAdmin />
+      <InventoryTabs active="shipments" isAdmin={canSeeShipments(me)} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-sm text-slate-500">
           Every truck, and whether it paid for itself. What came in on it, and what left.
         </p>
         {/* A truck exists before its machines do — it is booked and paid for
             long before anyone stands at a bench logging what came off it. */}
-        <form action={createTruckAction}>
-          <button className={btnCls}>＋ Start a truck</button>
-        </form>
+        {writable && (
+          <form action={createTruckAction}>
+            <button className={btnCls}>＋ Start a truck</button>
+          </form>
+        )}
       </div>
 
       {trucks.length === 0 ? (

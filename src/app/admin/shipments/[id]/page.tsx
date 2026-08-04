@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireAdmin } from "@/lib/auth";
+import { requireShipmentView, canSeeShipments } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { money2, fmtDate } from "@/lib/format";
 import type { CatalogModel } from "@/lib/types";
@@ -28,7 +28,8 @@ export default async function ShipmentPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireShipmentView();
+  const writable = me.role === "admin";
   const { id } = await params;
   const { error } = await searchParams;
   const shipmentId = Number(id);
@@ -57,7 +58,7 @@ export default async function ShipmentPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <InventoryTabs active="shipments" isAdmin />
+      <InventoryTabs active="shipments" isAdmin={canSeeShipments(me)} />
       <div>
         <Link href="/admin/shipments" className="text-xs text-sky-700 hover:underline">
           ← All shipments
@@ -108,7 +109,11 @@ export default async function ShipmentPage({
           ) : closed ? (
             <p className="mt-1 text-[11px] text-slate-500">No cost was recorded before this truck closed.</p>
           ) : (
-            <CostBox shipmentId={shipmentId} truckName={truck.name} />
+            writable ? (
+              <CostBox shipmentId={shipmentId} truckName={truck.name} />
+            ) : (
+              <p className="mt-1 text-[11px] text-slate-500">No cost recorded yet.</p>
+            )
           )}
         </div>
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -179,7 +184,7 @@ export default async function ShipmentPage({
       {/* What came off the truck. This page *is* the intake for this load —
           Intake no longer carries a Shipment card, because describing a truck in
           one place and judging it in another meant neither page was the truck. */}
-      {!closed && (
+      {!closed && writable && (
         <Card title="Add machines to this truck">
           <form action={addMachinesToTruckAction} className="flex flex-col gap-4">
             <AddMachines catalog={catalog} shipmentId={shipmentId} />
@@ -236,6 +241,7 @@ export default async function ShipmentPage({
           selling, which is the point. Reopening is offered because closing early
           is an ordinary mistake, and being stuck with a truck missing half its
           machines would be worse than the risk. */}
+      {writable && (
       <div className="flex justify-end">
         <form action={setTruckClosedAction}>
           <input type="hidden" name="shipment_id" value={shipmentId} />
@@ -251,6 +257,7 @@ export default async function ShipmentPage({
           </button>
         </form>
       </div>
+      )}
     </div>
   );
 }

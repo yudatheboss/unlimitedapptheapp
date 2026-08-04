@@ -3143,3 +3143,39 @@ print button says it again: *"Print 20 labels for Shipment 1"*.
 The tag itself was verified rather than assumed: the batch carries `shipment_id`,
 and querying from the truck's side returns all 20 machines. If no truck is open
 the mode says so instead of silently labelling nothing to anything.
+
+---
+
+## 4 Aug 2026 — partners can see the trucks, and the tag holds
+
+*"Make sure the partner is able to see the trucks… and double check that the
+truck QR codes have a separate tag that tags them to the truck they're on."*
+
+**Partners read shipments now.** A truck is the clearest statement this system
+makes about whether the business works — what a load cost against what it earned
+— so a partner should see it.
+
+Reading and writing are separate questions with separate answers: the pages call
+`requireShipmentView` (admin or partner), while **every mutating action still
+calls `requireAdmin`**. A partner sees no "Start a truck", no cost box, no add-
+machines panel and no close button, and the server would refuse them anyway. A
+manager sees no Shipments tab at all, and never a door they cannot open.
+
+### The tag, checked in both directions
+
+Not asserted — traced. From the truck down, every machine on Shipment 1:
+
+```
+batch 169  "5 models, 10 machines"  station 1   10 machines
+batch 170  "La Specialista Touch x1"            1
+batch 171  "2 models, 3 machines"               1   (two TrueBrew deleted)
+total on trucks: 12
+```
+
+And from a machine back up: any serial names its truck. **Zero shipment-kind
+batches are missing their tag.** The standing the page computes agrees: 12
+machines, 12 unprocessed, 0 sold.
+
+The tag lives on the batch (`sources.shipment_id`), not on the unit — so a
+machine belongs to a truck because the batch it came in on does, which is one
+row to be right rather than one per machine.
