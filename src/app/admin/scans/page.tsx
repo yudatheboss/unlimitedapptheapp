@@ -42,7 +42,8 @@ export default async function ScanLogPage({
   const where: string[] = [];
   const params: (string | number)[] = [];
   if (sp.emp) {
-    if (sp.emp.startsWith("k")) { where.push("s.kiosk_id = ?"); params.push(Number(sp.emp.slice(1))); }
+    if (sp.emp === "stations") where.push("s.kiosk_id IS NOT NULL");
+    else if (sp.emp.startsWith("k")) { where.push("s.kiosk_id = ?"); params.push(Number(sp.emp.slice(1))); }
     else { where.push("s.employee_id = ?"); params.push(Number(sp.emp)); }
   }
   if (sp.model) { where.push("s.model_number = ?"); params.push(sp.model); }
@@ -154,6 +155,7 @@ export default async function ScanLogPage({
             allLabel="Everyone"
             options={[
               ...employees.map((e) => ({ value: String(e.id), label: e.name })),
+              ...(kiosks.length > 1 ? [{ value: "stations", label: "Every station" }] : []),
               ...kiosks.map((k) => ({ value: `k${k.id}`, label: `${k.name} (station)` })),
             ]}
           />

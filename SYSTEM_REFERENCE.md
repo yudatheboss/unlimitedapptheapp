@@ -419,6 +419,15 @@ UNPROCESSED -> TRASH         by the returns station
 
 ### Kiosks  (a station, not a person)
 
+**QR coding is a metric.** `labellingRate` (in `metrics.ts`) counts *origin
+scans* — the rows reading SHIPMENT/EXISTING/RETURNS/DELIVERY → starting stage,
+one per sticker, which is why the count equals `units` exactly (2,060 = 2,060 at
+the time of writing). The rate is measured **per day and summed**, never
+first-to-last across the range: a seven-day span is 169 hours of wall clock,
+mostly overnight, and reported 6/hour for a bench doing 77. Days holding a
+single label have no stretch to measure and are excluded from both sides. Shown
+on the dashboard beside the three paces, broken down per station.
+
 **A station is functionally an employee.** It scans, it moves machines, it
 authors rows, and its work is answerable for in exactly the places a person's
 is. Anything listing who did something joins to the actor with a **LEFT JOIN**

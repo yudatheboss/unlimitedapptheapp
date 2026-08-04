@@ -57,12 +57,19 @@ export default async function ProcessedPage({
     .filter((r) => r.units > 0)
     .sort((a, b) => b.units - a.units);
 
+  /* Keyed by actor, not by employee id: a station has no employee id, and
+     several stations would otherwise collapse into one nameless row. */
   const stageScans = scans.filter((s) => s.to_state === stage);
-  const perPerson = new Map<number, { name: string; n: number }>();
+  const perPerson = new Map<string, { name: string; href: string | null; n: number }>();
   for (const s of stageScans) {
-    const row = perPerson.get(s.employee_id) ?? { name: s.employee_name, n: 0 };
+    const key = s.employee_id ? `e${s.employee_id}` : s.kiosk_id ? `k${s.kiosk_id}` : "unknown";
+    const row = perPerson.get(key) ?? {
+      name: s.employee_name ?? (s.kiosk_name ? `${s.kiosk_name} (station)` : "—"),
+      href: s.employee_id ? `/admin/employees/${s.employee_id}` : null,
+      n: 0,
+    };
     row.n += 1;
-    perPerson.set(s.employee_id, row);
+    perPerson.set(key, row);
   }
 
   return (
@@ -147,7 +154,11 @@ export default async function ProcessedPage({
                 .map(([id, r]) => (
                   <tr key={id} className="border-b border-slate-100">
                     <td className={tdCls}>
-                      <Link href={`/admin/employees/${id}`} className="text-sky-700 hover:underline">{r.name}</Link>
+                      {r.href ? (
+                        <Link href={r.href} className="text-sky-700 hover:underline">{r.name}</Link>
+                      ) : (
+                        <span className="text-slate-600">{r.name}</span>
+                      )}
                     </td>
                     <td className={`${tdCls} text-right font-bold`}>{r.n}</td>
                   </tr>

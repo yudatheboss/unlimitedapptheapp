@@ -456,3 +456,22 @@ every reason is aimed at *someone*, so "aimed at nobody" is close to empty.
 read the rows** before wiring it up. A permission filter that returns one item
 out of four is not a filter working, it is a filter that has eaten the feature —
 and it fails silently, because a short list looks like a short list.
+
+---
+
+## 25. A rate needs the time worked, not the time elapsed
+
+**What happened.** Labels per hour was measured from the first sticker of the
+range to the last. Correct for one day. For a week it spanned 169 hours of wall
+clock — nights, weekends, everything — and reported **6 an hour for a bench
+doing 77**. The metric was not wrong by a little; it was measuring a different
+thing and looked plausible enough to ship.
+
+**The rule.** Any per-hour figure divides by time *spent doing the thing*. Group
+by day, take each day's own first-to-last stretch, and sum. The hours nobody was
+working are not slow work.
+
+**And check it across ranges before believing it.** One day looked perfect. The
+error only appeared at seven days, which is the range anybody actually uses to
+judge a bench. A metric verified on a single window has been verified on the
+window least likely to expose it.

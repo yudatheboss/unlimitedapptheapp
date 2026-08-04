@@ -3273,3 +3273,26 @@ either actor, stations in the filter dropdown alongside people, tagged
 
 The Returns page gained a third column, so the customer's claim and the bench's
 finding sit side by side without either standing in for the other.
+
+## 4 Aug 2026 — QR coding as a metric, and the dashboard's own blind spot
+
+Labels per hour, on the dashboard beside the three paces, broken down per
+station. It counts origin scans — one row per sticker — which is why the count
+equals the number of machines exactly.
+
+**Measured per day and summed.** The first version took first-sticker to
+last-sticker across whatever range was selected, which is right for one day and
+badly wrong for a week: 169 hours of wall clock, mostly overnight, reporting 6
+an hour for a bench doing 77. LESSONS #25.
+
+Building it surfaced the same inner join as the scan log, this time in
+`scansInRange` — the function feeding the entire dashboard. Every machine the
+kiosk checked in was missing from "New checked in" and "Pulled from stock",
+silently, since v42 made `employee_id` nullable. Fixed to a LEFT JOIN; the
+per-person figures already skipped non-workers, so a station stays off the
+leaderboard where it belongs while its work now counts in the totals.
+
+`Scan` in `types.ts` had never been updated for v42 either — it still declared
+`employee_id: number` and no `kiosk_id`. That is what let the joins look
+correct: the type said the actor was always a person. Corrected at the root, and
+the three places that genuinely need a person now say so.

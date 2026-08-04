@@ -5,7 +5,9 @@ import type { Employee, Scan, Station } from "./types";
 /** Everything on the dashboard is a view over the scans table. */
 
 export interface ScanJoined extends Scan {
-  employee_name: string;
+  employee_name: string | null;
+  /** Set when a station did it instead of a person. */
+  kiosk_name: string | null;
   employee_station: Station | null;
   employee_role: string;
   item_name: string | null;
@@ -19,12 +21,19 @@ export interface ScanJoined extends Scan {
 export async function scansInRange(start: string, end: string, acceptedOnly = true): Promise<ScanJoined[]> {
   const conn = await db();
   return conn.all<ScanJoined>(
+    /* LEFT JOIN. An inner join here hid every scan a station made from the
+       whole dashboard — a station has no employee id — so machines the kiosk
+       checked in were simply not counted as handled. The per-person figures
+       below skip them on their own, because a station is not a worker and
+       `employee_role` is null for it. LESSONS #23. */
     `SELECT s.*, e.name AS employee_name, e.station AS employee_station, e.role AS employee_role,
+            k.name AS kiosk_name,
             c.item_name, COALESCE(u.sold_price, c.avg_price) AS avg_price,
             u.source_id, src.name AS source_name, u.track,
             tr.label AS trash_reason
      FROM scans s
-     JOIN employees e ON e.id = s.employee_id
+     LEFT JOIN employees e ON e.id = s.employee_id
+     LEFT JOIN kiosks k ON k.id = s.kiosk_id
      LEFT JOIN catalog c ON c.model_number = s.model_number
      LEFT JOIN units u ON u.serial = s.serial
      LEFT JOIN sources src ON src.id = u.source_id
@@ -101,7 +110,9 @@ export function paceByPerson(scans: ScanJoined[]): PaceRow[] {
   const units = new Map<string, number>();
 
   for (const s of scans) {
-    if (s.employee_role !== "worker") continue;
+    /* Workers only, and a worker has a name. A station reaches this loop now
+       that the join is a LEFT one; it is not a person and has no pace. */
+    if (s.employee_role !== "worker" || !s.employee_name || !s.employee_id) continue;
     const st = s.to_state as Key;
     if (!s.to_state || !(st in STAGES)) continue;
     names.set(s.employee_id, s.employee_name);
@@ -256,7 +267,9 @@ function stationOfScan(s: ScanJoined): Station | null {
 export function leaderboard(scans: ScanJoined[]): Map<Station, LeaderboardRow[]> {
   const per = new Map<string, LeaderboardRow>();
   for (const s of scans) {
-    if (s.employee_role !== "worker") continue;
+    /* People only — the leaderboard ranks workers against each other, and a
+       station is not competing with them. */
+    if (s.employee_role !== "worker" || !s.employee_name || !s.employee_id) continue;
     if (!s.to_state || s.to_state === "BUYER") continue;
     const station = stationOfScan(s);
     if (!station) continue;
@@ -1374,4 +1387,97 @@ export async function financeDailySeries(r: {
 
   for (const r of rows) r.profit = r.revenue - r.fees - r.shipping - r.payroll - r.expenses;
   return rows;
+}
+
+
+/**
+ * How fast machines are being QR-coded.
+ *
+ * A label is the moment a machine enters the system, which is the origin scan —
+ * the row reading SHIPMENT/EXISTING/RETURNS/DELIVERY → its starting stage. That
+ * is one row per sticker printed, so counting them counts labels exactly.
+ *
+ * **The span is first sticker to last, not the whole day.** Dividing by hours
+ * elapsed since midnight would report a collapsing rate over lunch and a
+ * near-zero one first thing in the morning, which says nothing about how fast
+ * the bench actually works. First-to-last is the stretch they were labelling,
+ * so the figure means "while labelling, this many an hour" — and it does not
+ * drift downwards overnight once everyone has gone home.
+ *
+ * A single label has no span and therefore no rate; that reads as "—" rather
+ * than as infinity.
+ */
+const ORIGIN_STATES = new Set(["SHIPMENT", "DELIVERY", "EXISTING", "RETURNS"]);
+
+export interface LabellingRate {
+  labels: number;
+  /** Time actually spent labelling, summed across days. */
+  spanMs: number;
+  /** NaN when there is nothing to divide by. */
+  perHour: number;
+  byStation: { name: string; labels: number; perHour: number; spanMs: number }[];
+}
+
+/**
+ * Labels per hour, measured **per day and then summed** — never first-to-last
+ * across the whole range.
+ *
+ * Taking the span straight from the earliest sticker to the latest works for a
+ * single day and is nonsense for a week: a seven-day range spans 169 hours of
+ * wall clock, most of it overnight, and reports 6 labels an hour for a bench
+ * that actually does 77. The hours nobody was working are not slow labelling.
+ *
+ * So each day contributes its own first-to-last stretch, and the rate is total
+ * labels over total time spent labelling. A day holding a single label has no
+ * stretch to measure and is left out of both sides rather than counted as
+ * infinitely fast.
+ */
+function rateOfDays(times: number[]): { labels: number; spanMs: number; perHour: number } {
+  const byDay = new Map<string, number[]>();
+  for (const t of times) {
+    const day = dayKey(new Date(t).toISOString());
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day)!.push(t);
+  }
+  let labels = 0;
+  let spanMs = 0;
+  for (const day of byDay.values()) {
+    if (day.length < 2) continue;
+    day.sort((a, b) => a - b);
+    const span = day[day.length - 1] - day[0];
+    if (span <= 0) continue;
+    labels += day.length;
+    spanMs += span;
+  }
+  return { labels, spanMs, perHour: spanMs > 0 ? labels / (spanMs / 3_600_000) : NaN };
+}
+
+export function labellingRate(scans: ScanJoined[]): LabellingRate {
+  const all: number[] = [];
+  const perStation = new Map<string, number[]>();
+  for (const s of scans) {
+    if (!s.from_state || !ORIGIN_STATES.has(s.from_state)) continue;
+    const t = +new Date(s.scanned_at);
+    all.push(t);
+    /* Only a station's own work is attributed to it. Labels made from the admin
+       intake page are still labels and still count in the total. */
+    if (s.kiosk_name) {
+      if (!perStation.has(s.kiosk_name)) perStation.set(s.kiosk_name, []);
+      perStation.get(s.kiosk_name)!.push(t);
+    }
+  }
+  const overall = rateOfDays(all);
+  return {
+    /* Every label counts here even if its day was too thin to time, so the
+       count on screen matches the machines that exist. */
+    labels: all.length,
+    spanMs: overall.spanMs,
+    perHour: overall.perHour,
+    byStation: [...perStation.entries()]
+      .map(([name, times]) => {
+        const r = rateOfDays(times);
+        return { name, labels: times.length, perHour: r.perHour, spanMs: r.spanMs };
+      })
+      .sort((a, b) => b.labels - a.labels),
+  };
 }

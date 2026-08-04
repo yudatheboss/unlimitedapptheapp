@@ -230,7 +230,9 @@ export interface Scan {
   id: number;
   serial: string;
   model_number: string | null;
-  employee_id: number;
+  /** One of these two, never both — a person or the station that did it (v42). */
+  employee_id: number | null;
+  kiosk_id: number | null;
   scanned_at: string;
   from_state: string | null;
   to_state: string | null;

@@ -3,7 +3,7 @@ import { canSeeFinance, requireView } from "@/lib/auth";
 import { duration, etDayStartOf, resolveRange } from "@/lib/format";
 import {
   clientTotals, dispositionCounts, itemsProcessed, leaderboard,
-  scansInRange, seriesForRange, stageAverages,
+  scansInRange, seriesForRange, stageAverages, labellingRate,
 } from "@/lib/metrics";
 import { Card, KpiCard } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -41,6 +41,7 @@ export default async function DashboardPage({
 
   const processed = itemsProcessed(scans);
   const times = stageAverages(scans);
+  const labels = labellingRate(scans);
   const board = leaderboard(scans);
   const clients = await clientTotals();
   // One day is drawn hour by hour; a longer span, day by day.
@@ -96,6 +97,18 @@ export default async function DashboardPage({
     { label: "Average time to ship", ms: times.shipMs, n: times.samples.ship, sub: "between each shipment", href: pace, dot: "#4a3aa7" },
   ];
 
+  /* QR coding, alongside the three paces. Not a duration like its neighbours —
+     a rate — so it renders as its own tile rather than being forced through the
+     same shape. The span is first sticker to last: dividing by the hours since
+     midnight would show the rate collapsing over lunch, which says nothing
+     about how fast the bench works. */
+  const labelSub =
+    labels.byStation.length > 0
+      ? labels.byStation.map((k) => `${k.name} ${Math.round(k.perHour)}/h`).join(" · ")
+      : labels.labels > 0
+        ? `${labels.labels} labelled over ${duration(labels.spanMs)}`
+        : "nothing labelled yet";
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -138,8 +151,8 @@ export default async function DashboardPage({
         </div>
       </section>
 
-      {/* The three averages */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* The three averages, and the labelling rate beside them */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {timeStats.map((t) => (
           <Link
             key={t.label}
@@ -159,6 +172,30 @@ export default async function DashboardPage({
             </div>
           </Link>
         ))}
+        <Link
+          href={`/admin/scans?emp=stations&from=${range.from}&to=${range.to}`}
+          className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span className="h-2 w-2 rounded-full" style={{ background: "#c2410c" }} />
+            QR codes per hour
+          </div>
+          <div className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+            {isNaN(labels.perHour) ? "—" : Math.round(labels.perHour).toLocaleString()}
+          </div>
+          <div className="mt-0.5 text-xs text-slate-400">
+            {labels.labels > 0 && !isNaN(labels.perHour)
+              ? `${labels.labels} labelled · ${(labels.perHour / 60).toFixed(1)}/min`
+              : labelSub}
+          </div>
+          {labels.byStation.length > 0 && (
+            <div className="mt-1 text-[11px] text-slate-400">
+              {labels.byStation
+                .map((k) => `${k.name}: ${k.labels}`)
+                .join(" · ")}
+            </div>
+          )}
+        </Link>
       </div>
 
       {/* Throughput + leaderboard */}
