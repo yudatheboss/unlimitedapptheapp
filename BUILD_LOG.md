@@ -3488,3 +3488,20 @@ Cleaned starts the machine at CLEANED, so it is ready to ship immediately.
 Truck stock keeps three. A pallet does not arrive cleaned, and the button there
 would only invite a mis-tap putting untested stock into the ready-to-ship pile.
 Switching modes drops a grade the new mode does not offer, so it cannot leak.
+
+## 5 Aug 2026 — Verify only is a station, not the absence of one
+
+The admin scanner was read-only because the account had no station. That made
+the rule an inference: "verify only" was a side effect nobody had chosen, could
+not be seen on the account, and lived in the UI rather than in the scanner.
+
+`verify` is now a station like any other — selectable, assignable, shown on the
+record — and `processScan` refuses every move from it with `VERIFY_ONLY`,
+server-side, because the phone is not the only way in. The owner's account holds
+it. Schema v43 widens the `employees.station` CHECK to allow it; the sandbox
+caught that constraint before production did, which is LESSONS #18 earning its
+place a third time.
+
+The old rule stays as a fallback: an account with no station still moves
+nothing. And an admin holding verify plus a real station keeps the live switch —
+holding only verify is the deliberate choice to look and never touch.

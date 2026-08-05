@@ -1043,6 +1043,23 @@ beyond repair*.
 It is per line, not per batch: mark one line broken on a mixed pallet and only
 that line is written off. Tap a line's grade chip to change just that line.
 
+### Verify only is a station
+
+An account has a **role** — admin, partner, manager, worker — and **stations**,
+which are the jobs it does at the scanner. **Verify only is one of the
+stations**, alongside Technician, Cleaner, Packer and Returns. Tick it on
+somebody's account and their scanner reads machines and never moves them.
+
+It used to be what you got by having *no* station, which meant the account could
+not say what it was. Now it is a deliberate choice you can see on the record.
+
+An admin who holds Verify only **and** a real station gets a switch between
+looking and live scanning. An admin holding only Verify only has nothing to
+switch to, which is the point.
+
+An account with no station at all is still verify-only — that has not changed,
+so nothing unassigned can move a machine by accident.
+
 ### Stations are team members
 
 A station — the labelling PC — is listed under **Team → Stations**, beside your

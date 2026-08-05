@@ -680,6 +680,7 @@ also run manually against production and inspected before deploying.
 | v40 | `kiosks` — a labelling station as its own principal: a name, a short sign-in code, and comma-separated `capabilities` an admin toggles. Plus `sources.kiosk_id`, nullable, so a batch records the station that made it rather than borrowing a person's name |
 | v41 | `kiosks.username` / `password_hash` — a station signs in like every other account. The six-character code it replaced was justified by "typed on a shared warehouse keyboard", which does not survive the fact that it is typed once a year. Any kiosk made before this keeps its old code as a username so none is stranded |
 | v42 | `scans.kiosk_id`, and `scans.employee_id` made nullable — one or the other, never both. A station could not author anything before this, so a return scrapped at the kiosk left no trace that it had ever been a return or who decided. Every existing row keeps its employee |
+| v43 | `'verify'` added to the `employees.station` CHECK. **Verify only became a station somebody holds** rather than the absence of one — it used to be inferred from having no station at all, which meant the rule lived in the UI and an account could not say what it was. Purely additive; no existing account changed |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
 ---

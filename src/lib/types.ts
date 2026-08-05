@@ -1,6 +1,13 @@
 /** admin = full control · partner = view-only · manager = ops, never sees money · worker = scanner only */
 export type Role = "admin" | "partner" | "manager" | "worker";
-export type Station = "tester" | "cleaner" | "fulfiller" | "returns";
+/**
+ * A station is the job someone does at the scanner, and **verify is one of
+ * them.** It used to be the absence of one — no station meant look-but-don't-
+ * touch — which made "verify only" a side effect rather than a thing you could
+ * give somebody. It is now selected like any other station, so an admin or a
+ * manager holds it deliberately and the account reads as what it is.
+ */
+export type Station = "tester" | "cleaner" | "fulfiller" | "returns" | "verify";
 export type Track = "main" | "returns";
 export type Language = "en" | "es";
 
@@ -9,6 +16,7 @@ export const STATIONS = [
   { value: "cleaner", label: "Cleaner", emoji: "🧼" },
   { value: "fulfiller", label: "Fulfiller / packer", emoji: "📦" },
   { value: "returns", label: "Returns", emoji: "↩️" },
+  { value: "verify", label: "Verify only", emoji: "🔍" },
 ] as const;
 
 export const STATION_EMOJI: Record<Station, string> = {
@@ -16,6 +24,7 @@ export const STATION_EMOJI: Record<Station, string> = {
   cleaner: "🧼",
   fulfiller: "📦",
   returns: "↩️",
+  verify: "🔍",
 };
 
 /** Every station this person is allowed to work, in a stable order. */
@@ -319,6 +328,7 @@ export interface Expense {
 
 export type ScanResultCode =
   | "CHOOSE_REASON"
+  | "VERIFY_ONLY"
   | "MOVED"
   | "TRASHED"
   | "UNKNOWN_CODE"

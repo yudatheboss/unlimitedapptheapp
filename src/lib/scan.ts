@@ -188,6 +188,19 @@ export async function processScan(
       return reject("NO_STATION", "No station assigned to this account.");
     }
 
+    /* **Verify only is a station, and it moves nothing.**
+       It used to be the *absence* of a station, which meant the rule lived in
+       the UI: hide the controls and hope. Now it is held deliberately, so it is
+       enforced here — where it belongs, because the phone is not the only way
+       in. Somebody holding it reads a machine's position and writes nothing;
+       `/api/verify` is the path for that. */
+    if (station === "verify") {
+      return reject(
+        "VERIFY_ONLY",
+        `${itemName} is ${unit.state}. Verify only — this account does not move machines.`
+      );
+    }
+
     // Returns are NOT a separate flow. A returned machine re-enters normal
     // stock and anyone may work it; the returns worker simply has a station
     // that covers the whole journey, so he never switches modes.
@@ -562,6 +575,9 @@ export async function processScan(
         cleaner: "CLEANED",
         fulfiller: "FULFILLED",
         returns: "FULFILLED",
+        /* Unreachable — verify is refused far above — but the map has to be
+           total, and "wherever it already is" is the honest answer. */
+        verify: unit.state,
       };
       const myStage = stageOf[station];
       if (STATE_ORDER[unit.state] >= STATE_ORDER[myStage]) {

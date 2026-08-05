@@ -48,6 +48,7 @@ stops.
 | Refusal | When | Why it exists |
 |---|---|---|
 | `NO_STATION` | the account holds no station | a station is what decides what a scan *does*; without one there is no answer |
+| `VERIFY_ONLY` | the station is `verify` | verify is a station somebody holds, and it moves nothing. Refused in `processScan`, not merely hidden in the UI |
 | `WRONG_TRACK` | a returns-track machine scanned by tester/cleaner/fulfiller | the returns worker takes a return start to finish |
 | `ALREADY_PAST` | the machine is further along than this station's move | stops a machine being knocked backwards |
 | `NEEDS_TESTING` / `NOT_READY` | scanned out of order | the flow is a sequence, not a menu |
@@ -57,6 +58,11 @@ stops.
 | `TRASH_REASON_REQUIRED` | a removal arrives with no reason | no reason, no trash. Unreachable from the scanner since the reason became a tap *after* the scan, but the API is still reachable without the UI |
 | `MARK_NEW_BAD` | anyone but a cleaner marks new-in-box, or the machine is past that point | |
 | `TOO_SOON` | a machine scanned back as a return within **2 days** of shipping (`RETURN_MIN_MS`) | a machine cannot ship and come home the same afternoon; that is a mis-scanned fulfilment |
+
+**Verify only is a station** (`verify`, schema v43), not the absence of one. It
+is selected on the account like any other, so an admin or manager reads as what
+they are rather than inheriting read-only by omission. An account with no
+station remains verify-only as a fallback.
 
 **Admins and managers get a verify-only scanner, locked.** `/api/verify` writes
 nothing — no state change, no `scans` row — so checking a thousand fresh

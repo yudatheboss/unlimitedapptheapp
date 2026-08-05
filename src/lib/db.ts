@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 42;
+const SCHEMA_VERSION = 43;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -68,7 +68,7 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('admin','partner','manager','worker')),
-      station TEXT CHECK (station IN ('tester','cleaner','fulfiller','returns')),
+      station TEXT CHECK (station IN ('tester','cleaner','fulfiller','returns','verify')),
       stations TEXT,
       language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','es')),
       hourly_wage DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -709,6 +709,23 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v43 — "verify only" becomes a station you can hold.
+     It used to be the *absence* of a station: no station meant look-but-don't-
+     touch, so the rule lived in the UI and an account could not say what it
+     was. Now it is selected like any other, which means the CHECK has to allow
+     it — widening the type without widening the constraint is how a feature
+     ships that typechecks and then fails on the first insert (LESSONS #18).
+     Purely additive: no existing account changes. */
+  try {
+    await c.run("ALTER TABLE employees DROP CONSTRAINT IF EXISTS employees_station_check");
+    await c.run(
+      `ALTER TABLE employees ADD CONSTRAINT employees_station_check
+         CHECK (station IN ('tester','cleaner','fulfiller','returns','verify'))`
+    );
+  } catch {
+    // SQLite rebuilds from the table definition above; nothing to alter
+  }
 
   /* v42 — a station can be the author of a movement.
      `scans.employee_id` was NOT NULL, so anything a kiosk did left no trace at

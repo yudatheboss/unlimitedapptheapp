@@ -17,6 +17,9 @@ const STATION_LABELS: Record<Station, string> = {
   cleaner: "Cleaners",
   fulfiller: "Packers",
   returns: "Returns",
+  /* Never appears on the leaderboard — verify moves nothing, so it produces no
+     units to rank. Present because the map must cover every station. */
+  verify: "Verify only",
 };
 
 // Dark-surface steps of the same series hues (hero panel dots).
