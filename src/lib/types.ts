@@ -328,6 +328,8 @@ export interface Expense {
 
 export type ScanResultCode =
   | "CHOOSE_REASON"
+  /** Mark-new armed, machine read, waiting on the one confirmation. */
+  | "CONFIRM_MARK_NEW"
   | "VERIFY_ONLY"
   | "MOVED"
   | "TRASHED"

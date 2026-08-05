@@ -1131,6 +1131,21 @@ it, and only eight fit on screen. It puts specific matches first and says
 If it is still missing after a refresh, it genuinely is not in the catalog: add
 it under **Catalog**.
 
+### Marking a machine new in box
+
+The **technician** now has this as well as the cleaner — he opens the pallets, so
+he is usually the first to see a sealed box.
+
+Slide **new in box**, scan the machine, and it asks once: **"This item is new"**
+or Cancel. One tap and it is done; the mode turns itself off either way.
+
+It asks because marking a machine new skips cleaning entirely and prices it as
+sealed. A scan that cannot be taken back is worth one deliberate tap.
+
+Packers and returns workers do not have it. By the time a machine reaches them
+the box has been handled, and "new in box" would be a claim about a box somebody
+else opened.
+
 ### Removing a machine: slide, scan, tap
 
 1. **Slide** remove.

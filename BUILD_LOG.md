@@ -3538,3 +3538,23 @@ original is still on the row — taking it then means no schema change and no
 second copy of a fact that already exists.
 
 Nothing about the printed label changed, at the owner's instruction.
+
+## 5 Aug 2026 — The technician can mark a machine new in box
+
+Mark-new was the cleaner's alone. The technician opens the pallets and is
+usually the first to see a sealed box, so he had to leave it for somebody else
+or log it wrong.
+
+Given to the tester station, and shaped exactly like removing a machine: slide
+arms it, the scan returns CONFIRM_MARK_NEW and writes nothing, one tap commits,
+and it disarms on the answer or on cancel. The prompt has one option because
+there is one answer.
+
+It asks rather than acting on the scan because marking a machine new skips
+cleaning outright and prices it as sealed — the same reason removing one asks
+why. `confirmMarkNew` separates the question from the answer, so an armed scan
+alone can never change a machine.
+
+Packers and returns workers still cannot: by their point the box has been
+handled. Nothing else about either station's flow changed — an ordinary tester
+scan still goes UNPROCESSED → REPAIRED.

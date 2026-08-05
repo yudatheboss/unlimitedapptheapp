@@ -111,6 +111,8 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
     confirmNew?: { serial: string };
     /** Remove mode armed, machine identified — now which reason. */
     choose?: { serial: string; choices: { id: number; label: string; note?: string }[] };
+    /** Mark-new armed, machine read — one confirmation left. */
+    markNew?: { serial: string };
   } | null>(null);
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [trashMode, setTrashMode] = useState(false);
@@ -152,7 +154,11 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       effectiveStation === "cleaner" ||
       effectiveStation === "returns");
   // Only cleaners separate new-in-box stock out of the untested batches.
-  const canMarkNew = !verifyOnly && effectiveStation === "cleaner";
+  /* The technician sees sealed boxes on the same pallets the cleaner does, and
+     is usually the first to open one. Packers and returns workers still do not
+     get it — by their point the box has been handled. */
+  const canMarkNew =
+    !verifyOnly && (effectiveStation === "cleaner" || effectiveStation === "tester");
 
   const submitSerial = useCallback(
     /**
@@ -164,7 +170,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       serial: string,
       asStation?: Station,
       trashReasonOverride?: number,
-      extra?: { markNew?: boolean; confirmNew?: boolean }
+      extra?: { markNew?: boolean; confirmNew?: boolean; confirmMarkNew?: boolean }
     ) => {
       const s = serial.trim();
       if (!s || busy) return;
@@ -244,6 +250,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             trashReasonId: useTrash ? useReason : null,
             stationOverride: scanningAs,
             markNew: useMarkNew,
+            confirmMarkNew: !!extra?.confirmMarkNew,
             confirmNew,
           }),
         });
@@ -297,6 +304,22 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
           return;
         }
 
+        /* Armed, machine read, nothing written — one tap left. The same shape
+           as the removal question, because it is the same kind of moment. */
+        if (r.code === "CONFIRM_MARK_NEW") {
+          lastKind = "info";
+          asked = true;
+          setResult({
+            kind: "info",
+            title: r.itemName ?? s,
+            sub: r.message,
+            serial: s,
+            markNew: { serial: s },
+          });
+          if (navigator.vibrate) navigator.vibrate(60);
+          return;
+        }
+
         const text = localize(dict, r);
         // A rejection where a *different* station would have taken it: say which
         // one, and if this person covers it, offer to switch and try again.
@@ -339,7 +362,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
           setTrashMode(false);
           setTrashReasonId("");
         }
-        if (newMode) setNewMode(false);
+        if (newMode && !asked) setNewMode(false);
         setBusy(false);
         setManual("");
         // Long enough to actually read at arm's length. This costs no speed:
@@ -348,7 +371,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
         const linger = lastKind === "ok" ? 4200 : 7000;
         if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
         clearTimerRef.current = setTimeout(
-          () => setResult((r) => (r?.fix || r?.scrap || r?.confirmNew || r?.choose ? r : null)),
+          () => setResult((r) => (r?.fix || r?.scrap || r?.confirmNew || r?.choose || r?.markNew ? r : null)),
           linger
         );
         // Only chase the cursor back to the box when the box is actually open —
@@ -1079,6 +1102,38 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
               </div>
             )}
 
+            {/* One option, because there is only one answer. Cancel puts the
+                scanner back to ordinary scanning rather than leaving it armed. */}
+            {result.markNew && (
+              <div className="mt-3 flex w-full max-w-xs flex-col gap-2">
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    const { serial } = result.markNew!;
+                    setResult(null);
+                    setNewMode(false);
+                    lastScanRef.current = { code: "", at: 0 }; // same code, on purpose
+                    submitSerial(serial, undefined, undefined, {
+                      markNew: true,
+                      confirmMarkNew: true,
+                    });
+                  }}
+                  className="w-full rounded-xl bg-white px-4 py-3.5 text-base font-bold text-slate-900 disabled:opacity-50"
+                >
+                  🆕 {dict.mark_new_yes}
+                </button>
+                <button
+                  onClick={() => {
+                    setResult(null);
+                    setNewMode(false);
+                  }}
+                  className="text-xs underline opacity-80"
+                >
+                  {dict.new_off}
+                </button>
+              </div>
+            )}
+
             {result.confirmNew && (
               <div className="mt-3 flex w-full max-w-xs flex-col items-center gap-2">
                 <button
@@ -1113,7 +1168,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             <SlideToArm label={dict.new_slide} icon="🆕" tone="sky" onArm={() => setNewMode(true)} />
           ) : (
             <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-bold text-sky-300">🆕 {dict.new_mode_on}</span>
+              <span className="text-base font-bold text-sky-300">🆕 {dict.new_ready}</span>
               <button
                 onClick={() => setNewMode(false)}
                 className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200"

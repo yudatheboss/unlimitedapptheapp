@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
     trashReasonId: body.trashReasonId ? Number(body.trashReasonId) : null,
     stationOverride,
     markNew: Boolean(body.markNew),
+    confirmMarkNew: Boolean(body.confirmMarkNew),
     confirmNew: Boolean(body.confirmNew),
   });
 

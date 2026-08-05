@@ -80,6 +80,8 @@ export interface ProcessScanOptions {
   stationOverride?: Station | null;
   /** Cleaner flags an unprocessed unit as new-in-box: → NEW, condition NEW. */
   markNew?: boolean;
+  /** The tap that answers the mark-new prompt. Without it the scan only asks. */
+  confirmMarkNew?: boolean;
   /** Fulfiller confirmed a NEW unit really is new-in-box → allow the ship. */
   confirmNew?: boolean;
 }
@@ -497,12 +499,36 @@ export async function processScan(
        TRASH: those are either already there or already gone, and reopening them
        would be rewriting history rather than classifying a machine. */
     if (opts.markNew) {
-      if (station !== "cleaner") {
-        return reject("MARK_NEW_BAD", "Only cleaners can mark an item new in box.");
+      /* The technician sees sealed boxes on the same pallets the cleaner does —
+         he is usually the first to open one — so he marks them too. Packers and
+         returns workers still cannot: by their point the machine has been
+         handled, and "new in box" would be a claim about a box somebody else
+         already opened. */
+      if (station !== "cleaner" && station !== "tester") {
+        return reject(
+          "MARK_NEW_BAD",
+          "Only the technician or a cleaner can mark an item new in box."
+        );
       }
       const from = unit.state;
       if (from !== "UNPROCESSED" && from !== "REPAIRED") {
         return reject("MARK_NEW_BAD", `Only an unprocessed or tested item can be marked new — this one is ${from}.`);
+      }
+      /* Armed, machine read, nothing written — the scan is the question. Same
+         shape as removing a machine: everything above has already run, so by
+         the time anybody is asked anything the move is known to be allowed.
+         Marking new skips cleaning and prices the machine as sealed, so it is
+         worth one deliberate tap rather than a scan that cannot be taken back. */
+      if (!opts.confirmMarkNew) {
+        return {
+          accepted: false,
+          code: "CONFIRM_MARK_NEW",
+          serial,
+          itemName,
+          modelNumber: unit.model_number,
+          state: from,
+          message: `${itemName} — ${employee.language === "es" ? "¿está nueva en su caja?" : "is this new in the box?"}`,
+        };
       }
       /* Guarded on the state we actually read, so two people scanning the same
          machine at once cannot both win. */

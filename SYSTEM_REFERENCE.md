@@ -476,6 +476,17 @@ The employees' scanner reaches the same event by its own route (`processScan`,
 2026** — it still wrote to the dropped `returns` table and threw on every scan.
 LESSONS #27.
 
+**Mark-new is the technician's as well as the cleaner's** (5 Aug 2026). He sees
+sealed boxes on the same pallets and is usually the first to open one. Packers
+and returns workers still cannot: by their point the box has been handled, so
+"new in box" would be a claim about a box somebody else opened.
+
+It asks first, the same shape as removing a machine: slide arms it, the scan
+returns `CONFIRM_MARK_NEW` writing nothing, and one tap commits. Marking new
+skips cleaning and prices the machine as sealed, so it is worth a deliberate tap
+rather than a scan that cannot be taken back. `confirmMarkNew` is what separates
+the question from the answer.
+
 **Scrapping at the kiosk asks why.** Choosing *Trash* on a return opens the
 reason list before it commits; nothing is created until a reason is chosen, the
 same "no reason, no trash" rule `moveUnit` holds every station to. The reason is
