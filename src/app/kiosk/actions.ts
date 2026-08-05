@@ -186,6 +186,28 @@ export async function kioskReturnAction(
   };
 }
 
+/**
+ * How a batch comes off the truck.
+ *
+ * Not the same thing as a `UnitCondition`: **broken** is not a condition a
+ * machine is stocked in, it is a machine that never joins stock at all. A pallet
+ * routinely carries a few that are visibly dead on arrival, and they still have
+ * to be counted against the load — that is the number the truck is judged on —
+ * so they get a label like everything else and are written off in the same
+ * motion.
+ */
+export type StockGrade = "REFURBISHED" | "NEW" | "BROKEN";
+
+/** The reason a machine written off at intake is given. */
+async function brokenReasonId(): Promise<number | null> {
+  const conn = await db();
+  const r = await conn.get<{ id: number }>(
+    `SELECT id FROM trash_reasons
+      WHERE LOWER(TRIM(label)) = 'broken beyond repair' ORDER BY id LIMIT 1`
+  );
+  return r?.id ?? null;
+}
+
 export interface StockLine {
   model: string;
   qty: number;
@@ -201,7 +223,7 @@ export interface StockLine {
 async function addLines(
   kind: string,
   lines: StockLine[],
-  condition: UnitCondition,
+  grade: StockGrade,
   kiosk: { id: number },
   batchLabel: (first: string, total: number, models: number) => string
 ): Promise<KioskResult> {
@@ -221,10 +243,37 @@ async function addLines(
 
   const since = nowIso();
   const sourceId = await batchFor(kind, batchLabel(names[0], total, clean.length), kiosk.id);
+  /* Broken machines are labelled and written off in one motion. They still
+     count against the load — a truck is judged on what arrived, not on what
+     survived — so they exist, carry a serial, and are scrapped from the moment
+     they are logged rather than passing through stock first. */
+  const broken = grade === "BROKEN";
+  const reasonId = broken ? await brokenReasonId() : null;
+  const conn2 = await db();
+
   for (const l of clean) {
-    await createUnits(sourceId, l.model, l.qty, condition === "NEW" ? "NEW" : "UNPROCESSED", condition, {
-      kioskId: kiosk.id,
-    });
+    const serials = await createUnits(
+      sourceId,
+      l.model,
+      l.qty,
+      broken ? "TRASH" : grade === "NEW" ? "NEW" : "UNPROCESSED",
+      grade === "NEW" ? "NEW" : "REFURBISHED",
+      { kioskId: kiosk.id, trashReasonId: reasonId }
+    );
+    if (broken) {
+      /* Where it goes is the model's call, exactly as at the tester's bench —
+         a Magnifica off a truck is still worth selling for parts. */
+      const route = await conn2.get<{ scrap_route: string | null }>(
+        "SELECT scrap_route FROM catalog WHERE model_number = ?",
+        [l.model]
+      );
+      for (const serial of serials) {
+        await conn2.run("UPDATE units SET disposition = ? WHERE serial = ?", [
+          route?.scrap_route ?? "trash",
+          serial,
+        ]);
+      }
+    }
   }
   return {
     ok: true,
@@ -238,11 +287,11 @@ async function addLines(
 
 export async function kioskStockAction(
   lines: StockLine[],
-  condition: UnitCondition
+  grade: StockGrade
 ): Promise<KioskResult> {
   const kiosk = await requireKiosk("existing");
   if (!kiosk) return denied("existing");
-  return addLines("existing", lines, condition, kiosk, (first, total, models) =>
+  return addLines("existing", lines, grade, kiosk, (first, total, models) =>
     models === 1 ? `${first} x${total}` : `${first} +${models - 1} more, ${total} machines`
   );
 }
@@ -251,7 +300,7 @@ export async function kioskStockAction(
 export async function kioskShipmentAction(
   shipmentId: number,
   lines: StockLine[],
-  condition: UnitCondition
+  grade: StockGrade
 ): Promise<KioskResult> {
   const kiosk = await requireKiosk("shipment");
   if (!kiosk) return denied("shipment");
@@ -264,10 +313,11 @@ export async function kioskShipmentAction(
   if (!truck) return { ok: false, message: "Pick a truck." };
   if (truck.closed_at) return { ok: false, message: `${truck.name} is closed.` };
 
-  const res = await addLines("shipment", lines, condition, kiosk, (first, total, models) =>
+  const tag = grade === "BROKEN" ? " — BROKEN" : "";
+  const res = await addLines("shipment", lines, grade, kiosk, (first, total, models) =>
     models === 1
-      ? `${truck.name} — ${first} x${total}`
-      : `${truck.name} — ${models} models, ${total} machines`
+      ? `${truck.name} — ${first} x${total}${tag}`
+      : `${truck.name} — ${models} models, ${total} machines${tag}`
   );
   if (res.ok && res.printUrl) {
     /* Tag the batch to the truck. A mixed pallet is one batch on one sheet, and

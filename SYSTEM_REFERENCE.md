@@ -434,6 +434,19 @@ is. Anything listing who did something joins to the actor with a **LEFT JOIN**
 and names the employee *or* the station — never an inner join on `employee_id`,
 which drops every station row without saying so (LESSONS #23).
 
+**A truck batch may be logged as broken.** `StockGrade` is `REFURBISHED | NEW |
+BROKEN` — deliberately *not* a `UnitCondition`, because broken is not a state a
+machine is stocked in, it is one that never joins stock. `BROKEN` creates the
+units at `state='TRASH'` with the *origin scan itself* reading
+`SHIPMENT → TRASH`, carrying the "Broken beyond repair" reason, and the
+disposition set from the model's `scrap_route` exactly as at the tester's bench.
+One row, no pass through stock. The batch name is suffixed `— BROKEN`.
+
+Offered on the **shipment** capability only: a pallet arrives with dead machines
+and they must still count against the load, whereas existing stock is already
+here and is scrapped at the bench. Switching modes clears the selection so it
+cannot leak into a mode with no such button.
+
 **A return may arrive on its own sticker.** `kioskScanReturnAction` tries
 `ourSticker()` *before* the carrier formats: if the scanned code is one of our
 serials the machine already exists, so `kioskReceiveReturnAction` moves that

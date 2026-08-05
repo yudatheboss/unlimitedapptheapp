@@ -3423,3 +3423,23 @@ gets no money, no staff records and no scanner — that ceiling is what makes it
 safe to leave signed in all day on a shared PC.
 
 Its capabilities *are* its role, and are shown as such.
+
+## 5 Aug 2026 — Machines that come off the truck already dead
+
+A pallet routinely carries a few visibly broken machines. They had to be logged
+as stock and then scrapped at the bench, which is two jobs for a machine nobody
+was ever going to touch, and in between they counted as sellable inventory that
+did not exist.
+
+Truck stock now has a third button — **Broken** — beside Unprocessed and New in
+box. The machines get their labels and are written off in the same motion: the
+origin scan itself reads `SHIPMENT → TRASH`, carrying the reason, so there is
+one row rather than a false life in stock followed by a correction.
+
+They still count against the truck, which is the whole point: a load is judged
+on what arrived, not on what survived, and that is the number that goes back to
+the supplier. Where each goes is the model's call, the same rule as everywhere
+else — a broken Magnifica is still worth selling for parts.
+
+`StockGrade` is deliberately not a `UnitCondition`. Broken is not a state a
+machine is stocked in; it is one that never joins stock.

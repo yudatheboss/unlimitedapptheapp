@@ -5,6 +5,7 @@ import type { CatalogModel, UnitCondition } from "@/lib/types";
 import {
   kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskSignOutAction,
   kioskCatalogAction, kioskReceiveReturnAction, kioskLookupReturnAction,
+  type StockGrade,
   type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
 import type { Capability, KioskTrashReason } from "@/lib/kiosk";
@@ -58,7 +59,10 @@ export function KioskStation({
      they are two different facts and either can be present without the other. */
   const [serialRef, setSerialRef] = useState("");
   const [qty, setQty] = useState("");
-  const [condition, setCondition] = useState<UnitCondition>("REFURBISHED");
+  /* Not a UnitCondition: "broken" is not a state a machine is stocked in, it is
+     one that never joins stock. A pallet routinely carries a few dead on
+     arrival, and they still count against the load. */
+  const [condition, setCondition] = useState<StockGrade>("REFURBISHED");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<KioskResult | null>(null);
   const [truckId, setTruckId] = useState<string>(trucks[0] ? String(trucks[0].id) : "");
@@ -167,7 +171,7 @@ export function KioskStation({
     try {
       const raw = sessionStorage.getItem(PLACE_KEY);
       if (raw) {
-        const p = JSON.parse(raw) as { mode?: Mode; truckId?: string; condition?: UnitCondition };
+        const p = JSON.parse(raw) as { mode?: Mode; truckId?: string; condition?: StockGrade };
         if (p.mode && modes.includes(p.mode)) setMode(p.mode);
         if (p.truckId && trucks.some((t) => String(t.id) === p.truckId)) setTruckId(p.truckId);
         if (p.condition) setCondition(p.condition);
@@ -327,6 +331,7 @@ export function KioskStation({
               setMode(m);
               reset(false);
               setResult(null);
+              if (m !== "shipment") setCondition((c) => (c === "BROKEN" ? "REFURBISHED" : c));
             }}
             className={`rounded-2xl border-2 p-4 text-left transition ${
               mode === m
@@ -696,20 +701,38 @@ export function KioskStation({
             ))}
           </div>
 
+          {/* Broken is offered on truck stock only. A pallet arrives with a few
+              dead machines and they have to be counted against the load — the
+              truck is judged on what turned up, not on what survived. Existing
+              stock has no such moment: those machines are already here and are
+              scrapped at the bench like anything else. */}
           <div className="flex gap-2">
-            {(["REFURBISHED", "NEW"] as UnitCondition[]).map((c) => (
+            {((mode === "shipment"
+              ? ["REFURBISHED", "NEW", "BROKEN"]
+              : ["REFURBISHED", "NEW"]) as StockGrade[]).map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setCondition(c)}
                 className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-semibold ${
-                  condition === c ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600"
+                  condition === c
+                    ? c === "BROKEN"
+                      ? "border-red-600 bg-red-600 text-white"
+                      : "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-200 text-slate-600"
                 }`}
               >
-                {c === "NEW" ? "New in box" : "Unprocessed"}
+                {c === "NEW" ? "New in box" : c === "BROKEN" ? "Broken" : "Unprocessed"}
               </button>
             ))}
           </div>
+
+          {condition === "BROKEN" && (
+            <p className="-mt-1 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+              These get a label and are written off straight away — counted against the truck, never
+              into stock. Where each one goes is decided by its model.
+            </p>
+          )}
 
           <button
             type="button"
@@ -719,7 +742,9 @@ export function KioskStation({
           >
             {busy
               ? "Working…"
-              : `Print ${lines.reduce((n, l) => n + l.qty, 0)} labels${
+              : `${condition === "BROKEN" ? "Write off" : "Print"} ${lines.reduce((n, l) => n + l.qty, 0)} ${
+                  condition === "BROKEN" ? "machines" : "labels"
+                }${
                   mode === "shipment"
                     ? ` for ${trucks.find((t) => String(t.id) === truckId)?.name ?? "—"}`
                     : ""
