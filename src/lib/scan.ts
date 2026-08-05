@@ -534,6 +534,18 @@ export async function processScan(
       } else if (unit.state === "REPAIRED") target = "CLEANED";
     } else if (station === "fulfiller") {
       if (unit.state === "CLEANED" || unit.state === "NEW") target = "FULFILLED";
+      /* **A machine set aside is still stock, and still ships.**
+         Pulled from the resale line does not mean gone: a Magnifica held for the
+         broken-machine buyer, one Domingo has stripped, or a Specialista going
+         back on a warranty claim all leave the building like anything else, and
+         the packer should not be stopped at the door for it. It sold — as
+         parts, as scrap, as a claim — and that is a shipment.
+
+         Only plain `trash` is refused, because that one really was thrown out;
+         scanning it means the sticker came off something in the bin. */
+      else if (unit.state === "TRASH" && HELD_DISPOSITIONS.has(unit.disposition ?? "")) {
+        target = "FULFILLED";
+      }
     } else if (station === "returns") {
       // The returns worker tests AND cleans the same machine, so one scan takes
       // it all the way to Cleaned rather than stopping at Repaired — otherwise
@@ -685,6 +697,17 @@ function randomSuffix(len = 4): string {
  * pallet.
  */
 const STRIP_REASON_ID = 4;
+
+/**
+ * Piles that are **held goods, not write-offs**.
+ *
+ * A machine on one of these was pulled off the resale line but kept: sold whole
+ * to the broken-machine buyer, stripped for parts, or held for a warranty
+ * claim. It still leaves the building, so the packer may ship it. Plain `trash`
+ * is the only real write-off and is not shippable — a sticker scanned off
+ * something in the bin is a mistake, not an order.
+ */
+const HELD_DISPOSITIONS = new Set(["salvage", "parts", "warranty"]);
 
 const ORIGIN_OF: Record<string, string> = {
   shipment: "SHIPMENT",

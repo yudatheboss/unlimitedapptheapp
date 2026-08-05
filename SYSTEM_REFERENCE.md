@@ -966,6 +966,17 @@ review — if the rate is high, something else is wrong.
 Only real trash counts as a loss. Parts / salvage / warranty are held goods and
 are excluded from `lossPerSource`, so they never inflate the Losses number.
 
+**And held goods still ship.** A fulfiller may take a machine straight from
+`TRASH` to `FULFILLED` when its disposition is one of `salvage`, `parts` or
+`warranty` (`HELD_DISPOSITIONS` in `scan.ts`) — pulled off the resale line is
+not the same as gone, and a Magnifica sold to the broken-machine buyer leaves
+the building like anything else. Plain `trash` is refused: that one really was
+thrown out, so a sticker scanned off it is a mistake, not an order.
+
+The machine keeps its disposition after shipping, so the record still says what
+kind of sale it was. It stops counting as scrap the moment it ships, because
+`lossPerSource` and the shipment counts key on `state = 'TRASH'`.
+
 A unit can be pulled **before it is cleaned** (UNPROCESSED, REPAIRED, or
 new-in-box NEW). Once CLEANED it can no longer be pulled by scan — **with one
 exception**: the worker who *just* cleaned it may still scrap it for **15

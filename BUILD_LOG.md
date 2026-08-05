@@ -3443,3 +3443,22 @@ else — a broken Magnifica is still worth selling for parts.
 
 `StockGrade` is deliberately not a `UnitCondition`. Broken is not a state a
 machine is stocked in; it is one that never joins stock.
+
+## 5 Aug 2026 — Machines pulled from stock can be shipped
+
+Magaly scanned a Magnifica that had been set aside for the broken-machine buyer
+and was stopped at the door: "it's in the trash". It was not in the trash — it
+was sold, as parts, which is a shipment like any other.
+
+A fulfiller may now take a machine straight from TRASH to FULFILLED when its
+disposition is `salvage`, `parts` or `warranty`. Plain `trash` is still refused,
+because that one really was thrown out and the sticker should not be on anything
+leaving the building.
+
+No disclaimer and no extra tap, at the owner's request: it looks and behaves
+like an ordinary fulfilment. The machine keeps its disposition afterwards, so
+the record still says what kind of sale it was, and it drops out of the loss
+figures the moment it ships — those key on state, not on disposition.
+
+Nothing had to change about pricing: the fulfil scan stopped stamping a price on
+2 Aug, so a parts sale is not marked at the catalog figure.

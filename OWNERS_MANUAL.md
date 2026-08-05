@@ -980,6 +980,19 @@ The station's name is on all of it. A kiosk is treated as an employee wherever
 work is attributed — it shows up in the scan log as **Who**, filterable like any
 person, tagged *station*.
 
+### Shipping a machine that was pulled from stock
+
+A machine set aside for the broken-machine buyer, stripped for parts, or held
+for a warranty claim **ships like any other**. The packer scans it and gets the
+ordinary tick — no warning, no extra step. Pulled off the resale line was never
+the same as gone, and those machines sell.
+
+The only one refused is a machine genuinely thrown out. If that sticker scans,
+something came out of the bin that should not have.
+
+The record still shows what kind of sale it was — the machine keeps its pile
+after shipping — and it stops counting as a loss the moment it leaves.
+
 ### Machines that come off the truck broken
 
 Truck stock has a third button beside **Unprocessed** and **New in box**:
