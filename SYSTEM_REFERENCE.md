@@ -434,8 +434,14 @@ is. Anything listing who did something joins to the actor with a **LEFT JOIN**
 and names the employee *or* the station — never an inner join on `employee_id`,
 which drops every station row without saying so (LESSONS #23).
 
-**A truck batch may be logged as broken.** `StockGrade` is `REFURBISHED | NEW |
-BROKEN` — deliberately *not* a `UnitCondition`, because broken is not a state a
+**Stock may be logged at the state it is already in.** `StockGrade` is
+`REFURBISHED | CLEANED | NEW | BROKEN`, mapping to the starting stage
+UNPROCESSED / CLEANED / NEW / TRASH. **CLEANED is offered on the `existing`
+capability only** — a pallet does not arrive cleaned, and the button on the
+truck would only invite a mis-tap that puts untested stock in the ready pile.
+Switching modes drops a grade the new mode does not offer.
+
+**A batch may be logged as broken.** `BROKEN` — deliberately *not* a `UnitCondition`, because broken is not a state a
 machine is stocked in, it is one that never joins stock. `BROKEN` creates the
 units at `state='TRASH'` with the *origin scan itself* reading
 `SHIPMENT → TRASH`, carrying the "Broken beyond repair" reason, and the

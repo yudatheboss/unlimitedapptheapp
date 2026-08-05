@@ -993,6 +993,29 @@ something came out of the bin that should not have.
 The record still shows what kind of sale it was — the machine keeps its pile
 after shipping — and it stops counting as a loss the moment it leaves.
 
+### The four grades on Existing stock
+
+When you label machines already in the building, say what state they are in:
+
+| | What it means |
+|---|---|
+| **Unprocessed** | needs testing and cleaning — the normal case |
+| **Cleaned** | already worked and ready to ship. It skips testing and cleaning entirely |
+| **New in box** | sealed. Skips cleaning; the packer confirms before it ships |
+| **Broken** | written off as you label it, never enters stock |
+
+**Cleaned** is there for a shelf of finished machines being labelled after the
+fact. Without it they would have to be logged as unprocessed and then scanned
+through testing and cleaning to reach the state they were already in — which
+credits work nobody did that day and puts finished goods back in the queue.
+
+**Truck stock does not offer Cleaned**, on purpose. A pallet does not arrive
+already cleaned, and having the button there would only invite a mis-tap that
+puts untested stock straight into the ready-to-ship pile.
+
+It is per line: three cleaned and two unprocessed of the same model is two
+lines on one sheet. Tap a line's grade chip to change just that line.
+
 ### Writing a machine off as you label it
 
 Both **Existing stock** and **Truck stock** have a third button beside

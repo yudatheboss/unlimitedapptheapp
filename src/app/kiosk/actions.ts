@@ -196,7 +196,7 @@ export async function kioskReturnAction(
  * so they get a label like everything else and are written off in the same
  * motion.
  */
-export type StockGrade = "REFURBISHED" | "NEW" | "BROKEN";
+export type StockGrade = "REFURBISHED" | "NEW" | "CLEANED" | "BROKEN";
 
 /** The reason a machine written off at intake is given. */
 async function brokenReasonId(): Promise<number | null> {
@@ -268,7 +268,15 @@ async function addLines(
       sourceId,
       l.model,
       l.qty,
-      broken ? "TRASH" : l.grade === "NEW" ? "NEW" : "UNPROCESSED",
+      /* Where the machine joins the flow. **Cleaned** is for stock already
+         worked — a shelf of finished machines being labelled after the fact
+         should not walk back through testing and cleaning to reach the state it
+         is already in, because that would credit work nobody did today and put
+         finished goods back in the queue. */
+      broken ? "TRASH"
+        : l.grade === "NEW" ? "NEW"
+        : l.grade === "CLEANED" ? "CLEANED"
+        : "UNPROCESSED",
       l.grade === "NEW" ? "NEW" : "REFURBISHED",
       { kioskId: kiosk.id, trashReasonId: broken ? reasonId : null }
     );

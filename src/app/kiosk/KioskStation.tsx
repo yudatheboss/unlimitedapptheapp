@@ -29,8 +29,18 @@ type Mode = Capability;
 
 const GRADE_LABEL: Record<StockGrade, string> = {
   REFURBISHED: "Unprocessed",
+  CLEANED: "Cleaned",
   NEW: "New in box",
   BROKEN: "Broken",
+};
+
+/* Cleaned is offered on **existing stock only**. A shelf of finished machines
+   being labelled after the fact is an ordinary thing; a pallet arriving off a
+   truck already cleaned is not, and offering it there would only invite a
+   mis-tap that puts untested stock straight into the ready-to-ship pile. */
+const GRADES: Record<string, StockGrade[]> = {
+  existing: ["REFURBISHED", "CLEANED", "NEW", "BROKEN"],
+  shipment: ["REFURBISHED", "NEW", "BROKEN"],
 };
 
 export function KioskStation({
@@ -72,7 +82,7 @@ export function KioskStation({
   /* Cycles a single line. Broken is only in the ring on truck stock, because
      that is the only place it is offered. */
   const nextGrade = (g: StockGrade): StockGrade => {
-    const ring: StockGrade[] = ["REFURBISHED", "NEW", "BROKEN"];
+    const ring = GRADES[mode] ?? GRADES.existing;
     return ring[(ring.indexOf(g) + 1) % ring.length];
   };
   const [busy, setBusy] = useState(false);
@@ -303,6 +313,7 @@ export function KioskStation({
               setMode(m);
               reset(false);
               setResult(null);
+              setCondition((c) => ((GRADES[m] ?? GRADES.existing).includes(c) ? c : "REFURBISHED"));
             }}
             className={`rounded-2xl border-2 p-4 text-left transition ${
               mode === m
@@ -698,21 +709,23 @@ export function KioskStation({
               something already in the building — a shelf clear-out that would
               otherwise mean labelling each machine and then scrapping it one at
               a time at the bench. */}
-          <div className="flex gap-2">
-            {(["REFURBISHED", "NEW", "BROKEN"] as StockGrade[]).map((c) => (
+          <div className="flex flex-wrap gap-2">
+            {(GRADES[mode] ?? GRADES.existing).map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setCondition(c)}
-                className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-semibold ${
+                className={`min-w-[6rem] flex-1 rounded-xl border-2 px-3 py-2 text-sm font-semibold ${
                   condition === c
                     ? c === "BROKEN"
                       ? "border-red-600 bg-red-600 text-white"
-                      : "border-slate-900 bg-slate-900 text-white"
+                      : c === "CLEANED"
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : "border-slate-900 bg-slate-900 text-white"
                     : "border-slate-200 text-slate-600"
                 }`}
               >
-                {c === "NEW" ? "New in box" : c === "BROKEN" ? "Broken" : "Unprocessed"}
+                {GRADE_LABEL[c]}
               </button>
             ))}
           </div>

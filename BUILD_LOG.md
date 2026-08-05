@@ -3474,3 +3474,17 @@ one at a time is two jobs for a machine nobody will touch.
 Now offered on both. Same behaviour — one row reading EXISTING → TRASH, the
 reason attached, the pile decided by the model — and still per line, so marking
 one machine on a mixed batch does not write off the rest.
+
+## 5 Aug 2026 — Existing stock can be logged as already cleaned
+
+A shelf of finished machines being labelled after the fact had to be logged as
+unprocessed and then scanned through testing and cleaning to reach the state it
+was already in — crediting work nobody did that day and putting finished goods
+back in the queue.
+
+Existing stock now offers four grades: Unprocessed, Cleaned, New in box, Broken.
+Cleaned starts the machine at CLEANED, so it is ready to ship immediately.
+
+Truck stock keeps three. A pallet does not arrive cleaned, and the button there
+would only invite a mis-tap putting untested stock into the ready-to-ship pile.
+Switching modes drops a grade the new mode does not offer, so it cannot leak.
