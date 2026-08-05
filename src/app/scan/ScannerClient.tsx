@@ -188,10 +188,11 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       const confirmNew = !!extra?.confirmNew;
       const moves = useTrash || useMarkNew || confirmNew;
 
-      if (useTrash && !useReason) {
-        setResult({ kind: "bad", title: dict.select_reason, sub: "" });
-        return;
-      }
+      /* No client-side reason check. There used to be one, from when the reason
+         was picked *before* the scan — it survived the move and quietly broke
+         the whole flow: it returned before the request was sent, so the server
+         never got to ask, and the worker sat looking at "select a reason first"
+         with no way to choose one. The scan is the question now. */
 
       setBusy(true);
       let lastKind: "ok" | "bad" | "info" = "ok";
@@ -1147,20 +1148,21 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                every option for every machine, chosen before anybody knew which
                machine it was. See HANDOFF §0c. */
             <>
+              {/* One line. It used to carry a mode banner, an instruction and a
+                  footnote — three sentences to say "scan it", on the screen
+                  where space is scarcest. */}
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-bold text-red-300">{dict.trash_mode_on}</span>
+                <span className="text-base font-bold text-red-300">{dict.trash_ready}</span>
                 <button
                   onClick={() => {
                     setTrashMode(false);
                     setTrashReasonId("");
                   }}
-                  className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200"
+                  className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200"
                 >
                   {dict.trash_off}
                 </button>
               </div>
-              <p className="mt-2 text-base font-semibold text-red-200">{dict.trash_ready}</p>
-              <p className="mt-1 text-xs text-red-200/70">{dict.trash_one_shot}</p>
             </>
           )}
         </div>

@@ -552,3 +552,33 @@ side effect of the old path will quietly under-report and never error.
 **The tell:** the fix changed a `FROM sources` into a `FROM units WHERE
 returned_at IS NOT NULL`. If a list's FROM clause is not the thing in its title,
 it is counting a proxy.
+
+---
+
+## 29. Moving a check to the server means deleting it from the client
+
+**What happened.** The trash reason moved from *before* the scan to *after* it,
+so the server could offer a list that fits the machine. The client-side guard
+that had enforced the old order was left behind:
+
+```js
+if (useTrash && !useReason) { setResult({ title: "Select a reason first" }); return; }
+```
+
+It returned **before the request was sent**. So the server was never asked, the
+prompt it would have replied with never came back, and the technician sat looking
+at "select a reason first" with no way to select one — the control that used to
+do it had been removed in the same change. The feature was dead from the moment
+it shipped, and it typechecked and built cleanly the whole way.
+
+**The rule.** When a decision moves from the client to the server, **grep for
+every client-side check of that decision and delete it in the same commit.** A
+stale guard does not conflict with the new code, it silently pre-empts it.
+
+**The tell:** a check that returns early, on a condition the new design *expects*
+to be true. `!useReason` was the normal state of the world afterwards, not an
+error — which is exactly why nothing ever reached the server.
+
+**And test the path a person takes, not the layer you changed.** The server side
+was tested and correct. Nobody ran "swipe, then scan", which is the only thing
+that mattered.
