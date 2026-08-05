@@ -101,7 +101,12 @@ export default async function KioskPrintPage({
           >
             ← Back to the station
           </a>
-          <PrintNow />
+          {/* Presses itself only on the way out of a fresh batch — the kiosk
+              adds `since` when it sends the worker here after printing. A
+              reprint from the history, or an admin opening the sheet from the
+              station's page, carries no `since` and waits to be asked: those
+              are people looking, not people printing. */}
+          <PrintNow auto={Boolean(since)} />
         </div>
       </div>
 

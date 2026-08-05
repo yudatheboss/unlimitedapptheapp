@@ -3505,3 +3505,18 @@ place a third time.
 The old rule stays as a fallback: an account with no station still moves
 nothing. And an admin holding verify plus a real station keeps the live switch —
 holding only verify is the deliberate choice to look and never touch.
+
+## 5 Aug 2026 — The print dialog opens itself
+
+Choosing a condition already sent the worker to the sticker sheet; making them
+press Print before the browser's own dialog answered no question. Six thousand
+machines is six thousand taps for nothing.
+
+It waits for every image to decode and one further frame to pass before firing.
+The QR codes are server-built data URIs so they arrive inside the HTML, but an
+img still has to decode before it paints, and the 2in x 1in page rules have to
+land — printing mid-layout is how a label ends up across two stickers.
+
+Scoped to the fresh-batch flow, which the kiosk marks with `since`. A reprint
+from the history or an admin opening the sheet from a station's page carries no
+`since` and waits to be asked: those are people looking, not people printing.

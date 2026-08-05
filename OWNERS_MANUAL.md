@@ -1081,6 +1081,21 @@ sits on the People tab.
 A station never sees money, never appears in payroll, and has no scanner — it
 labels machines, it does not move them.
 
+### The print dialog opens by itself
+
+Choose a condition and the sticker sheet opens **and puts the print dialog up
+for you**. You only have to confirm it. Tapping a Print button in between
+answered no question, and at six thousand machines it is six thousand taps for
+nothing.
+
+It waits for the stickers to finish drawing first — printing a moment early
+gives a sheet of blank squares — so there is a brief "Preparing…" before the
+dialog appears.
+
+**Reprints do not do this.** Opening a sheet from the batch history, or from a
+station's page in Team, waits to be asked: those are people looking, not people
+printing. The Print button is there when you want it.
+
 ### The sticker sheet opens in the same window
 
 It used to open a new tab per batch, so a day of labelling ended with dozens of
