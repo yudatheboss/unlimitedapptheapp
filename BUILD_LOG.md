@@ -3462,3 +3462,15 @@ figures the moment it ships — those key on state, not on disposition.
 
 Nothing had to change about pricing: the fulfil scan stopped stamping a price on
 2 Aug, so a parts sale is not marked at the catalog figure.
+
+## 5 Aug 2026 — Broken on existing stock too
+
+The Broken grade was restricted to truck stock, on the reasoning that a pallet
+arrives with dead machines whereas existing stock is already here and gets
+scrapped at the bench. In practice a shelf clear-out has the same problem from
+the other end: labelling each dead machine into inventory and then scrapping it
+one at a time is two jobs for a machine nobody will touch.
+
+Now offered on both. Same behaviour — one row reading EXISTING → TRASH, the
+reason attached, the pile decided by the model — and still per line, so marking
+one machine on a mixed batch does not write off the rest.

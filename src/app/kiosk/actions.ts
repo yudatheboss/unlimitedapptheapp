@@ -304,9 +304,14 @@ export async function kioskStockAction(
 ): Promise<KioskResult> {
   const kiosk = await requireKiosk("existing");
   if (!kiosk) return denied("existing");
-  return addLines("existing", lines, grade, kiosk, (first, total, models) =>
-    models === 1 ? `${first} x${total}` : `${first} +${models - 1} more, ${total} machines`
-  );
+  /* Say how many were written off, the same as the truck does — a batch of
+     five with one dead is not a broken batch. */
+  return addLines("existing", lines, grade, kiosk, (first, total, models, broken) => {
+    const tag = broken === 0 ? "" : broken === total ? " — BROKEN" : ` — ${broken} broken`;
+    return models === 1
+      ? `${first} x${total}${tag}`
+      : `${first} +${models - 1} more, ${total} machines${tag}`;
+  });
 }
 
 /** Truck stock: the same, tagged to a shipment. */

@@ -72,8 +72,7 @@ export function KioskStation({
   /* Cycles a single line. Broken is only in the ring on truck stock, because
      that is the only place it is offered. */
   const nextGrade = (g: StockGrade): StockGrade => {
-    const ring: StockGrade[] =
-      mode === "shipment" ? ["REFURBISHED", "NEW", "BROKEN"] : ["REFURBISHED", "NEW"];
+    const ring: StockGrade[] = ["REFURBISHED", "NEW", "BROKEN"];
     return ring[(ring.indexOf(g) + 1) % ring.length];
   };
   const [busy, setBusy] = useState(false);
@@ -304,7 +303,6 @@ export function KioskStation({
               setMode(m);
               reset(false);
               setResult(null);
-              if (m !== "shipment") setCondition((c) => (c === "BROKEN" ? "REFURBISHED" : c));
             }}
             className={`rounded-2xl border-2 p-4 text-left transition ${
               mode === m
@@ -695,15 +693,13 @@ export function KioskStation({
             ))}
           </div>
 
-          {/* Broken is offered on truck stock only. A pallet arrives with a few
-              dead machines and they have to be counted against the load — the
-              truck is judged on what turned up, not on what survived. Existing
-              stock has no such moment: those machines are already here and are
-              scrapped at the bench like anything else. */}
+          {/* Broken on both stock modes. On a truck it counts a machine that
+              turned up dead against the load; on existing stock it writes off
+              something already in the building — a shelf clear-out that would
+              otherwise mean labelling each machine and then scrapping it one at
+              a time at the bench. */}
           <div className="flex gap-2">
-            {((mode === "shipment"
-              ? ["REFURBISHED", "NEW", "BROKEN"]
-              : ["REFURBISHED", "NEW"]) as StockGrade[]).map((c) => (
+            {(["REFURBISHED", "NEW", "BROKEN"] as StockGrade[]).map((c) => (
               <button
                 key={c}
                 type="button"
@@ -723,8 +719,9 @@ export function KioskStation({
 
           {condition === "BROKEN" && (
             <p className="-mt-1 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
-              These get a label and are written off straight away — counted against the truck, never
-              into stock. Where each one goes is decided by its model.
+              These get a label and are written off straight away — never into stock.
+              {mode === "shipment" ? " They still count against the truck." : ""} Where each one
+              goes is decided by its model.
             </p>
           )}
 

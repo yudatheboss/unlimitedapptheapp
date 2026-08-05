@@ -442,10 +442,12 @@ units at `state='TRASH'` with the *origin scan itself* reading
 disposition set from the model's `scrap_route` exactly as at the tester's bench.
 One row, no pass through stock. The batch name is suffixed `— BROKEN`.
 
-Offered on the **shipment** capability only: a pallet arrives with dead machines
-and they must still count against the load, whereas existing stock is already
-here and is scrapped at the bench. Switching modes clears the selection so it
-cannot leak into a mode with no such button.
+Offered on **both stock capabilities** (`existing` and `shipment`). On a truck it
+counts a machine that arrived dead against the load; on existing stock it writes
+off something already in the building without labelling it into inventory first
+and scrapping it afterwards. Decided **per line**, so one dead machine on a
+mixed pallet does not condemn the batch, and the batch name records the count
+(`— 1 broken`, or `— BROKEN` when the whole sheet is).
 
 **A return may arrive on its own sticker.** `kioskScanReturnAction` tries
 `ourSticker()` *before* the carrier formats: if the scanned code is one of our

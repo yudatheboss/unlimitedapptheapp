@@ -993,27 +993,32 @@ something came out of the bin that should not have.
 The record still shows what kind of sale it was — the machine keeps its pile
 after shipping — and it stops counting as a loss the moment it leaves.
 
-### Machines that come off the truck broken
+### Writing a machine off as you label it
 
-Truck stock has a third button beside **Unprocessed** and **New in box**:
-**Broken**.
+Both **Existing stock** and **Truck stock** have a third button beside
+**Unprocessed** and **New in box**: **Broken**.
 
 Add the models and quantities as usual, tap Broken, and they are labelled and
 written off in one motion — they get their QR codes and never enter stock. The
 batch is named with **— BROKEN** on the end so nobody mistakes it for sellable
 inventory.
 
-**They still count against the truck**, which is the point: a load is judged on
-what turned up, not on what survived, and a pallet with ten dead machines cost
-you the same as one with none. That is the number to take back to the supplier.
+**On the truck they still count against the load**, which is the point: a truck
+is judged on what turned up, not on what survived, and a pallet with ten dead
+machines cost you the same as one with none. That is the number to take back to
+the supplier.
+
+**On existing stock** it saves labelling a dead machine into inventory and then
+scrapping it at the bench — a shelf clear-out is one batch instead of two jobs
+per machine.
 
 Where each one goes is decided by its model, exactly as at the tester's bench —
 a broken Magnifica is still worth selling for parts, a Specialista still worth a
 warranty claim, everything else is thrown out. The reason recorded is *Broken
 beyond repair*.
 
-It appears on **truck stock only**. Existing stock has no such moment — those
-machines are already here, and are scrapped at the bench like anything else.
+It is per line, not per batch: mark one line broken on a mixed pallet and only
+that line is written off. Tap a line's grade chip to change just that line.
 
 ### Stations are team members
 
