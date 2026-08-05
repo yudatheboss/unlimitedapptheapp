@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogModel, UnitCondition } from "@/lib/types";
 import {
   kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskSignOutAction,
-  kioskCatalogAction, kioskReceiveReturnAction, kioskLookupReturnAction,
+  kioskReceiveReturnAction, kioskLookupReturnAction,
   type StockGrade,
   type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
@@ -27,10 +27,16 @@ import { ReturnsHistory } from "./ReturnsHistory";
  */
 type Mode = Capability;
 
+const GRADE_LABEL: Record<StockGrade, string> = {
+  REFURBISHED: "Unprocessed",
+  NEW: "New in box",
+  BROKEN: "Broken",
+};
+
 export function KioskStation({
   kioskName,
   capabilities,
-  catalog: initialCatalog,
+  catalog,
   trucks,
   trashReasons,
 }: {
@@ -63,6 +69,13 @@ export function KioskStation({
      one that never joins stock. A pallet routinely carries a few dead on
      arrival, and they still count against the load. */
   const [condition, setCondition] = useState<StockGrade>("REFURBISHED");
+  /* Cycles a single line. Broken is only in the ring on truck stock, because
+     that is the only place it is offered. */
+  const nextGrade = (g: StockGrade): StockGrade => {
+    const ring: StockGrade[] =
+      mode === "shipment" ? ["REFURBISHED", "NEW", "BROKEN"] : ["REFURBISHED", "NEW"];
+    return ring[(ring.indexOf(g) + 1) % ring.length];
+  };
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<KioskResult | null>(null);
   const [truckId, setTruckId] = useState<string>(trucks[0] ? String(trucks[0].id) : "");
@@ -73,10 +86,6 @@ export function KioskStation({
   /* Trash asks one more question before it commits: why. Set while the reason
      buttons are up, cleared the moment the machine is done with. */
   const [askingWhy, setAskingWhy] = useState(false);
-  /* The station is opened in the morning and left open, so the catalog it was
-     given is however old the page is. A model added at lunchtime was invisible
-     until somebody knew to refresh. This copy can be re-read without one. */
-  const [catalog, setCatalog] = useState(initialCatalog);
   /* Where this station was standing. The sticker sheet now opens in the same
      tab — a labelling run used to leave a tab behind per batch — so coming back
      is a fresh page load, and without this the worker would land on the default
@@ -86,8 +95,6 @@ export function KioskStation({
      sessionStorage, not localStorage: it belongs to this tab and this shift,
      and a station reopened tomorrow should start clean. */
   const [restored, setRestored] = useState(false);
-  const [lookingUp, setLookingUp] = useState(false);
-  const refreshedFor = useRef<string>("");
   const [scanning, setScanning] = useState(false);
   /* Bumped after every print so the history below picks the new batch up
      without the operator reloading anything. */
@@ -95,7 +102,14 @@ export function KioskStation({
   /* A pallet is mixed, so lines are collected before anything prints. Forcing
      one model per batch meant one print run per model and a stack of sheets for
      a single pallet. */
-  const [lines, setLines] = useState<{ model: string; name: string; qty: number }[]>([]);
+  /* Each line carries **its own** grade. It used to be one setting for the whole
+     batch, so marking a single dead machine wrote off every line on the sheet —
+     five machines condemned to record one. A mixed pallet is the normal case,
+     and "two of these are broken" is a thing about those two, not about the
+     pallet. */
+  const [lines, setLines] = useState<
+    { model: string; name: string; qty: number; grade: StockGrade }[]
+  >([]);
 
   const scanRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -139,59 +153,6 @@ export function KioskStation({
     );
     return { matches: scored.slice(0, MAX_MATCHES).map((x) => x.m), total: scored.length };
   }, [query, catalog]);
-
-  /* Nothing found? Look again before believing it.
-     A search that comes up empty is exactly the moment the copy might be stale,
-     so the catalog is re-read once per search term. Once per term, tracked in a
-     ref, so holding a key down cannot fire a request per keystroke. */
-  useEffect(() => {
-    const q = query.trim();
-    if (mode === "returns" || q.length < 2 || total > 0) return;
-    if (refreshedFor.current === q) return;
-    refreshedFor.current = q;
-    let live = true;
-    setLookingUp(true);
-    kioskCatalogAction()
-      .then((fresh) => {
-        if (live && fresh.length) setCatalog(fresh);
-      })
-      .catch(() => {
-        // offline or signed out: the old list is still better than none
-      })
-      .finally(() => {
-        if (live) setLookingUp(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [query, total, mode]);
-
-  const PLACE_KEY = "kiosk-place";
-  useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(PLACE_KEY);
-      if (raw) {
-        const p = JSON.parse(raw) as { mode?: Mode; truckId?: string; condition?: StockGrade };
-        if (p.mode && modes.includes(p.mode)) setMode(p.mode);
-        if (p.truckId && trucks.some((t) => String(t.id) === p.truckId)) setTruckId(p.truckId);
-        if (p.condition) setCondition(p.condition);
-      }
-    } catch {
-      // a station that cannot read its own note simply starts where it always did
-    }
-    setRestored(true);
-    // once, on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (!restored) return;
-    try {
-      sessionStorage.setItem(PLACE_KEY, JSON.stringify({ mode, truckId, condition }));
-    } catch {
-      // private mode, a full quota: not worth failing a label run over
-    }
-  }, [restored, mode, truckId, condition]);
 
   /* One lookup for both boxes. Pressing Enter in either sends whatever is in
      both, so the bench can fill them in any order and never has to think about
@@ -286,11 +247,23 @@ export function KioskStation({
     const n = Math.floor(Number(qty));
     if (!model || !Number.isFinite(n) || n < 1) return;
     setLines((x) => {
-      const existing = x.find((y) => y.model === model.model_number);
+      /* Merged on model **and** grade: two good Magnificas are one line, but a
+         good one and a broken one are not the same thing and must not add up. */
+      const existing = x.find((y) => y.model === model.model_number && y.grade === condition);
       if (existing) {
-        return x.map((y) => (y.model === model.model_number ? { ...y, qty: y.qty + n } : y));
+        return x.map((y) =>
+          y.model === model.model_number && y.grade === condition ? { ...y, qty: y.qty + n } : y
+        );
       }
-      return [...x, { model: model.model_number, name: model.item_name ?? model.model_number, qty: n }];
+      return [
+        ...x,
+        {
+          model: model.model_number,
+          name: model.item_name ?? model.model_number,
+          qty: n,
+          grade: condition,
+        },
+      ];
     });
     setQty("");
     setModel(null);
@@ -573,7 +546,7 @@ export function KioskStation({
                     99 products, because "Nespresso" contains it — showing eight
                     of them silently is how a travel mug at #55 came to look
                     like a missing product. */}
-                {(matches.length > 0 || (query.trim().length >= 2 && !lookingUp)) && (
+                {(matches.length > 0 || query.trim().length >= 2) && (
                   <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
                     {matches.length === 0 && (
                       <div className="px-4 py-3 text-sm text-slate-500">
@@ -600,11 +573,7 @@ export function KioskStation({
                     )}
                   </div>
                 )}
-                {lookingUp && (
-                  <div className="absolute z-20 mt-1 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-xl">
-                    Checking for newly added models…
-                  </div>
-                )}
+
               </div>
             )}
           </div>
@@ -681,17 +650,42 @@ export function KioskStation({
           <div className="rounded-xl border-2 border-slate-200 bg-white">
             {lines.map((l) => (
               <div
-                key={l.model}
+                key={`${l.model}|${l.grade}`}
                 className="flex items-center gap-3 border-b border-slate-100 px-3 py-2 last:border-0"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{l.name}</span>
                   <span className="block font-mono text-[11px] text-slate-400">{l.model}</span>
                 </span>
+                {/* Tap to change just this line — the batch buttons above only
+                    decide what the next one comes in as. */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLines((x) =>
+                      x.map((y) =>
+                        y.model === l.model && y.grade === l.grade
+                          ? { ...y, grade: nextGrade(y.grade) }
+                          : y
+                      )
+                    )
+                  }
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${
+                    l.grade === "BROKEN"
+                      ? "bg-red-600 text-white"
+                      : l.grade === "NEW"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {GRADE_LABEL[l.grade]}
+                </button>
                 <span className="text-lg font-bold tabular-nums">{l.qty}</span>
                 <button
                   type="button"
-                  onClick={() => setLines((x) => x.filter((y) => y.model !== l.model))}
+                  onClick={() =>
+                    setLines((x) => x.filter((y) => !(y.model === l.model && y.grade === l.grade)))
+                  }
                   aria-label={`Remove ${l.name}`}
                   className="rounded-lg px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                 >
@@ -742,13 +736,21 @@ export function KioskStation({
           >
             {busy
               ? "Working…"
-              : `${condition === "BROKEN" ? "Write off" : "Print"} ${lines.reduce((n, l) => n + l.qty, 0)} ${
-                  condition === "BROKEN" ? "machines" : "labels"
-                }${
-                  mode === "shipment"
-                    ? ` for ${trucks.find((t) => String(t.id) === truckId)?.name ?? "—"}`
-                    : ""
-                }`}
+              : (() => {
+                  /* Say what will actually happen. "Write off 5" when one line
+                     of five is broken is the bug this button used to describe. */
+                  const total = lines.reduce((n, l) => n + l.qty, 0);
+                  const broken = lines
+                    .filter((l) => l.grade === "BROKEN")
+                    .reduce((n, l) => n + l.qty, 0);
+                  const where =
+                    mode === "shipment"
+                      ? ` for ${trucks.find((t) => String(t.id) === truckId)?.name ?? "—"}`
+                      : "";
+                  if (broken === 0) return `Print ${total} labels${where}`;
+                  if (broken === total) return `Write off ${total} machines${where}`;
+                  return `Print ${total} labels${where} · ${broken} written off`;
+                })()}
           </button>
         </>
       )}

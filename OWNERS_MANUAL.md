@@ -1035,21 +1035,17 @@ Existing stock, which is the right default for the morning.
 
 ### If a model is missing at the kiosk
 
-Two things were fixed on 4 Aug 2026 after a newly added travel mug appeared to be
-missing:
+**Refresh the page.** A kiosk is opened in the morning and left open all day, so
+its list of models is as old as the page — anything added since will not be
+there until it reloads.
 
-- **The station now looks again by itself.** A kiosk is opened in the morning and
-  left open all day, so its list of models was as old as the page — anything
-  added since was invisible. A search that finds nothing now re-reads the
-  catalog before saying so. Nobody needs to know to refresh the page.
-- **The search ranks, and admits when it is holding results back.** Typing a
-  common word like "espresso" matches 99 products, because *Nespresso* contains
-  it. Only eight fit on screen, and the list used to show them with no hint
-  there were more — so a mug sitting at #55 looked like a missing product. It now
-  puts specific matches first and says "showing 8 of 99".
+The search itself ranks and admits when it is holding results back: typing a
+common word like "espresso" matches 99 products, because *Nespresso* contains
+it, and only eight fit on screen. It puts specific matches first and says
+"showing 8 of 99", so a product sitting at #55 is not mistaken for a missing one.
 
-If something is still missing after that, it genuinely is not in the catalog:
-add it under **Catalog**.
+If it is still missing after a refresh, it genuinely is not in the catalog: add
+it under **Catalog**.
 
 ### Removing a machine: slide, scan, tap
 

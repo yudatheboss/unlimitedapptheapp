@@ -6,7 +6,7 @@ import { createUnits } from "@/lib/scan";
 import { previewRef, refUsage } from "@/lib/return-refs";
 import { confirmFromReturn } from "@/lib/order-linking";
 import { requireKiosk, currentKiosk, signOutKiosk, type Capability } from "@/lib/kiosk";
-import type { CatalogModel, UnitCondition, UnitState } from "@/lib/types";
+import type { UnitCondition, UnitState } from "@/lib/types";
 
 export async function kioskSignOutAction() {
   await signOutKiosk();
@@ -211,6 +211,8 @@ async function brokenReasonId(): Promise<number | null> {
 export interface StockLine {
   model: string;
   qty: number;
+  /** Per line, not per batch — a mixed pallet is the normal case. */
+  grade?: StockGrade;
 }
 
 /**
@@ -223,12 +225,13 @@ export interface StockLine {
 async function addLines(
   kind: string,
   lines: StockLine[],
-  grade: StockGrade,
+  /** What a line comes in as when it does not say — the picker's setting. */
+  fallback: StockGrade,
   kiosk: { id: number },
-  batchLabel: (first: string, total: number, models: number) => string
+  batchLabel: (first: string, total: number, models: number, broken: number) => string
 ): Promise<KioskResult> {
   const clean = lines
-    .map((l) => ({ model: l.model, qty: Math.floor(l.qty) }))
+    .map((l) => ({ model: l.model, qty: Math.floor(l.qty), grade: l.grade ?? fallback }))
     .filter((l) => l.model && Number.isFinite(l.qty) && l.qty > 0);
   if (clean.length === 0) return { ok: false, message: "Add at least one model." };
   const total = clean.reduce((n, l) => n + l.qty, 0);
@@ -242,23 +245,32 @@ async function addLines(
   }
 
   const since = nowIso();
-  const sourceId = await batchFor(kind, batchLabel(names[0], total, clean.length), kiosk.id);
+  const brokenCount = clean.filter((l) => l.grade === "BROKEN").reduce((n, l) => n + l.qty, 0);
+  const sourceId = await batchFor(
+    kind,
+    batchLabel(names[0], total, clean.length, brokenCount),
+    kiosk.id
+  );
   /* Broken machines are labelled and written off in one motion. They still
      count against the load — a truck is judged on what arrived, not on what
      survived — so they exist, carry a serial, and are scrapped from the moment
-     they are logged rather than passing through stock first. */
-  const broken = grade === "BROKEN";
-  const reasonId = broken ? await brokenReasonId() : null;
+     they are logged rather than passing through stock first.
+
+     Decided **per line**. One dead machine on a mixed pallet is a fact about
+     that machine, not about the other four lines beside it. */
+  const anyBroken = clean.some((l) => l.grade === "BROKEN");
+  const reasonId = anyBroken ? await brokenReasonId() : null;
   const conn2 = await db();
 
   for (const l of clean) {
+    const broken = l.grade === "BROKEN";
     const serials = await createUnits(
       sourceId,
       l.model,
       l.qty,
-      broken ? "TRASH" : grade === "NEW" ? "NEW" : "UNPROCESSED",
-      grade === "NEW" ? "NEW" : "REFURBISHED",
-      { kioskId: kiosk.id, trashReasonId: reasonId }
+      broken ? "TRASH" : l.grade === "NEW" ? "NEW" : "UNPROCESSED",
+      l.grade === "NEW" ? "NEW" : "REFURBISHED",
+      { kioskId: kiosk.id, trashReasonId: broken ? reasonId : null }
     );
     if (broken) {
       /* Where it goes is the model's call, exactly as at the tester's bench —
@@ -275,6 +287,7 @@ async function addLines(
       }
     }
   }
+
   return {
     ok: true,
     message:
@@ -313,12 +326,14 @@ export async function kioskShipmentAction(
   if (!truck) return { ok: false, message: "Pick a truck." };
   if (truck.closed_at) return { ok: false, message: `${truck.name} is closed.` };
 
-  const tag = grade === "BROKEN" ? " — BROKEN" : "";
-  const res = await addLines("shipment", lines, grade, kiosk, (first, total, models) =>
-    models === 1
+  /* Say how many were written off, not that the whole sheet was. A batch of
+     five with one dead is not a broken batch. */
+  const res = await addLines("shipment", lines, grade, kiosk, (first, total, models, broken) => {
+    const tag = broken === 0 ? "" : broken === total ? " — BROKEN" : ` — ${broken} broken`;
+    return models === 1
       ? `${truck.name} — ${first} x${total}${tag}`
-      : `${truck.name} — ${models} models, ${total} machines${tag}`
-  );
+      : `${truck.name} — ${models} models, ${total} machines${tag}`;
+  });
   if (res.ok && res.printUrl) {
     /* Tag the batch to the truck. A mixed pallet is one batch on one sheet, and
        every machine on it belongs to the same load. */
@@ -581,23 +596,6 @@ export async function kioskReturnsAction(): Promise<KioskReturn[]> {
   );
 }
 
-/**
- * The catalog as it stands right now.
- *
- * The station is opened in the morning and left open, so its copy of the
- * catalog is however old the page is. A model added at lunchtime simply did not
- * exist at the bench, and the only cure was knowing to refresh — which is not
- * something a person at a labelling station should have to know.
- *
- * Called when a search finds nothing, so the answer to "it isn't here" is one
- * more look rather than a phone call.
- */
-export async function kioskCatalogAction(): Promise<CatalogModel[]> {
-  const kiosk = await currentKiosk();
-  if (!kiosk) return [];
-  const conn = await db();
-  return conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name, model_number");
-}
 
 /**
  * Book a machine back in on the sticker it already carries.
