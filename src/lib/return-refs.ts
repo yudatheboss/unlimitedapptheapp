@@ -96,6 +96,8 @@ export interface ReturnFacts {
   modelName: string | null;
   /** How many return lines this reference matched. >1 means it is ambiguous. */
   lines: number;
+  /** What it was **sold** as — Amazon's condition on the order line. */
+  soldAs: string | null;
 }
 
 /**
@@ -133,8 +135,15 @@ export async function factsForRef(p: ParsedRef): Promise<ReturnFacts | null> {
                the string. LESSONS #13, and this is the third time.) */
             MIN(pm.model_number) AS model,
             MIN(c.item_name) AS "modelName",
+            /* What the customer was sold, straight off the order line. Not what
+               the machine is now — a sealed unit that comes back opened is not
+               new any more — but it tells the bench whether the seals should
+               still be on it before they open the box. */
+            MIN(oi."ConditionId") AS "soldAs",
             COUNT(*) AS lines
        FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" r
+       LEFT JOIN amazon."OrderItems" oi
+         ON oi."AmazonOrderId" = TRIM(r."Order_ID") AND TRIM(oi."ASIN") = TRIM(r."ASIN")
        LEFT JOIN platform_map pm
          ON pm.external_id = TRIM(r."ASIN") AND pm.platform = 'amazon'
        LEFT JOIN catalog c ON c.model_number = pm.model_number

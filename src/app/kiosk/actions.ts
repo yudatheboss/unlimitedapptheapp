@@ -379,6 +379,8 @@ export interface ScannedReturn {
   matchNote?: string;
   /** Whatever went wrong with the serial box alone, so it can be shown there. */
   serialNote?: string;
+  /** What it was sold as. Read at lookup, before anything is re-graded. */
+  soldNew?: boolean;
 }
 
 /**
@@ -477,9 +479,15 @@ async function ourSticker(code: string): Promise<ScannedReturn | null> {
   const typed = code.trim();
   const loose = typed.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   if (!loose) return null;
-  const SELECT = `SELECT u.serial, u.model_number, u.state, c.item_name
+  /* `u.condition` is what it shipped as. Read here, before the bench grades it —
+     receiving a return overwrites the condition, so this is the only moment the
+     original is still on the row. */
+  const SELECT = `SELECT u.serial, u.model_number, u.state, u.condition, c.item_name
        FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number`;
-  type Row = { serial: string; model_number: string; state: string; item_name: string | null };
+  type Row = {
+    serial: string; model_number: string; state: string;
+    condition: string | null; item_name: string | null;
+  };
   let unit = await conn.get<Row>(`${SELECT} WHERE u.serial = ?`, [typed.toUpperCase()]);
   if (!unit) {
     unit = await conn.get<Row>(
@@ -524,6 +532,7 @@ async function ourSticker(code: string): Promise<ScannedReturn | null> {
     serial: unit.serial,
     orderId: link?.order_id ?? null,
     soldOn: link?.sold_on ?? null,
+    soldNew: unit.condition === "NEW",
     reason: null,
     refunded: 0,
   };
@@ -889,6 +898,9 @@ export async function kioskLookupReturnAction(
     orderId: mine?.ok ? mine.orderId ?? null : null,
     soldOn: mine?.ok ? mine.soldOn ?? null : null,
     labelOrderId: f?.orderId ?? null,
+    /* Our own record first — it is ours and it is exact. Amazon's condition on
+       the order line answers when the machine has no sticker. */
+    soldNew: mine?.ok ? mine.soldNew : f?.soldAs ? f.soldAs === "New" : undefined,
     matched,
     matchNote,
     serialNote,

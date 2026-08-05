@@ -3520,3 +3520,21 @@ land — printing mid-layout is how a label ends up across two stickers.
 Scoped to the fresh-batch flow, which the kiosk marks with `since`. A reprint
 from the history or an admin opening the sheet from a station's page carries no
 `since` and waits to be asked: those are people looking, not people printing.
+
+## 5 Aug 2026 — The returns screen says what the machine was sold as
+
+A machine that went out sealed and comes back with the seals intact does not
+need reprocessing — a new sticker and it goes back on the shelf. The bench could
+not tell, so everything was treated as used.
+
+The lookup now carries `soldNew` and the panel shows it in the corner: "Sold
+new" or "Sold used". From `units.condition` when the machine still wears our
+sticker, and from Amazon's `ConditionId` on the order line when it does not.
+1,595 of 1,610 returns on file resolve.
+
+**Read at lookup, never stored.** Receiving a return overwrites the condition
+with the bench's grade, so the moment of lookup is the only one where the
+original is still on the row — taking it then means no schema change and no
+second copy of a fact that already exists.
+
+Nothing about the printed label changed, at the owner's instruction.

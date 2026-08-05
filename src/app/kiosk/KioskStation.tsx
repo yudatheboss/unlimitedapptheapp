@@ -401,8 +401,23 @@ export function KioskStation({
 
           {scanned?.ok && (
             <>
-              <div className="rounded-xl border-2 border-slate-300 bg-white px-4 py-3">
-                <div className="text-xl font-bold text-slate-900">{scanned.modelName}</div>
+              <div className="relative rounded-xl border-2 border-slate-300 bg-white px-4 py-3">
+                {/* What it was sold as, in the corner. The bench decides
+                    differently for a machine that went out sealed, and this is
+                    the moment they decide. Read at lookup, before anything is
+                    re-graded. */}
+                {scanned.soldNew !== undefined && (
+                  <span
+                    className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${
+                      scanned.soldNew
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {scanned.soldNew ? "Sold new" : "Sold used"}
+                  </span>
+                )}
+                <div className="pr-24 text-xl font-bold text-slate-900">{scanned.modelName}</div>
 
                 {/* What the label said */}
                 {scanned.labelOrderId || scanned.reason || scanned.refunded ? (

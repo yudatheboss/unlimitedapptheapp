@@ -910,6 +910,17 @@ that machine back against that order. That is better evidence than the nightly
 matcher's date-and-model guess, so the link is recorded as confirmed. The screen
 says what it is about to do rather than warning you about what is missing.
 
+### "Sold new" on the returns screen
+
+When a return resolves, a tag in the corner says whether that machine went out
+**sold new** or **sold used**. It is read at the moment of lookup, before
+anything is graded.
+
+It comes from our own record when the machine still wears our sticker, and from
+Amazon's order line when it does not. 1,595 of the 1,610 returns on file resolve.
+
+Nothing about the printed label changes.
+
 ### The two boxes on the returns screen
 
 **Return label** — tracking number, order ID or RMA, off the carrier's label.

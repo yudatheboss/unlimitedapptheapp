@@ -455,6 +455,13 @@ and scrapping it afterwards. Decided **per line**, so one dead machine on a
 mixed pallet does not condemn the batch, and the batch name records the count
 (`— 1 broken`, or `— BROKEN` when the whole sheet is).
 
+**A return shows what it was sold as.** `soldNew` on the lookup result, from
+`units.condition` when the machine carries our sticker and from Amazon's
+`OrderItems.ConditionId` when it does not. **Read at lookup, never stored** —
+receiving a return overwrites `units.condition` with the bench's grade, so this
+is the one moment the original is still on the row, and taking it then avoids a
+schema change entirely. Screen only; the printed label is untouched.
+
 **A return may arrive on its own sticker.** `kioskScanReturnAction` tries
 `ourSticker()` *before* the carrier formats: if the scanned code is one of our
 serials the machine already exists, so `kioskReceiveReturnAction` moves that
