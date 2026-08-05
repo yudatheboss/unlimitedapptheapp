@@ -19,13 +19,9 @@ interface Props {
 const STATION_LABEL: Record<Station, string> =
   Object.fromEntries(STATIONS.map((s) => [s.value, s.label])) as Record<Station, string>;
 
-/** What that station actually does to a machine — plain words, no jargon. */
-const STATION_DOES: Record<Station, string> = {
-  tester: "Test machines and send them to the cleaners",
-  cleaner: "Clean machines and send them to shipping",
-  fulfiller: "Ship machines out",
-  returns: "Work customer returns",
-};
+/** What that station actually does to a machine — plain words, no jargon.
+ *  Through the phrasebook, like everything else the worker reads. */
+const stationDoes = (dict: Dict, st: Station): string => dict[`does_${st}`] ?? st;
 
 interface RecentScan {
   serial: string;
@@ -217,15 +213,15 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
               title: v.itemName,
               sub: stateName(dict, v.state),
               lines: [
-                v.condition === "NEW" ? "NEW IN BOX" : "Refurbished",
+                v.condition === "NEW" ? dict.cond_new : dict.cond_refurb,
                 v.shipment ? `Shipment: ${v.shipment}` : "",
-                v.track === "returns" ? "Returns track" : "",
-                v.lastScanBy ? `Last moved by ${v.lastScanBy}` : "Never scanned yet",
+                v.track === "returns" ? dict.returns_track : "",
+                v.lastScanBy ? dict.last_moved_by.replace("{name}", v.lastScanBy) : dict.never_scanned,
                 s,
               ].filter(Boolean),
             });
           } else {
-            setResult({ kind: (lastKind = "bad"), title: "Not in the system", sub: s });
+            setResult({ kind: (lastKind = "bad"), title: dict.not_in_system, sub: s });
           }
           setRecent((prev) =>
             [{
@@ -260,7 +256,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
           lastKind = "bad";
           setResult({
             kind: "bad",
-            title: res.status === 401 ? "Signed out — log in again" : "Not saved — scan it again",
+            title: res.status === 401 ? dict.signed_out : dict.not_saved,
             sub: `${s} · error ${res.status}`,
             serial: s,
           });
@@ -330,7 +326,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
         lastKind = "bad";
         setResult({
           kind: "bad",
-          title: "No connection — not saved",
+          title: dict.no_connection,
           sub: `${s} · scan it again`,
           serial: s,
         });
@@ -701,7 +697,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
               </span>
               <span>
                 <span className="block text-xl font-bold text-white">{STATION_LABEL[st]}</span>
-                <span className="mt-1 block text-sm text-slate-400">{STATION_DOES[st]}</span>
+                <span className="mt-1 block text-sm text-slate-400">{stationDoes(dict, st)}</span>
               </span>
             </button>
           ))}
@@ -726,10 +722,10 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                {live ? "Live — scans move machines" : "Verify only — scans just look"}
+                {live ? dict.live_moves : dict.verify_only_note}
               </div>
               <div className="mt-0.5 text-sm font-semibold text-white">
-                {live ? "Processing as " : "Checking as "}
+                {live ? dict.processing_as : dict.checking_as}
                 <span className="uppercase">{adminStation}</span>
               </div>
             </div>
@@ -886,7 +882,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                   type="button"
                   onClick={(e) => { e.stopPropagation(); nextLens(); }}
                   className="flex items-center gap-1 rounded-full bg-black/60 px-3 py-2 text-white shadow-lg"
-                  title="Switch camera"
+                  title={dict.switch_camera}
                 >
                   <span className="text-lg">🔄</span>
                   <span className="text-[10px] font-semibold">
@@ -905,7 +901,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 className="absolute inset-x-3 bottom-7 flex items-center gap-2"
                 onClick={(e) => e.stopPropagation()}
               >
-                <span className="text-xs font-semibold text-white/80">Zoom</span>
+                <span className="text-xs font-semibold text-white/80">{dict.zoom}</span>
                 <input
                   type="range"
                   min={zoomable.min}

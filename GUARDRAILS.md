@@ -223,6 +223,23 @@ an admin has granted it. `src/lib/kiosk.ts`.
 
 ---
 
+## 8b. Language
+
+Every employee carries a `language` flag, and it is **one switch**: on means the
+whole screen is Spanish, off means the whole screen is English. There is no
+per-feature language and there must never be one.
+
+- **Copy** goes through the phrasebook (`src/lib/i18n.ts`). Nothing a worker
+  reads is written inline — not a fallback, not a one-word label, not an error
+  nobody expects to see.
+- **Data** — reason labels and anything else out of the database — is sent by
+  the **server** in the right language, because the phone's phrasebook cannot
+  translate a row. `trash_reasons` carries `label` and `label_es`; a row with no
+  Spanish falls back to English rather than coming out blank.
+- **Check it by running it as two workers**, one of each language, and diffing
+  what comes back. Reading the code is what let this drift for weeks. LESSONS
+  #30.
+
 ## 9. Where a guardrail has to be re-checked
 
 Anything enforced only in the browser is not enforced. Every one of these is

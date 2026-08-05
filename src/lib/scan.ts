@@ -302,26 +302,38 @@ export async function processScan(
           "SELECT id, label, label_es, station, employee_ids FROM trash_reasons WHERE active = 1 ORDER BY id"
         );
         const mine = offered.filter((r) => reasonVisibleTo(r, employee));
+        /* In the worker's own language. The list is data, not copy, so it cannot
+           come from the phrasebook on the phone — the server has to send the
+           right words. Reading `label_es` and then returning `label` is exactly
+           the bug this replaced: every Spanish-speaking technician got an
+           English list on a screen that was otherwise Spanish. A reason with no
+           Spanish wording falls back to English rather than coming out blank. */
+        const es = employee.language === "es";
+        const say = (r: { label: string; label_es: string | null }) =>
+          (es && r.label_es) || r.label;
         const seen = new Set<string>();
         const choices = mine
           .filter((r) => {
-            const k = r.label.trim().toLowerCase();
+            const k = say(r).trim().toLowerCase();
             if (seen.has(k)) return false;
             seen.add(k);
             return true;
           })
-          .map((r) => ({ id: r.id, label: r.label }));
+          .map((r) => ({ id: r.id, label: say(r) }));
         if (protectedModel && station === "tester") {
-          const strip = await c.get<{ id: number; label: string }>(
-            "SELECT id, label FROM trash_reasons WHERE id = ?",
+          const strip = await c.get<{ id: number; label: string; label_es: string | null }>(
+            "SELECT id, label, label_es FROM trash_reasons WHERE id = ?",
             [STRIP_REASON_ID]
           );
           if (strip) {
             choices.push({
               id: strip.id,
-              label: strip.label,
-              note:
-                model?.scrap_route === "warranty"
+              label: say(strip),
+              note: es
+                ? model?.scrap_route === "warranty"
+                  ? "sale de la pila de garantía"
+                  : "sale del palé del comprador"
+                : model?.scrap_route === "warranty"
                   ? "comes off the warranty pile"
                   : "comes off the buyer's pallet",
             } as { id: number; label: string; note?: string });
@@ -335,9 +347,13 @@ export async function processScan(
           modelNumber: unit.model_number,
           state: unit.state as UnitState,
           choices,
-          message: reclassify
-            ? `${itemName} — already pulled. Choose where it goes now.`
-            : `${itemName} — why is it being removed?`,
+          message: es
+            ? reclassify
+              ? `${itemName} — ya retirada. Elige a dónde va ahora.`
+              : `${itemName} — ¿por qué se retira?`
+            : reclassify
+              ? `${itemName} — already pulled. Choose where it goes now.`
+              : `${itemName} — why is it being removed?`,
         };
       }
       /* Stripping is the technician's call on a machine worth saving, and only

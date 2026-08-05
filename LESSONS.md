@@ -582,3 +582,30 @@ error — which is exactly why nothing ever reached the server.
 **And test the path a person takes, not the layer you changed.** The server side
 was tested and correct. Nobody ran "swipe, then scan", which is the only thing
 that mattered.
+
+---
+
+## 30. One switch means one switch — no string may opt out
+
+**What happened.** Every employee has a language flag, and the scanner has a
+phrasebook. But strings kept escaping it: the removal reasons were selected
+*with* their Spanish column and then returned in English; the station
+descriptions, "Not in the system", "Never scanned yet", "Live — scans move
+machines", the zoom label and half a dozen others were written inline in
+English. A Spanish-speaking technician got a Spanish screen with English
+scattered through it, and the owner had to report it in pieces, feature by
+feature, because each one leaked separately.
+
+**The rule.** **Nothing a worker reads is written inline.** Not a fallback, not
+a one-word label, not an error nobody expects to see. If it reaches a person, it
+goes through the phrasebook — and if it is data rather than copy, the *server*
+sends the right language, because the phone's phrasebook cannot translate a
+database row.
+
+**The specific trap:** `SELECT label, label_es` and then returning `label`. The
+translation was fetched and thrown away, so the code looked bilingual and
+behaved monolingually.
+
+**How to check it, rather than trusting a reading:** run the same action as two
+workers, one of each language, and diff what comes back. Both must be entirely
+in their own language, including the parts that come out of the database.
