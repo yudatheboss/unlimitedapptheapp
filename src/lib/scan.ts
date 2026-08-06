@@ -511,8 +511,18 @@ export async function processScan(
         );
       }
       const from = unit.state;
-      if (from !== "UNPROCESSED" && from !== "REPAIRED") {
-        return reject("MARK_NEW_BAD", `Only an unprocessed or tested item can be marked new — this one is ${from}.`);
+      /* **Cleaned counts too.** A cleaner opens the box, finds the machine
+         untouched inside, and says so — but if they have already scanned it
+         clean, the old rule refused them and the machine shipped as refurbished
+         at a refurbished price. It happened repeatedly: one Maestro was refused
+         three times across ten days by two different people, who each knew it
+         was new and could not record it.
+
+         Still not from FULFILLED, TRASH or BUYER — those have left, and calling
+         one of them new would be rewriting where it went rather than saying
+         what it is. */
+      if (from !== "UNPROCESSED" && from !== "REPAIRED" && from !== "CLEANED") {
+        return reject("MARK_NEW_BAD", `A machine that is ${from} cannot be marked new.`);
       }
       /* Armed, machine read, nothing written — the scan is the question. Same
          shape as removing a machine: everything above has already run, so by

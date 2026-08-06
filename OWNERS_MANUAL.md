@@ -1133,6 +1133,15 @@ it under **Catalog**.
 
 ### Marking a machine new in box
 
+**You can now do this to a machine you have already cleaned.** Open the box,
+find it untouched inside, mark it new — it no longer matters that it was
+scanned clean first. Before this, the scanner refused and the machine shipped as
+refurbished, at a refurbished price.
+
+Machines that have shipped, been scrapped or gone to a client cannot be marked
+new. Those have left; saying they are new would rewrite where they went.
+
+
 The **technician** now has this as well as the cleaner — he opens the pallets, so
 he is usually the first to see a sealed box.
 

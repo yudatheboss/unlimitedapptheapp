@@ -476,6 +476,13 @@ The employees' scanner reaches the same event by its own route (`processScan`,
 2026** — it still wrote to the dropped `returns` table and threw on every scan.
 LESSONS #27.
 
+**Mark-new accepts a CLEANED machine** (6 Aug 2026). A cleaner opens the box,
+finds the machine untouched inside, and says so — but if they had already
+scanned it clean, the old rule refused them and it shipped as refurbished at a
+refurbished price. Still refused from FULFILLED, TRASH and BUYER: those have
+left, and calling one of them new would rewrite where it went rather than say
+what it is.
+
 **Mark-new is the technician's as well as the cleaner's** (5 Aug 2026). He sees
 sealed boxes on the same pallets and is usually the first to open one. Packers
 and returns workers still cannot: by their point the box has been handled, so

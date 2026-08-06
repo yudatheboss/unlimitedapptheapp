@@ -3558,3 +3558,21 @@ alone can never change a machine.
 Packers and returns workers still cannot: by their point the box has been
 handled. Nothing else about either station's flow changed — an ordinary tester
 scan still goes UNPROCESSED → REPAIRED.
+
+## 6 Aug 2026 — A cleaned machine can be marked new in box
+
+Mark-new only accepted UNPROCESSED or REPAIRED. A cleaner who opened a box,
+found the machine untouched and had already scanned it clean was refused — and
+the machine shipped as refurbished, at a refurbished price.
+
+It was not rare. One Maestro was refused three times across ten days by two
+different people, both of whom knew it was new and could not record it. Iris was
+turned away twice on 27 July and cleaned it instead; Magaly hit the same wall on
+it this morning.
+
+CLEANED is now accepted. FULFILLED, TRASH and BUYER still are not: those have
+left the building, and calling one of them new would rewrite where it went
+rather than say what it is.
+
+The Maestro itself was corrected — Iris's scan now reads REPAIRED → NEW, which
+is the move she was trying to make.
