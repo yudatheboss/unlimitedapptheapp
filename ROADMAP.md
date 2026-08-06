@@ -1,22 +1,35 @@
 # Roadmap
 
-## 129 sold machines earn nothing  `BIGGEST OPEN HOLE`
+## 144 sold machines earn nothing  `BIGGEST OPEN HOLE`
 
-Found 4 Aug 2026. 129 machines are `FULFILLED` in the scanner but carry no
-`unit_order_link` — 88 sold in July, 41 in August — so their money counts
-nowhere on the Finance page. It grows every week.
+**129 on 4 Aug, 144 on 6 Aug.** It grows every week, and their money counts
+nowhere on the Finance page.
 
-Two causes, not yet separated:
+Two causes, and the second is bigger than it first looked:
 
-1. **eBay is not connected at all.** Anything sold there can never match, because
-   there is nothing to match against. `platform_map` already takes
-   `platform='ebay'` with no schema change.
-2. **Amazon rows the nightly matcher could not pair** — the remainder.
+**1. eBay is not connected at all.** Anything sold there can never match,
+because there is nothing to match against. `platform_map` already takes
+`platform='ebay'` with no schema change.
 
-The first step is to split the 129 into those two piles; the fix for each is
-different. Until then every truck's standing and every profit figure is
-understated by whatever those machines sold for.
+**2. A model sells on one listing while its stock is labelled under another.**
+No machine can ever match, because the ASIN resolves to a model that has no
+machines. Two examples found on 5 Aug:
 
+    EN124S   Pixie aluminium     130 sales   0 machines ever labelled
+    BCO430   BCO430 manual wand   89 sales   0 machines until one was moved
+
+This one is **fixable without eBay**, and it is a mapping problem rather than an
+integration problem: either the ASIN belongs on the model that holds the stock,
+or the stock is being labelled under the wrong model. Both are one-row changes
+once the pair is identified.
+
+**The first step is still to split the 144 into those two piles** — the fix for
+each is different, and only the eBay half needs an integration.
+
+Related, and the reason this keeps appearing: **one row holds the stock, another
+holds the listing.** The Vertuo Up, the CitiZ Platinum and the Rapid Crisp were
+all merged for exactly this. See HANDOFF §0 for the check to run before deleting
+any catalog row.
 
 Captured from the owner's braindump. Ordered by **cost of not fixing it**, not by
 how interesting it is to build. This file is the backlog: a fresh session should
