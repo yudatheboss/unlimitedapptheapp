@@ -39,7 +39,115 @@ row.** Two rows kept in step always drift, and the day they disagree nobody can
 say which is right. Written up in `AGENTS.md`; check it before building anything
 that looks new.
 
-## 0. What changed on 4 Aug 2026
+## 0. What changed on 5–6 Aug 2026
+
+### Removing a machine: the question moved to after the scan
+
+Remove mode used to ask *why* before the machine was known, so the list had to
+cover every machine and was chosen blind. Now: **slide → scan → tap**. The scan
+returns the reasons that fit *that* machine, writing nothing and logging
+nothing, with every guardrail already applied.
+
+That reordering is what made the scrap-destination problem cost nothing. On a
+machine worth money whole, the list carries a third button — **"I'm taking parts
+off it"** — which takes it off the buyer's pallet, because a machine missing a
+lid cannot be sold. Not a second question and not a second screen: one more
+button in the same list, shown only where it can be true. **§0d has the full
+truth table of what each tap does.**
+
+**It shipped broken.** A client-side guard from the old order survived the move
+and returned *before the request was sent*, so the server was never asked and
+the technician sat on "select a reason first" with no way to select one. Dead
+from the moment it shipped, and it built cleanly. **LESSONS #29.**
+
+### Machines that were pulled from stock can still be shipped
+
+Magaly scanned a Magnifica set aside for the broken-machine buyer and was
+stopped: *"it's in the trash."* It was not in the trash — it was sold, as parts.
+A fulfiller now takes a machine straight from `TRASH` to `FULFILLED` when its
+disposition is `salvage`, `parts` or `warranty`. Plain `trash` stays refused.
+
+### Broken and Cleaned as grades at the kiosk
+
+**Broken** on both stock modes: the machine is labelled and written off in one
+motion, `→ TRASH` on the origin scan itself, never entering stock. On a truck it
+still counts against the load, which is the number that goes back to the
+supplier. **Cleaned** on existing stock only: a shelf of finished machines is
+logged at the state it is already in rather than walking back through testing
+and cleaning.
+
+Both are **per line**. Marking one line broken on a mixed pallet condemned the
+whole sheet until that was fixed — five machines written off to record one.
+
+### Verify only is a station (schema v43)
+
+It used to be the *absence* of a station, which made read-only an inference
+nobody had chosen and put the rule in the UI. It is now selected like any other
+station, shown on the account, and enforced in `processScan` with `VERIFY_ONLY`.
+The owner's account holds it. An account with no station is still verify-only as
+a fallback.
+
+### Mark-new: the technician's too, and from a cleaned machine
+
+The technician opens the pallets and is usually first to see a sealed box, so he
+has it as well as the cleaner. It asks once before committing, the same shape as
+removing a machine.
+
+**And a CLEANED machine can now be marked new.** The old rule refused it, which
+was not rare: **brenda 9 refusals, Iris 4, Magaly 1** — one Maestro refused three
+times over ten days by two people who each knew it was new. Every one of those
+shipped as refurbished, at a refurbished price.
+
+### QR codes per hour is a rate again
+
+The tile read **973 an hour** off five minutes of work. It divided by
+first-sticker-to-last, which is right for a full day and absurd for a short one.
+LESSONS #25 had already fixed this once by narrowing the span to a day; a span
+was still in the denominator, so it broke again at a smaller window. It now
+divides by **clock hours that had labelling in them**, and opens
+`/admin/labelling` — by the hour, by who, by where the machines came from.
+**LESSONS #31.**
+
+### Smaller things that were wrong
+
+- **One language switch.** Removal reasons were selected *with* their Spanish
+  column and returned in English. Then a sweep of everything else written inline
+  in the scanner. **LESSONS #30, GUARDRAILS §8b.**
+- **The print dialog opens itself** after a batch. Scoped to the fresh flow;
+  reprints wait to be asked.
+- **The returns screen shows what a machine was sold as** — "Sold new" / "Sold
+  used" in the corner, read at lookup because receiving a return overwrites the
+  condition. 1,595 of 1,610 returns resolve.
+- **The kiosk's automatic catalog re-check was removed** at the owner's request:
+  the case is rare, refreshing is obvious, and the panel took space.
+
+### The backups now have a second copy
+
+`~/UnlimitedAppBackups/` was 45MB on one Mac and nowhere else — every "backed up
+first" pointed into it. It is now also a **private GitHub repo**,
+`yudatheboss/unlimitedapp-backups`, updated with
+`~/UnlimitedAppBackups/push-backups.sh`. A repo rather than iCloud because sync
+propagates a deletion, and these files exist to recover from exactly that.
+
+### The catalog work, and the pattern behind it
+
+Four merges of rows that were one product: **Vertuo Up**, **CitiZ Platinum**,
+**Rapid Crisp**, and one machine moved between the two **BCO430** variants —
+which turned out **not** to be duplicates and were renamed instead.
+
+The shape repeats: **one row holds the stock, another holds the Amazon listing
+and its sales.** Before deleting any catalog row, check `platform_map`, `units`,
+`scans` **and the orders on its ASIN** — machines held is not evidence of
+disuse. The Rapid Crisp merge also hit a foreign key from `catalog_prices`,
+which would have dropped a $69 price silently on a database without it.
+
+Three colours turned out to already exist under names that did not say the
+colour — Vertuo Pop Pacific Blue, Pixie Dark Blue, Dedica Maestro Plus. **Check
+before adding: the answer has been "it is already there" more often than not.**
+
+---
+
+## 0a. What changed on 4 Aug 2026
 
 ### The kiosk became a first-class actor
 
@@ -211,6 +319,12 @@ and quietly held stock that would never sell.
 | Buyer's pallet said 30, the pallet held 25 | "Sell whole" and "strip for parts" collapsed into one pile | Destination folded into the reason list. **§0c rule 4** |
 | Two catalog rows for one white Vertuo Up | One held the machines, the other the Amazon listing | Merged onto the one carrying the serials |
 | A return with no order read as a fault | It is not one — the label names the order | Read it off the label, record as confirmed |
+| The reason prompt never appeared | A client-side guard from the old order returned before the request was sent | Deleted it. **LESSONS #29** |
+| Labels/hour read 973 off five minutes | A span in the denominator, again | Divide by hours that had work in them. **LESSONS #31** |
+| Spanish speakers got an English reason list | `label_es` was selected and then discarded | Server sends the right language. **LESSONS #30** |
+| A cleaner could not mark a cleaned machine new | The state guard stopped at REPAIRED | CLEANED accepted; 14 refusals on record |
+| One dead machine condemned a whole sheet | The grade was per batch | Per line |
+| A merge nearly dropped a price | `catalog_prices` foreign key | Move every referencing row before deleting a catalog row |
 
 ### Production data corrected (all backed up, none annotated)
 
@@ -673,47 +787,40 @@ double-flashes to recalibrate to the gaps.
 
 ## 6. Current state (production)
 
-Snapshot, **4 Aug 2026, 11:30 ET** (grows through the day — the kiosk is
-labelling as this is written; check the DB for live figures):
+Snapshot, **6 Aug 2026, 14:20 ET** (grows through the day — check the DB for
+live figures):
 
-    catalog        264 products  every one a manufacturer's own code, or a
-                                 house code prefixed UA- where the product has
-                                 none (snacks, blankets, a tumbler)
-    platform_map   253 listings  Amazon ASIN -> our model. Every order line
-                                 and 99.1% of returns resolve. eBay joins as
+    catalog        271 products
+    platform_map   253 listings  Amazon ASIN -> our model. eBay joins as
                                  platform='ebay', no schema change needed.
     shipments      1 truck       "Shipment 1", id **5** (not 1 — the id and the
-                                 name are unrelated). 98 machines across 12
-                                 batches, $5,135 of cost against it, still open.
-    units          2,084         all track='main'. Returns are ordinary stock
-                                 carrying returned_at, NOT a separate track.
-      with origin  2,084         every single one — no machine begins mid-story
-    sources        160 batches
-    scans          3,243
-      by a station   160         kiosk-authored; invisible everywhere until
-                                 today (see §0)
+                                 name are unrelated). 846 machines, $5,135 cost,
+                                 still open.
+    units          3,323         every one carries an origin scan
+      UNPROCESSED  2,019
+      CLEANED        718
+      FULFILLED      267
+      REPAIRED       147
+      NEW             95
+      TRASH           77         48 bin · 24 salvage · 5 parts
+    sources        284 batches
+    scans          4,685
+      by a station 1,400         kiosk-authored
     kiosks         1             "returns/existing inventory", user `qrmonster`
-    unit_order_link 100 live     which Amazon order a machine sold against
-    returns        13 units      ordinary stock carrying returned_at; 1 scrapped
-    unit_return_ref 7            tracking / order id / RMA, single-use
-    expenses       1             the truck's invoice
-    invoice_files  2
-    employees      8             6 carry a wage
-    schema         **v42**       `SCHEMA_VERSION` in `src/lib/db.ts`
+    returns        31 units      ordinary stock carrying returned_at
+    unit_order_link 124 live
+    employees      8 active      the owner's account holds the `verify` station
+    schema         **v43**       `SCHEMA_VERSION` in `src/lib/db.ts`
 
-    amazon schema (Airbyte, read-only, syncs every 6h)
-      Orders            14,461      from Aug 2024
-      OrderItems        14,490
-      ListFinancialEvents  244      ~12.5k shipment events inside
-      ListFinancialEventGroups 158  the payouts
-      returns report     1,567
-      merchant listings    466
-      settlement report      0      <- still empty, unresolved
+**Labelling is the work right now.** 320 machines labelled today alone; the
+kiosk has authored 1,400 scans. `/admin/labelling` is the page for it.
 
-**129 fulfilled machines carry no order link** — 88 sold in July, 41 in August.
-Their money counts nowhere. Two causes, unseparated so far: eBay is not connected
-at all, and some Amazon rows the nightly matcher could not pair. This is the
-largest open hole in the numbers and it grows weekly.
+**144 fulfilled machines carry no order link** — up from 129 on 4 Aug, so it is
+still growing. Two causes, unseparated: eBay is not connected at all, and some
+models sell on a listing while the stock is labelled under a *different* model,
+so no machine can ever match. `EN124S` (Pixie aluminium) has **130 sales and
+zero machines ever**; `BCO430` has **89 sales and zero machines**. That second
+cause is fixable without eBay and is the larger share.
 
 ### THE DATE THAT GOVERNS EVERYTHING
 
