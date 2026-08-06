@@ -105,12 +105,7 @@ export default async function DashboardPage({
      same shape. The span is first sticker to last: dividing by the hours since
      midnight would show the rate collapsing over lunch, which says nothing
      about how fast the bench works. */
-  const labelSub =
-    labels.byStation.length > 0
-      ? labels.byStation.map((k) => `${k.name} ${Math.round(k.perHour)}/h`).join(" · ")
-      : labels.labels > 0
-        ? `${labels.labels} labelled over ${duration(labels.spanMs)}`
-        : "nothing labelled yet";
+
 
   return (
     <div className="flex flex-col gap-6">
@@ -176,7 +171,7 @@ export default async function DashboardPage({
           </Link>
         ))}
         <Link
-          href={`/admin/scans?emp=stations&from=${range.from}&to=${range.to}`}
+          href={`/admin/labelling?from=${range.from}&to=${range.to}`}
           className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
         >
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -186,18 +181,13 @@ export default async function DashboardPage({
           <div className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
             {isNaN(labels.perHour) ? "—" : Math.round(labels.perHour).toLocaleString()}
           </div>
+          {/* The total sits under the rate, not in place of it. Reading 973 an
+              hour off five minutes of work was the whole complaint. */}
           <div className="mt-0.5 text-xs text-slate-400">
-            {labels.labels > 0 && !isNaN(labels.perHour)
-              ? `${labels.labels} labelled · ${(labels.perHour / 60).toFixed(1)}/min`
-              : labelSub}
+            {labels.labels.toLocaleString()} labelled
+            {labels.activeHours > 0 &&
+              ` · over ${labels.activeHours} hour${labels.activeHours === 1 ? "" : "s"}`}
           </div>
-          {labels.byStation.length > 0 && (
-            <div className="mt-1 text-[11px] text-slate-400">
-              {labels.byStation
-                .map((k) => `${k.name}: ${k.labels}`)
-                .join(" · ")}
-            </div>
-          )}
         </Link>
       </div>
 

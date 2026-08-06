@@ -1,5 +1,5 @@
 import { db, localDay } from "./db";
-import { dayKey, etDayStart, etDayStartOf, etMinutesOfDay, etToday, shiftYmd } from "./format";
+import { dayKey, etDayStart, etDayStartOf, etMinutesOfDay, etToday, shiftYmd, etHourOfDay } from "./format";
 import type { Employee, Scan, Station } from "./types";
 
 /** Everything on the dashboard is a view over the scans table. */
@@ -1426,73 +1426,158 @@ const ORIGIN_STATES = new Set(["SHIPMENT", "DELIVERY", "EXISTING", "RETURNS"]);
 
 export interface LabellingRate {
   labels: number;
-  /** Time actually spent labelling, summed across days. */
-  spanMs: number;
-  /** NaN when there is nothing to divide by. */
+  /** Clock hours in which any labelling happened. */
+  activeHours: number;
+  /** NaN when nothing was labelled at all. */
   perHour: number;
-  byStation: { name: string; labels: number; perHour: number; spanMs: number }[];
+  byStation: { name: string; labels: number; activeHours: number; perHour: number }[];
 }
 
 /**
- * Labels per hour, measured **per day and then summed** — never first-to-last
- * across the whole range.
+ * Labels per **active hour** — clock hours in which any labelling happened.
  *
- * Taking the span straight from the earliest sticker to the latest works for a
- * single day and is nonsense for a week: a seven-day range spans 169 hours of
- * wall clock, most of it overnight, and reports 6 labels an hour for a bench
- * that actually does 77. The hours nobody was working are not slow labelling.
+ * The obvious measure, first sticker to last, is right for a full day and
+ * nonsense for a short one: 81 labels between 8:32 and 8:37 is a five-minute
+ * span, which divides out to **973 an hour**. Arithmetically correct, and it
+ * told the owner nothing except that the metric was broken. The measure only
+ * worked once the day was long enough to hide the problem.
  *
- * So each day contributes its own first-to-last stretch, and the rate is total
- * labels over total time spent labelling. A day holding a single label has no
- * stretch to measure and is left out of both sides rather than counted as
- * infinitely fast.
+ * Counting the hours that had work in them fixes it at both ends. A morning
+ * that has produced one burst reads as that burst's size — honest, and stable
+ * as the day grows. A full day averages across the hours actually worked, so
+ * lunch and the gaps between pallets do not drag it down the way wall-clock
+ * elapsed time does.
+ *
+ * A day with one label is one active hour, which reads as one an hour. That is
+ * the truth about that day.
  */
-function rateOfDays(times: number[]): { labels: number; spanMs: number; perHour: number } {
-  const byDay = new Map<string, number[]>();
-  for (const t of times) {
-    const day = dayKey(new Date(t).toISOString());
-    if (!byDay.has(day)) byDay.set(day, []);
-    byDay.get(day)!.push(t);
-  }
-  let labels = 0;
-  let spanMs = 0;
-  for (const day of byDay.values()) {
-    if (day.length < 2) continue;
-    day.sort((a, b) => a - b);
-    const span = day[day.length - 1] - day[0];
-    if (span <= 0) continue;
-    labels += day.length;
-    spanMs += span;
-  }
-  return { labels, spanMs, perHour: spanMs > 0 ? labels / (spanMs / 3_600_000) : NaN };
-}
-
 export function labellingRate(scans: ScanJoined[]): LabellingRate {
-  const all: number[] = [];
-  const perStation = new Map<string, number[]>();
+  /* Bucketed to the hour in East Coast time, because that is the clock the
+     warehouse works to. */
+  const hourKey = (iso: string) => `${dayKey(iso)}T${etHourOfDay(iso)}`;
+
+  const hours = new Set<string>();
+  const perStationHours = new Map<string, Set<string>>();
+  const perStation = new Map<string, number>();
+  let labels = 0;
+
   for (const s of scans) {
     if (!s.from_state || !ORIGIN_STATES.has(s.from_state)) continue;
-    const t = +new Date(s.scanned_at);
-    all.push(t);
+    labels += 1;
+    hours.add(hourKey(s.scanned_at));
     /* Only a station's own work is attributed to it. Labels made from the admin
        intake page are still labels and still count in the total. */
     if (s.kiosk_name) {
-      if (!perStation.has(s.kiosk_name)) perStation.set(s.kiosk_name, []);
-      perStation.get(s.kiosk_name)!.push(t);
+      perStation.set(s.kiosk_name, (perStation.get(s.kiosk_name) ?? 0) + 1);
+      if (!perStationHours.has(s.kiosk_name)) perStationHours.set(s.kiosk_name, new Set());
+      perStationHours.get(s.kiosk_name)!.add(hourKey(s.scanned_at));
     }
   }
-  const overall = rateOfDays(all);
+
   return {
-    /* Every label counts here even if its day was too thin to time, so the
-       count on screen matches the machines that exist. */
-    labels: all.length,
-    spanMs: overall.spanMs,
-    perHour: overall.perHour,
+    labels,
+    activeHours: hours.size,
+    perHour: hours.size > 0 ? labels / hours.size : NaN,
     byStation: [...perStation.entries()]
-      .map(([name, times]) => {
-        const r = rateOfDays(times);
-        return { name, labels: times.length, perHour: r.perHour, spanMs: r.spanMs };
-      })
+      .map(([name, n]) => ({
+        name,
+        labels: n,
+        activeHours: perStationHours.get(name)?.size ?? 0,
+        perHour: (perStationHours.get(name)?.size ?? 0) > 0 ? n / perStationHours.get(name)!.size : NaN,
+      }))
       .sort((a, b) => b.labels - a.labels),
+  };
+}
+
+export interface LabellingHour {
+  hour: string;   // "07"
+  labels: number;
+}
+export interface LabellingDetail {
+  labels: number;
+  activeHours: number;
+  perHour: number;
+  busiest: { hour: string; labels: number } | null;
+  byHour: LabellingHour[];
+  byWho: { name: string; station: boolean; labels: number; activeHours: number; perHour: number }[];
+  byKind: { kind: string; labels: number }[];
+  byDay: { day: string; labels: number; activeHours: number; perHour: number }[];
+}
+
+/**
+ * Everything behind the QR-codes-per-hour tile.
+ *
+ * The tile is one number; this is the page that has to answer "why". Same
+ * definition throughout — labels over the clock hours that had labelling in
+ * them — so the headline here always ties out to the tile that led here.
+ */
+export function labellingDetail(scans: ScanJoined[]): LabellingDetail {
+  const origin = scans.filter((s) => s.from_state && ORIGIN_STATES.has(s.from_state));
+
+  const hours = new Set<string>();
+  const byHour = new Map<string, number>();
+  const byDay = new Map<string, { labels: number; hours: Set<string> }>();
+  const byWho = new Map<string, { station: boolean; labels: number; hours: Set<string> }>();
+  const byKind = new Map<string, number>();
+
+  for (const s of origin) {
+    const day = dayKey(s.scanned_at);
+    const hh = etHourOfDay(s.scanned_at);
+    const key = `${day}T${hh}`;
+    hours.add(key);
+    byHour.set(hh, (byHour.get(hh) ?? 0) + 1);
+
+    if (!byDay.has(day)) byDay.set(day, { labels: 0, hours: new Set() });
+    const d = byDay.get(day)!;
+    d.labels += 1;
+    d.hours.add(key);
+
+    /* A station is an actor like a person — same column, same weight. */
+    const who = s.kiosk_name ?? s.employee_name ?? "—";
+    if (!byWho.has(who)) byWho.set(who, { station: Boolean(s.kiosk_name), labels: 0, hours: new Set() });
+    const w = byWho.get(who)!;
+    w.labels += 1;
+    w.hours.add(key);
+
+    /* Where the machine came from — a truck, the shelf, a return. */
+    byKind.set(s.from_state!, (byKind.get(s.from_state!) ?? 0) + 1);
+  }
+
+  /* Every hour of the working day, so a quiet hour reads as a gap rather than
+     vanishing and making the day look busier than it was. */
+  const present = [...byHour.keys()].map(Number);
+  const lo = present.length ? Math.min(...present) : 7;
+  const hi = present.length ? Math.max(...present) : 16;
+  const hourRows: LabellingHour[] = [];
+  for (let h = lo; h <= hi; h++) {
+    const k = String(h).padStart(2, "0");
+    hourRows.push({ hour: k, labels: byHour.get(k) ?? 0 });
+  }
+  const busiest = hourRows.reduce<LabellingHour | null>(
+    (best, r) => (r.labels > 0 && (!best || r.labels > best.labels) ? r : best),
+    null
+  );
+
+  return {
+    labels: origin.length,
+    activeHours: hours.size,
+    perHour: hours.size > 0 ? origin.length / hours.size : NaN,
+    busiest,
+    byHour: hourRows,
+    byWho: [...byWho.entries()]
+      .map(([name, v]) => ({
+        name, station: v.station, labels: v.labels, activeHours: v.hours.size,
+        perHour: v.hours.size > 0 ? v.labels / v.hours.size : NaN,
+      }))
+      .sort((a, b) => b.labels - a.labels),
+    byKind: [...byKind.entries()]
+      .map(([kind, labels]) => ({ kind, labels }))
+      .sort((a, b) => b.labels - a.labels),
+    byDay: [...byDay.entries()]
+      .map(([day, v]) => ({
+        day, labels: v.labels, activeHours: v.hours.size,
+        perHour: v.hours.size > 0 ? v.labels / v.hours.size : NaN,
+      }))
+      .sort((a, b) => a.day.localeCompare(b.day)),
   };
 }

@@ -461,6 +461,8 @@ and it fails silently, because a short list looks like a short list.
 
 ## 25. A rate needs the time worked, not the time elapsed
 
+*(Corrected 6 Aug 2026 — see the addendum at the end of this entry.)*
+
 **What happened.** Labels per hour was measured from the first sticker of the
 range to the last. Correct for one day. For a week it spanned 169 hours of wall
 clock — nights, weekends, everything — and reported **6 an hour for a bench
@@ -609,3 +611,27 @@ behaved monolingually.
 **How to check it, rather than trusting a reading:** run the same action as two
 workers, one of each language, and diff what comes back. Both must be entirely
 in their own language, including the parts that come out of the database.
+
+
+---
+
+## 31. A rate that divides by a span breaks at small spans
+
+**What happened.** Labels-per-hour divided by first-sticker-to-last. Lesson #25
+had already fixed it once, by measuring per day instead of across a whole range.
+It was still wrong, and the second failure was worse: **81 labels between 8:32
+and 8:37 read as 973 an hour.** Correct arithmetic, useless number, and it only
+appeared early in the day — the exact moment somebody looks to see how the shift
+is starting.
+
+The measure was fine at nine hours and absurd at five minutes. A span in the
+denominator gets small faster than the numerator does, so the answer runs away.
+
+**The rule.** For a rate over bursty work, divide by **units of time that had
+work in them** — count the clock hours with any activity — not by the elapsed
+distance between first and last. It is stable from the first burst, it does not
+punish lunch, and a day with one label honestly reads as one an hour.
+
+**And check a metric at its smallest window, not its largest.** Both versions of
+this were verified against a full day, which is the window least able to expose
+the flaw. Five minutes of data would have caught it either time.

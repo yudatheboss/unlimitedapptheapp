@@ -54,6 +54,11 @@ export function todayKey(): string {
 }
 
 /** Minutes since East Coast midnight for an ISO timestamp (0–1439). */
+/** The clock hour a scan happened in, East Coast time — "07", "15". */
+export function etHourOfDay(iso: string): string {
+  return String(Math.floor(etMinutesOfDay(iso) / 60)).padStart(2, "0");
+}
+
 export function etMinutesOfDay(iso: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     hour: "numeric", minute: "numeric", hour12: false, timeZone: TZ,
