@@ -50,11 +50,16 @@ export default function ClientMoveForm({
   models: ModelOption[];
 }) {
   const [pool, setPool] = useState<StockPool>("stock");
-  // Narrows the table rather than replacing it. A dropdown would hide the model
-  // number and the condition — the two things four near-identical Magnifica Evos
-  // are actually told apart by — and could only ever sell one line at a time.
-  // Empty means everything, so the shelf is still browsable at a glance.
-  const [filter, setFilter] = useState("");
+  // The sheet starts empty and grows by picking. Every model with stock used to
+  // be a row on screen at once — 39 of them, most irrelevant to any one pallet.
+  //
+  // The picker still shows the model number, the condition and how many are on
+  // the shelf, which is what four near-identical Magnifica Evos are told apart
+  // by, and it still adds as many lines as a pallet needs. What went away is
+  // being shown 39 rows to fill in two.
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [qty, setQty] = useState<Record<string, string>>({});
   const [price, setPrice] = useState<Record<string, string>>({});
 
@@ -81,6 +86,8 @@ export default function ClientMoveForm({
     setPool(next);
     setQty({});
     setPrice({});
+    setPicked([]);
+    setQuery("");
   };
 
   const lineOf = (r: (typeof rows)[number]) => {
@@ -91,14 +98,33 @@ export default function ClientMoveForm({
     return { units, total: units * each, over: Number.isFinite(n) && n > r.have };
   };
 
-  const q = filter.trim().toLowerCase();
-  const shown = q
-    ? rows.filter(
-        (r) =>
-          r.model.model_number.toLowerCase().includes(q) ||
-          (r.model.item_name ?? "").toLowerCase().includes(q)
-      )
-    : rows;
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const shown = picked.map((k) => byKey.get(k)).filter((r): r is (typeof rows)[number] => !!r);
+
+  // What the picker offers: everything on this shelf not already on the sheet,
+  // narrowed by whatever has been typed. An empty box still lists the shelf, so
+  // it can be browsed without knowing what to search for.
+  const q = query.trim().toLowerCase();
+  const options = rows
+    .filter((r) => !picked.includes(r.key))
+    .filter(
+      (r) =>
+        !q ||
+        r.model.model_number.toLowerCase().includes(q) ||
+        (r.model.item_name ?? "").toLowerCase().includes(q)
+    )
+    .slice(0, 12);
+
+  const add = (key: string) => {
+    setPicked((p) => (p.includes(key) ? p : [...p, key]));
+    setQuery("");
+    setOpen(false);
+  };
+  const drop = (key: string) => {
+    setPicked((p) => p.filter((k) => k !== key));
+    setQty((v) => { const n = { ...v }; delete n[key]; return n; });
+    setPrice((v) => { const n = { ...v }; delete n[key]; return n; });
+  };
 
   const lines = rows.map(lineOf);
   const totalUnits = lines.reduce((a, l) => a + l.units, 0);
@@ -155,19 +181,60 @@ export default function ClientMoveForm({
         </p>
       ) : (
         <>
-        <div className="flex items-center gap-2">
+        {/* Pick what goes on the pallet. Nothing is on the sheet until it is
+            chosen, so a two-line sale is two rows rather than thirty-nine. */}
+        <div className="relative">
           <input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={`Filter ${rows.length} lines — model or name…`}
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 120)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); if (options[0]) add(options[0].key); }
+              if (e.key === "Escape") setOpen(false);
+            }}
+            placeholder={`Add a model — ${rows.length} available on this shelf`}
             className={inputCls}
           />
-          {q && (
-            <button type="button" onClick={() => setFilter("")} className="shrink-0 text-xs text-sky-700 hover:underline">
-              Clear
-            </button>
+          {open && options.length > 0 && (
+            <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+              {options.map((o) => (
+                <li key={o.key}>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => add(o.key)}
+                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-slate-50"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm text-slate-800">
+                        {o.model.item_name ?? o.model.model_number}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400">{o.model.model_number}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${KIND[o.kind].cls}`}>
+                        {KIND[o.kind].label}
+                      </span>
+                      <span className="tabular-nums text-sm font-bold text-slate-700">{o.have}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {open && options.length === 0 && (
+            <div className="absolute z-20 mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-500 shadow-lg">
+              {q ? `Nothing on this shelf matches “${query}”.` : "Everything on this shelf is already on the sheet."}
+            </div>
           )}
         </div>
+
+        {picked.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
+            Nothing on the pallet yet — search above to add a model.
+          </p>
+        ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full">
             <thead>
@@ -190,11 +257,25 @@ export default function ClientMoveForm({
                     className={`border-b border-slate-100 last:border-0 ${on ? "bg-sky-50/60" : ""}`}
                   >
                     <td className={tdCls}>
-                      <div className="font-medium leading-tight">
-                        {r.model.item_name ?? r.model.model_number}
+                      <div className="flex items-start gap-2">
+                        {/* Taking a line back off the pallet. Clears its numbers
+                            as well as the row, so nothing lingers unseen. */}
+                        <button
+                          type="button"
+                          onClick={() => drop(r.key)}
+                          aria-label={`Remove ${r.model.model_number}`}
+                          className="mt-0.5 text-base leading-none text-slate-300 hover:text-red-600"
+                        >
+                          ×
+                        </button>
+                        <div className="min-w-0">
+                          <div className="font-medium leading-tight">
+                            {r.model.item_name ?? r.model.model_number}
+                          </div>
+                          {/* The model number is how these are actually told apart. */}
+                          <div className="font-mono text-[11px] text-slate-400">{r.model.model_number}</div>
+                        </div>
                       </div>
-                      {/* The model number is how these are actually told apart. */}
-                      <div className="font-mono text-[11px] text-slate-400">{r.model.model_number}</div>
                     </td>
                     <td className={tdCls}>
                       <span
@@ -261,26 +342,9 @@ export default function ClientMoveForm({
             </tfoot>
           </table>
         </div>
-        {shown.length === 0 && (
-          <p className="text-sm text-slate-500">
-            Nothing matches “{filter}”. The lines you already filled in are still counted.
-          </p>
         )}
         </>
       )}
-
-      {/* A row that is filtered away loses its inputs from the DOM, and with them
-          whatever was typed into it. Anything already filled in is re-posted
-          hidden, so narrowing the list can never quietly drop a line from the
-          shipment. */}
-      {rows
-        .filter((r) => !shown.includes(r) && lineOf(r).units > 0)
-        .map((r) => (
-          <div key={`keep-${r.key}`}>
-            <input type="hidden" name={`qty__${r.key}`} value={qty[r.key] ?? ""} />
-            <input type="hidden" name={`price__${r.key}`} value={price[r.key] ?? ""} />
-          </div>
-        ))}
 
       {anyOver && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
