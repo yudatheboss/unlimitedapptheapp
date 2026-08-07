@@ -1,13 +1,14 @@
 import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
-  DISPOSITION_LABELS, STATIONS, reasonVisibleTo, stationsOf,
+  DISPOSITION_LABELS, DISPOSITIONS, STATIONS, reasonVisibleTo, stationsOf,
   type Disposition, type Station, type TrashReason,
 } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import {
-  addReasonAction, setReasonAudienceAction, toggleReasonAction, updateReasonAction,
+  addReasonAction, setReasonAudienceAction, setReasonRoutingAction, toggleReasonAction,
+  updateReasonAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -240,6 +241,39 @@ export default async function TrashReasonsPage() {
                                   </select>
                                   <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">
                                     Save who gets it
+                                  </button>
+                                </form>
+                                {/* Where it sends the machine, and which shelf it may be
+                                    picked from. Both used to be beyond reach: the
+                                    destination had no form field, and the shelf rule was a
+                                    hardcoded reason id in the scanner. */}
+                                <form action={setReasonRoutingAction} className="flex flex-col gap-1.5 border-t border-slate-100 pt-2">
+                                  <input type="hidden" name="id" value={r.id} />
+                                  <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                    Sends it to
+                                  </label>
+                                  <select name="disposition" defaultValue={r.disposition ?? ""} className={`${inputCls} text-xs`}>
+                                    <option value="">…let the model decide</option>
+                                    {DISPOSITIONS.map((d) => (
+                                      <option key={d} value={d}>{DISPOSITION_LABELS[d].label}</option>
+                                    ))}
+                                  </select>
+                                  <label className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                    Only offer it when the machine is
+                                  </label>
+                                  <select name="requires_disposition" defaultValue={r.requires_disposition ?? ""} className={`${inputCls} text-xs`}>
+                                    <option value="">…anywhere (the normal case)</option>
+                                    {DISPOSITIONS.map((d) => (
+                                      <option key={d} value={d}>already {DISPOSITION_LABELS[d].label.toLowerCase()}</option>
+                                    ))}
+                                  </select>
+                                  <p className="text-[11px] text-slate-400">
+                                    Use the second one to build a way <em>off</em> a shelf — “I took parts off
+                                    it, now I&apos;m throwing it out” is only offered on a machine already in
+                                    the strip pile.
+                                  </p>
+                                  <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">
+                                    Save routing
                                   </button>
                                 </form>
                               </div>

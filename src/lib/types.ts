@@ -77,10 +77,13 @@ export type ScrapRoute = "trash" | "salvage" | "warranty";
 export type Disposition = "trash" | "parts" | "salvage" | "warranty";
 
 /** How each disposition reads on screen, and a one-line note on where it goes. */
+/** Every shelf a scrapped machine can be on. The order they are offered in. */
+export const DISPOSITIONS = ["trash", "parts", "salvage", "warranty"] as const;
+
 export const DISPOSITION_LABELS: Record<Disposition, { label: string; blurb: string }> = {
   trash: { label: "Thrown out", blurb: "thrown out for good" },
-  parts: { label: "For parts", blurb: "the technician keeps these to strip" },
-  salvage: { label: "Sell broken", blurb: "broken — sold whole to a client" },
+  parts: { label: "Strip pile", blurb: "the technician's — he takes parts off these, then they are binned" },
+  salvage: { label: "Sell broken", blurb: "broken — sold whole to a client who repairs it" },
   warranty: { label: "Warranty", blurb: "set aside for a warranty claim" },
 };
 
@@ -262,6 +265,10 @@ export interface TrashReason {
   disposition: Disposition | null;
   /** Comma-separated employee ids. Empty = fall back to `station`. */
   employee_ids: string | null;
+  /** Only offer this reason on a machine already on that shelf. NULL = offer it
+   *  anywhere, which is every ordinary reason. Set to `parts` it becomes the way
+   *  *out* of the strip pile — a machine the technician has finished with. */
+  requires_disposition: Disposition | null;
   active: number;
 }
 

@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 47;
+const SCHEMA_VERSION = 48;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -281,6 +281,20 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          options: one strips machines for the parts pile, another's scrap is only
          ever thrown out, and naming people is the only way to say that. */
       employee_ids TEXT,
+      /* Only offer this reason when the machine is already on that shelf.
+         NULL = offer it wherever the station rules allow, which is every
+         ordinary reason.
+
+         Set to 'parts' it becomes the **exit from the strip pile**: a machine
+         the technician has already taken parts off, now going in the bin. Until
+         this existed a stripped machine had nowhere left to go and sat in the
+         building forever — it could not be sold, because a machine with its lid
+         off is not sellable, and nothing could mark it as finally thrown out.
+
+         Data rather than a constant in the code, so a new stage in a machine's
+         life is something an admin adds rather than something an engineer
+         deploys. */
+      requires_disposition TEXT,
       active INTEGER NOT NULL DEFAULT 1`),
     t("buyers", `
       __ID__,
@@ -746,6 +760,28 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v48 — the strip pile gets an exit.
+
+     `trash_reasons.requires_disposition`: only offer this reason when the
+     machine is already on that shelf. Every ordinary reason leaves it NULL and
+     behaves exactly as before.
+
+     Set to 'parts' it is the way out of the technician's strip pile. A machine
+     he has taken parts off cannot be sold — a machine with its lid off is not
+     sellable, which is why the sale form deliberately never offered that pile —
+     so until now it had nowhere left to go and sat in the building indefinitely.
+     Five machines were in that position, the oldest since 29 July.
+
+     Deliberately a column rather than a second hardcoded reason id beside
+     STRIP_REASON_ID. That constant is the single reason routing cannot be
+     changed from the admin page, and repeating the mistake to fix the symptom
+     would have been the wrong trade. */
+  try {
+    await c.run("ALTER TABLE trash_reasons ADD COLUMN requires_disposition TEXT");
+  } catch {
+    // column already exists — nothing to do
+  }
 
   /* v47 — what shipping a pallet cost, and who paid it.
 

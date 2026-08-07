@@ -3844,3 +3844,36 @@ Unit states never changed — 74 cleaned, 47 new throughout. Only the story of h
 they got there was wrong.
 
 Recorded in `LESSONS.md`: a correction must not invent labour.
+
+## 7 August 2026 — the strip pile gets a way out
+
+Domingo strips broken machines for parts. Until today there was nothing he could
+do with the carcass afterwards: it could not be sold — a machine with its lid off
+is not sellable, which is exactly why the sale form deliberately never offered
+that pile — and no scan could mark it as finally thrown out. Five machines were
+sitting in that state, the oldest since 29 July, and the number could only grow.
+
+**"I took parts off it, now I'm throwing it out."** Offered only on a machine
+already in the strip pile, sends it to the bin. The history keeps the two steps
+apart, so you can still tell a machine you got value out of from one that was
+never worth anything.
+
+The rule is a **column, not a constant**. `trash_reasons.requires_disposition`
+says "only offer this when the machine is already on that shelf". The obvious
+alternative was a second hardcoded reason id beside `STRIP_REASON_ID = 4` — but
+that constant is the single reason routing could not be changed from the admin
+page, and repeating the mistake to fix its symptom would have been the wrong
+trade. Both `disposition` and `requires_disposition` are now editable there, so
+the next stage in a machine's life is something the owner adds rather than
+something we deploy.
+
+**And a shelf is no longer somewhere you can arrive at twice.** Re-classifying a
+scrapped machine onto the pile it is already on wrote a second identical scan,
+so the machine read as handled again. It now refuses, in the worker's language,
+the same way the scanner already refuses marking a NEW machine new.
+
+Testing it caught a bug that was never going to show up in production as it
+stands: the strip reason is appended by hand because its rule is about the model
+rather than the shelf, and the de-duplication only covered the ordinary list. Had
+anyone switched that reason on from the admin page it would have appeared twice —
+two identical buttons, no way to tell them apart. Guarded now.

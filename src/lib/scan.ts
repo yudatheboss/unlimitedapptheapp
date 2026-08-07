@@ -313,10 +313,21 @@ export async function processScan(
          changes nothing, so recording it would be noise. */
       if (!opts.trashReasonId) {
         const offered = await c.all<{ id: number; label: string; label_es: string | null;
-          station: string | null; employee_ids: string | null }>(
-          "SELECT id, label, label_es, station, employee_ids FROM trash_reasons WHERE active = 1 ORDER BY id"
+          station: string | null; employee_ids: string | null; requires_disposition: string | null }>(
+          "SELECT id, label, label_es, station, employee_ids, requires_disposition FROM trash_reasons WHERE active = 1 ORDER BY id"
         );
-        const mine = offered.filter((r) => reasonVisibleTo(r, employee));
+        /* A reason carrying `requires_disposition` is the way *off* a shelf, not
+           onto one: "I took parts off it, now I'm throwing it out" only makes
+           sense on a machine already in the strip pile. Offering it anywhere
+           else would let a working machine be filed as stripped.
+
+           Every ordinary reason leaves the column NULL and is unaffected. */
+        const mine = offered.filter(
+          (r) =>
+            reasonVisibleTo(r, employee) &&
+            (!r.requires_disposition ||
+              (unit.state === "TRASH" && unit.disposition === r.requires_disposition))
+        );
         /* In the worker's own language. The list is data, not copy, so it cannot
            come from the phrasebook on the phone — the server has to send the
            right words. Reading `label_es` and then returning `label` is exactly
@@ -335,7 +346,12 @@ export async function processScan(
             return true;
           })
           .map((r) => ({ id: r.id, label: say(r) }));
-        if (protectedModel && station === "tester") {
+        /* The strip reason is appended by hand because its rule is about the
+           *model* — only a machine worth money whole is worth stripping — which
+           no column expresses. `seen` above only de-duplicates within the
+           ordinary list, so if this reason is also switched on in the admin page
+           it would arrive twice and read as two identical buttons. */
+        if (protectedModel && station === "tester" && !choices.some((ch) => ch.id === STRIP_REASON_ID)) {
           const strip = await c.get<{ id: number; label: string; label_es: string | null }>(
             "SELECT id, label, label_es FROM trash_reasons WHERE id = ?",
             [STRIP_REASON_ID]
@@ -402,6 +418,25 @@ export async function processScan(
         station === "tester"
           ? reasonRow?.disposition ?? model?.scrap_route ?? "trash"
           : "trash";
+
+      /* **A shelf is not a destination you can arrive at twice.**
+         Re-classifying is for a machine that has physically moved from one pile
+         to another. Picking the pile it is already on describes no movement, so
+         it writes nothing and says so — the same answer the scanner already
+         gives someone marking a NEW machine new.
+
+         Without this, a second scan logged an identical move and the machine
+         looked like it had been handled again, which is how a count of work
+         done stops meaning anything. */
+      if (reclassify && disposition === (unit.disposition ?? "trash")) {
+        const shelf = DISPO_SHELF[disposition];
+        return reject(
+          "ALREADY_PAST",
+          employee.language === "es"
+            ? `${itemName} ya está ${shelf?.es ?? "en esa pila"}.`
+            : `${itemName} is already ${shelf?.en ?? "on that pile"}.`
+        );
+      }
 
       // Same re-assertion as the ordinary move: two scans of one sticker must
       // not both succeed.
@@ -759,6 +794,15 @@ const STRIP_REASON_ID = 4;
  * is the only real write-off and is not shippable — a sticker scanned off
  * something in the bin is a mistake, not an order.
  */
+/** Where each shelf is, in the words a worker would use for it — in both
+    languages, because this is spoken to whoever is holding the scanner. */
+const DISPO_SHELF: Record<string, { en: string; es: string }> = {
+  parts: { en: "in the strip pile", es: "en la pila de piezas" },
+  salvage: { en: "on the buyer's pallet", es: "en el palé del comprador" },
+  warranty: { en: "on the warranty pile", es: "en la pila de garantía" },
+  trash: { en: "thrown out", es: "tirada" },
+};
+
 const HELD_DISPOSITIONS = new Set(["salvage", "parts", "warranty"]);
 
 const ORIGIN_OF: Record<string, string> = {

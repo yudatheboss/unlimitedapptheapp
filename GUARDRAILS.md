@@ -349,6 +349,31 @@ are currently none.
 
 ---
 
+## 8f. A shelf is not a place you can arrive at twice
+
+**What it refuses:** re-filing a scrapped machine onto the shelf it is already
+on — picking "I'm taking parts off it" for a machine already in the strip pile,
+or "throw it out" for one already thrown out.
+
+**Why it exists:** re-classifying is for a machine that has *physically moved*
+from one pile to another. Picking the pile it is already on describes no
+movement, but it used to write a second identical scan — so the machine looked
+handled again, and a count of work done stopped meaning anything. It is the same
+refusal the scanner already gives someone marking a NEW machine new.
+
+```
+Magnifica is already in the strip pile.
+Magnifica ya está en la pila de piezas.
+```
+
+**The related rule:** a reason carrying `requires_disposition` is a way *off* a
+shelf, so it is only offered on a machine already there. Without that, "I took
+parts off it, now I'm throwing it out" could be picked on a working machine and
+would file it as stripped — destroying its resale value on paper when nobody had
+touched it.
+
+---
+
 ## 9. Where a guardrail has to be re-checked
 
 Anything enforced only in the browser is not enforced. Every one of these is
