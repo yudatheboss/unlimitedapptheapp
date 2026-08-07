@@ -3798,3 +3798,27 @@ So the run reconciles completely: **41 new, 74 used, 115 machines, every line
 agreeing with the sheet.** Worth recording because the instinct to make the
 database match the paper by removing two machines would have destroyed two real
 units to fix a stale note.
+
+## 7 August 2026 — the kiosk's condition buttons did nothing to what you could see
+
+Two batches of three were marked new in box at the kiosk and saved as unprocessed.
+The owner was certain he had marked them. He was right.
+
+`addLine` stamps a line's grade at the instant it is added. The condition buttons
+sit **below** the list, so the natural order is: search, add three, then tap "New
+in box". Tapping it set the default for the *next* line and left the three on
+screen exactly as they were. Nothing indicated it, and the machines were labelled,
+printed and shelved before anyone could see the result.
+
+The damage across four days: roughly **1,570 machines logged as unprocessed and 8
+as new** — and every one of those 8 was a single-machine batch, most through the
+returns flow, which has its own grade prompt and a separate code path. The stock
+path had essentially never produced a graded machine, which nobody noticed because
+unprocessed is the correct answer for truck stock and truck stock is most of it.
+
+Tapping a condition now grades every line already on the sheet as well as the next
+one. Per-line grading survives — a line's own badge still cycles it — so a mixed
+pallet is still built deliberately rather than by accident of ordering.
+
+Relabelling alone was rejected. The wrong order was the natural one and the
+failure was silent; a clearer label documents a trap rather than removing it.

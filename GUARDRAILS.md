@@ -299,6 +299,35 @@ real `sale_id`, this becomes a unique index and the note goes away.
 
 ---
 
+## 8e. A control must change what it appears to change
+
+**What it refuses:** a condition button that looks like it grades the sheet but
+only sets a default.
+
+**Why it exists:** the kiosk's condition buttons sit *below* the list of lines.
+They read as "these machines are new". They were not — `addLine` stamped the
+grade at the moment a line was added, so tapping a condition afterwards changed
+nothing already on the sheet, silently. Three KF7170 and three KF5650WH were
+labelled, printed and shelved as used on 7 Aug because of it, and no screen ever
+said otherwise.
+
+Across four days the kiosk logged ~1,570 machines as unprocessed and only 8 as
+new — every one of those 8 a single-machine batch, most of them through the
+returns flow, which has its own grade prompt and a different code path. The stock
+path effectively never produced a graded machine.
+
+**The rule:** tapping a condition now applies it to every line already on the
+sheet as well as to the next one added. Per-line grading survives — a line's own
+badge still cycles it — so a mixed pallet is still possible, but it is built
+deliberately rather than by accident of ordering.
+
+**Why not just relabel it:** the wrong order was the natural one, and the failure
+was invisible. A clearer label would have made the trap better documented, not
+absent. Nothing warns you, and the machines are already on the shelf by the time
+anyone could notice.
+
+---
+
 ## 9. Where a guardrail has to be re-checked
 
 Anything enforced only in the browser is not enforced. Every one of these is

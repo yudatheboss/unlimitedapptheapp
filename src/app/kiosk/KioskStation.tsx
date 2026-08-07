@@ -252,6 +252,30 @@ export function KioskStation({
   }
 
   /** Put the chosen model on the list and clear the picker for the next one. */
+  /* Tapping a condition sets it on **everything already on the sheet**, not only
+     on the next thing added.
+
+     It used to set only the default for the next line, while sitting below the
+     list — so it read as "these are new" and did nothing. Three KF7170 and three
+     KF5650WH were labelled and printed as used because of it, and nothing on
+     screen said otherwise. A control that looks like it changes what you can see
+     has to change what you can see.
+
+     Per-line grading survives: a line's own badge still cycles it afterwards,
+     which is how a mixed pallet is built. */
+  const applyCondition = (c: StockGrade) => {
+    setCondition(c);
+    setLines((x) => {
+      const merged: typeof x = [];
+      for (const l of x) {
+        const hit = merged.find((y) => y.model === l.model);
+        if (hit) hit.qty += l.qty;
+        else merged.push({ ...l, grade: c });
+      }
+      return merged;
+    });
+  };
+
   const addLine = () => {
     const n = Math.floor(Number(qty));
     if (!model || !Number.isFinite(n) || n < 1) return;
@@ -724,12 +748,17 @@ export function KioskStation({
               something already in the building — a shelf clear-out that would
               otherwise mean labelling each machine and then scrapping it one at
               a time at the bench. */}
+          {/* Labelled, because an unlabelled row of buttons under a list is read as
+              "the condition of that list" — which is now exactly what it is. */}
+          <span className="-mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            {lines.length > 0 ? "These machines are" : "Machines are"}
+          </span>
           <div className="flex flex-wrap gap-2">
             {(GRADES[mode] ?? GRADES.existing).map((c) => (
               <button
                 key={c}
                 type="button"
-                onClick={() => setCondition(c)}
+                onClick={() => applyCondition(c)}
                 className={`min-w-[6rem] flex-1 rounded-xl border-2 px-3 py-2 text-sm font-semibold ${
                   condition === c
                     ? c === "BROKEN"
