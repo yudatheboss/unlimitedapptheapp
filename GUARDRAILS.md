@@ -326,6 +326,27 @@ was invisible. A clearer label would have made the trap better documented, not
 absent. Nothing warns you, and the machines are already on the shelf by the time
 anyone could notice.
 
+**Audited across every other surface on 7 Aug**, because the same fault anywhere
+else would be just as silent:
+
+| Screen | How its setting is held | Verdict |
+|---|---|---|
+| Kiosk — stock and truck | React state, stamped per line at add-time | was broken, fixed |
+| Kiosk — returns | own grade prompt, separate code path | safe |
+| Admin intake (`IntakeComposer`) | radio inputs read from the form at submit | safe |
+| Truck page (`AddMachines`) | the same radios via `BatchOptions` | safe |
+| Client sale (`ClientMoveForm`) | condition is inherent to a row, not a picker | safe |
+| Scanner | no batch-wide setting at all | safe |
+
+**The rule this gives us: a setting that governs a list belongs in a form field,
+not in component state.** A form field is read when the form is submitted, so it
+cannot go stale no matter when it is touched. Copying it into each row at the
+moment the row is created is what made the kiosk able to lie.
+
+The fingerprint to check for is a machine sitting `UNPROCESSED` while flagged
+`NEW` — the state and the condition disagreeing about the same machine. There
+are currently none.
+
 ---
 
 ## 9. Where a guardrail has to be re-checked
