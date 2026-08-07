@@ -246,6 +246,34 @@ per-feature language and there must never be one.
   what comes back. Reading the code is what let this drift for weeks. LESSONS
   #30.
 
+## 8c. One client per name — the double-click guard
+
+**What it refuses:** a second client with a name that already exists, ignoring
+case and surrounding spaces.
+
+**Why it exists:** "Dan Heisler" was created twice on 7 Aug 2026, **1.26 seconds
+apart**. The Save button stayed clickable while the server action was in flight,
+so an impatient second click became a second client. Neither row had any
+activity, so nothing was lost — but two clients with one name means sales split
+across both, and a total that is right on neither.
+
+**Three layers, deliberately:**
+
+| Layer | What it stops | What gets past it |
+|---|---|---|
+| `SubmitButton` disables on submit | the ordinary impatient click | a retried request, a stale tab, a second device |
+| `createClientAction` checks before inserting | a repeat arriving seconds later | two requests genuinely in flight at once |
+| `buyers_name_unique` index (v45) | everything | nothing |
+
+The index is `LOWER(TRIM(name))`, because `"dan heisler "` and `"Dan Heisler"`
+are one client and a rule that a trailing space defeats is not a rule.
+
+**A repeat is not treated as an error.** The action redirects exactly as a first
+save would: the client the person wanted exists, which is the outcome they were
+after. Shouting about it would only teach people to ignore the message.
+
+---
+
 ## 9. Where a guardrail has to be re-checked
 
 Anything enforced only in the browser is not enforced. Every one of these is

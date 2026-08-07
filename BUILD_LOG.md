@@ -3663,3 +3663,37 @@ model code appears in no source I could find. An invented code is not an
 identifier — it cannot be verified against anything, and two people inventing one
 for the same product will not agree. One unsold unit is a smaller problem than a
 fake part number in the source of truth.
+
+## 7 August 2026 — a client named twice
+
+"Dan Heisler" appeared twice in Clients, ids 3 and 4, created **1.26 seconds
+apart**. The owner diagnosed it before I did: the Save button was slow, so he
+clicked it again.
+
+Neither row had a single unit or bulk move against it, so nothing was lost. But
+two clients with one name is the beginning of a total that is right on neither —
+half the sales under one, half under the other, and no screen able to say which
+is the real one.
+
+The fix is in three layers, and the ordering matters.
+
+The **button** now disables the moment it is pressed. That is the polite fix,
+and it is the least trustworthy: it only exists in one browser tab. A retried
+request, a second device, or a back-then-forward would all sail straight past it.
+
+The **action** checks for the name before inserting. That catches a repeat
+arriving seconds later, from anywhere.
+
+The **unique index** catches everything else, including two requests genuinely
+in flight at once, which neither of the first two can see. It is on
+`LOWER(TRIM(name))`, because "dan heisler " and "Dan Heisler" are one client and
+a rule defeated by a trailing space is not a rule.
+
+A repeat is deliberately **not** an error. The action redirects exactly as a
+first save would — the client the person wanted exists, which is what they were
+trying to achieve. An error message here would only teach people that the error
+messages on this screen do not matter.
+
+The duplicate was exported to
+`UnlimitedAppBackups/deletions/2026-08-07-duplicate-client-dan-heisler.json`
+before it was removed.

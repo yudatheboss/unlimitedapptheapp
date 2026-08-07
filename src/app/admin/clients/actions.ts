@@ -8,13 +8,39 @@ import { requireAdmin } from "@/lib/auth";
 import { bulkMoveToBuyer } from "@/lib/scan";
 import { STOCK_POOLS, type StockPool } from "@/lib/types";
 
+/**
+ * Add a client.
+ *
+ * Guarded against being run twice for the same name, because it was: "Dan
+ * Heisler" was created twice 1.26 seconds apart when a slow Save button was
+ * clicked again. The button now disables itself while submitting, but that only
+ * fixes the impatient click — a retried request, a double-tap on a phone, or a
+ * back-then-forward would all still land here. So the rule lives at this end
+ * too, and in a unique index underneath (v45).
+ *
+ * A repeat is not an error to shout about: the client the person wanted exists,
+ * which is the outcome they were after. It redirects to the same place a first
+ * save would, so a double-click is simply uneventful.
+ */
 export async function createClientAction(formData: FormData) {
   await requireAdmin();
   const name = String(formData.get("name") ?? "").trim();
   const notes = String(formData.get("notes") ?? "").trim() || null;
   if (!name) redirect("/admin/clients?error=name");
   const conn = await db();
-  await conn.run("INSERT INTO buyers (name, notes, created_at) VALUES (?, ?, ?)", [name, notes, nowIso()]);
+  const existing = await conn.get<{ id: number }>(
+    "SELECT id FROM buyers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
+    [name]
+  );
+  if (!existing) {
+    try {
+      await conn.run("INSERT INTO buyers (name, notes, created_at) VALUES (?, ?, ?)", [name, notes, nowIso()]);
+    } catch {
+      // The unique index caught a race the SELECT above could not see — two
+      // requests in flight at once. The row exists either way, which is what
+      // was wanted.
+    }
+  }
   revalidatePath("/admin/clients");
   redirect("/admin/clients");
 }

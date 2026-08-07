@@ -3,9 +3,10 @@ import { db } from "@/lib/db";
 import { clientTotals } from "@/lib/metrics";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { STOCK_POOLS } from "@/lib/types";
-import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { Card, inputCls, tdCls, thCls } from "@/components/ui";
 import { createClientAction } from "./actions";
 import ClientMoveForm from "./ClientMoveForm";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -118,7 +119,7 @@ export default async function ClientsPage({
           <form action={createClientAction} className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
             <input name="name" placeholder="New client name" required className={inputCls} />
             <input name="notes" placeholder="Notes (e.g. consignment)" className={inputCls} />
-            <button className={btnCls}>Add</button>
+            <SubmitButton pendingLabel="Adding…">Add</SubmitButton>
           </form>
           )}
         </Card>

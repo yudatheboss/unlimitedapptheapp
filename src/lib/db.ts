@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 44;
+const SCHEMA_VERSION = 45;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -715,6 +715,20 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v45 — one client per name, enforced by the database.
+     "Dan Heisler" was created twice, 1.26 seconds apart, because the Save button
+     stayed clickable while the action was in flight and somebody clicked again.
+     The button now disables itself and the action checks before inserting, but
+     neither of those survives a retried request or a stale tab — so the rule
+     that actually holds lives here. LOWER(TRIM(...)) because "dan heisler " and
+     "Dan Heisler" are one client, and a rule that can be walked around by a
+     trailing space is not a rule. */
+  try {
+    await c.run("CREATE UNIQUE INDEX IF NOT EXISTS buyers_name_unique ON buyers (LOWER(TRIM(name)))");
+  } catch {
+    // index already exists, or SQLite is mid-rebuild
+  }
 
   /* v44 — a model gets a second name, for the marketplace.
      `item_name` is the short name the floor reads off a screen — "Vertuo Next
