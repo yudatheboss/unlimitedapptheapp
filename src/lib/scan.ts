@@ -1,6 +1,6 @@
 import { db, nowIso, type Conn } from "./db";
 import { duration } from "./format";
-import { STOCK_POOLS, reasonVisibleTo } from "./types";
+import { STOCK_POOLS, STRIP_REASON_ID, reasonVisibleTo } from "./types";
 import type {
   CatalogModel,
   Employee,
@@ -833,15 +833,7 @@ function randomSuffix(len = 4): string {
  * the `from_state` of a first scan means the history of every machine starts
  * somewhere real instead of starting mid-sentence.
  */
-/**
- * "I'm taking parts off it" — the one reason that is a destination.
- *
- * Kept `active = 0` so it never appears in a general list; it is offered only
- * by the scan itself, and only on a machine worth money whole, scrapped by the
- * technician. Its `disposition` is what takes the machine off the buyer's
- * pallet.
- */
-const STRIP_REASON_ID = 4;
+
 
 /**
  * Piles that are **held goods, not write-offs**.

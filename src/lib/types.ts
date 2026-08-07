@@ -76,6 +76,21 @@ export type ScrapRoute = "trash" | "salvage" | "warranty";
  */
 export type Disposition = "trash" | "parts" | "salvage" | "warranty";
 
+/**
+ * "I'm taking parts off it" — the one reason that is a destination.
+ *
+ * Kept `active = 0` so it never appears in a general list; it is offered by the
+ * scan itself, and only on a machine worth money whole scrapped by the
+ * technician. Its `disposition` is what takes the machine off the buyer's
+ * pallet.
+ *
+ * Lives here rather than in `scan.ts` because the admin page has to show the
+ * same option the scanner offers. It was invisible there while this constant was
+ * private, so the screen that exists to say what a person can do was the one
+ * screen that could not see the technician's most important option.
+ */
+export const STRIP_REASON_ID = 4;
+
 /** How each disposition reads on screen, and a one-line note on where it goes. */
 /** Every shelf a scrapped machine can be on. The order they are offered in. */
 export const DISPOSITIONS = ["trash", "parts", "salvage", "warranty"] as const;

@@ -3908,3 +3908,29 @@ the owner can create from the admin page.
 Also fixed: the reason list is drawn inside the camera box, which is a fixed 4:3
 with the overflow hidden — so a fourth option was clipped with no way to reach
 it. The list scrolls on its own now, leaving every other result's layout alone.
+
+## The admin page disagreed with the scanner, in both directions
+
+Domingo's phone was right; the page describing it was wrong. Two faults, one
+cause — the page restated the scanner's rules instead of reading them.
+
+It listed *"I took parts off it, now I'm throwing it out"* as a plain option of
+his, when the scanner only offers it on a machine already in the strip pile. And
+it did not list *"I'm taking parts off it"* at all: that row is `active = 0` on
+purpose, the page filtered on `active`, and the scanner appends it by hand for a
+technician holding a machine worth money whole. The result was a page that
+promised a move he does not always have and hid the one he uses most.
+
+`STRIP_REASON_ID` moved from `scan.ts` to `types.ts` so both read one constant.
+Nothing else in `scan.ts` changed — the diff is the import line and the deleted
+declaration, and the strip track was re-run end to end in the sandbox to prove
+it: a fresh salvage-route machine offers the strip option, taking it lands the
+machine in `TRASH`/`parts`, the pile then offers only its exit, the exit lands
+it in `TRASH`/`trash`, and a binned machine is refused with `ALREADY_PAST`.
+
+The destination note said *"Magnifica → Sell broken · Specialista → Warranty"*.
+That was accurate when written and the catalog is editable, so it was a sentence
+waiting to become false with nothing to catch it. It now counts models by
+`scrap_route` on each render. The same applies to the strip card, which names
+the live number of protected models and the two shelves it is refused on rather
+than naming two families by hand.

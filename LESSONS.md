@@ -670,3 +670,43 @@ Afterwards it must read exactly like a batch where the bug never happened: **one
 intake scan, on the day it arrived, with the right condition.** That is the same
 rule as never annotating a corrected record — a repaired row reads like an
 ordinary one, and it also carries an ordinary *date*.
+
+---
+
+## 33. A screen that explains a rule must read the rule, not restate it
+
+`/admin/trash-reasons` exists to answer one question: *what does each person see
+on their phone, and where does the machine go?* It answered it wrongly in two
+ways at once, and both had the same cause.
+
+**What it got wrong.**
+
+- *"I took parts off it, now I'm throwing it out"* was listed under Domingo as
+  though it were always on his phone. It is not — it carries
+  `requires_disposition = 'parts'`, so the scanner offers it only on a machine
+  already in the strip pile.
+- *"I'm taking parts off it"* — the single most important thing the technician
+  can do — was not on the page at all. The row is `active = 0` by design, the
+  page filtered on `active`, and the scanner appends it by hand. So the one
+  option that needed explaining was the one option that could not be seen.
+- The destination note read *"Magnifica → Sell broken · Specialista → Warranty"*.
+  True the day it was typed. The catalog is editable, so it stops being true
+  silently, and nothing ever tells you.
+
+**Why it happened.** The page described the scanner from memory instead of
+reading what the scanner reads. `STRIP_REASON_ID` was private to `scan.ts`, so
+the page *could not* have read it even if it had tried, and the model routing was
+prose where it should have been a query.
+
+**The rule.** When a screen explains a rule that lives somewhere else, it must
+read that rule from the same source the enforcer reads — the same constant, the
+same column, the same table. A restatement is a second copy, and
+[[the two-rows rule]] applies to sentences exactly as it applies to data: two
+copies always drift, and the day they disagree the screen that is *supposed* to
+be authoritative is the one telling the lie.
+
+Concretely: `STRIP_REASON_ID` now lives in `types.ts` and both the scanner and
+the page import it; the model routing is counted from `catalog` on each render;
+and every condition the scanner applies is printed under the option it applies
+to. If a condition cannot be stated on the page, that is a sign it should be a
+column rather than code.

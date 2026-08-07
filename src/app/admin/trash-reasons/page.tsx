@@ -1,7 +1,7 @@
 import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
-  DISPOSITION_LABELS, DISPOSITIONS, STATIONS, reasonVisibleTo, stationsOf,
+  DISPOSITION_LABELS, DISPOSITIONS, STATIONS, STRIP_REASON_ID, reasonVisibleTo, stationsOf,
   type Disposition, type Station, type TrashReason,
 } from "@/lib/types";
 import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
@@ -38,6 +38,26 @@ function dispositionLabel(v: string | null): string {
   return DISPOSITION_LABELS[v as Disposition]?.label ?? v;
 }
 
+/**
+ * When an option actually appears on the phone.
+ *
+ * The scanner decides per machine, so a flat list of a person's reasons is a
+ * half-truth: it showed the strip-pile exit as though it were always available,
+ * and hid the strip option entirely because that row is inactive and appended by
+ * hand. Both are stated plainly now — this page is only useful if it says the
+ * same thing the scanner does.
+ */
+const SHELF_WORDS: Record<string, string> = {
+  parts: "already in the strip pile",
+  salvage: "already on the buyer's pallet",
+  warranty: "already on the warranty pile",
+  trash: "already thrown out",
+};
+function whenShown(r: { requires_disposition: string | null }): string | null {
+  if (!r.requires_disposition) return null;
+  return `only on a machine ${SHELF_WORDS[r.requires_disposition] ?? "on that shelf"}`;
+}
+
 const PILE_TONE: Record<string, string> = {
   parts: "bg-sky-100 text-sky-800",
   salvage: "bg-violet-100 text-violet-800",
@@ -52,7 +72,8 @@ const PILE_TONE: Record<string, string> = {
  */
 function destination(
   reason: TrashReason,
-  stations: Station[]
+  stations: Station[],
+  modelRule: string
 ): { label: string; detail: string; tone: string } {
   const isTester = stations.includes("tester");
   if (!isTester) {
@@ -72,7 +93,7 @@ function destination(
   }
   return {
     label: "The model decides",
-    detail: "Magnifica → Sell broken · Specialista → Warranty · everything else → Thrown out",
+    detail: modelRule,
     tone: "bg-emerald-100 text-emerald-800",
   };
 }
@@ -95,6 +116,29 @@ export default async function TrashReasonsPage() {
      GROUP BY trash_reason_id`
   );
   const usageMap = new Map(usage.map((u) => [u.trash_reason_id, Number(u.n)]));
+  /* The model's own routing, counted live. It was written here as prose —
+     "Magnifica → Sell broken · Specialista → Warranty" — which was true the day
+     it was typed and silently stops being true the moment somebody changes a
+     model in the catalog. That is the same drift that made this page disagree
+     with the scanner, so the rule is read rather than remembered. */
+  const routes = await conn.all<{ scrap_route: string | null; n: number }>(
+    `SELECT scrap_route, COUNT(*) AS n FROM catalog GROUP BY scrap_route`
+  );
+  const routeCount = (v: string) =>
+    Number(routes.find((r) => r.scrap_route === v)?.n ?? 0);
+  const salvageN = routeCount("salvage");
+  const warrantyN = routeCount("warranty");
+  const plainN = routes
+    .filter((r) => r.scrap_route !== "salvage" && r.scrap_route !== "warranty")
+    .reduce((t, r) => t + Number(r.n), 0);
+  const modelRule = [
+    salvageN ? `${salvageN} set to Sell broken` : null,
+    warrantyN ? `${warrantyN} set to Warranty` : null,
+    `${plainN} thrown out`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const protectedN = salvageN + warrantyN;
   const active = reasons.filter((r) => r.active);
 
   return (
@@ -113,6 +157,13 @@ export default async function TrashReasonsPage() {
         {people.map((p) => {
           const stations = stationsOf(p);
           const mine = active.filter((r) => reasonVisibleTo(r, p));
+          /* The scanner appends this one by hand for a technician holding a
+             machine worth money whole — its rule is about the model, which no
+             column expresses, and the row itself is inactive. Leaving it out
+             here hid the single most important thing the technician can do. */
+          const strip = stations.includes("tester")
+            ? reasons.find((r) => r.id === STRIP_REASON_ID && !mine.some((m) => m.id === r.id))
+            : undefined;
           const stationText = stations.length
             ? stations.map((s) => STATIONS.find((x) => x.value === s)?.label ?? s).join(" · ")
             : "no station — verify only";
@@ -130,7 +181,7 @@ export default async function TrashReasonsPage() {
               ) : (
                 <ul className="mt-3 flex flex-col gap-2">
                   {mine.map((r) => {
-                    const d = destination(r, stations);
+                    const d = destination(r, stations, modelRule);
                     return (
                       <li key={r.id} className="rounded-xl bg-slate-50 px-3 py-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -140,9 +191,29 @@ export default async function TrashReasonsPage() {
                           </span>
                         </div>
                         <div className="mt-0.5 text-[11px] text-slate-400">{d.detail}</div>
+                        {whenShown(r) && (
+                          <div className="mt-1 text-[11px] font-medium text-amber-700">{whenShown(r)}</div>
+                        )}
                       </li>
                     );
                   })}
+                </ul>
+              )}
+              {strip && (
+                <ul className="mt-2 flex flex-col gap-2">
+                  <li className="rounded-xl border border-dashed border-sky-200 bg-sky-50/60 px-3 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-slate-800">{strip.label}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${PILE_TONE.parts}`}>
+                        {DISPOSITION_LABELS.parts.label}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[11px] font-medium text-amber-700">
+                      only on the {protectedN} models worth money whole — the ones set to Sell
+                      broken or Warranty in the catalog, and never on one already stripped or
+                      already thrown out
+                    </div>
+                  </li>
                 </ul>
               )}
             </div>

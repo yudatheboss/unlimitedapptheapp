@@ -141,6 +141,14 @@ A reason carrying `requires_disposition` is a way *off* a shelf. That is how
 *"I took parts off it, now I'm throwing it out"* is built, and it is how an
 escape hatch out of the bin would be built if one is ever wanted.
 
+The page states **when** each option appears, not just that it exists. It used
+to list a person's reasons flat, which made the way out of the strip pile look
+permanently available and hid the strip option itself — that row is `active = 0`
+and the scanner appends it by hand, so filtering on `active` dropped the
+technician's most important move. Both are shown now, each with the condition
+the scanner actually applies, and the model routing is counted from the catalog
+on every render rather than written out as prose that quietly goes stale.
+
 ---
 
 ## 0-A. Back up before every write. No exceptions.
