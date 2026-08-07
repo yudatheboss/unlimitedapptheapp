@@ -635,3 +635,38 @@ punish lunch, and a day with one label honestly reads as one an hour.
 **And check a metric at its smallest window, not its largest.** Both versions of
 this were verified against a full day, which is the window least able to expose
 the flaw. Five minutes of data would have caught it either time.
+
+## A correction must not invent labour
+
+**What happened.** 115 Braun machines had been logged into inventory on 5 August
+with the wrong condition, because the kiosk dropped the grade. Reconstructing the
+right grades from the owner's sheet was correct and the stock ended up accurate.
+Writing the change as **115 fresh scans, timestamped now, against the owner's
+account** was not.
+
+The dashboard then reported 152 machines handled before ten in the morning. The
+owner spotted it immediately: physically impossible, and it claimed his people had
+checked in a day's work they never touched.
+
+Each machine also ended up with **two** records — a wrong one from the day it
+arrived, and a fake one from today.
+
+**Why it was wrong.** The machines were not handled today. Nothing moved, nobody
+opened a box. The only untrue thing in the database was what the kiosk had
+recorded on 5 August, and that is the row that should have been corrected.
+
+A scan is a claim that a person did something to a machine at a time. Inventing
+one to carry a correction pollutes every number built on scans — machines per
+day, labels per hour, who did what, piece-rate pay.
+
+**The rule.** When fixing a value that a bug recorded wrongly, **correct the row
+that was wrong.** Do not append a new event dated today. Ask: *did something
+actually happen, or is the record simply wrong?*
+
+- A machine trashed today because the owner decided today → a real scan today.
+- A machine mis-graded by a bug three days ago → fix the three-day-old row.
+
+Afterwards it must read exactly like a batch where the bug never happened: **one
+intake scan, on the day it arrived, with the right condition.** That is the same
+rule as never annotating a corrected record — a repaired row reads like an
+ordinary one, and it also carries an ordinary *date*.

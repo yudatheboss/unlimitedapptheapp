@@ -3822,3 +3822,25 @@ pallet is still built deliberately rather than by accident of ordering.
 
 Relabelling alone was rejected. The wrong order was the natural one and the
 failure was silent; a clearer label documents a trap rather than removing it.
+
+## 7 August 2026, later — the Braun correction is moved onto the day it belongs to
+
+The regrade earlier today was right about the grades and wrong about how it wrote
+them. 115 scans were inserted at 08:33 against the owner's account, so the
+dashboard read 152 machines handled before ten in the morning — for machines
+nobody had touched. Each one also carried two records: a wrong intake scan from
+5 August and a fabricated one from today.
+
+Corrected the way it should have been done first time: the **5 August intake
+scans now record the condition the kiosk should have written** — `EXISTING → NEW`
+for src295/296, `EXISTING → CLEANED` for src303–309 — and the 121 same-day
+correction scans are gone.
+
+Every one of those machines now carries exactly one scan, on the day it was
+actually logged in. Today's total fell from 285 to 164 of genuine work; it reads
+200 now only because 37 more real scans arrived while this was being fixed.
+
+Unit states never changed — 74 cleaned, 47 new throughout. Only the story of how
+they got there was wrong.
+
+Recorded in `LESSONS.md`: a correction must not invent labour.
