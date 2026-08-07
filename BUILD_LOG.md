@@ -3788,8 +3788,13 @@ own table where nothing downstream could tell it from fact.
 41 machines became NEW, 74 became CLEANED, each with a scan logged so the history
 reads as an ordinary grading rather than an edit.
 
-**The one discrepancy is left alone deliberately.** The sheet says 18 KF6050WH;
-the batch holds 20. All 20 are used-very-good and all 20 were graded CLEANED —
-the grade is right regardless. Whether two extra labels exist is a different
-question, about a count rather than a condition, and answering it by quietly
-deleting two machines would be the worse mistake.
+**The one apparent discrepancy turned out not to be one.** The sheet read 18
+KF6050WH against 20 in the batch, and all 20 were graded CLEANED on the grounds
+that the grade was right either way and a count question should not be settled by
+deleting machines. The owner then confirmed 20 is correct — the sheet was written
+before the last two and corrected afterwards.
+
+So the run reconciles completely: **41 new, 74 used, 115 machines, every line
+agreeing with the sheet.** Worth recording because the instinct to make the
+database match the paper by removing two machines would have destroyed two real
+units to fix a stale note.
