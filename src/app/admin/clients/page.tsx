@@ -52,7 +52,7 @@ export default async function ClientsPage({
   const moves = await conn.all<{
     id: number; client_name: string; item_name: string | null; model_number: string;
     quantity: number; sale_price: number; pool: string | null; admin_name: string; performed_at: string;
-    invoice_id: number | null;
+    invoice_id: number | null; our_freight: number | null; client_freight: number | null;
   }>(
     `SELECT m.id, m.model_number, m.quantity, m.sale_price, m.pool, m.performed_at,
             b.name AS client_name, c.item_name, e.name AS admin_name,
@@ -62,7 +62,15 @@ export default async function ClientsPage({
                JOIN bulk_moves m2 ON m2.id = f.bulk_move_id
               WHERE m2.buyer_id = m.buyer_id AND m2.performed_at = m.performed_at
                 AND f.archived_at IS NULL
-              ORDER BY f.id LIMIT 1) AS invoice_id
+              ORDER BY f.id LIMIT 1) AS invoice_id,
+            /* Freight for the sale this line belongs to. Ours is an expense
+               tagged to the sale; the client's is recorded on the sale itself
+               and never counted as a cost. */
+            (SELECT SUM(x.amount) FROM expenses x
+               JOIN bulk_moves m3 ON m3.id = x.bulk_move_id
+              WHERE m3.buyer_id = m.buyer_id AND m3.performed_at = m.performed_at) AS our_freight,
+            (SELECT MAX(m4.client_freight) FROM bulk_moves m4
+              WHERE m4.buyer_id = m.buyer_id AND m4.performed_at = m.performed_at) AS client_freight
      FROM bulk_moves m
      JOIN buyers b ON b.id = m.buyer_id
      LEFT JOIN catalog c ON c.model_number = m.model_number
@@ -195,7 +203,23 @@ export default async function ClientsPage({
                     </span>
                   )}
                 </td>
-                <td className={`${tdCls} font-bold`}>{m.quantity}</td>
+                <td className={`${tdCls} font-bold`}>
+                  {m.quantity}
+                  {showMoney && (Number(m.our_freight) > 0 || Number(m.client_freight) > 0) && (
+                    <span
+                      className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"
+                      title={
+                        Number(m.our_freight) > 0
+                          ? "Shipping you paid — filed as an expense against this sale"
+                          : "Shipping the client paid — recorded, not counted as your cost"
+                      }
+                    >
+                      {Number(m.our_freight) > 0
+                        ? `ship ${money2(Number(m.our_freight))}`
+                        : `ship ${money2(Number(m.client_freight))} · client`}
+                    </span>
+                  )}
+                </td>
                 {showMoney && <td className={tdCls}>{Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}</td>}
                 {showMoney && (
                   <td className={`${tdCls} font-semibold`}>

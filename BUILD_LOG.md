@@ -3734,3 +3734,29 @@ The table survived rather than becoming a dropdown, which was the original
 design decision and still the right one: a dropdown sells one line at a time and
 hides the model number and condition — the two things four near-identical
 Magnifica Evos are actually told apart by.
+
+## 7 August 2026 — freight on a client sale, and whose money it was
+
+A pallet going out has a shipping cost, and sometimes the client pays it. Both
+facts are worth recording; only one of them is money of ours.
+
+**Freight we paid is an ordinary expense tagged to the sale.** Exactly the shape
+a truck's cost already has — `expenses.shipment_id` for a truck,
+`expenses.bulk_move_id` for a sale. It lands on Finance, in the right month, in
+the Shipping category, **without a single existing query being changed**, because
+it is the same kind of row every other cost is.
+
+**Freight the client paid is not an expense at all.** It is written on the sale
+and nothing sums it. Booking a payment somebody else made as our cost would
+understate the profit on that deal, and profit per client is the whole reason
+these numbers exist.
+
+The alternative considered and rejected: one expense row carrying a `paid_by`
+flag, with Finance filtering it out. Ten query sites across eight files read
+`expenses`. Every one would have needed the same exclusion, and the one that got
+missed would have overstated costs quietly and permanently. A column that must be
+remembered in ten places is a bug with a delay on it.
+
+Verified in the sandbox with both cases side by side: a $250 freight we paid and
+a $180 the client paid. Finance totals $250. The $180 is on the sale, visible,
+and counted nowhere.

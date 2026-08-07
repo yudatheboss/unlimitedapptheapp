@@ -112,6 +112,49 @@ export async function bulkMoveAction(formData: FormData) {
     moved += res.moved;
     requested += line.qty;
   }
+  // Freight, and whose money it was. A sale is several `bulk_moves` sharing a
+  // moment; the freight belongs to the sale, so it hangs off the earliest line
+  // of that moment — the same anchor the invoice uses.
+  //
+  // Only OUR freight becomes an expense. It is ordinary money out, tagged to the
+  // sale exactly as a truck's cost is tagged to its truck, so every finance
+  // figure counts it without a single query knowing this exists.
+  //
+  // Freight the CLIENT paid is not our money. Booking it as an expense would
+  // understate the profit on the deal, so it is written against the sale and
+  // nothing sums it as a cost.
+  const freight = Number(formData.get("freight"));
+  const freightPayer = String(formData.get("freight_paid_by") ?? "us") === "client" ? "client" : "us";
+  const saleLineId = async () => {
+    const conn = await db();
+    const row = await conn.get<{ id: number }>(
+      `SELECT id FROM bulk_moves WHERE buyer_id = ? AND performed_at = ? ORDER BY id LIMIT 1`,
+      [clientId, movedAt]
+    );
+    return row?.id ?? null;
+  };
+  if (moved > 0 && Number.isFinite(freight) && freight > 0) {
+    try {
+      const lineId = await saleLineId();
+      if (lineId) {
+        const conn = await db();
+        if (freightPayer === "us") {
+          const client = await conn.get<{ name: string }>("SELECT name FROM buyers WHERE id = ?", [clientId]);
+          await conn.run(
+            `INSERT INTO expenses (description, category, amount, date, entered_by, bulk_move_id, created_at)
+             VALUES (?, 'Shipping', ?, ?, ?, ?, ?)`,
+            [`Shipping — sale to ${client?.name ?? "a client"}`, freight, validDay, admin.id, lineId, nowIso()]
+          );
+        } else {
+          await conn.run("UPDATE bulk_moves SET client_freight = ? WHERE id = ?", [freight, lineId]);
+        }
+      }
+    } catch {
+      // The sale stands. Freight can be entered again on Finance; a shipment
+      // cannot be un-shipped.
+    }
+  }
+
   // The invoice, if there is one. Filed against the sale rather than stored in a
   // second documents table: `invoice_files` already handles the bucket, the
   // upload and the archiving, and a sales invoice is the same kind of object as

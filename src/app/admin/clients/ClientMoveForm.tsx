@@ -60,6 +60,8 @@ export default function ClientMoveForm({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  const [freight, setFreight] = useState("");
+  const [freightPayer, setFreightPayer] = useState<"us" | "client">("us");
   const [qty, setQty] = useState<Record<string, string>>({});
   const [price, setPrice] = useState<Record<string, string>>({});
 
@@ -350,6 +352,49 @@ export default function ClientMoveForm({
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           One line asks for more than is on the shelf — only what&apos;s there will move.
         </div>
+      )}
+
+      {/* Freight, and whose money it was.
+
+          Only OUR freight becomes an expense — it is ordinary money out and
+          every finance figure picks it up without knowing this field exists.
+          Freight the client paid is recorded against the sale and never summed
+          as a cost, because booking somebody else's payment as our expense
+          would understate the profit on the deal. */}
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Shipping cost (optional)</span>
+          <input
+            name="freight"
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="0.00"
+            value={freight}
+            onChange={(e) => setFreight(e.target.value)}
+            className={inputCls}
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Paid by</span>
+          <select
+            name="freight_paid_by"
+            value={freightPayer}
+            onChange={(e) => setFreightPayer(e.target.value as "us" | "client")}
+            className={inputCls}
+            disabled={!Number(freight)}
+          >
+            <option value="us">Us</option>
+            <option value="client">The client</option>
+          </select>
+        </label>
+      </div>
+      {Number(freight) > 0 && (
+        <p className="-mt-1 text-[11px] text-slate-400">
+          {freightPayer === "us"
+            ? "Filed as a shipping expense against this sale, so it counts on Finance."
+            : "Recorded on the sale for the record. Not your money, so it is not counted as a cost."}
+        </p>
       )}
 
       {/* Some client sales come with an invoice and most do not, so it is offered

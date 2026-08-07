@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 46;
+const SCHEMA_VERSION = 47;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -332,6 +332,11 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       /* Which shelf the sale came off: NULL/'stock' = working stock,
          'salvage' = broken sold whole, 'parts' = out of the strip pile. */
       pool TEXT,
+      /* Freight the CLIENT paid. Not our money and never an expense — booking it
+         as one would understate the profit on the sale. Kept only so the record
+         of the deal is complete. Our own freight is an ordinary expense carrying
+         bulk_move_id, which is where every finance figure already reads from. */
+      client_freight DOUBLE PRECISION,
       performed_by INTEGER NOT NULL REFERENCES employees(id),
       performed_at TEXT NOT NULL`),
     t("expenses", `
@@ -342,6 +347,10 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       date TEXT NOT NULL,
       entered_by INTEGER NOT NULL REFERENCES employees(id),
       is_demo INTEGER NOT NULL DEFAULT 0,
+      /* Tagged to a client sale, exactly as shipment_id tags a truck's cost.
+         Freight we paid to ship a pallet out is ordinary money out — it counts
+         on Finance without a single query knowing this column exists. */
+      bulk_move_id INTEGER REFERENCES bulk_moves(id),
       created_at TEXT NOT NULL`),
     t("settings", `
       key TEXT PRIMARY KEY,
@@ -737,6 +746,34 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v47 — what shipping a pallet cost, and who paid it.
+
+     Two cases, and only one of them is money of ours:
+
+     `expenses.bulk_move_id` — freight WE paid, tagged to the sale exactly as
+     `shipment_id` tags a truck's cost. It is an ordinary expense, so every
+     finance figure picks it up without a single query being changed.
+
+     `bulk_moves.client_freight` — freight the CLIENT paid. Deliberately NOT an
+     expense: it is not our money, and booking it as one would understate the
+     profit on that sale. It is kept only so the record of the deal is complete,
+     and nothing sums it as a cost.
+
+     The rejected alternative was one expense row with a `paid_by` flag. Ten
+     query sites across eight files read `expenses`; every one would have needed
+     to exclude client-paid rows, and the one that got missed would have
+     overstated costs quietly and forever. */
+  try {
+    await c.run("ALTER TABLE expenses ADD COLUMN bulk_move_id INTEGER REFERENCES bulk_moves(id)");
+  } catch {
+    // column already exists
+  }
+  try {
+    await c.run("ALTER TABLE bulk_moves ADD COLUMN client_freight DOUBLE PRECISION");
+  } catch {
+    // column already exists
+  }
 
   /* v46 — two things a truck and a client sale were missing.
 
