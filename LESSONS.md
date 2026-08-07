@@ -636,7 +636,7 @@ punish lunch, and a day with one label honestly reads as one an hour.
 this were verified against a full day, which is the window least able to expose
 the flaw. Five minutes of data would have caught it either time.
 
-## A correction must not invent labour
+## 32. A correction must not invent labour
 
 **What happened.** 115 Braun machines had been logged into inventory on 5 August
 with the wrong condition, because the kiosk dropped the grade. Reconstructing the
