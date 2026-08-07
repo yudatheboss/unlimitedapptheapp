@@ -3760,3 +3760,36 @@ remembered in ten places is a bug with a delay on it.
 Verified in the sandbox with both cases side by side: a $250 freight we paid and
 a $180 the client paid. Finance totals $250. The $180 is on the sale, visible,
 and counted nowhere.
+
+## 7 August 2026 — 115 Braun machines get the grade they were sorted into
+
+Every Braun machine scanned as `UNPROCESSED`, which did not match what the owner
+remembered doing. He was right, and the record showed why.
+
+The intake form opens on "Unprocessed — nothing done yet", hinted *"Normal. Use
+this for every new truck."* It stays selected unless changed, per batch. On 5
+August, **104 of 108 batches** went in that way — the default was never touched.
+
+But the sorting was not lost, because it survived as the **batch boundary**. At
+11:22 and 11:23 he made two batches holding everything like-new. At 12:53–12:56
+he came back and made one batch per model for the used ones. His inventory sheet
+then matched, line for line:
+
+```
+LIKE NEW   sheet 41   src295 + src296   41   every line exact
+UVG        sheet 72   src303 … src309   74   six lines exact, one off by 2
+```
+
+Twelve of thirteen lines matched on the first comparison. That is what made this
+a reconstruction rather than a guess — the alternative on the table was inferring
+grades from a pattern, which would have written speculation into the scanner's
+own table where nothing downstream could tell it from fact.
+
+41 machines became NEW, 74 became CLEANED, each with a scan logged so the history
+reads as an ordinary grading rather than an edit.
+
+**The one discrepancy is left alone deliberately.** The sheet says 18 KF6050WH;
+the batch holds 20. All 20 are used-very-good and all 20 were graded CLEANED —
+the grade is right regardless. Whether two extra labels exist is a different
+question, about a count rather than a condition, and answering it by quietly
+deleting two machines would be the worse mistake.
