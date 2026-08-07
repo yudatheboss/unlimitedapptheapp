@@ -52,9 +52,17 @@ export default async function ClientsPage({
   const moves = await conn.all<{
     id: number; client_name: string; item_name: string | null; model_number: string;
     quantity: number; sale_price: number; pool: string | null; admin_name: string; performed_at: string;
+    invoice_id: number | null;
   }>(
     `SELECT m.id, m.model_number, m.quantity, m.sale_price, m.pool, m.performed_at,
-            b.name AS client_name, c.item_name, e.name AS admin_name
+            b.name AS client_name, c.item_name, e.name AS admin_name,
+            /* The invoice is filed against the earliest line of a sale, so every
+               line of that sale finds it by looking across the same moment. */
+            (SELECT f.id FROM invoice_files f
+               JOIN bulk_moves m2 ON m2.id = f.bulk_move_id
+              WHERE m2.buyer_id = m.buyer_id AND m2.performed_at = m.performed_at
+                AND f.archived_at IS NULL
+              ORDER BY f.id LIMIT 1) AS invoice_id
      FROM bulk_moves m
      JOIN buyers b ON b.id = m.buyer_id
      LEFT JOIN catalog c ON c.model_number = m.model_number
@@ -160,7 +168,21 @@ export default async function ClientsPage({
             {moves.length === 0 && <tr><td colSpan={showMoney ? 7 : 5} className={tdCls}>No bulk moves yet.</td></tr>}
             {moves.map((m) => (
               <tr key={m.id} className="border-b border-slate-100">
-                <td className={`${tdCls} text-xs`}>{fmtDateTime(m.performed_at)}</td>
+                <td className={`${tdCls} text-xs`}>
+                  {fmtDateTime(m.performed_at)}
+                  {/* Money-blind roles do not see invoices anywhere else either,
+                      and the download route enforces the same rule again. */}
+                  {showMoney && m.invoice_id && (
+                    <a
+                      href={`/api/invoices/${m.invoice_id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-0.5 block text-[11px] font-semibold text-sky-700 hover:underline"
+                    >
+                      Invoice
+                    </a>
+                  )}
+                </td>
                 <td className={tdCls}>{m.client_name}</td>
                 <td className={tdCls}>
                   {m.item_name ?? m.model_number}{" "}

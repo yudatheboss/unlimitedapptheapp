@@ -50,6 +50,11 @@ export default function ClientMoveForm({
   models: ModelOption[];
 }) {
   const [pool, setPool] = useState<StockPool>("stock");
+  // Narrows the table rather than replacing it. A dropdown would hide the model
+  // number and the condition — the two things four near-identical Magnifica Evos
+  // are actually told apart by — and could only ever sell one line at a time.
+  // Empty means everything, so the shelf is still browsable at a glance.
+  const [filter, setFilter] = useState("");
   const [qty, setQty] = useState<Record<string, string>>({});
   const [price, setPrice] = useState<Record<string, string>>({});
 
@@ -85,6 +90,15 @@ export default function ClientMoveForm({
     const each = Number.isFinite(p) && p > 0 ? p : 0;
     return { units, total: units * each, over: Number.isFinite(n) && n > r.have };
   };
+
+  const q = filter.trim().toLowerCase();
+  const shown = q
+    ? rows.filter(
+        (r) =>
+          r.model.model_number.toLowerCase().includes(q) ||
+          (r.model.item_name ?? "").toLowerCase().includes(q)
+      )
+    : rows;
 
   const lines = rows.map(lineOf);
   const totalUnits = lines.reduce((a, l) => a + l.units, 0);
@@ -140,6 +154,20 @@ export default function ClientMoveForm({
           Nothing on the {poolInfo.label} shelf.
         </p>
       ) : (
+        <>
+        <div className="flex items-center gap-2">
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder={`Filter ${rows.length} lines — model or name…`}
+            className={inputCls}
+          />
+          {q && (
+            <button type="button" onClick={() => setFilter("")} className="shrink-0 text-xs text-sky-700 hover:underline">
+              Clear
+            </button>
+          )}
+        </div>
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full">
             <thead>
@@ -153,7 +181,7 @@ export default function ClientMoveForm({
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => {
+              {shown.map((r) => {
                 const line = lineOf(r);
                 const on = line.units > 0;
                 return (
@@ -233,13 +261,46 @@ export default function ClientMoveForm({
             </tfoot>
           </table>
         </div>
+        {shown.length === 0 && (
+          <p className="text-sm text-slate-500">
+            Nothing matches “{filter}”. The lines you already filled in are still counted.
+          </p>
+        )}
+        </>
       )}
+
+      {/* A row that is filtered away loses its inputs from the DOM, and with them
+          whatever was typed into it. Anything already filled in is re-posted
+          hidden, so narrowing the list can never quietly drop a line from the
+          shipment. */}
+      {rows
+        .filter((r) => !shown.includes(r) && lineOf(r).units > 0)
+        .map((r) => (
+          <div key={`keep-${r.key}`}>
+            <input type="hidden" name={`qty__${r.key}`} value={qty[r.key] ?? ""} />
+            <input type="hidden" name={`price__${r.key}`} value={price[r.key] ?? ""} />
+          </div>
+        ))}
 
       {anyOver && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           One line asks for more than is on the shelf — only what&apos;s there will move.
         </div>
       )}
+
+      {/* Some client sales come with an invoice and most do not, so it is offered
+          rather than demanded. It files against this sale in the same place, and
+          the same way, as a purchase invoice files against an expense. */}
+      <label className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-slate-500">Invoice (optional)</span>
+        <input
+          type="file"
+          name="invoice"
+          accept="application/pdf,image/jpeg,image/png,image/heic"
+          className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
+        />
+        <span className="text-[11px] text-slate-400">PDF or a photo, up to 25MB.</span>
+      </label>
 
       <label className="flex flex-col gap-1">
         <span className="text-xs font-medium text-slate-500">Date of the shipment</span>

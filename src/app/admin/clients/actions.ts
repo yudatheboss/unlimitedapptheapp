@@ -6,6 +6,7 @@ import { db, nowIso } from "@/lib/db";
 import { todayKey } from "@/lib/format";
 import { requireAdmin } from "@/lib/auth";
 import { bulkMoveToBuyer } from "@/lib/scan";
+import { uploadFile } from "@/lib/storage";
 import { STOCK_POOLS, type StockPool } from "@/lib/types";
 
 /**
@@ -111,6 +112,45 @@ export async function bulkMoveAction(formData: FormData) {
     moved += res.moved;
     requested += line.qty;
   }
+  // The invoice, if there is one. Filed against the sale rather than stored in a
+  // second documents table: `invoice_files` already handles the bucket, the
+  // upload and the archiving, and a sales invoice is the same kind of object as
+  // a purchase one.
+  //
+  // A sale is several `bulk_moves` sharing a moment, so the file hangs off the
+  // earliest line of that moment and is shown against the whole sale. Deliberately
+  // last, and deliberately unable to fail the sale: the machines have already
+  // moved, and losing that because a PDF would not upload would be much worse
+  // than a missing document somebody can re-attach.
+  const invoice = formData.get("invoice");
+  if (moved > 0 && invoice instanceof File && invoice.size > 0) {
+    try {
+      if (invoice.size <= 25 * 1024 * 1024) {
+        const conn = await db();
+        const line = await conn.get<{ id: number }>(
+          `SELECT id FROM bulk_moves
+            WHERE buyer_id = ? AND performed_at = ?
+            ORDER BY id LIMIT 1`,
+          [clientId, movedAt]
+        );
+        if (line?.id) {
+          const up = await uploadFile(invoice, "expenses");
+          if (!("error" in up)) {
+            await conn.run(
+              `INSERT INTO invoice_files
+                 (bulk_move_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              [line.id, up.path, invoice.name.slice(-120), invoice.type || null, invoice.size, admin.id, nowIso()]
+            );
+          }
+        }
+      }
+    } catch {
+      // The sale stands. An invoice can be attached again; a shipment cannot be
+      // un-shipped.
+    }
+  }
+
   revalidatePath("/admin/clients");
   revalidatePath("/admin/inventory");
   redirect(

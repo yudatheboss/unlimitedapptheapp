@@ -68,10 +68,57 @@ export async function listInvoices(limit = 300): Promise<InvoiceRow[]> {
   );
 }
 
-/** One invoice, for the download handler to authorise before signing a link. */
+/**
+ * One invoice, for the download handler to authorise before signing a link.
+ *
+ * `listInvoices` only ever sees purchase invoices — it joins `expenses`, which
+ * is exactly right for the Finance page. A client sale's invoice hangs off a
+ * `bulk_moves` row instead, so it would be a 404 there and unreachable. The
+ * fallback below finds it from the file itself, which is all the download
+ * handler needs: a path to sign and a filename to send.
+ */
 export async function getInvoice(id: number): Promise<InvoiceRow | undefined> {
   const rows = await listInvoices(1000);
-  return rows.find((r) => r.id === id);
+  const hit = rows.find((r) => r.id === id);
+  if (hit) return hit;
+
+  const conn = await db();
+  const sale = await conn.get<{
+    id: number; filename: string; storagePath: string; contentType: string | null;
+    sizeBytes: number | null; uploadedAt: string; uploadedByName: string | null;
+    amount: number; date: string; clientName: string | null;
+  }>(
+    `SELECT f.id, f.filename, f.storage_path AS "storagePath", f.content_type AS "contentType",
+            f.size_bytes AS "sizeBytes", f.uploaded_at AS "uploadedAt",
+            emp.name AS "uploadedByName",
+            (m.quantity * m.sale_price) AS amount,
+            m.performed_at AS date,
+            b.name AS "clientName"
+       FROM invoice_files f
+       JOIN bulk_moves m ON m.id = f.bulk_move_id
+       LEFT JOIN buyers b ON b.id = m.buyer_id
+       LEFT JOIN employees emp ON emp.id = f.uploaded_by
+      WHERE f.id = ? AND f.archived_at IS NULL`,
+    [id]
+  );
+  if (!sale) return undefined;
+  return {
+    id: sale.id,
+    expenseId: 0,
+    description: `Sale to ${sale.clientName ?? "a client"}`,
+    category: "Client sale",
+    amount: Number(sale.amount ?? 0),
+    date: (sale.date ?? "").slice(0, 10),
+    vendorNote: null,
+    filename: sale.filename,
+    storagePath: sale.storagePath,
+    contentType: sale.contentType,
+    sizeBytes: sale.sizeBytes,
+    uploadedAt: sale.uploadedAt,
+    uploadedByName: sale.uploadedByName,
+    pageNo: 1,
+    pageCount: 1,
+  };
 }
 
 export interface MonthGroup {

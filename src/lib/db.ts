@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 45;
+const SCHEMA_VERSION = 46;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -206,9 +206,18 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
        Several files can hang off one expense (an invoice plus its receipt), and
        an expense can have none. The file lives in Supabase Storage; only its
        path is here. */
+    /* Paperwork. It hangs off whichever thing it is paperwork *for*: an expense
+       (money out) or a client sale (money in). Exactly one of the two is set —
+       a file belonging to both, or to neither, is a filing mistake rather than a
+       state worth supporting. Same bucket, same upload path, same archiving, so
+       a sales invoice behaves identically to a purchase one. */
     t("invoice_files", `
       __ID__,
-      expense_id INTEGER NOT NULL REFERENCES expenses(id),
+      expense_id INTEGER REFERENCES expenses(id),
+      /* The client sale this is the invoice for. A sale is several bulk_moves
+         sharing a moment; the file is attached to the earliest line of that
+         sale and shown against the whole of it. */
+      bulk_move_id INTEGER REFERENCES bulk_moves(id),
       /* Where it sits in the private invoices bucket. */
       storage_path TEXT NOT NULL,
       /* What it was called when it arrived, for showing and for downloading. */
@@ -238,6 +247,19 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       __ID__,
       name TEXT NOT NULL UNIQUE,
       created_by INTEGER,
+      created_at TEXT NOT NULL`),
+    /* What somebody noticed about a truck: the condition it arrived in, a count
+       that came up short, a credit the seller promised.
+       A table rather than a column on `shipments`, because these accumulate.
+       One editable field would mean the second note destroys the first, and the
+       value of a truck note is almost entirely in the disagreement it settles
+       later — which needs the earlier note to still be there, with a name and a
+       time against it. */
+    t("shipment_notes", `
+      __ID__,
+      shipment_id INTEGER NOT NULL REFERENCES shipments(id),
+      body TEXT NOT NULL,
+      created_by INTEGER REFERENCES employees(id),
       created_at TEXT NOT NULL`),
     t("trash_reasons", `
       __ID__,
@@ -715,6 +737,37 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v46 — two things a truck and a client sale were missing.
+
+     `shipment_notes`: a truck accumulates remarks — what condition it turned up
+     in, a short count, a credit promised. A single editable column would mean
+     each note destroys the last, and a truck note earns its keep months later
+     when it settles an argument, which needs the earlier one still there.
+
+     `invoice_files.bulk_move_id`: a client sale can have an invoice too. Rather
+     than a second documents table, the existing one learns a second parent —
+     same bucket, same upload, same archiving. `expense_id` gives up NOT NULL to
+     make room, and a CHECK keeps exactly one of the two set so a file can never
+     belong to both or to nothing. */
+  try {
+    await c.run("ALTER TABLE invoice_files ADD COLUMN bulk_move_id INTEGER REFERENCES bulk_moves(id)");
+  } catch {
+    // column already exists
+  }
+  try {
+    await c.run("ALTER TABLE invoice_files ALTER COLUMN expense_id DROP NOT NULL");
+  } catch {
+    // SQLite rebuilds from the table definition above; nothing to alter
+  }
+  try {
+    await c.run(
+      `ALTER TABLE invoice_files ADD CONSTRAINT invoice_files_one_parent
+         CHECK ((expense_id IS NOT NULL) <> (bulk_move_id IS NOT NULL))`
+    );
+  } catch {
+    // SQLite, or the constraint is already there
+  }
 
   /* v45 — one client per name, enforced by the database.
      "Dan Heisler" was created twice, 1.26 seconds apart, because the Save button

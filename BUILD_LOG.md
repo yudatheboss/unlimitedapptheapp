@@ -3697,3 +3697,40 @@ messages on this screen do not matter.
 The duplicate was exported to
 `UnlimitedAppBackups/deletions/2026-08-07-duplicate-client-dan-heisler.json`
 before it was removed.
+
+## 7 August 2026 — truck notes, sale invoices, and a filter that nearly ate a line
+
+Three things asked for together, and one bug caught on the way.
+
+**Truck notes are a table, not a column.** What gets written about a truck
+accumulates — the condition it turned up in, a count that came up short, a credit
+the seller promised. A single editable box would mean the second note destroys
+the first, and a truck note earns its keep months later when it settles an
+argument about what was said at the time. So they append, with a name and a time
+against each, newest first.
+
+**A client sale can carry an invoice, and it reuses the documents table.** The
+alternative was a second table for sales paperwork, which would have meant two
+upload paths, two archiving rules and two places to look. Instead `invoice_files`
+learned a second parent: `expense_id` gave up NOT NULL, `bulk_move_id` joined it,
+and a CHECK keeps exactly one of the two set. A sales invoice is now the same
+kind of object as a purchase one, stored the same way, downloaded through the
+same authorised route.
+
+The upload is deliberately last in the action and deliberately unable to fail the
+sale. The machines have already moved by then; losing that because a PDF would
+not upload trades a missing document — which anybody can re-attach — for a
+shipment that cannot be un-shipped.
+
+**The filter on the client sale form nearly lost a line.** The table lists every
+model with stock, which was fair enough at 39 rows and unusable at 300, so it now
+narrows as you type. But hiding a row removes its inputs from the DOM, and with
+them whatever had been typed in. Fill in 4 Dedicas, type "vertuo" to find the
+next line, and the Dedicas would have silently vanished from the shipment.
+Anything already filled in is now re-posted hidden, so narrowing the list can
+never drop a line.
+
+The table survived rather than becoming a dropdown, which was the original
+design decision and still the right one: a dropdown sells one line at a time and
+hides the model number and condition — the two things four near-identical
+Magnifica Evos are actually told apart by.

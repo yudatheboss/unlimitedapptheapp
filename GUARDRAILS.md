@@ -274,6 +274,31 @@ after. Shouting about it would only teach people to ignore the message.
 
 ---
 
+## 8d. A document belongs to exactly one thing
+
+**What it refuses:** an `invoice_files` row with both an `expense_id` and a
+`bulk_move_id`, or with neither.
+
+**Why it exists:** the documents table learned a second parent in v46 so a client
+sale could carry an invoice. Without the CHECK, a file could be filed against a
+purchase *and* a sale — and then the Finance page and the Clients page would each
+show it as theirs, with the money counted in both directions. A file belonging to
+nothing is the quieter version: uploaded, paid for in storage, and reachable from
+no screen.
+
+```sql
+CHECK ((expense_id IS NOT NULL) <> (bulk_move_id IS NOT NULL))
+```
+
+**The related rule that is not enforced:** a sale is several `bulk_moves` sharing
+one `performed_at`, and the invoice attaches to the earliest line. Nothing stops
+a second file being attached to a different line of the same sale — that would
+show as two invoices on one deal. It has not been worth a constraint, because the
+form offers one file and the display takes the earliest. If sales ever gain a
+real `sale_id`, this becomes a unique index and the note goes away.
+
+---
+
 ## 9. Where a guardrail has to be re-checked
 
 Anything enforced only in the browser is not enforced. Every one of these is

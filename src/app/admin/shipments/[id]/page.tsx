@@ -5,10 +5,11 @@ import { db } from "@/lib/db";
 import { money2, fmtDate } from "@/lib/format";
 import type { CatalogModel } from "@/lib/types";
 import { shipmentStandings, shipmentModels } from "@/lib/shipments";
-import { Card, thCls, tdCls } from "@/components/ui";
+import { Card, thCls, tdCls, inputCls } from "@/components/ui";
 import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { addMachinesToTruckAction, setTruckClosedAction } from "./actions";
+import { addMachinesToTruckAction, setTruckClosedAction, addShipmentNoteAction } from "./actions";
+import { SubmitButton } from "@/components/SubmitButton";
 import { CostBox } from "./CostBox";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,16 @@ export default async function ShipmentPage({
   const conn = await db();
   const catalog = await conn.all<CatalogModel>(
     "SELECT * FROM catalog ORDER BY item_name, model_number"
+  );
+  const notes = await conn.all<{
+    id: number; body: string; created_at: string; author: string | null;
+  }>(
+    `SELECT n.id, n.body, n.created_at, e.name AS author
+       FROM shipment_notes n
+       LEFT JOIN employees e ON e.id = n.created_by
+      WHERE n.shipment_id = ?
+      ORDER BY n.created_at DESC, n.id DESC`,
+    [shipmentId]
   );
   const costs = await conn.all<{
     id: number; description: string; amount: number; date: string; category: string; invoices: number;
@@ -191,6 +202,38 @@ export default async function ShipmentPage({
           </form>
         </Card>
       )}
+
+      {/* What somebody noticed. Appended, never edited — see the action. */}
+      <Card title={`Notes${notes.length ? ` · ${notes.length}` : ""}`}>
+        {writable && (
+          <form action={addShipmentNoteAction} className="flex flex-col gap-2 sm:flex-row">
+            <input type="hidden" name="shipment_id" value={shipmentId} />
+            <input
+              name="body"
+              placeholder="Condition it arrived in, a short count, a credit promised…"
+              className={inputCls}
+              maxLength={2000}
+            />
+            <SubmitButton pendingLabel="Adding…">Add note</SubmitButton>
+          </form>
+        )}
+        {notes.length === 0 ? (
+          <p className={writable ? "mt-3 text-sm text-slate-500" : "text-sm text-slate-500"}>
+            Nothing noted about this truck yet.
+          </p>
+        ) : (
+          <ul className="mt-4 flex flex-col gap-3">
+            {notes.map((n) => (
+              <li key={n.id} className="border-l-2 border-slate-200 pl-3">
+                <p className="whitespace-pre-wrap text-sm text-slate-800">{n.body}</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {n.author ?? "someone"} · {fmtDate(n.created_at)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       {/* 3 and 4 — where the machines are, and what they earned */}
       <Card title={`What came off it · ${truck.machines} machines`}>

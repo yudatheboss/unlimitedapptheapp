@@ -379,3 +379,30 @@ export async function saveShipmentCostAction(
   revalidatePath(`/admin/shipments/${shipmentId}`);
   revalidatePath("/admin/shipments");
 }
+
+/**
+ * A remark about a truck: the condition it turned up in, a short count, a
+ * credit the seller promised.
+ *
+ * Appended, never edited. These earn their keep months later, when the argument
+ * is about what was said at the time — which needs the earlier note still there,
+ * with a name and a time against it. An editable box would quietly destroy the
+ * one line that settles it.
+ */
+export async function addShipmentNoteAction(formData: FormData) {
+  const me = await requireAdmin();
+  const shipmentId = Number(formData.get("shipment_id"));
+  const body = String(formData.get("body") ?? "").trim();
+  if (!Number.isFinite(shipmentId) || !shipmentId) redirect("/admin/shipments");
+  // An empty note is a mis-click, not an instruction. Nothing is written and
+  // nothing is said about it.
+  if (body) {
+    const conn = await db();
+    await conn.run(
+      "INSERT INTO shipment_notes (shipment_id, body, created_by, created_at) VALUES (?, ?, ?, ?)",
+      [shipmentId, body.slice(0, 2000), me.id, nowIso()]
+    );
+  }
+  revalidatePath(`/admin/shipments/${shipmentId}`);
+  redirect(`/admin/shipments/${shipmentId}`);
+}
