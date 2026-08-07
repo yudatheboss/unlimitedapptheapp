@@ -21,7 +21,17 @@ Companion documents:
 | Domain registrar | Dynadot, nameservers → `ns1.vercel-dns.com` / `ns2.vercel-dns.com` |
 | Framework | Next.js 16.2.10, React 19.2.4, App Router |
 
-### Live row counts
+### Live row counts — 6 Aug 2026
+
+```
+employees        8     active
+catalog        284     of which 66 carry a UPC, 232 a listing_title
+platform_map   268     ASIN → model, Amazon only so far
+units        3,514
+buyers           1     (VIPLiquidations)  ← "buyers" table = Clients
+```
+
+<details><summary>Day-one snapshot, kept for reference</summary>
 
 ```
 employees        1     (admin / Yehuda67 / role=admin / active)
@@ -35,6 +45,8 @@ expenses         0
 trash_reasons    3     (Broken beyond repair · Extremely dirty · Missing parts)
 sessions         2
 ```
+
+</details>
 
 **There is no test or demo data in production.** Everything created during
 verification was deleted afterward.
@@ -103,7 +115,7 @@ nothing. Amazon's ledger carries the real commission per order line — **14.57%
 effective, of which commission is 99.7%. A typed percentage beside a measured one
 is how two numbers start disagreeing.
 
-The catalog holds **265 rows**. Every one carries either a **manufacturer's own
+The catalog holds **284 rows**. Every one carries either a **manufacturer's own
 model code** or, where the product genuinely has none, a **house code prefixed
 `UA-`** — snacks, blankets, a tumbler. The prefix is the point: a house code must
 never be mistakable for a maker's part number. Nine invented codes were added and then removed the same day — products

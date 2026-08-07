@@ -3638,3 +3638,28 @@ covers 227 of 271 models. No merchant report carries a UPC at all.
 **And a barcode is not derivable.** An ASIN is Amazon's own identifier; a UPC is
 a GS1 barcode the manufacturer bought. There is no formula between them — only a
 lookup, in a database that happens to know both.
+
+## 6 August 2026, later — names come from the catalog, not from search
+
+Thirteen models were added to close the last of the sales-attribution gap. The
+first attempt named them by searching the web, which produced "Nespresso Vertuo
+Evoluo silver" — a marketing line the catalog has never used.
+
+The catalog already knew the answer. `ENV135GY` is "Nespresso Vertuo Graphite
+Metal", so silver is **"Nespresso Vertuo silver"**. `ECP3220` is "DeLonghi Pump
+espresso", so the red one is **"DeLonghi Pump espresso, red"**. Every new name
+was derived from the sibling row instead, which is both faster and the only way
+the list stays internally consistent.
+
+Two of the sixteen candidates turned out to be **already in the catalog** —
+`ECP3420` ("DeLonghi Bar Pump espresso, black") and `CKS1660D` ("Delonghi slow
+cooker", 6 units on the shelf). They looked new only because their ASINs mapped
+to nothing. The fix was a `platform_map` row, not a second catalog row. Checking
+the existing inventory *first* is what catches that; had it not been checked,
+the catalog would now hold two rows for one slow cooker.
+
+One model was **held back rather than guessed**: a Braun 9-speed hand mixer whose
+model code appears in no source I could find. An invented code is not an
+identifier — it cannot be verified against anything, and two people inventing one
+for the same product will not agree. One unsold unit is a smaller problem than a
+fake part number in the source of truth.

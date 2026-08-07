@@ -114,6 +114,17 @@ Animal, Braun hand mixer) are named and waiting in the model sheet.
 condition grade. **Being retired.** Two grades only: `UVG` (= our CLEANED) and
 `NEW` (= our NEW).
 
+**13 models added, and the last sales gap closed.** `ECP3620`, `ECP3220R/W`,
+`EC685BK/W`, `EN85L`, `ENV120WAE`, `ENV135S/T`, `EN750M`, `EO141150`,
+`V10ANIMAL`, `DJIMINI3PRORC` — every name taken from what the catalog already
+calls its sibling (`ECP3220` is "DeLonghi Pump espresso", so `ECP3220R` is
+"DeLonghi Pump espresso, red"), not from a web search. 15 ASIN mappings went in
+with them, including two for models that already existed and had simply never
+been mapped (`ECP3420`, `CKS1660D` — both were in the catalog the whole time).
+**Products sold since 1 May that reach no model: 3 → 1.** The one left is a
+Braun hand mixer whose model number could not be verified, held back on purpose
+rather than guessed at.
+
 **Still open:** 44 models with machines on the floor have no UPC, concentrated in
 Braun (~148 machines) and recent Nespresso (~196) — neither is in any barcode
 database. Those need a scanner on the floor, not another search. 14 new models
