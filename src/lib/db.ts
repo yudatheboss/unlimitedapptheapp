@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 43;
+const SCHEMA_VERSION = 44;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -90,6 +90,12 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       /* Reference only — nothing in the system reads it. It is here so a model
          can be looked up online from what is on the shelf. */
       upc TEXT,
+      /* What a marketplace shows a shopper: the long, keyword-heavy title a
+         listing needs to rank. item_name stays the short name the floor uses.
+         Nothing in this app reads this column — it exists to be handed to the
+         listing tool, and the two are different jobs: one is for Domingo, the
+         other is for search. */
+      listing_title TEXT,
       /* Where a scrapped one of these goes, decided by the model rather than the
          worker: NULL/'trash' = thrown out, 'salvage' = sell to the bulk buyer,
          'warranty' = attempt a warranty claim. */
@@ -709,6 +715,20 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v44 — a model gets a second name, for the marketplace.
+     `item_name` is the short name the floor reads off a screen — "Vertuo Next
+     Chrome". A listing needs the opposite: the long, keyword-heavy title that
+     ranks in search. Cramming both into one column meant the kiosk showed a
+     70-word Amazon title, so this is a separate field for a separate job.
+     Deliberately inert: nothing in this app reads it. It is written once from
+     the model list and handed to the listing tool, and dropping it tomorrow
+     would not break a single query. */
+  try {
+    await c.run("ALTER TABLE catalog ADD COLUMN listing_title TEXT");
+  } catch {
+    // column already exists — nothing to do
+  }
 
   /* v43 — "verify only" becomes a station you can hold.
      It used to be the *absence* of a station: no station meant look-but-don't-

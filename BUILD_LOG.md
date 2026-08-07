@@ -3576,3 +3576,65 @@ rather than say what it is.
 
 The Maestro itself was corrected — Iris's scan now reads REPAIRED → NEW, which
 is the move she was trying to make.
+
+## 6 August 2026 — the CA suffix leaves the model numbers
+
+Four models carried a trailing `CA`: `ENV120BCA`, `ENV120WGCA`, `ENV200WCA`,
+`ENV92SBCA`. It means Canada — where the machine was bought — and nothing about
+the machine. A model number is what the thing *is*, and the origin of a pallet is
+not part of that.
+
+It was also costing money. The base of a sellable SKU is the model number, so 56
+Vertuo Next were generating `UVG-ENV120BCA`, which matches no listing anywhere,
+while `UVG-ENV120B` sat Active on Amazon the whole time.
+
+Renamed, not merged: none of the four target names existed, so nothing was
+combined and no row was lost. 105 units, 3 prices and 5 platform rows moved with
+them, inside one transaction.
+
+**The serials still say `CA` and always will.** They are printed on stickers in
+the building and cannot be reissued. Nothing reads a model out of a serial —
+the scanner looks a machine up by the whole string — so those labels scan
+exactly as before and resolve to the renamed model. The label and the model list
+disagree on those 105 until they sell through, and that is the correct trade:
+a sticker is a physical object, a model number is a fact.
+
+Backed up first to `UnlimitedAppBackups/deletions/2026-08-06-ca-model-renames.json`.
+
+## 6 August 2026 — the model list stops answering to Amazon
+
+The catalog is now the master product list for every channel, not a mirror of
+one seller account. Amazon becomes a *source* of data and a poor *authority* —
+TikTok and Temu are next, and a catalog shaped by one channel's history would
+hand them all of Amazon's naming accidents.
+
+**A model gets a second name.** `item_name` is what Domingo reads off a screen:
+"Vertuo Next Chrome". A marketplace needs the opposite — the long, keyword-heavy
+title that ranks in search. One column was doing both jobs badly, and the kiosk
+was showing 70-word Amazon titles. `catalog.listing_title` (v44) holds the long
+one. **Nothing in the app reads it.** It is written once and handed to the
+listing tool; dropping the column tomorrow would break no query.
+
+**UPCs have to prove themselves three ways.** A valid GTIN check digit, a GS1
+company prefix registered to that manufacturer, and — for De'Longhi, who embed
+it — the model's own digits inside the code (`ECAM29043SB` → `044387`**`29043`**`2`).
+Two of three is recorded; one of three is discarded.
+
+That third test is not academic. Four codes came back check-digit valid and were
+rejected on the prefix alone: `KF6050WH → 313018394345`, `KF5650BK →
+7445002446471`, `D24527DZ → 781147980454`, `KMC011 → 672773756943`. Every one
+belongs to no registered company. They are what a search engine returns when a
+reseller invents a barcode, and every one would have gone into a live listing.
+
+**Amazon cannot give us product data, and it is not a misconfiguration.**
+`GET_MERCHANT_LISTINGS_ALL_DATA` returns `item_name`, `item_description` and
+`image_url` empty on all 484 rows, with `product_id_type = 1` (ASIN) throughout.
+Airbyte's metadata shows `changes: []` — nothing was dropped. These are offers
+against ASINs somebody else created, so the title and barcode belong to the
+detail page, not to us. Exactly one listing of 484 carries a description: the
+one whose content is ours. Titles come from `OrderItems.Title` instead, which
+covers 227 of 271 models. No merchant report carries a UPC at all.
+
+**And a barcode is not derivable.** An ASIN is Amazon's own identifier; a UPC is
+a GS1 barcode the manufacturer bought. There is no formula between them — only a
+lookup, in a database that happens to know both.

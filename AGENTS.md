@@ -94,6 +94,33 @@ that only affect what is displayed.
 
 If a task mixes the two, do the visual part and ask about the logic part.
 
+# Back up before every write, every time
+
+**Every iteration that touches data backs it up first — to a named file, before
+the first `UPDATE`.** Not at the end of the session, not only when it feels
+risky. A backup taken afterwards is not a backup; it is a copy of the damage.
+
+The sequence is always the same:
+
+1. **Export the affected rows** to
+   `~/UnlimitedAppBackups/deletions/<date>-<what>.json` *before* the transaction
+   opens. Save whole rows, never just the columns being changed — the column
+   nobody thought to save is the one that turns out to matter.
+2. **Write inside a transaction**, with a count check that rolls the whole thing
+   back if the number of affected rows is not exactly what was expected.
+3. **Verify against the backup, not against expectation.** Re-read the table,
+   diff it against the file, and assert that the fields you did *not* mean to
+   touch are byte-identical. "Names changed: 0" is a check. "It looked right" is
+   not.
+4. **Push the backups repo before the session ends** —
+   `~/UnlimitedAppBackups/push-backups.sh`, private repo
+   `yudatheboss/unlimitedapp-backups`. A backup that exists on one laptop is one
+   spilled drink from being no backup.
+
+This applies to catalog edits and model renames exactly as much as to deleting
+serials. The catalog is now the source of truth for every selling channel, so a
+bad write there reaches further than a bad scan.
+
 When permission is given: back up the affected rows first, make the change
 inside a transaction, and verify afterwards. Never seed or test against the
 production database — hide `.env.local` so the local SQLite sandbox is used, and

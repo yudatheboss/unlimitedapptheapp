@@ -39,7 +39,90 @@ row.** Two rows kept in step always drift, and the day they disagree nobody can
 say which is right. Written up in `AGENTS.md`; check it before building anything
 that looks new.
 
-## 0. What changed on 5–6 Aug 2026
+## 0-A. Back up before every write. No exceptions.
+
+**Every iteration that touches data backs it up first, to a named file, before
+the first `UPDATE`.** Not at the end of the session, not "if it looks risky" —
+before. The rule exists because a backup taken after the fact is not a backup,
+it is a copy of the damage.
+
+What that means in practice:
+
+- Export the affected rows to `~/UnlimitedAppBackups/deletions/<date>-<what>.json`
+  **before** the transaction opens. Full rows, not the columns being changed —
+  the column you did not think to save is the one you will need.
+- Run the write **inside a transaction** with a count check that rolls back if
+  the number of affected rows is not exactly what was expected.
+- **Verify afterwards against the backup**, not against expectation: re-read the
+  table and diff it, and assert that the fields you did *not* mean to touch are
+  byte-identical. "Names changed: 0" is a real check; "it looked fine" is not.
+- Push the backups repo when the session ends (`~/UnlimitedAppBackups/push-backups.sh`).
+  A backup on one laptop is one spilled drink from being no backup.
+
+This applies to catalog edits and model renames exactly as much as it does to
+deleting serials. The catalog is the source of truth for every selling channel
+now, so a bad write there is wider than a bad scan.
+
+---
+
+## 0. What changed on 6 Aug 2026 — the model list becomes the source of truth
+
+The decision behind everything below: **the catalog, not Amazon, is the master
+product list.** Amazon is one channel of twenty (TikTok and Temu are coming), so
+it is a *source* of data and a poor *authority*. Nothing in the catalog may
+contain a string a channel invented.
+
+**Four CA suffixes left the model numbers.** `ENV120BCA → ENV120B`,
+`ENV120WGCA → ENV120WG`, `ENV200WCA → ENV200W`, `ENV92SBCA → ENV92SB`. CA means
+Canada — where the pallet was bought, not what the machine is. 105 units, 3
+prices and 5 platform rows moved with them in one transaction; none of the four
+target names existed, so nothing was merged and no row was lost. **The serials
+still say `CA` and always will** — they are printed on stickers in the building.
+Nothing reads a model out of a serial (the scanner looks a machine up by the
+whole string), so those labels scan exactly as before. It also fixed money:
+`UVG-ENV120B` is an Active Amazon listing, and 56 Vertuo Next had been
+generating `UVG-ENV120BCA`, which matched nothing.
+
+**`catalog.listing_title` (schema v44).** A second name, for the marketplace.
+`item_name` is what Domingo reads; `listing_title` is the long keyword-heavy
+title that ranks in search. One column could not be both — the kiosk was showing
+70-word Amazon titles. **Nothing in the app reads it.** 227 of 271 filled from
+`OrderItems.Title` and the returns report.
+
+**73 UPCs, verified three ways.** Each one has to pass: a valid GTIN check digit,
+a **registered GS1 company prefix for that manufacturer**, and — for De'Longhi,
+who embed it — the model's own digits inside the code (`ECAM29043SB` →
+`044387`**`29043`**`2`). 65 are now on catalog rows. Four candidate codes were
+**rejected** by the prefix test: `KF6050WH → 313018394345`, `KF5650BK →
+7445002446471`, `D24527DZ → 781147980454`, `KMC011 → 672773756943`. All four are
+check-digit valid and belong to nobody — reseller inventions that would have
+gone straight into live listings.
+
+**What the Amazon reports can and cannot give.** `GET_MERCHANT_LISTINGS_ALL_DATA`
+has `item_name`, `item_description` and `image_url` **empty on all 484 rows**,
+and `product_id_type = 1` (ASIN) on every one. Not a sync fault — Airbyte's
+metadata shows `changes: []`. These are offers against ASINs somebody else
+created, so the title and barcode belong to the detail page. Titles come from
+`OrderItems.Title` instead. **No Amazon report carries a UPC**; only the Catalog
+Items API does, and Airbyte does not expose it.
+
+**Coverage.** 201 of the 204 products sold since 1 May reach a catalog model —
+7,523 of 7,550 units, 99.6%. The three gaps (DJI Mini 3 Pro, Dyson Cyclone V10
+Animal, Braun hand mixer) are named and waiting in the model sheet.
+
+**`ULN` decoded.** The 98 `ULN-` SKUs on Amazon are *Used Like New* — a third
+condition grade. **Being retired.** Two grades only: `UVG` (= our CLEANED) and
+`NEW` (= our NEW).
+
+**Still open:** 44 models with machines on the floor have no UPC, concentrated in
+Braun (~148 machines) and recent Nespresso (~196) — neither is in any barcode
+database. Those need a scanner on the floor, not another search. 14 new models
+are named in the sheet but **not inserted**; `item_name` is `NOT NULL` and the
+names are the owner's call.
+
+---
+
+## 0b-0. What changed on 5–6 Aug 2026
 
 ### Removing a machine: the question moved to after the scan
 

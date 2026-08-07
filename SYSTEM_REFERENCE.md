@@ -111,8 +111,17 @@ whose Amazon listings contain no model number anywhere (a tumbler, snacks,
 blankets, drone batteries, a pet fence), for which a code had to be made up.
 Made-up codes are not identifiers: they cannot be verified against anything, and
 two people inventing one for the same product will not agree. They are exported
-to `removed-invented-model-codes-*.json` and will be re-added properly once
-`GET_MERCHANT_LISTINGS_ALL_DATA` supplies real UPCs. Nothing on the floor is affected: the
+to `removed-invented-model-codes-*.json`.
+
+**That report will never supply the UPCs.** `GET_MERCHANT_LISTINGS_ALL_DATA`
+returns `item_name`, `item_description` and `image_url` empty on all 484 rows,
+and `product_id_type` is `1` — ASIN — on every one. The reason is structural:
+these are *offers against ASINs somebody else created*, so the title and the
+barcode belong to the detail page, not to us. Exactly one listing of 484 has a
+description, and that is the one whose content we own. Product names come from
+`OrderItems.Title` and the returns report instead (227 of 271 models); UPCs come
+from barcode databases keyed on the manufacturer's GS1 prefix, or off the carton.
+Nothing on the floor is affected: the
 scanner reads exactly one catalog row, looked up from the serial that was
 scanned (`scan.ts`), for the item's display name and its `scrap_route`. It never
 lists the catalog and has no picker, so extra rows are invisible to every
@@ -705,6 +714,7 @@ also run manually against production and inspected before deploying.
 | v40 | `kiosks` — a labelling station as its own principal: a name, a short sign-in code, and comma-separated `capabilities` an admin toggles. Plus `sources.kiosk_id`, nullable, so a batch records the station that made it rather than borrowing a person's name |
 | v41 | `kiosks.username` / `password_hash` — a station signs in like every other account. The six-character code it replaced was justified by "typed on a shared warehouse keyboard", which does not survive the fact that it is typed once a year. Any kiosk made before this keeps its old code as a username so none is stranded |
 | v42 | `scans.kiosk_id`, and `scans.employee_id` made nullable — one or the other, never both. A station could not author anything before this, so a return scrapped at the kiosk left no trace that it had ever been a return or who decided. Every existing row keeps its employee |
+| v44 | `catalog.listing_title` — a second name, for the marketplace. `item_name` is the short name the floor reads ("Vertuo Next Chrome"); a listing needs the long keyword-heavy title that ranks in search. One column cannot be both, and the kiosk showing a 70-word Amazon title is what settled it. **Deliberately inert: nothing in this app reads it.** Written once from the model list, handed to the listing tool, and dropping it would break no query. 227 of 271 models filled from Amazon's own order data |
 | v43 | `'verify'` added to the `employees.station` CHECK. **Verify only became a station somebody holds** rather than the absence of one — it used to be inferred from having no station at all, which meant the rule lived in the UI and an account could not say what it was. Purely additive; no existing account changed |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
 
