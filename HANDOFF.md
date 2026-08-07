@@ -39,6 +39,20 @@ row.** Two rows kept in step always drift, and the day they disagree nobody can
 say which is right. Written up in `AGENTS.md`; check it before building anything
 that looks new.
 
+## 0-Z. Goflow: the plan is in `GOFLOW.md`
+
+Paused part-way through on 6 Aug 2026, deliberately, with the catalog finished
+and 164 products generated but not yet uploaded. **`GOFLOW.md` holds all of it**
+— the API findings quoted from the spec, the design, every decision and why, and
+the five steps to resume. The CSVs are in `goflow/`.
+
+The one-line version: **we report a physical count, Goflow does the commerce.**
+Our app sends `on_hand` per SKU; Goflow subtracts its own reservations, applies
+its safety level, and pushes to twenty channels every 15 minutes. `scan.ts` is
+never touched.
+
+---
+
 ## 0-A. Back up before every write. No exceptions.
 
 **Every iteration that touches data backs it up first, to a named file, before
