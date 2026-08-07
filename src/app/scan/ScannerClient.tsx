@@ -1070,7 +1070,12 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 list already fits the machine — a Magnifica carries the option
                 to strip it, an Aeroccino does not. */}
             {result.choose && (
-              <div className="mt-3 flex w-full max-w-xs flex-col gap-2">
+              /* Scrolls on its own rather than growing the panel. The panel is
+                 pinned to the camera box, which is a fixed 4:3 with the overflow
+                 hidden — so a fourth option used to be clipped off the bottom
+                 with no way to reach it. Capping the list here keeps the layout
+                 identical for every other result and makes a long list usable. */
+              <div className="mt-3 flex max-h-[48%] w-full max-w-xs flex-col gap-2 overflow-y-auto overscroll-contain">
                 {result.choose.choices.map((c) => (
                   <button
                     key={c.id}

@@ -372,6 +372,24 @@ parts off it, now I'm throwing it out" could be picked on a working machine and
 would file it as stripped — destroying its resale value on paper when nobody had
 touched it.
 
+**And three rules that keep the track running one way.** A scrapped machine is
+offered only moves that can actually happen:
+
+1. **Nothing that lands it where it already is.** The guardrail above refuses
+   those, but an option whose only outcome is an error is never drawn.
+2. **A stripped machine can only go in the bin.** It has parts missing, so it
+   cannot return to the buyer's pallet or a warranty claim. Without this,
+   "broken beyond repair" on a stripped Magnifica would file it as sellable
+   again — because that reason defers to the model, and the model still thinks
+   it is worth money.
+3. **The bin is the end.** A machine marked thrown out is offered nothing:
+   *"There is nothing left to do with it."* The only way past is a reason
+   explicitly marked `requires_disposition = 'trash'`, which is how an escape
+   hatch would be built — from the admin page, without touching `scan.ts`.
+
+Together these are why the strip pile is safe to use: **stripping is
+irreversible on paper because it is irreversible in the building.**
+
 ---
 
 ## 9. Where a guardrail has to be re-checked

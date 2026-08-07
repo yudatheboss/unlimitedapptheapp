@@ -313,8 +313,9 @@ export async function processScan(
          changes nothing, so recording it would be noise. */
       if (!opts.trashReasonId) {
         const offered = await c.all<{ id: number; label: string; label_es: string | null;
-          station: string | null; employee_ids: string | null; requires_disposition: string | null }>(
-          "SELECT id, label, label_es, station, employee_ids, requires_disposition FROM trash_reasons WHERE active = 1 ORDER BY id"
+          station: string | null; employee_ids: string | null; disposition: string | null;
+          requires_disposition: string | null }>(
+          "SELECT id, label, label_es, station, employee_ids, disposition, requires_disposition FROM trash_reasons WHERE active = 1 ORDER BY id"
         );
         /* A reason carrying `requires_disposition` is the way *off* a shelf, not
            onto one: "I took parts off it, now I'm throwing it out" only makes
@@ -322,11 +323,45 @@ export async function processScan(
            else would let a working machine be filed as stripped.
 
            Every ordinary reason leaves the column NULL and is unaffected. */
+        /* Where a reason would actually send *this* machine, worked out the same
+           way the write below does it. Used to hide options that cannot do
+           anything, so the list only ever contains real moves. */
+        const wouldSend = (r: { disposition: string | null }) =>
+          station === "tester"
+            ? r.disposition ?? model?.scrap_route ?? "trash"
+            : "trash";
+
         const mine = offered.filter(
           (r) =>
             reasonVisibleTo(r, employee) &&
+            // a shelf-exit reason belongs only on a machine already on that shelf
             (!r.requires_disposition ||
-              (unit.state === "TRASH" && unit.disposition === r.requires_disposition))
+              (unit.state === "TRASH" && unit.disposition === r.requires_disposition)) &&
+            /* ...nothing is offered that would land the machine where it
+               already is. The guardrail below refuses those anyway, but an
+               option whose only outcome is an error should never be drawn. */
+            !(unit.state === "TRASH" && wouldSend(r) === (unit.disposition ?? "trash")) &&
+            /* ...and a stripped machine can only go in the bin. It has parts
+               missing, so it cannot go back on the buyer's pallet or into a
+               warranty claim — the value it had whole is gone. Without this,
+               "broken beyond repair" on a stripped Magnifica would file it as
+               sellable again, because that reason defers to the model and the
+               model still thinks it is worth money. */
+            !(unit.disposition === "parts" && wouldSend(r) !== "trash") &&
+            /* ...and the bin is the end of the line. A machine marked thrown out
+               has left the building; nothing routes it back onto a pallet
+               because a reason happens to defer to a model that still thinks it
+               is worth money.
+
+               The one way past this is a reason explicitly marked as belonging
+               to the bin (`requires_disposition = 'trash'`), which is how an
+               escape hatch would be built if one is ever wanted — from the admin
+               page, without touching this file. */
+            !(
+              unit.state === "TRASH" &&
+              (unit.disposition ?? "trash") === "trash" &&
+              r.requires_disposition !== "trash"
+            )
         );
         /* In the worker's own language. The list is data, not copy, so it cannot
            come from the phrasebook on the phone — the server has to send the
@@ -351,7 +386,18 @@ export async function processScan(
            no column expresses. `seen` above only de-duplicates within the
            ordinary list, so if this reason is also switched on in the admin page
            it would arrive twice and read as two identical buttons. */
-        if (protectedModel && station === "tester" && !choices.some((ch) => ch.id === STRIP_REASON_ID)) {
+        /* The same rules for the hand-appended strip reason, which does not go
+           through the filter above. Stripping is still valid on the buyer's
+           pallet — taking it off the pallet is the entire point — but not on a
+           machine already stripped, and not on one already binned. */
+        const spent =
+          unit.state === "TRASH" && ["parts", "trash"].includes(unit.disposition ?? "trash");
+        if (
+          protectedModel &&
+          station === "tester" &&
+          !spent &&
+          !choices.some((ch) => ch.id === STRIP_REASON_ID)
+        ) {
           const strip = await c.get<{ id: number; label: string; label_es: string | null }>(
             "SELECT id, label, label_es FROM trash_reasons WHERE id = ?",
             [STRIP_REASON_ID]
@@ -369,6 +415,18 @@ export async function processScan(
                   : "comes off the buyer's pallet",
             } as { id: number; label: string; note?: string });
           }
+        }
+        /* A machine with nowhere left to go. A binned one is the ordinary case:
+           it is the end of the track and there is nothing to ask. Returning an
+           empty question would draw a panel with no buttons and no way out. */
+        if (choices.length === 0) {
+          const shelf = DISPO_SHELF[unit.disposition ?? "trash"];
+          return reject(
+            "ALREADY_PAST",
+            es
+              ? `${itemName} ya está ${shelf?.es ?? "retirada"}. No queda nada por hacer.`
+              : `${itemName} is already ${shelf?.en ?? "pulled from stock"}. There is nothing left to do with it.`
+          );
         }
         return {
           accepted: false,

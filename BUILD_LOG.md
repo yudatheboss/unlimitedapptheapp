@@ -3877,3 +3877,34 @@ stands: the strip reason is appended by hand because its rule is about the model
 rather than the shelf, and the de-duplication only covered the ordinary list. Had
 anyone switched that reason on from the admin page it would have appeared twice —
 two identical buttons, no way to tell them apart. Guarded now.
+
+## 7 August 2026, later — the scrap track only runs one way
+
+Reading back exactly what the technician sees, shelf by shelf, turned up three
+options that could not do anything, and one that could do real damage.
+
+**Options that could only fail.** A machine already in the strip pile was still
+offered "I'm taking parts off it". The guardrail refused it, so nothing broke —
+but the technician got an error for a button that should never have been drawn.
+Same for a machine already on the buyer's pallet being offered reasons that
+resolve, via the model, back to the buyer's pallet.
+
+**The one that mattered.** A *stripped* machine was still offered "broken beyond
+repair" — and that reason defers to the model, which still believes a Magnifica
+is worth selling whole. Picking it would have moved a machine with its lid off
+back onto the pallet as sellable stock. That is the exact thing the owner has
+been describing for a week: stripping is destructive, and nothing may undo it.
+
+Three rules now shape every list:
+
+- nothing that lands the machine where it already is
+- a stripped machine can only go in the bin
+- the bin is the end — a binned machine is offered nothing at all
+
+The escape hatch is not hardcoded shut: a reason marked
+`requires_disposition = 'trash'` would reopen the bin, and that is now something
+the owner can create from the admin page.
+
+Also fixed: the reason list is drawn inside the camera box, which is a fixed 4:3
+with the overflow hidden — so a fourth option was clipped with no way to reach
+it. The list scrolls on its own now, leaving every other result's layout alone.

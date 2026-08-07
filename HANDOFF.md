@@ -53,6 +53,96 @@ never touched.
 
 ---
 
+## 0-B. A scrapped machine is on a track, and it only runs one way
+
+This is the rule the owner spent a week getting across, written down so it does
+not have to be explained again.
+
+**A machine that leaves the selling flow is not "trash". It is on one of four
+shelves, and three of them are alive.**
+
+```
+                        a machine comes off the line
+                                    │
+        ┌───────────────────┬───────┴────────┬──────────────────┐
+        ▼                   ▼                ▼                  ▼
+   Sell broken          Strip pile       Warranty            Thrown out
+   (salvage)            (parts)          (warranty)          (trash)
+        │                   │                │                  │
+  sold whole to a     Domingo takes      a claim on         ●  THE END
+  refurbisher or      parts off it       the maker             nothing
+  a technician             │                                   moves from
+        │                  ▼                                   here
+        ▼             Thrown out
+      BUYER                ●
+    money in
+```
+
+**The two names that were being confused.** "Sell broken" and "strip pile" both
+used to be described as "for parts", and they are opposites:
+
+| shelf | what happens | is there a buyer? |
+|---|---|---|
+| **Sell broken** (`salvage`) | sold **whole** to a refurbisher or a tech, who repairs it or makes one good machine out of two | **yes — this is a sale** |
+| **Strip pile** (`parts`) | Domingo takes parts off it for his own repairs | **never. It is consumption, then the bin** |
+
+People buy the first kind *to repair them*. That is why "for parts" was the wrong
+name for it and why the shelf is called **Sell broken**.
+
+### Stripping is one-way, and that is the whole point
+
+**A machine with its lid off cannot be sold.** So the moment Domingo strips one,
+it leaves the buyer's pallet and can never return to it. Its only remaining stop
+is the bin. This is enforced in three places, not one:
+
+1. The sale form has never offered the strip pile — only working stock and
+   *Sell broken*.
+2. A stripped machine is offered **no reason that leads anywhere but the bin**.
+3. The bin is terminal: a machine marked thrown out is offered nothing at all.
+
+### What Domingo is actually offered, shelf by shelf
+
+His account is Spanish, so these are his words:
+
+| the machine is… | what he can pick |
+|---|---|
+| a cheap machine, still working | *Roto, sin reparación* · *Demasiado sucio* |
+| a Magnifica or Specialista, still working | the two above, **plus** *Lo usaré para piezas* |
+| already on the **buyer's pallet** | *Lo usaré para piezas* — taking it off the pallet is the only move left |
+| already in the **strip pile** | *Le saqué piezas, ahora la tiro* — the only move left |
+| already **thrown out** | nothing. *"There is nothing left to do with it."* |
+
+Every list contains only moves that can actually happen. An option whose only
+outcome is an error is never drawn.
+
+### Who decides where a machine goes
+
+**Two things, both of them data. Never a person's opinion, and never code.**
+
+1. **The station may offer the exit.** A cleaner or the kiosk produces plain
+   trash — they handle the cheap stock nothing was recoverable from. Only the
+   technician's judgement routes a machine.
+2. **The model decides where it leads.** `catalog.scrap_route`: 12 models are
+   worth selling broken, 6 are worth a warranty claim, the rest go in the bin.
+   A worker never has to know which is which — he says the machine is dead and
+   the system files it.
+
+The single exception is stripping, which **overrides the model**, because a
+missing lid is a fact about the machine rather than an opinion about it.
+
+### Everything is editable from `/admin/trash-reasons`
+
+Per reason: the wording in both languages, who gets it (a station **or** named
+people), **where it sends the machine**, and **which shelf it may be picked
+from**. That last pair is what makes a new stage in a machine's life something
+the owner adds rather than something an engineer deploys.
+
+A reason carrying `requires_disposition` is a way *off* a shelf. That is how
+*"I took parts off it, now I'm throwing it out"* is built, and it is how an
+escape hatch out of the bin would be built if one is ever wanted.
+
+---
+
 ## 0-A. Back up before every write. No exceptions.
 
 **Every iteration that touches data backs it up first, to a named file, before
