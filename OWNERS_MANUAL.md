@@ -1119,16 +1119,16 @@ catalog re-check. Coming back from the sticker sheet now lands on the default
 mode and the first truck, so a labelling run re-chooses both on every sheet.
 Worth restoring — on a long run it is a tap per batch.
 
-### The station opens on Returns
+### The station opens on Existing stock
 
-Every page load starts on **Returns**, and a station not granted returns starts
+Every page load starts on **Existing stock**, and a station not granted it starts
 on the first mode it does hold.
 
-It used to open on Existing stock, on the reasoning that labelling is the bulk of
-the work. Volume is the wrong measure: a labelling run is something you sit down
-to start and switch into once, while a return arrives unannounced and is handled
-one machine at a time. Defaulting to the interruption costs the labelling run a
-single tap and saves one on every return.
+It opened on Returns briefly. The argument was that a return is an interruption
+and interruptions deserve the default; in practice labelling is what somebody
+sits at this screen all day doing, and making that re-choose on every page load
+cost more than it saved. Returns is getting a station of its own, which settles
+the question — a single-purpose kiosk has nothing to choose.
 
 ### If a model is missing at the kiosk
 

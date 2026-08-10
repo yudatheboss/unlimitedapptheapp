@@ -151,6 +151,29 @@ on every render rather than written out as prose that quietly goes stale.
 
 ---
 
+## 0-C. Where the money is
+
+Inventory → **In the building, by model** carries a **"Where the money is"**
+button. It ranks stock by **value — units × price** — with a running cumulative
+share, and answers the question a flat list cannot: *how few models is most of
+my capital sitting in?*
+
+Today that is **4 models holding half of it, 11 holding 80%**, out of 86.
+
+Value rather than either half of it, because the two disagree and the
+disagreement is the point. The Vertuo Next Chrome is 1,077 machines — a third of
+everything in the building — and about a twentieth of its worth. The Dedica
+Deluxe is 264 machines and the single largest block of money on the floor.
+Ranking by units tells you what fills the shelves; ranking by price tells you
+what is dear; only the product tells you which pile hurts to be wrong about.
+
+Derived from the same rows the chart above it draws, never stored — so the two
+cannot drift. Money-visible only: managers see counts and never dollars, so the
+button does not appear for them. Models with no price contribute nothing and the
+panel says how many units that silently leaves out.
+
+---
+
 ## 0-A. Back up before every write. No exceptions.
 
 **Every iteration that touches data backs it up first, to a named file, before

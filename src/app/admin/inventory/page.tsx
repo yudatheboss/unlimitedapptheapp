@@ -56,12 +56,13 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{
     track?: string; shipment?: string; msg?: string; error?: string;
-    state?: string; lens?: string; pile?: string; view?: string;
+    state?: string; lens?: string; pile?: string; view?: string; conc?: string;
   }>;
 }) {
   const me = await requireView();
   const showMoney = canSeeFinance(me); // managers see counts, never dollar values
-  const { track = "main", shipment, msg, error, state, lens: lensParam, pile: pileParam, view } = await searchParams;
+  const { track = "main", shipment, msg, error, state, lens: lensParam, pile: pileParam, view, conc } =
+    await searchParams;
 
   // One page, three lenses, one main area that swaps between them — so opening
   // Returns or a scrap pile replaces the view instead of growing the page.
@@ -137,6 +138,40 @@ export default async function InventoryPage({
      it pointed at no longer exists, and the link went to a page that can no
      longer set it. It was asking for work that must not be done. Gone. */
   const chartRows = showMoney ? stockRows.filter((r) => r.avgPrice > 0) : stockRows;
+
+  /* Where the money actually sits.
+
+     "Concentration" has two readings and they disagree loudly, which is the
+     whole reason this is worth a panel. The Vertuo Next Chrome is a third of
+     every machine in the building and a twentieth of its worth; the Dedica
+     Deluxe is the reverse. Ranking by units answers "what fills the shelves",
+     ranking by price answers "what is dear" — neither answers "where is the
+     money", because that is the product of the two, and only the product tells
+     you which pile actually hurts to be wrong about.
+
+     Cumulative share is the point rather than decoration: a list says the
+     Dedica is biggest, a running total says four models are half of everything,
+     which is the sentence you can act on. Derived here from `stockRows`, not
+     stored — the same units and the same catalog price the rest of the page
+     reads, so it can never disagree with the chart above it. */
+  const concRows = showMoney ? chartRows.filter((r) => r.value > 0) : [];
+  const concTotal = concRows.reduce((a, r) => a + r.value, 0);
+  let running = 0;
+  const concentration = concRows.map((r) => {
+    running += r.value;
+    return { ...r, share: r.value / concTotal, cum: running / concTotal };
+  });
+  const modelsFor = (pct: number) => {
+    const i = concentration.findIndex((r) => r.cum >= pct);
+    return i === -1 ? concentration.length : i + 1;
+  };
+  const concHalf = modelsFor(0.5);
+  const concEighty = modelsFor(0.8);
+  // Counted honestly: a model with no price contributes nothing above, so say
+  // how much stock that silently leaves out rather than implying full coverage.
+  const unpricedRows = showMoney ? stockRows.filter((r) => r.avgPrice <= 0) : [];
+  const unpricedUnits = unpricedRows.reduce((a, r) => a + r.inBuilding, 0);
+  const showConc = showMoney && conc === "1";
 
   // Load only what the active lens needs.
   const rsum = isReturns ? await returnsSummary() : null;
@@ -282,10 +317,72 @@ export default async function InventoryPage({
 
           {stockRows.length > 0 && (
             <Card title={stageFilter ? `${stateLabel(stageFilter)}, by model` : "In the building, by model"}>
-              <p className="-mt-1 mb-3 text-xs text-slate-500">
-                {chartRows.length} model{chartRows.length === 1 ? "" : "s"}, biggest first
-                {showMoney && " · bar length is value, unit count is on every row"}
-              </p>
+              <div className="-mt-1 mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-xs text-slate-500">
+                  {chartRows.length} model{chartRows.length === 1 ? "" : "s"}, biggest first
+                  {showMoney && " · bar length is value, unit count is on every row"}
+                </p>
+                {showMoney && concentration.length > 0 && (
+                  <Link
+                    href={href({ conc: showConc ? null : "1" })}
+                    aria-pressed={showConc}
+                    className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                      showConc
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-300 text-slate-600 hover:border-slate-500 hover:bg-slate-50"
+                    }`}
+                  >
+                    {showConc ? "Hide concentration" : "Where the money is"}
+                  </Link>
+                )}
+              </div>
+
+              {showConc && (
+                <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <p className="text-sm font-semibold text-slate-900">
+                    {concHalf} model{concHalf === 1 ? "" : "s"} hold half the money
+                    <span className="font-normal text-slate-500"> · {concEighty} hold 80%</span>
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {money(concTotal)} across {concentration.length} priced model
+                    {concentration.length === 1 ? "" : "s"}. Ranked by value — units × price — because
+                    the biggest pile and the dearest machine are rarely the same one.
+                  </p>
+                  <ul className="mt-3 flex flex-col gap-1.5">
+                    {concentration.slice(0, 10).map((r, i) => (
+                      <li key={r.model} className="flex items-center gap-2 text-xs">
+                        <span className="w-4 shrink-0 text-right tabular-nums text-slate-400">{i + 1}</span>
+                        <span className="w-28 shrink-0 truncate font-medium text-slate-800" title={r.itemName ?? r.model}>
+                          {r.model}
+                        </span>
+                        <span className="relative h-4 flex-1 overflow-hidden rounded bg-slate-200/70">
+                          <span
+                            className="absolute inset-y-0 left-0 rounded bg-emerald-500/80"
+                            style={{ width: `${Math.max(r.share * 100, 1)}%` }}
+                          />
+                        </span>
+                        <span className="w-20 shrink-0 text-right font-semibold tabular-nums text-emerald-700">
+                          {money(r.value)}
+                        </span>
+                        <span className="w-10 shrink-0 text-right tabular-nums text-slate-400">
+                          {r.inBuilding}u
+                        </span>
+                        <span className="w-9 shrink-0 text-right tabular-nums text-slate-500">
+                          {Math.round(r.cum * 100)}%
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-[11px] text-slate-400">
+                    Last column is the running share, so you can read straight down to the point where
+                    the rest stops mattering.
+                    {unpricedUnits > 0 &&
+                      ` ${unpricedUnits} unit${unpricedUnits === 1 ? "" : "s"} across ${unpricedRows.length} model${
+                        unpricedRows.length === 1 ? "" : "s"
+                      } have no price and are not counted here.`}
+                  </p>
+                </div>
+              )}
               <InventoryChart
                 rows={chartRows.map((r) => ({
                   itemName: r.itemName,

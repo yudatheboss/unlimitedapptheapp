@@ -3957,3 +3957,34 @@ comment describing it. `OWNERS_MANUAL.md` still promised the feature; it now
 records the loss instead. Not restored here, because that is a behaviour change
 nobody asked for — but it makes this default matter more than it looks, since it
 is what every page load lands on rather than only the first of the shift.
+
+## The kiosk opens on Existing stock again, and Inventory says where the money is
+
+Two owner requests.
+
+**The kiosk default is reverted.** Returns lasted one commit. The argument for it
+— a return is an interruption, interruptions deserve the default — is true and
+still loses to the fact that labelling is what somebody sits at that screen all
+day doing. Making the bulk case re-choose on every page load costs more than it
+saves, and it costs it repeatedly, because nothing remembers the mode (see the
+regression noted last commit). Returns is getting a station of its own, which
+retires the question rather than answering it.
+
+**"Where the money is"** is a button on Inventory → *In the building, by model*.
+It ranks stock by value — units × price — with a running cumulative share.
+
+The owner asked whether concentration meant quantity or dear machines and said he
+was not sure. The answer is that it cannot be either, because they disagree
+violently and the disagreement is the finding: the Vertuo Next Chrome is 1,077
+machines, a third of everything in the building, and about a twentieth of its
+worth; the Dedica Deluxe is 264 machines and the largest single block of money on
+the floor. Units tell you what fills the shelves, price tells you what is dear,
+and only the product tells you which pile hurts to be wrong about. Today four
+models hold half the capital and eleven hold 80%, out of 86 — which is the
+sentence the panel exists to produce, and a flat ranked list cannot.
+
+A lens, not a feature: derived from the same `stockRows` the chart above it
+draws, so the two cannot drift, and nothing is stored. Gated on `canSeeFinance`
+like every other dollar on the page. Models with no price contribute nothing, so
+the panel states how many units it is leaving out rather than implying coverage
+it does not have — 514 units across 50 models, at the time of writing.
