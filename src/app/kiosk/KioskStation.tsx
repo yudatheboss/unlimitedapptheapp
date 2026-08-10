@@ -60,11 +60,15 @@ export function KioskStation({
      returns-only means it now, not at the next restart — and every action
      re-checks server side, because a hidden button is not a rule. */
   const modes = capabilities;
-  /* Opens on existing stock, because that is the bulk of the work — six
-     thousand machines to label against a handful of returns a day. Falls back to
-     whatever the station actually holds if it has not been given that one. */
+  /* Opens on returns. It used to open on existing stock on the grounds that
+     labelling is the bulk of the work, but volume is the wrong measure here:
+     a labelling run is something a person sits down to start and switches into
+     once, while a return arrives unannounced and is handled one machine at a
+     time. Defaulting to the interruption costs the labelling run a single tap
+     and saves one on every return. Falls back to whatever the station actually
+     holds if it has not been granted returns. */
   const [mode, setMode] = useState<Mode>(
-    modes.includes("existing") ? "existing" : modes[0] ?? "returns"
+    modes.includes("returns") ? "returns" : modes[0] ?? "existing"
   );
   const [query, setQuery] = useState("");
   const [model, setModel] = useState<CatalogModel | null>(null);

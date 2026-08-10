@@ -3934,3 +3934,26 @@ waiting to become false with nothing to catch it. It now counts models by
 `scrap_route` on each render. The same applies to the strip card, which names
 the live number of protected models and the two shelves it is refused on rather
 than naming two families by hand.
+
+## The kiosk opens on Returns
+
+Owner's call. It opened on Existing stock because labelling is where the volume
+is — six thousand machines against a handful of returns a day — but volume is
+the wrong measure for a default. A labelling run is something a person sits down
+to start and switches into once; a return arrives unannounced and is handled one
+machine at a time. Defaulting to the interruption costs the run one tap and
+saves one on every return.
+
+The fallback is unchanged in shape, only inverted: a station not granted returns
+opens on the first mode it actually holds. Verified all three ways in the
+sandbox — all capabilities opens Returns, `existing,shipment` opens Existing
+stock, `returns` alone opens Returns.
+
+**Found while doing it:** the kiosk no longer remembers where it was. `d200ee2`
+("Drop the kiosk's automatic catalog re-check", 5 Aug) removed the sessionStorage
+that restored mode, truck and condition after the sticker sheet — collateral, not
+mentioned in the message. All that survives is dead `restored` state and the
+comment describing it. `OWNERS_MANUAL.md` still promised the feature; it now
+records the loss instead. Not restored here, because that is a behaviour change
+nobody asked for — but it makes this default matter more than it looks, since it
+is what every page load lands on rather than only the first of the shift.

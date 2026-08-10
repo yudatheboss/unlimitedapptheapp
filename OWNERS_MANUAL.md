@@ -1110,12 +1110,25 @@ printing. The Print button is there when you want it.
 ### The sticker sheet opens in the same window
 
 It used to open a new tab per batch, so a day of labelling ended with dozens of
-them. It now opens in place, and **← Back to the station** returns you to
-exactly where you were — same mode, same truck, same condition. The station
-writes down its position before it goes, so nothing has to be re-chosen.
+them. It now opens in place, and **← Back to the station** brings you back.
 
-That memory lasts for the tab. Close the browser and the station starts fresh on
-Existing stock, which is the right default for the morning.
+**It no longer comes back to where you were.** The station used to write down its
+mode, truck and condition before leaving and restore them on return; that was
+removed by accident on 5 August, in a commit that meant only to drop the
+catalog re-check. Coming back from the sticker sheet now lands on the default
+mode and the first truck, so a labelling run re-chooses both on every sheet.
+Worth restoring — on a long run it is a tap per batch.
+
+### The station opens on Returns
+
+Every page load starts on **Returns**, and a station not granted returns starts
+on the first mode it does hold.
+
+It used to open on Existing stock, on the reasoning that labelling is the bulk of
+the work. Volume is the wrong measure: a labelling run is something you sit down
+to start and switch into once, while a return arrives unannounced and is handled
+one machine at a time. Defaulting to the interruption costs the labelling run a
+single tap and saves one on every return.
 
 ### If a model is missing at the kiosk
 
