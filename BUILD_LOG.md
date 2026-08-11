@@ -3988,3 +3988,23 @@ draws, so the two cannot drift, and nothing is stored. Gated on `canSeeFinance`
 like every other dollar on the page. Models with no price contribute nothing, so
 the panel states how many units it is leaving out rather than implying coverage
 it does not have — 514 units across 50 models, at the time of writing.
+
+## The catalog import stops asking for prices that must not exist
+
+The import preview warned "N models will still have no price" and listed them —
+248 of them. It described a problem that stopped existing when `avg_price` was
+relabelled as the **client** price, the figure a bulk buyer pays. Almost
+everything here sells on Amazon and never to a client, so a blank client price is
+the normal state for most of the catalog rather than a gap. The banner was asking
+for 248 numbers that must not be invented, in amber, every time a list was
+uploaded.
+
+Removed, along with the `unpriced` computation behind it. This is the second time
+the same banner has been retired — the Inventory version went on 2026-08-02 for
+exactly this reason, and the comment there says so. The per-row "no price yet" in
+the change table stays: that is a fact about a row being imported, not a demand.
+
+`OWNERS_MANUAL.md` described the warning in two places, including a
+troubleshooting row telling the reader to check the catalog for amber flags when
+sales look low. Both fixed — sales come from Amazon's ledger, so a blank client
+price cannot be the cause.

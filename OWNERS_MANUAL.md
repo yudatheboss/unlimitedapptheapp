@@ -878,8 +878,7 @@ Two rules make that safe:
   sheet fixes it in the system.
 - **Nothing is written until you approve it.** Pick the file and you get a
   summary first — how many models are new, which prices change and from what to
-  what, how many are untouched, and which ones still have no price. Then you
-  press Apply, or Cancel.
+  what, and how many are untouched. Then you press Apply, or Cancel.
 
 **Changing a price never changes a sale that already happened.** Each machine
 records what it sold for at the moment it is marked Fulfilled. Correct a price
@@ -1313,6 +1312,6 @@ drill-downs are reached from the dashboard.
 | App can't reach the database | Supabase → is the project paused? (Free projects pause after ~1 week of zero traffic; click Restore. The nightly backup counts as traffic, so this shouldn't happen.) |
 | Worker's camera won't open | Cameras need HTTPS — use unlimitedapp.net, not an IP. The type-in box always works, as do USB/Bluetooth scanners. |
 | Wrong scan recorded | It stays in the log — that's the audit trail. Correct the unit's *state* with the next legal scan or a return intake. |
-| Sales look too low | Check Settings → Catalog for models with no price (flagged amber). |
+| Sales look too low | Amazon revenue comes from Amazon's own ledger, not the catalog — check the sync, not the prices. `avg_price` is the **client** price and is meant to be blank on anything you do not sell to a bulk buyer. |
 | Need yesterday's data | Download the nightly backup and restore it (§5). |
 | Deploy fails | Run `npm run build` locally to see the real error. |
