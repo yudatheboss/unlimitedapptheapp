@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 48;
+const SCHEMA_VERSION = 49;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -258,6 +258,18 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     t("shipment_notes", `
       __ID__,
       shipment_id INTEGER NOT NULL REFERENCES shipments(id),
+      body TEXT NOT NULL,
+      created_by INTEGER REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
+    /* The same shape as `shipment_notes`, and for the same reason. A sale
+       accumulates remarks after the fact — what condition the machines were in,
+       what was agreed on the phone, why a line went out at a price that looks
+       wrong later. A single editable column would mean each note destroys the
+       last, and a sale note earns its keep months on, when it settles why two
+       Magnifica Plus left at $50: they had already been stripped for parts. */
+    t("bulk_move_notes", `
+      __ID__,
+      bulk_move_id INTEGER NOT NULL REFERENCES bulk_moves(id),
       body TEXT NOT NULL,
       created_by INTEGER REFERENCES employees(id),
       created_at TEXT NOT NULL`),
@@ -754,12 +766,26 @@ async function migrate(c: Conn) {
        WHERE superseded_at IS NULL AND order_item_id IS NOT NULL`,
     // v34: the invoices for one expense, newest first, without a scan.
     `CREATE INDEX IF NOT EXISTS invoice_files_expense ON invoice_files (expense_id)`,
+    // v49: a sale's notes, newest first.
+    `CREATE INDEX IF NOT EXISTS bulk_move_notes_sale ON bulk_move_notes (bulk_move_id)`,
   ]) {
     try {
       await c.run(ddl);
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v49 — a client sale can carry notes.
+
+     `bulk_move_notes` mirrors `shipment_notes` exactly: a table rather than a
+     column, so several remarks can accumulate over time and each keeps its
+     author and date instead of overwriting the one before. Created by the table
+     list above on both drivers, so there is no ALTER to run here — this note
+     records why the version moved.
+
+     What forced it: two Magnifica Plus went to a client at $50 because they had
+     already been stripped for parts. Nothing in the sale row can say that, and
+     in six months the price is the only thing left to read. */
 
   /* v48 — the strip pile gets an exit.
 

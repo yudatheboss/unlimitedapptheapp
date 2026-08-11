@@ -151,6 +151,19 @@ on every render rather than written out as prose that quietly goes stale.
 
 ---
 
+## 0-D. Notes on a client sale
+
+Every line on Clients → **Move history** has a note box under it. Notes are
+**appended, never edited** — the same rule as truck notes, for the same reason:
+what a sale needs explaining about is usually a price that reads wrong later, and
+an editable box lets the correction destroy the explanation.
+
+The case that built it: Dan Heisler took two Magnifica Plus at $50 on 7 August
+because they had already been stripped for parts. The sale row can hold the $50
+and not the reason.
+
+---
+
 ## 0-C. Where the money is
 
 Inventory → **In the building, by model** carries a **"Where the money is"**

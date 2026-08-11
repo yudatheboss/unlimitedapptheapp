@@ -4008,3 +4008,27 @@ the change table stays: that is a fact about a row being imported, not a demand.
 troubleshooting row telling the reader to check the catalog for amber flags when
 sales look low. Both fixed — sales come from Amazon's ledger, so a blank client
 price cannot be the cause.
+
+## A client sale can carry notes (v49)
+
+`bulk_move_notes`, mirroring `shipment_notes` down to the column list. A table
+rather than a column on `bulk_moves`, so several remarks accumulate and each
+keeps its author and date — the same argument that built the truck notes, and the
+same one the project makes everywhere: a correction sits beside what it corrects
+rather than destroying it.
+
+What forced it: Dan Heisler bought two Magnifica Plus at $50 on 7 August because
+they had already been stripped for parts. The sale row holds the $50 and has
+nowhere to put the reason, and in six months the $50 is the only thing left to
+read — a price that looks like a mistake, with nothing to say it was not.
+
+The notes render under the line they explain rather than in a column of their
+own: most sales have none, and a mostly-empty column costs every row width to
+serve a few.
+
+Also worth recording, because the guardrail held and the sale still happened: the
+strip pile is deliberately absent from `STOCK_POOLS`, so the sale form cannot sell
+Domingo's parts stock. That sale was written directly instead. The UI guard is
+untouched and still refuses it, which means the next one has to be written by hand
+too. If selling carcasses becomes routine it should be a deliberate third pool
+rather than something worked around.

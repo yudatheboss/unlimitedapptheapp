@@ -4,7 +4,7 @@ import { clientTotals } from "@/lib/metrics";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { STOCK_POOLS } from "@/lib/types";
 import { Card, inputCls, tdCls, thCls } from "@/components/ui";
-import { createClientAction } from "./actions";
+import { addSaleNoteAction, createClientAction } from "./actions";
 import ClientMoveForm from "./ClientMoveForm";
 import { SubmitButton } from "@/components/SubmitButton";
 
@@ -49,6 +49,23 @@ export default async function ClientsPage({
      GROUP BY u.model_number, c.item_name, c.avg_price, c.price_new
      ORDER BY c.item_name, u.model_number`
   );
+  /* Every sale note in one read, grouped in memory rather than a query per row.
+     Kept beside the moves because a note only makes sense against the line it
+     explains. */
+  const saleNotes = await conn.all<{
+    id: number; bulk_move_id: number; body: string; author: string | null; created_at: string;
+  }>(
+    `SELECT n.id, n.bulk_move_id, n.body, e.name AS author, n.created_at
+       FROM bulk_move_notes n
+       LEFT JOIN employees e ON e.id = n.created_by
+      ORDER BY n.created_at DESC, n.id DESC`
+  );
+  const notesFor = new Map<number, typeof saleNotes>();
+  for (const n of saleNotes) {
+    const list = notesFor.get(n.bulk_move_id);
+    if (list) list.push(n);
+    else notesFor.set(n.bulk_move_id, [n]);
+  }
   const moves = await conn.all<{
     id: number; client_name: string; item_name: string | null; model_number: string;
     quantity: number; sale_price: number; pool: string | null; admin_name: string; performed_at: string;
@@ -174,7 +191,7 @@ export default async function ClientsPage({
           </thead>
           <tbody>
             {moves.length === 0 && <tr><td colSpan={showMoney ? 7 : 5} className={tdCls}>No bulk moves yet.</td></tr>}
-            {moves.map((m) => (
+            {moves.flatMap((m) => [
               <tr key={m.id} className="border-b border-slate-100">
                 <td className={`${tdCls} text-xs`}>
                   {fmtDateTime(m.performed_at)}
@@ -227,8 +244,37 @@ export default async function ClientsPage({
                   </td>
                 )}
                 <td className={tdCls}>{m.admin_name}</td>
-              </tr>
-            ))}
+              </tr>,
+              /* A note lives under the line it explains rather than in a column
+                 of its own — most sales have none, and a mostly-empty column
+                 would cost every row width to serve a few. */
+              ((notesFor.get(m.id)?.length ?? 0) > 0 || writable) && (
+                <tr key={`${m.id}-notes`} className="border-b border-slate-100">
+                  <td colSpan={showMoney ? 7 : 5} className="px-3 pb-2 pt-0">
+                    {(notesFor.get(m.id) ?? []).map((n) => (
+                      <div key={n.id} className="mb-1 border-l-2 border-amber-300 pl-2">
+                        <p className="whitespace-pre-wrap text-xs text-slate-700">{n.body}</p>
+                        <p className="text-[10px] text-slate-400">
+                          {n.author ?? "someone"} · {fmtDateTime(n.created_at)}
+                        </p>
+                      </div>
+                    ))}
+                    {writable && (
+                      <form action={addSaleNoteAction} className="flex gap-2">
+                        <input type="hidden" name="bulk_move_id" value={m.id} />
+                        <input
+                          name="body"
+                          placeholder="Note something about this sale…"
+                          className={`${inputCls} text-xs`}
+                          maxLength={2000}
+                        />
+                        <SubmitButton pendingLabel="Adding…">Note</SubmitButton>
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              ),
+            ])}
           </tbody>
         </table>
       </Card>
