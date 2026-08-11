@@ -662,10 +662,25 @@ export async function moneySeries(nDays: number) {
 /** Client totals: units + revenue moved to each client profile, running totals. */
 export async function clientTotals() {
   const conn = await db();
-  return conn.all<{ id: number; name: string; units: number; revenue: number; last_move: string | null }>(
+  /* Revenue is what they paid; `freight` is what shipping to them cost us, and
+     `net` is the difference — the only one of the three that is money kept.
+     Showing revenue alone reads as profit and is not: the Heisler sale grossed
+     $900 and netted $774. Freight the *client* paid is deliberately absent —
+     it was never our cost, so subtracting it would understate the sale. */
+  return conn.all<{
+    id: number; name: string; units: number; revenue: number;
+    freight: number; net: number; last_move: string | null;
+  }>(
     `SELECT b.id, b.name,
             COALESCE(SUM(m.quantity), 0) AS units,
             COALESCE(SUM(m.quantity * m.sale_price), 0) AS revenue,
+            COALESCE((SELECT SUM(x.amount) FROM expenses x
+                       JOIN bulk_moves m2 ON m2.id = x.bulk_move_id
+                      WHERE m2.buyer_id = b.id), 0) AS freight,
+            COALESCE(SUM(m.quantity * m.sale_price), 0)
+              - COALESCE((SELECT SUM(x.amount) FROM expenses x
+                           JOIN bulk_moves m3 ON m3.id = x.bulk_move_id
+                          WHERE m3.buyer_id = b.id), 0) AS net,
             MAX(m.performed_at) AS last_move
      FROM buyers b LEFT JOIN bulk_moves m ON m.buyer_id = b.id
      GROUP BY b.id, b.name ORDER BY revenue DESC, units DESC`

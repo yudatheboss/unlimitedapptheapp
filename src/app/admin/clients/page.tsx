@@ -80,14 +80,14 @@ export default async function ClientsPage({
               WHERE m2.buyer_id = m.buyer_id AND m2.performed_at = m.performed_at
                 AND f.archived_at IS NULL
               ORDER BY f.id LIMIT 1) AS invoice_id,
-            /* Freight for the sale this line belongs to. Ours is an expense
-               tagged to the sale; the client's is recorded on the sale itself
-               and never counted as a cost. */
-            (SELECT SUM(x.amount) FROM expenses x
-               JOIN bulk_moves m3 ON m3.id = x.bulk_move_id
-              WHERE m3.buyer_id = m.buyer_id AND m3.performed_at = m.performed_at) AS our_freight,
-            (SELECT MAX(m4.client_freight) FROM bulk_moves m4
-              WHERE m4.buyer_id = m.buyer_id AND m4.performed_at = m.performed_at) AS client_freight
+            /* Freight for THIS line. It used to sum across the whole sale —
+               every line of a two-line sale then showed the sale's total, so
+               $84 and $42 both read "$126" and the column appeared to say $252.
+               A cost belongs to the line that incurred it; the sale's total is
+               the column added up, which is what a total is for. */
+            (SELECT COALESCE(SUM(x.amount), 0) FROM expenses x
+              WHERE x.bulk_move_id = m.id) AS our_freight,
+            m.client_freight AS client_freight
      FROM bulk_moves m
      JOIN buyers b ON b.id = m.buyer_id
      LEFT JOIN catalog c ON c.model_number = m.model_number
@@ -127,20 +127,33 @@ export default async function ClientsPage({
                 <th className={thCls}>Client</th>
                 <th className={thCls}>Units</th>
                 {showMoney && <th className={thCls}>Revenue</th>}
+                {showMoney && <th className={thCls}>Net</th>}
                 <th className={thCls}>Last move</th>
               </tr>
             </thead>
             <tbody>
               {totals.length === 0 && (
-                <tr><td colSpan={showMoney ? 4 : 3} className={tdCls}>No clients yet.</td></tr>
+                <tr><td colSpan={showMoney ? 5 : 3} className={tdCls}>No clients yet.</td></tr>
               )}
               {totals.map((b) => (
                 <tr key={b.id} className="border-b border-slate-100">
                   <td className={`${tdCls} font-medium`}>{b.name}</td>
                   <td className={`${tdCls} font-bold`}>{b.units}</td>
                   {showMoney && (
-                    <td className={`${tdCls} font-semibold text-emerald-700`}>
+                    <td className={`${tdCls} font-semibold text-slate-600`}>
                       {Number(b.revenue) > 0 ? money2(Number(b.revenue)) : "—"}
+                    </td>
+                  )}
+                  {showMoney && (
+                    /* Net carries the emphasis, revenue does not — the number
+                       worth reading first is the one you keep. */
+                    <td className={`${tdCls} font-bold text-emerald-700`}>
+                      {Number(b.revenue) > 0 ? money2(Number(b.net)) : "—"}
+                      {Number(b.freight) > 0 && (
+                        <span className="ml-1 text-[11px] font-normal text-slate-400">
+                          less {money2(Number(b.freight))} ship
+                        </span>
+                      )}
                     </td>
                   )}
                   <td className={`${tdCls} text-xs`}>{b.last_move ? fmtDateTime(b.last_move) : "—"}</td>
@@ -186,11 +199,12 @@ export default async function ClientsPage({
               <th className={thCls}>Qty</th>
               {showMoney && <th className={thCls}>Price / unit</th>}
               {showMoney && <th className={thCls}>Total</th>}
+              {showMoney && <th className={thCls}>Net</th>}
               <th className={thCls}>By</th>
             </tr>
           </thead>
           <tbody>
-            {moves.length === 0 && <tr><td colSpan={showMoney ? 7 : 5} className={tdCls}>No bulk moves yet.</td></tr>}
+            {moves.length === 0 && <tr><td colSpan={showMoney ? 8 : 5} className={tdCls}>No bulk moves yet.</td></tr>}
             {moves.flatMap((m) => [
               <tr key={m.id} className="border-b border-slate-100">
                 <td className={`${tdCls} text-xs`}>
@@ -243,6 +257,25 @@ export default async function ClientsPage({
                     {Number(m.sale_price) > 0 ? money2(Number(m.sale_price) * m.quantity) : "—"}
                   </td>
                 )}
+                {showMoney && (
+                  /* What the sale is actually worth: the gross less the freight
+                     we paid. Money the client paid for shipping is not ours and
+                     is not subtracted — it never was our cost. */
+                  <td className={`${tdCls} font-bold`}>
+                    {Number(m.sale_price) > 0 ? (
+                      <>
+                        <span className="text-emerald-700">
+                          {money2(Number(m.sale_price) * m.quantity - Number(m.our_freight ?? 0))}
+                        </span>
+                        {Number(m.our_freight) > 0 && (
+                          <span className="ml-1 text-[11px] font-normal text-slate-400">
+                            less {money2(Number(m.our_freight))} ship
+                          </span>
+                        )}
+                      </>
+                    ) : "—"}
+                  </td>
+                )}
                 <td className={tdCls}>{m.admin_name}</td>
               </tr>,
               /* A note lives under the line it explains rather than in a column
@@ -250,7 +283,7 @@ export default async function ClientsPage({
                  would cost every row width to serve a few. */
               ((notesFor.get(m.id)?.length ?? 0) > 0 || writable) && (
                 <tr key={`${m.id}-notes`} className="border-b border-slate-100">
-                  <td colSpan={showMoney ? 7 : 5} className="px-3 pb-2 pt-0">
+                  <td colSpan={showMoney ? 8 : 5} className="px-3 pb-2 pt-0">
                     {(notesFor.get(m.id) ?? []).map((n) => (
                       <div key={n.id} className="mb-1 border-l-2 border-amber-300 pl-2">
                         <p className="whitespace-pre-wrap text-xs text-slate-700">{n.body}</p>
