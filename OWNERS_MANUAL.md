@@ -1129,6 +1129,30 @@ sits at this screen all day doing, and making that re-choose on every page load
 cost more than it saved. Returns is getting a station of its own, which settles
 the question — a single-purpose kiosk has nothing to choose.
 
+### Cancelling a label printed by mistake
+
+About one label in twenty-five gets printed by accident. On the batch page —
+**Inventory › Intake**, open the batch — admins get a **Cancel a label** card.
+
+It **voids** the label rather than deleting it, the way a carrier voids a
+shipping label:
+
+- the serial is **never reused**, and its history stays
+- it **stops counting as stock** everywhere — Inventory, reports, GoFlow
+- the scanner **refuses it by name**: *"This label was cancelled by Yehuda67 —
+  Dedica Duo. Do not use it."* So if the sticker ended up on a real machine, the
+  floor finds out instead of quietly working on a ghost.
+- **it can be restored.** A wrong cancel is one click back, not a database
+  restore.
+
+**One at a time, on purpose.** There is no select-all and no bulk cancel — the
+way this goes badly wrong is somebody ticking a header checkbox and killing a
+hundred serials. Cancel needs a confirmation naming the serial.
+
+**Only a label nobody has used.** Once a machine has been tested or cleaned it
+is a real machine and the button is not there. If a worked-on machine really
+needs to disappear, that is a conversation, not a button.
+
 ### If a model is missing at the kiosk
 
 **Refresh the page.** A kiosk is opened in the morning and left open all day, so

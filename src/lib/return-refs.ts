@@ -287,7 +287,7 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
          FROM units u
          LEFT JOIN price p ON p.model = u.model_number
         WHERE u.returned_at IS NOT NULL
-          AND u.state NOT IN ('FULFILLED','TRASH')`
+          AND u.state NOT IN ('FULFILLED','TRASH','VOID')`
     );
     onHand = Number(v?.n ?? 0);
     onHandValue = Number(v?.value ?? 0);

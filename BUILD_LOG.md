@@ -4032,3 +4032,44 @@ Domingo's parts stock. That sale was written directly instead. The UI guard is
 untouched and still refuses it, which means the next one has to be written by hand
 too. If selling carcasses becomes routine it should be a deliberate third pool
 rather than something worked around.
+
+## A mis-printed label is voided, not deleted (v50)
+
+One label in twenty-five is printed by accident. The remedy was me deleting the
+row by hand with a backup taken first, which is not a process — it is somebody
+being careful, and it does not survive that somebody being away. The owner asked
+for the sustainable version and named the failure he was afraid of: a bulk delete
+taking a hundred serials with it.
+
+**Voided, not deleted** — the carrier model. The row stays, the serial is never
+reissued, the intake scan stays in the history, and it can be restored. That last
+property is the whole argument: a wrong cancel is a click, not a restore from a
+backup file.
+
+**The design decision that mattered was `VOID` as a state rather than a
+`voided_at` flag.** 41 queries across 14 files read `units`. A flag needs a
+`WHERE voided_at IS NULL` added to every one of them, and the single query that
+gets missed counts a cancelled label as real stock — exactly the failure the
+feature exists to prevent. But 16 queries already say `state IN (...)`: they name
+what they want, so a new state is excluded from all of them with no edit. It
+fails closed. Only 5 queries ask the other way round, and those were found by
+grep and fixed by hand.
+
+The type system then caught what grep could not: `STATE_ORDER` is a
+`Record<UnitState, number>` and refused to compile until `VOID` was added.
+
+**No bulk, by instruction and by design.** One serial per action, and no bulk
+caller exists — which is a better guarantee than a cap, because there is no code
+path that could do it wrong. The confirmation names the serial rather than asking
+"are you sure", so a mis-click is caught by reading.
+
+The scanner refuses a voided label by name rather than as an unknown code: if the
+sticker is on a real machine, the person holding it needs to know which machine it
+claims to be. Verified end to end in the sandbox — void, scan refused with the
+right message, drops out of stock, restore, and the full history intact.
+
+**Noted for whoever hits it:** SQLite cannot alter a CHECK constraint and
+`CREATE TABLE IF NOT EXISTS` leaves an old sandbox on the previous one. Postgres
+migrates properly by DROP/ADD; a local sandbox predating v50 must be deleted and
+rebuilt. The first version of this comment claimed SQLite "rebuilds from the
+table definition", which is false, and the sandbox test failed on exactly that.

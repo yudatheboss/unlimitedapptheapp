@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 49;
+const SCHEMA_VERSION = 50;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -319,9 +319,18 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       model_number TEXT NOT NULL REFERENCES catalog(model_number),
       source_id INTEGER NOT NULL REFERENCES sources(id),
       track TEXT NOT NULL DEFAULT 'main' CHECK (track IN ('main','returns')),
+      /* VOID is a label cancelled before it ever became a machine. It is a
+         state rather than a flag on purpose: every query that counts stock
+         already names the states it wants, so a new state is excluded from all
+         of them automatically. A voided_at column would have needed a filter
+         added to 41 queries, and the one that got missed would have quietly
+         counted a cancelled label as stock. This fails closed. */
       state TEXT NOT NULL DEFAULT 'UNPROCESSED'
-        CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW','TRASH','FULFILLED','BUYER')),
+        CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW','TRASH','FULFILLED','BUYER','VOID')),
       buyer_id INTEGER REFERENCES buyers(id),
+      /* Who cancelled the label. The when and the from-state are in the scan
+         log like every other move, so nothing here is stored twice. */
+      voided_by INTEGER REFERENCES employees(id),
       untested_at TEXT,
       sold_price DOUBLE PRECISION,
       condition TEXT NOT NULL DEFAULT 'REFURBISHED'
@@ -774,6 +783,41 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v50 — a mis-printed label can be cancelled without being destroyed.
+
+     About one label in twenty-five is printed by accident, and until now the
+     only remedy was deleting the row by hand with a backup taken first. That is
+     not a process, it is me being careful, and it does not survive me not being
+     here.
+
+     `VOID` is a state, not a flag. Every query that counts stock already names
+     the states it wants — `state IN ('UNPROCESSED','REPAIRED',...)` — so a new
+     state drops out of all of them with no edit. The alternative, a `voided_at`
+     column, needed a filter added to 41 queries across 14 files, and the single
+     one that got missed would have counted a cancelled label as real stock. The
+     five places that ask the other way round, `state NOT IN ('FULFILLED',
+     'TRASH')`, are fixed by hand and listed in GUARDRAILS §8g.
+
+     The serial is never reused and the row never leaves: a voided label can be
+     restored, which is the property deleting can never have. */
+  try {
+    await c.run("ALTER TABLE units DROP CONSTRAINT IF EXISTS units_state_check");
+    await c.run(
+      `ALTER TABLE units ADD CONSTRAINT units_state_check
+       CHECK (state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW','TRASH','FULFILLED','BUYER','VOID'))`
+    );
+  } catch {
+    /* SQLite cannot alter a CHECK constraint, and CREATE TABLE IF NOT EXISTS
+       leaves an existing sandbox on the old one. Production is Postgres, where
+       the ALTER above is the real migration; a local sandbox predating this
+       version has to be deleted and rebuilt. Say so rather than pretend. */
+  }
+  try {
+    await c.run("ALTER TABLE units ADD COLUMN voided_by INTEGER REFERENCES employees(id)");
+  } catch {
+    // column already exists
+  }
 
   /* v49 — a client sale can carry notes.
 
