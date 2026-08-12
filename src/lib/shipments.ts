@@ -84,7 +84,7 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
                       WHERE e.shipment_id = sh.id AND f.archived_at IS NULL), 0) AS invoices,
             COUNT(u.serial) AS machines,
             COUNT(*) FILTER (WHERE u.state = 'FULFILLED') AS sold,
-            COUNT(*) FILTER (WHERE u.state NOT IN ('FULFILLED','TRASH') AND u.serial IS NOT NULL) AS "onFloor",
+            COUNT(*) FILTER (WHERE u.state NOT IN ('FULFILLED','TRASH','VOID') AND u.serial IS NOT NULL) AS "onFloor",
             COUNT(*) FILTER (WHERE u.state = 'TRASH') AS scrapped,
             COUNT(*) FILTER (WHERE u.state = 'UNPROCESSED') AS unprocessed,
             COUNT(*) FILTER (WHERE u.state = 'REPAIRED') AS tested,
@@ -110,7 +110,7 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
                     WHERE l.serial = u.serial AND l.superseded_at IS NULL)
                 ELSE 0 END), 0) AS earned,
               COALESCE(SUM(
-                CASE WHEN u.state NOT IN ('FULFILLED','TRASH')
+                CASE WHEN u.state NOT IN ('FULFILLED','TRASH','VOID')
                      THEN COALESCE(p.avg_price, 0) ELSE 0 END), 0) AS projected
          FROM shipments sh
          LEFT JOIN sources src ON src.shipment_id = sh.id
@@ -162,7 +162,7 @@ export async function shipmentModels(shipmentId: number): Promise<ShipmentModelR
        SELECT u.model_number AS model, c.item_name AS "itemName",
               COUNT(*) AS machines,
               COUNT(*) FILTER (WHERE u.state = 'FULFILLED') AS sold,
-              COUNT(*) FILTER (WHERE u.state NOT IN ('FULFILLED','TRASH')) AS "onFloor",
+              COUNT(*) FILTER (WHERE u.state NOT IN ('FULFILLED','TRASH','VOID')) AS "onFloor",
               COUNT(*) FILTER (WHERE u.state = 'TRASH') AS scrapped,
               COALESCE(SUM(CASE WHEN u.state = 'FULFILLED' THEN
                 (SELECT COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0)
@@ -170,7 +170,7 @@ export async function shipmentModels(shipmentId: number): Promise<ShipmentModelR
                    JOIN amazon."OrderItems" i ON i."OrderItemId" = l.order_item_id
                   WHERE l.serial = u.serial AND l.superseded_at IS NULL)
               ELSE 0 END), 0) AS earned,
-              COALESCE(SUM(CASE WHEN u.state NOT IN ('FULFILLED','TRASH')
+              COALESCE(SUM(CASE WHEN u.state NOT IN ('FULFILLED','TRASH','VOID')
                                 THEN COALESCE(p.avg_price, 0) ELSE 0 END), 0) AS projected
          FROM sources src
          JOIN units u ON u.source_id = src.id

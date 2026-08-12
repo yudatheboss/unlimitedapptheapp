@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
-import { requireInventoryWrite } from "@/lib/auth";
+import { requireAdmin, requireInventoryWrite } from "@/lib/auth";
 import { createUnits } from "@/lib/scan";
 import { previewRef, refUsage } from "@/lib/return-refs";
 import { reasonInfo } from "@/lib/return-reasons";
@@ -304,4 +304,102 @@ export async function checkReturnRefAction(
   } catch {
     return { ok: false, message: "Couldn't reach Amazon — save it and link later." };
   }
+}
+
+/**
+ * Cancel a mis-printed label.
+ *
+ * About one label in twenty-five is printed by accident. Until this existed the
+ * only remedy was deleting the row by hand — which is not a process, it is
+ * somebody being careful, and it does not survive that somebody being away.
+ *
+ * The label is **voided, not deleted**, the way a carrier voids a shipping
+ * label: the row stays, the serial is never reissued, the intake scan stays in
+ * the history, and the whole thing can be undone. `VOID` is a state, so every
+ * count that names the states it wants drops it automatically.
+ *
+ * **One serial per call, and no bulk caller exists.** That is the entire
+ * guard against the disaster of cancelling a hundred labels with one slip —
+ * there is no code path that could, so there is no cap to get wrong.
+ *
+ * Refused once anything has happened to the machine: only UNPROCESSED, and only
+ * while its intake scan is the sole scan on it. A machine somebody has tested or
+ * cleaned is a real machine, whatever the label says.
+ */
+export async function voidUnitAction(formData: FormData) {
+  const me = await requireAdmin();
+  const serial = String(formData.get("serial") ?? "").trim();
+  const sourceId = Number(formData.get("source_id"));
+  const back = `/admin/intake/${sourceId}`;
+  if (!serial) redirect(back);
+
+  const conn = await db();
+  const unit = await conn.get<{ serial: string; state: string; model_number: string }>(
+    "SELECT serial, state, model_number FROM units WHERE serial = ?",
+    [serial]
+  );
+  if (!unit) redirect(`${back}?error=${encodeURIComponent("That serial is not in the system.")}`);
+  if (unit!.state !== "UNPROCESSED") {
+    redirect(`${back}?error=${encodeURIComponent(
+      `${serial} is ${unit!.state}, not unprocessed — it has been worked on and cannot be cancelled.`)}`);
+  }
+  const scans = await conn.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM scans WHERE serial = ? AND accepted = 1",
+    [serial]
+  );
+  if (Number(scans?.n ?? 0) > 1) {
+    redirect(`${back}?error=${encodeURIComponent(
+      `${serial} has been scanned since it was printed — cancel is only for a label nobody has used.`)}`);
+  }
+
+  await conn.tx(async (t) => {
+    const moved = await t.run(
+      "UPDATE units SET state = 'VOID', voided_by = ? WHERE serial = ? AND state = 'UNPROCESSED'",
+      [me.id, serial]
+    );
+    if (moved.changes !== 1) throw new Error("the unit moved while cancelling");
+    await t.run(
+      `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state,
+                          trash_reason_id, accepted, message)
+       VALUES (?, ?, ?, ?, 'UNPROCESSED', 'VOID', NULL, 1, ?)`,
+      [serial, unit!.model_number, me.id, nowIso(), "Label cancelled — printed by mistake."]
+    );
+  });
+  revalidatePath(back);
+  redirect(`${back}?msg=${encodeURIComponent(`${serial} cancelled. The label is void.`)}`);
+}
+
+/**
+ * Put a cancelled label back. The reason void beats delete: a wrong cancel is a
+ * click to undo rather than a restore from a backup file.
+ */
+export async function restoreUnitAction(formData: FormData) {
+  const me = await requireAdmin();
+  const serial = String(formData.get("serial") ?? "").trim();
+  const sourceId = Number(formData.get("source_id"));
+  const back = `/admin/intake/${sourceId}`;
+  if (!serial) redirect(back);
+
+  const conn = await db();
+  const unit = await conn.get<{ model_number: string }>(
+    "SELECT model_number FROM units WHERE serial = ? AND state = 'VOID'",
+    [serial]
+  );
+  if (!unit) redirect(`${back}?error=${encodeURIComponent("That serial is not a cancelled label.")}`);
+
+  await conn.tx(async (t) => {
+    const moved = await t.run(
+      "UPDATE units SET state = 'UNPROCESSED', voided_by = NULL WHERE serial = ? AND state = 'VOID'",
+      [serial]
+    );
+    if (moved.changes !== 1) throw new Error("the unit moved while restoring");
+    await t.run(
+      `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state,
+                          trash_reason_id, accepted, message)
+       VALUES (?, ?, ?, ?, 'VOID', 'UNPROCESSED', NULL, 1, ?)`,
+      [serial, unit.model_number, me.id, nowIso(), "Cancelled label restored."]
+    );
+  });
+  revalidatePath(back);
+  redirect(`${back}?msg=${encodeURIComponent(`${serial} restored.`)}`);
 }

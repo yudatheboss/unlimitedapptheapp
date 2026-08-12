@@ -200,3 +200,29 @@ export async function bulkMoveAction(formData: FormData) {
     `/admin/clients?moved=${moved}&requested=${requested}&pool=${pool}&models=${lines.length}`
   );
 }
+
+/**
+ * Note something about a sale, after the fact.
+ *
+ * Appended, never edited — the same rule as a truck note and for the same
+ * reason. What a sale needs explaining about is usually a price that reads wrong
+ * later: two Magnifica Plus left at $50 because they had already been stripped
+ * for parts, and in six months the $50 is the only thing still visible. An
+ * editable box would let the correction destroy the explanation.
+ */
+export async function addSaleNoteAction(formData: FormData) {
+  const me = await requireAdmin();
+  const saleId = Number(formData.get("bulk_move_id"));
+  const body = String(formData.get("body") ?? "").trim();
+  if (!Number.isFinite(saleId) || !saleId) redirect("/admin/clients");
+  // An empty note is a mis-click, not an instruction.
+  if (body) {
+    const conn = await db();
+    await conn.run(
+      "INSERT INTO bulk_move_notes (bulk_move_id, body, created_by, created_at) VALUES (?, ?, ?, ?)",
+      [saleId, body.slice(0, 2000), me.id, nowIso()]
+    );
+  }
+  revalidatePath("/admin/clients");
+  redirect("/admin/clients");
+}

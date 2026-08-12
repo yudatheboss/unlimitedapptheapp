@@ -1,12 +1,14 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requireView } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SOURCE_KINDS } from "@/lib/types";
 import type { Source } from "@/lib/types";
 import { Card, StateBadge, btnSecondary, tdCls, thCls } from "@/components/ui";
 import { printRuns, reprintHref } from "@/lib/prints";
 import { fmtDateTime } from "@/lib/format";
+import { VoidButton } from "./VoidButton";
+import { restoreUnitAction, voidUnitAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,8 @@ export default async function SourceDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ msg?: string; error?: string }>;
 }) {
-  await requireView();
+  const me = await requireView();
+  const isAdmin = me.role === "admin";
   const { id } = await params;
   const { msg, error } = await searchParams;
   const conn = await db();
@@ -33,6 +36,30 @@ export default async function SourceDetailPage({
       WHERE src.id = ?`,
     [source!.id]
   );
+
+  /* Only a label nobody has used can be cancelled: still UNPROCESSED, and its
+     intake scan the only accepted scan on it. The moment a tester or cleaner
+     touches it, it is a real machine and the button is simply not rendered —
+     the guard is in the query as well as in the action, so the list can never
+     offer something the action would refuse. */
+  const cancellable = isAdmin
+    ? await conn.all<{ serial: string; model_number: string; item_name: string | null }>(
+        `SELECT u.serial, u.model_number, c.item_name
+           FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
+          WHERE u.source_id = ? AND u.state = 'UNPROCESSED'
+            AND (SELECT COUNT(*) FROM scans s WHERE s.serial = u.serial AND s.accepted = 1) <= 1
+          ORDER BY u.serial`,
+        [source!.id]
+      )
+    : [];
+  const voided = isAdmin
+    ? await conn.all<{ serial: string; voided_by_name: string | null }>(
+        `SELECT u.serial, e.name AS voided_by_name
+           FROM units u LEFT JOIN employees e ON e.id = u.voided_by
+          WHERE u.source_id = ? AND u.state = 'VOID' ORDER BY u.serial`,
+        [source!.id]
+      )
+    : [];
 
   const perModel = await conn.all<{ model_number: string; item_name: string | null; state: string; n: number }>(
     `SELECT u.model_number, c.item_name, u.state, COUNT(*) AS n
@@ -132,6 +159,71 @@ export default async function SourceDetailPage({
           </div>
         )}
       </Card>
+
+      {isAdmin && (cancellable.length > 0 || voided.length > 0) && (
+        <Card title="Cancel a label">
+          <p className="-mt-1 mb-3 max-w-2xl text-xs text-slate-500">
+            A label printed by mistake is <strong>voided, not deleted</strong> — the way a carrier
+            voids a shipping label. The serial is never reused, its history stays, it stops counting
+            as stock everywhere, and the scanner refuses it by name. Anything already tested,
+            cleaned or shipped is not here: once a machine has been worked on it is a real machine.
+            <strong> One at a time, on purpose.</strong>
+          </p>
+
+          {cancellable.length > 0 && (
+            <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200">
+              <table className="w-full">
+                <tbody>
+                  {cancellable.map((u) => (
+                    <tr key={u.serial} className="border-b border-slate-100 last:border-0">
+                      <td className={`${tdCls} font-mono text-xs`}>{u.serial}</td>
+                      <td className={`${tdCls} text-xs text-slate-500`}>{u.item_name ?? u.model_number}</td>
+                      <td className={`${tdCls} text-right`}>
+                        <form action={voidUnitAction}>
+                          <input type="hidden" name="serial" value={u.serial} />
+                          <input type="hidden" name="source_id" value={source!.id} />
+                          <VoidButton serial={u.serial} />
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {voided.length > 0 && (
+            <>
+              <p className="mb-2 mt-4 text-xs font-semibold text-slate-500">
+                Cancelled ({voided.length}) — still here, still restorable
+              </p>
+              <div className="max-h-52 overflow-y-auto rounded-xl border border-dashed border-slate-200">
+                <table className="w-full">
+                  <tbody>
+                    {voided.map((u) => (
+                      <tr key={u.serial} className="border-b border-slate-100 last:border-0">
+                        <td className={`${tdCls} font-mono text-xs text-slate-400 line-through`}>{u.serial}</td>
+                        <td className={`${tdCls} text-xs text-slate-400`}>
+                          cancelled{u.voided_by_name ? ` by ${u.voided_by_name}` : ""}
+                        </td>
+                        <td className={`${tdCls} text-right`}>
+                          <form action={restoreUnitAction}>
+                            <input type="hidden" name="serial" value={u.serial} />
+                            <input type="hidden" name="source_id" value={source!.id} />
+                            <button className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">
+                              Restore
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </Card>
+      )}
 
       <Card title="Machines in this batch">
         <table className="w-full">

@@ -3958,6 +3958,122 @@ records the loss instead. Not restored here, because that is a behaviour change
 nobody asked for — but it makes this default matter more than it looks, since it
 is what every page load lands on rather than only the first of the shift.
 
+## The kiosk opens on Existing stock again, and Inventory says where the money is
+
+Two owner requests.
+
+**The kiosk default is reverted.** Returns lasted one commit. The argument for it
+— a return is an interruption, interruptions deserve the default — is true and
+still loses to the fact that labelling is what somebody sits at that screen all
+day doing. Making the bulk case re-choose on every page load costs more than it
+saves, and it costs it repeatedly, because nothing remembers the mode (see the
+regression noted last commit). Returns is getting a station of its own, which
+retires the question rather than answering it.
+
+**"Where the money is"** is a button on Inventory → *In the building, by model*.
+It ranks stock by value — units × price — with a running cumulative share.
+
+The owner asked whether concentration meant quantity or dear machines and said he
+was not sure. The answer is that it cannot be either, because they disagree
+violently and the disagreement is the finding: the Vertuo Next Chrome is 1,077
+machines, a third of everything in the building, and about a twentieth of its
+worth; the Dedica Deluxe is 264 machines and the largest single block of money on
+the floor. Units tell you what fills the shelves, price tells you what is dear,
+and only the product tells you which pile hurts to be wrong about. Today four
+models hold half the capital and eleven hold 80%, out of 86 — which is the
+sentence the panel exists to produce, and a flat ranked list cannot.
+
+A lens, not a feature: derived from the same `stockRows` the chart above it
+draws, so the two cannot drift, and nothing is stored. Gated on `canSeeFinance`
+like every other dollar on the page. Models with no price contribute nothing, so
+the panel states how many units it is leaving out rather than implying coverage
+it does not have — 514 units across 50 models, at the time of writing.
+
+## The catalog import stops asking for prices that must not exist
+
+The import preview warned "N models will still have no price" and listed them —
+248 of them. It described a problem that stopped existing when `avg_price` was
+relabelled as the **client** price, the figure a bulk buyer pays. Almost
+everything here sells on Amazon and never to a client, so a blank client price is
+the normal state for most of the catalog rather than a gap. The banner was asking
+for 248 numbers that must not be invented, in amber, every time a list was
+uploaded.
+
+Removed, along with the `unpriced` computation behind it. This is the second time
+the same banner has been retired — the Inventory version went on 2026-08-02 for
+exactly this reason, and the comment there says so. The per-row "no price yet" in
+the change table stays: that is a fact about a row being imported, not a demand.
+
+`OWNERS_MANUAL.md` described the warning in two places, including a
+troubleshooting row telling the reader to check the catalog for amber flags when
+sales look low. Both fixed — sales come from Amazon's ledger, so a blank client
+price cannot be the cause.
+
+## A client sale can carry notes (v49)
+
+`bulk_move_notes`, mirroring `shipment_notes` down to the column list. A table
+rather than a column on `bulk_moves`, so several remarks accumulate and each
+keeps its author and date — the same argument that built the truck notes, and the
+same one the project makes everywhere: a correction sits beside what it corrects
+rather than destroying it.
+
+What forced it: Dan Heisler bought two Magnifica Plus at $50 on 7 August because
+they had already been stripped for parts. The sale row holds the $50 and has
+nowhere to put the reason, and in six months the $50 is the only thing left to
+read — a price that looks like a mistake, with nothing to say it was not.
+
+The notes render under the line they explain rather than in a column of their
+own: most sales have none, and a mostly-empty column costs every row width to
+serve a few.
+
+Also worth recording, because the guardrail held and the sale still happened: the
+strip pile is deliberately absent from `STOCK_POOLS`, so the sale form cannot sell
+Domingo's parts stock. That sale was written directly instead. The UI guard is
+untouched and still refuses it, which means the next one has to be written by hand
+too. If selling carcasses becomes routine it should be a deliberate third pool
+rather than something worked around.
+
+## A mis-printed label is voided, not deleted (v50)
+
+One label in twenty-five is printed by accident. The remedy was me deleting the
+row by hand with a backup taken first, which is not a process — it is somebody
+being careful, and it does not survive that somebody being away. The owner asked
+for the sustainable version and named the failure he was afraid of: a bulk delete
+taking a hundred serials with it.
+
+**Voided, not deleted** — the carrier model. The row stays, the serial is never
+reissued, the intake scan stays in the history, and it can be restored. That last
+property is the whole argument: a wrong cancel is a click, not a restore from a
+backup file.
+
+**The design decision that mattered was `VOID` as a state rather than a
+`voided_at` flag.** 41 queries across 14 files read `units`. A flag needs a
+`WHERE voided_at IS NULL` added to every one of them, and the single query that
+gets missed counts a cancelled label as real stock — exactly the failure the
+feature exists to prevent. But 16 queries already say `state IN (...)`: they name
+what they want, so a new state is excluded from all of them with no edit. It
+fails closed. Only 5 queries ask the other way round, and those were found by
+grep and fixed by hand.
+
+The type system then caught what grep could not: `STATE_ORDER` is a
+`Record<UnitState, number>` and refused to compile until `VOID` was added.
+
+**No bulk, by instruction and by design.** One serial per action, and no bulk
+caller exists — which is a better guarantee than a cap, because there is no code
+path that could do it wrong. The confirmation names the serial rather than asking
+"are you sure", so a mis-click is caught by reading.
+
+The scanner refuses a voided label by name rather than as an unknown code: if the
+sticker is on a real machine, the person holding it needs to know which machine it
+claims to be. Verified end to end in the sandbox — void, scan refused with the
+right message, drops out of stock, restore, and the full history intact.
+
+**Noted for whoever hits it:** SQLite cannot alter a CHECK constraint and
+`CREATE TABLE IF NOT EXISTS` leaves an old sandbox on the previous one. Postgres
+migrates properly by DROP/ADD; a local sandbox predating v50 must be deleted and
+rebuilt. The first version of this comment claimed SQLite "rebuilds from the
+table definition", which is false, and the sandbox test failed on exactly that.
+
 ## 10 Aug 2026 — the kiosk can log a delivery
 
 *"Add the deliveries tab to the kiosk. The fourth one… something comes in from

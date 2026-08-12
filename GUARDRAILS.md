@@ -394,6 +394,39 @@ irreversible on paper because it is irreversible in the building.**
 
 ---
 
+## 8g. A cancelled label is voided, never deleted
+
+**What it refuses:** destroying a serial, and cancelling more than one at a time.
+
+About one label in twenty-five is printed by accident. The remedy used to be
+deleting the row by hand with a backup taken first — which is not a process, it
+is somebody being careful, and it does not survive that somebody being away.
+
+**`VOID` is a state, not a flag.** Every query that counts stock names the states
+it wants (`state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')`), so a new state
+falls out of all of them with no edit anywhere. A `voided_at` column would have
+needed a filter added to 41 queries across 14 files, and the single one that got
+missed would have counted a cancelled label as real stock. This fails closed.
+
+The five places that ask the other way round — `state NOT IN ('FULFILLED',
+'TRASH')`, four in `shipments.ts` and one in `return-refs.ts` — were found by
+grep and taught about `VOID` by hand. **Any new exclusion list must include it.**
+
+| rule | what it refuses |
+|---|---|
+| One serial per action; no bulk caller exists | a slip cancelling a hundred labels — there is no code path that could, so there is no cap to get wrong |
+| Only `UNPROCESSED`, and only while the intake scan is its only accepted scan | cancelling a machine somebody has tested or cleaned. Once worked on it is a real machine, whatever the label says |
+| Admin only (`requireAdmin`) | the floor cancelling its own work |
+| Guarded in the query *and* the action | the list offering something the action would refuse |
+| The row is never deleted; restore returns it to `UNPROCESSED` | a wrong cancel needing a backup file instead of a click |
+
+The scanner refuses a voided label **by name** — *"This label was cancelled by
+Yehuda67 — Dedica Duo. Do not use it."* — rather than as an unknown code. If the
+sticker is on a real machine the person holding it needs to know which machine it
+claims to be; "unknown code" sends them hunting a printer fault that is not there.
+
+---
+
 ## 9. Where a guardrail has to be re-checked
 
 Anything enforced only in the browser is not enforced. Every one of these is

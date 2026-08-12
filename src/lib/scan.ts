@@ -45,6 +45,10 @@ const STATE_ORDER: Record<UnitState, number> = {
   TRASH: 4,
   FULFILLED: 4,
   BUYER: 4,
+  /* A cancelled label is not further along the flow — it is off it entirely. It
+     is refused before this map is ever consulted; the value exists so the type
+     stays exhaustive and a future state cannot be forgotten here silently. */
+  VOID: 4,
 };
 
 /**
@@ -166,6 +170,23 @@ export async function processScan(
       unit.model_number,
     ]);
     const itemName = model?.item_name ?? unit.model_number;
+
+    /* A cancelled label. Refused by name rather than as an unknown code: if this
+       sticker is on a real machine, the person holding it needs to know which
+       one it claims to be and that it was cancelled — "unknown code" would send
+       them looking for a printer fault that is not there. */
+    if (unit.state === "VOID") {
+      const who = unit.voided_by
+        ? await c.get<{ name: string }>("SELECT name FROM employees WHERE id = ?", [unit.voided_by])
+        : null;
+      const es = employee.language === "es";
+      const msg = es
+        ? `Etiqueta cancelada — ${itemName}. No la use.`
+        : `This label was cancelled${who ? ` by ${who.name}` : ""} — ${itemName}. Do not use it.`;
+      await logScan(c, serial, unit.model_number, employee.id, "VOID", null, false, msg);
+      return { accepted: false, code: "VOIDED", serial, itemName,
+               modelNumber: unit.model_number, state: "VOID", message: msg };
+    }
 
     const reject = async (
       code: ScanResult["code"],

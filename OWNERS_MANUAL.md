@@ -932,8 +932,7 @@ Two rules make that safe:
   sheet fixes it in the system.
 - **Nothing is written until you approve it.** Pick the file and you get a
   summary first — how many models are new, which prices change and from what to
-  what, how many are untouched, and which ones still have no price. Then you
-  press Apply, or Cancel.
+  what, and how many are untouched. Then you press Apply, or Cancel.
 
 **Changing a price never changes a sale that already happened.** Each machine
 records what it sold for at the moment it is marked Fulfilled. Correct a price
@@ -1194,16 +1193,40 @@ catalog re-check. Coming back from the sticker sheet now lands on the default
 mode and the first truck, so a labelling run re-chooses both on every sheet.
 Worth restoring — on a long run it is a tap per batch.
 
-### The station opens on Returns
+### The station opens on Existing stock
 
-Every page load starts on **Returns**, and a station not granted returns starts
+Every page load starts on **Existing stock**, and a station not granted it starts
 on the first mode it does hold.
 
-It used to open on Existing stock, on the reasoning that labelling is the bulk of
-the work. Volume is the wrong measure: a labelling run is something you sit down
-to start and switch into once, while a return arrives unannounced and is handled
-one machine at a time. Defaulting to the interruption costs the labelling run a
-single tap and saves one on every return.
+It opened on Returns briefly. The argument was that a return is an interruption
+and interruptions deserve the default; in practice labelling is what somebody
+sits at this screen all day doing, and making that re-choose on every page load
+cost more than it saved. Returns is getting a station of its own, which settles
+the question — a single-purpose kiosk has nothing to choose.
+
+### Cancelling a label printed by mistake
+
+About one label in twenty-five gets printed by accident. On the batch page —
+**Inventory › Intake**, open the batch — admins get a **Cancel a label** card.
+
+It **voids** the label rather than deleting it, the way a carrier voids a
+shipping label:
+
+- the serial is **never reused**, and its history stays
+- it **stops counting as stock** everywhere — Inventory, reports, GoFlow
+- the scanner **refuses it by name**: *"This label was cancelled by Yehuda67 —
+  Dedica Duo. Do not use it."* So if the sticker ended up on a real machine, the
+  floor finds out instead of quietly working on a ghost.
+- **it can be restored.** A wrong cancel is one click back, not a database
+  restore.
+
+**One at a time, on purpose.** There is no select-all and no bulk cancel — the
+way this goes badly wrong is somebody ticking a header checkbox and killing a
+hundred serials. Cancel needs a confirmation naming the serial.
+
+**Only a label nobody has used.** Once a machine has been tested or cleaned it
+is a real machine and the button is not there. If a worked-on machine really
+needs to disappear, that is a conversation, not a button.
 
 ### If a model is missing at the kiosk
 
@@ -1388,6 +1411,7 @@ drill-downs are reached from the dashboard.
 | App can't reach the database | Supabase → is the project paused? (Free projects pause after ~1 week of zero traffic; click Restore. The nightly backup counts as traffic, so this shouldn't happen.) |
 | Worker's camera won't open | Cameras need HTTPS — use unlimitedapp.net, not an IP. The type-in box always works, as do USB/Bluetooth scanners. |
 | Wrong scan recorded | It stays in the log — that's the audit trail. Correct the unit's *state* with the next legal scan or a return intake. |
+| Sales look too low | Amazon revenue comes from Amazon's own ledger, not the catalog — check the sync, not the prices. `avg_price` is the **client** price and is meant to be blank on anything you do not sell to a bulk buyer. |
 | A client bulk move prices at $0 | That model has no client price yet. Set it on the move itself, or in Settings → Catalog. Amazon sales are unaffected — they carry their own price from the ledger. |
 | Need yesterday's data | Download the nightly backup and restore it (§5). |
 | Deploy fails | Run `npm run build` locally to see the real error. |

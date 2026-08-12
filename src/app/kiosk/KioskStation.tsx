@@ -66,15 +66,17 @@ export function KioskStation({
      returns-only means it now, not at the next restart — and every action
      re-checks server side, because a hidden button is not a rule. */
   const modes = capabilities;
-  /* Opens on returns. It used to open on existing stock on the grounds that
-     labelling is the bulk of the work, but volume is the wrong measure here:
-     a labelling run is something a person sits down to start and switches into
-     once, while a return arrives unannounced and is handled one machine at a
-     time. Defaulting to the interruption costs the labelling run a single tap
-     and saves one on every return. Falls back to whatever the station actually
-     holds if it has not been granted returns. */
+  /* Opens on existing stock, because that is the bulk of the work — six
+     thousand machines to label against a handful of returns a day. Falls back to
+     whatever the station actually holds if it has not been given that one.
+
+     It opened on Returns briefly. The reasoning was that a return is an
+     interruption and interruptions deserve the default; in practice the
+     labelling run is what somebody sits at this screen all day doing, and
+     making it re-choose every page load cost more than it saved. Returns is
+     getting its own station anyway, which settles it. */
   const [mode, setMode] = useState<Mode>(
-    modes.includes("returns") ? "returns" : modes[0] ?? "existing"
+    modes.includes("existing") ? "existing" : modes[0] ?? "returns"
   );
   const [query, setQuery] = useState("");
   const [model, setModel] = useState<CatalogModel | null>(null);

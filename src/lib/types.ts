@@ -46,7 +46,14 @@ export type UnitState =
   | "NEW"
   | "TRASH"
   | "FULFILLED"
-  | "BUYER";
+  | "BUYER"
+  /**
+   * A label cancelled before it was ever a machine. Not a place a machine can
+   * be — a statement that this serial never described one. Deliberately a state
+   * so that every count, which names the states it wants, leaves it out without
+   * being told to.
+   */
+  | "VOID";
 
 /**
  * Where a batch of machines enters the flow. Fresh trucks start UNPROCESSED;
@@ -244,6 +251,8 @@ export interface Unit {
   track: Track;
   state: UnitState;
   buyer_id: number | null;
+  /** Who cancelled this label, when state is VOID. */
+  voided_by: number | null;
   untested_at: string | null;
   sold_price: number | null;
   condition: UnitCondition;
@@ -356,6 +365,8 @@ export type ScanResultCode =
   | "MOVED"
   | "TRASHED"
   | "UNKNOWN_CODE"
+  /** The label was cancelled before it was ever a machine. */
+  | "VOIDED"
   | "ALREADY_PAST"
   | "NEEDS_TESTING"
   | "NOT_READY"

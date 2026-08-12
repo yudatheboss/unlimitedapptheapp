@@ -189,15 +189,15 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
   const unchanged =
     changes?.filter((c) => (c.kind === "same" || c.kind === "noprice") && !c.upcChanged) ?? [];
 
-  /**
-   * Which models will have no price once this import is applied — a property of
-   * the *result*, not a kind of change. A brand-new model with a blank price and
-   * an existing model still sitting at $0 are the same problem, and both belong
-   * in this list. Previously only the second kind was named, so the warning
-   * under-reported every time.
-   */
-  const unpriced =
-    changes?.filter((c) => c.price === null && (c.oldPrice === null || c.oldPrice === 0)) ?? [];
+  /* There used to be a warning here counting the models that would import with
+     no price, and listing them. It described a problem that stopped existing
+     when `avg_price` was relabelled as the **client** price — what a bulk buyer
+     pays. Almost everything sells on Amazon and never to a client, so having no
+     client price is the normal state for most of the catalog, not a gap: it read
+     "248 models have no price" and was asking for 248 numbers that must not be
+     invented. The same banner was removed from Inventory on 2026-08-02 for the
+     same reason. A per-row "no price yet" still shows in the table below, which
+     is a fact about that row rather than a demand. */
 
   return (
     <div className="flex flex-col gap-4">
@@ -265,18 +265,6 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
               </span>{" "}
               {merged.join(", ")}. Refurbished or new is chosen per batch at intake, so a product should
               only ever appear once here.
-            </p>
-          )}
-
-          {unpriced.length > 0 && (
-            <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              <span className="font-semibold">
-                {unpriced.length} model{unpriced.length === 1 ? "" : "s"} will still have no price
-              </span>{" "}
-              — they import and you can take them in and print stickers, they just count as $0 when
-              sold until you price them:{" "}
-              {unpriced.slice(0, 20).map((c) => c.model).join(", ")}
-              {unpriced.length > 20 ? ` +${unpriced.length - 20} more` : ""}.
             </p>
           )}
 
