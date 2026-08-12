@@ -33,6 +33,10 @@ import type {
  * Either track:
  *   UNPROCESSED/REPAIRED/NEW -> TRASH  (technician, cleaner or returns; reason required)
  *   CLEANED/NEW -> BUYER               (admin bulk move only — not via scanner)
+ *   BUYER -> CLEANED/NEW/TRASH         (the sold-swap: a machine marked sold
+ *                                       turns up here, so the sale moves to
+ *                                       another of the same model. Always
+ *                                       paired — one out, one in, never alone)
  * Returns units run the identical chart, worked only by the returns station.
  */
 
@@ -222,6 +226,151 @@ export async function processScan(
         "VERIFY_ONLY",
         `${itemName} is ${unit.state}. Verify only — this account does not move machines.`
       );
+    }
+
+    /* ------------------------------------------------------------------- *
+     * A machine sold to a client that is still standing in our building.
+     *
+     * `bulkMoveToBuyer` sells by **model and quantity** — `bulk_moves` holds no
+     * serial at all, so the deal is a count and the money is a count. It tags
+     * the oldest N units BUYER, which is a *guess* about which machines
+     * physically left on the pallet. Scanning one of them is proof this one did
+     * not: it is in somebody's hand, here.
+     *
+     * So the tag moves. This unit goes back on the shelf and a machine still on
+     * the shelf takes its place in the sale. The guess corrects itself as the
+     * shelf is worked, and once a model runs out the assignment is exact —
+     * every remaining one is genuinely sold. Same shape as `unit_order_link`:
+     * an inference that a later observation supersedes.
+     *
+     * **THE COUNT NEVER MOVES.** One unit out of BUYER, one in, in the same
+     * transaction, asserted below and rolled back if it ever fails to hold.
+     * Sell 50 of 100 and 50 remain, whichever serials wear the tag.
+     *
+     * If nothing can take its place, **nothing happens at all** — releasing
+     * this unit on its own would add one to stock and take one off the sale,
+     * which is the single outcome that must never occur. That case means the
+     * sale quantity itself is wrong, and it says so instead of papering over it.
+     *
+     * The returns station is excluded: a client machine coming back is a real
+     * return and belongs to `intakeReturn`, not here.
+     * ------------------------------------------------------------------- */
+    if (unit.state === "BUYER" && station !== "returns") {
+      /* What it was before the sale, and when the sale happened — both read off
+         the unit's own BUYER scan. The date has to be inherited: a refund
+         prices against the deal at-or-before it, so stamping the replacement
+         with *today* would refund a machine from a cheap deal at an expensive
+         deal's price. That exact bug is documented in `intakeReturn`. */
+      const sold = await c.get<{ from_state: string | null; scanned_at: string }>(
+        `SELECT from_state, scanned_at FROM scans
+          WHERE serial = ? AND accepted = 1 AND to_state = 'BUYER'
+          ORDER BY scanned_at DESC LIMIT 1`,
+        [serial]
+      );
+      const wasState = (sold?.from_state ??
+        (unit.condition === "NEW" ? "NEW" : "CLEANED")) as UnitState;
+      const soldAt = sold?.scanned_at ?? nowIso();
+
+      /* The replacement comes off the same shelf this was sold from. A
+         refurbished machine and a sealed one are different products at
+         different prices, so a refurb sale must never quietly become a
+         new-in-box one — and a salvage sale stays within its own pile. */
+      const shelf: (string | number)[] = [];
+      let shelfWhere: string;
+      if (wasState === "TRASH") {
+        shelfWhere = "state = 'TRASH' AND disposition = ?";
+        shelf.push(unit.disposition ?? "salvage");
+      } else {
+        shelfWhere = "state = ?";
+        shelf.push(wasState);
+      }
+
+      const replacement = await c.get<{ serial: string }>(
+        `SELECT serial FROM units
+          WHERE ${shelfWhere} AND model_number = ? AND track = 'main' AND serial <> ?
+          ORDER BY created_at LIMIT 1`,
+        [...shelf, unit.model_number, serial]
+      );
+
+      if (!replacement) {
+        const msg =
+          `${itemName} is recorded as sold to a client, and there is no other ` +
+          `${unit.model_number} in stock to take its place. Nothing was changed. ` +
+          `The sale quantity is higher than what actually left — tell the office.`;
+        await logScan(c, serial, unit.model_number, employee.id, "BUYER", null, false, msg);
+        return {
+          accepted: false,
+          code: "SOLD_NO_SWAP",
+          serial,
+          itemName,
+          modelNumber: unit.model_number,
+          state: "BUYER",
+          message: msg,
+        };
+      }
+
+      const buyerId = unit.buyer_id;
+      const before = await c.get<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM units WHERE model_number = ? AND state = 'BUYER'",
+        [unit.model_number]
+      );
+
+      // Both updates re-assert the state they read, so two scanners racing on
+      // the same shelf cannot promote the same machine twice.
+      const released = await c.run(
+        "UPDATE units SET state = ?, buyer_id = NULL WHERE serial = ? AND state = 'BUYER'",
+        [wasState, serial]
+      );
+      const took = await c.run(
+        "UPDATE units SET state = 'BUYER', buyer_id = ? WHERE serial = ? AND state = ?",
+        [buyerId, replacement.serial, wasState]
+      );
+      if (released.changes !== 1 || took.changes !== 1) {
+        // Throwing rolls the whole transaction back — including the release.
+        throw new Error(
+          `sold-swap moved ${released.changes} out and ${took.changes} in; exactly 1 each was required`
+        );
+      }
+
+      /* The invariant, checked rather than trusted. If this ever fails the
+         whole scan rolls back and the shelf is exactly as it was. */
+      const after = await c.get<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM units WHERE model_number = ? AND state = 'BUYER'",
+        [unit.model_number]
+      );
+      if (Number(after?.n ?? -1) !== Number(before?.n ?? -2)) {
+        throw new Error(
+          `sold-swap changed the sold count for ${unit.model_number}: ${before?.n} -> ${after?.n}`
+        );
+      }
+
+      await logScan(
+        c, serial, unit.model_number, employee.id, "BUYER", wasState, true,
+        `Still in stock — the client sale moved to ${replacement.serial}.`
+      );
+      // Stamped with the ORIGINAL sale date, not today, so a later return
+      // prices against the deal this machine is standing in for.
+      await logScan(
+        c, replacement.serial, unit.model_number, employee.id, wasState, "BUYER", true,
+        `Sold to client #${buyerId} in place of ${serial}.`, null, soldAt
+      );
+
+      const msg =
+        `${itemName} was recorded as sold, but it is here — so it is back in stock ` +
+        `and ${replacement.serial} took its place in the sale. Stock is unchanged. ` +
+        `Scan it again to carry on.`;
+      return {
+        accepted: true,
+        code: "SOLD_SWAPPED",
+        serial,
+        itemName,
+        modelNumber: unit.model_number,
+        fromState: "BUYER",
+        toState: wasState,
+        state: wasState,
+        nextStation: stationThatWants(wasState, unit.track, unit.condition === "NEW"),
+        message: msg,
+      };
     }
 
     // Returns are NOT a separate flow. A returned machine re-enters normal

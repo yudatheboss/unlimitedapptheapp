@@ -26,6 +26,36 @@ A station can be the author of a movement (`scans.kiosk_id`), because a labellin
 kiosk is used by whoever walks up to it and naming a person there would be a
 guess dressed as a record.
 
+## A client sale is a quantity, and it corrects itself (12 Aug 2026)
+
+**`bulk_moves` holds no serial.** A client sale is `buyer_id + model + quantity +
+price`. `bulkMoveToBuyer` tags the oldest N units BUYER, which is a **guess**
+about which machines physically went on the pallet — twelve pallets go out with
+nobody scanning a single machine.
+
+**Scanning a BUYER unit proves that guess wrong for that machine**, so
+`processScan` moves the sale onto another unit of the same model: the scanned one
+goes back on the shelf, a shelf machine takes its place. Each correction is
+permanent, so the assignment sharpens as the shelf is worked and is exact once
+the model sells out. Same shape as `unit_order_link` — inference superseded by
+observation, the original left visible in the log.
+
+**The invariant, which is the whole point:** one out, one in, one transaction,
+both counts asserted and rolled back on any deviation. **Sell 50 of 100 and 50
+remain, whichever serials wear the tag.** If nothing can take a unit's place the
+scan is refused and *nothing* is written — releasing one alone would add to stock
+and subtract from the sale, the single outcome that must never happen. Full rules
+in `GUARDRAILS.md` §6b; the flow in `SYSTEM_REFERENCE.md`.
+
+**Two sharp edges to know about.** The promoted unit inherits the **original sale
+date** — restamping it with today refunds a May machine at July's price, the
+defect already commented in `intakeReturn`. And the replacement must come off the
+**same shelf**: same model *and* same pre-sale state, so a refurb sale cannot
+silently become a new-in-box one.
+
+Built the night before a twelve-pallet pickup, because the alternative was
+scanning several thousand machines by morning. No schema change.
+
 ## The rule behind most of it
 
 **A new feature is almost always a lens on an old one.** A returns batch is an

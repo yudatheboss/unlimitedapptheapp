@@ -654,6 +654,39 @@ strip so he can build complete ones, so the shelf isn't offered at all.
 Overselling is impossible: ask for ten when four are on the shelf and exactly
 four move, and the record says four.
 
+### Selling in bulk does not need you to scan anything — and it fixes itself
+
+**The sale is a number, not a list of machines.** When you sell fifty of a model,
+the system takes fifty off that shelf and books the deal. It picks which fifty
+serials to tag — the oldest — because nobody scanned the pallet. That pick is a
+**guess** about which machines physically went.
+
+**So the guess corrects itself.** If one of those machines is still in the
+building, the next person to scan it gets told:
+
+> *"…was recorded as sold, but it is here — so it is back in stock and
+> \<other serial\> took its place in the sale. Stock is unchanged. Scan it again
+> to carry on."*
+
+The machine in your hand goes back on the shelf, and another one of the same
+model quietly takes its place in the sale. Nobody has to do anything about it;
+carry on working. Over time every mistaken pick gets corrected this way, and once
+that model sells out the record is exactly right.
+
+**Your stock count never moves while this happens.** One machine out of the sale,
+one in, at the same instant. Sell fifty of a hundred and fifty remain — always,
+whichever serials are tagged. The money, the deal and the count are untouched;
+only the question of *which* machine went is being answered.
+
+**The one case where it stops and tells you:** if there is no other machine of
+that model left to take its place, nothing is changed and the scanner says so.
+That means the sale was booked for more machines than actually left — a real
+counting error, and it needs the office rather than a fix on the floor.
+
+**Returns still price correctly.** A machine that takes another's place inherits
+the original sale's date, so if the client sends it back it refunds at the price
+of the deal it was standing in for, not today's.
+
 ### The admin & manager scanner is Verify only — and locked
 
 When an **admin or manager** opens the scanner, it is **🔍 Verify only** — it

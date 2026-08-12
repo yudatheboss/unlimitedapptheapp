@@ -379,7 +379,19 @@ export type ScanResultCode =
   /** A mark-new / not-new action couldn't apply (wrong station or state). */
   | "MARK_NEW_BAD"
   /** A unit was scanned back as a return implausibly soon after it shipped. */
-  | "TOO_SOON";
+  | "TOO_SOON"
+  /**
+   * A machine marked sold to a client turned up in our hands, so the sale was
+   * handed to another machine of the same model and this one is back on the
+   * shelf. One out, one in — stock is unchanged.
+   */
+  | "SOLD_SWAPPED"
+  /**
+   * Same situation, but nothing is left to take its place. Nothing was
+   * changed: releasing it alone would add one to stock and take one off the
+   * sale, and the counts must not move. It means the sale quantity is wrong.
+   */
+  | "SOLD_NO_SWAP";
 
 export interface ScanResult {
   accepted: boolean;

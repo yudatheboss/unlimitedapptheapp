@@ -4208,3 +4208,78 @@ still unfixed, and now un-surfaced in the UI — it lives in `HANDOFF.md` instea
 Verified in the SQLite sandbox: picking a model fills the three fields from what
 is stored and the button changes to *Save changes*. Production was never
 connected to.
+
+## 12 Aug 2026 — a client sale stops pretending it knows which machines went
+
+*"When we send fifty units of one item, that means that we're breaking our serial
+code system because we don't know which serial codes went and what serial code
+stayed."*
+
+He was right, and the first answer to it was wrong. Twelve pallets were going out
+the next morning, no time to scan several thousand machines.
+
+**What was actually broken.** `bulkMoveToBuyer` sells by model and quantity —
+`bulk_moves` carries no serial at all — and tags the oldest N units BUYER. That
+tag is a *guess* about which machines physically left. The count stays right; the
+serials are fiction. A machine on the shelf scans as sold, a machine at the
+client's scans as in stock, and there is no way to reconstruct which was which
+later. Only 6 units were in BUYER at the time, so nothing was corrupted yet — one
+sale of this size would have created roughly two thousand fictional records in an
+afternoon.
+
+Worse, it is the exact thing `AGENTS.md` forbids and `unit_order_link` was built
+to avoid: *"storing that guess as columns on `units` would make it
+indistinguishable from fact, and would write speculation into the table the
+scanner reads."* The rule had been applied to Amazon orders and never to client
+sales.
+
+**The owner's fix, which is the right one.** Let the guess correct itself.
+Scanning a BUYER unit is proof it never left, so the sale moves to another machine
+of the same model and this one goes back on the shelf. Every correction is
+permanent, the assignment sharpens as the shelf is worked, and when a model sells
+out it is exact. An inference superseded by observation — the same shape as the
+Amazon pairing, finally applied here.
+
+**The invariant he insisted on, enforced rather than commented.** One unit out of
+BUYER, one in, in the same transaction. Both `UPDATE`s re-assert the state they
+read; `changes !== 1` on either throws. The model's BUYER count is measured before
+and after and compared; any difference throws. A throw rolls the whole scan back,
+so the shelf is exactly as it was. **Sell 50 of 100 and 50 remain, whichever
+serials wear the tag.**
+
+If there is no replacement, **nothing happens at all** — the scan is refused with
+`SOLD_NO_SWAP`. Releasing a unit alone would add one to stock and take one off the
+sale, which is the one forbidden outcome. That case means the sale quantity itself
+was wrong, and it says so rather than quietly absorbing it.
+
+**Two things that would have been silent bugs.** The promoted unit inherits the
+**original sale timestamp**, not today's: `intakeReturn` prices a refund from the
+unit's BUYER scan date and then the deal at-or-before it, so restamping would
+refund a May machine at July's price — a defect already commented in that
+function from the last time it happened. And the replacement must come off the
+**same shelf** — same model *and* same pre-sale state, with the same disposition
+when that state is TRASH — so a refurbished sale cannot quietly become a
+new-in-box one at a different price, and a salvage sale stays in its own pile.
+
+The returns station is excluded: a client machine genuinely coming back is
+`intakeReturn`, not this.
+
+**Verified in the SQLite sandbox**, three scenarios, driven through `/api/scan`
+as a real worker rather than by calling the function directly:
+
+- *Swap.* 6 units, oldest 3 sold. Scanning #1 released it to CLEANED and promoted
+  #4. Sold 3 → 3, stock 3 → 3. The promoted unit's BUYER scan carried the original
+  `2026-07-01` sale date. The released unit's history kept the original guess and
+  gained the correction beside it.
+- *No replacement.* All 6 sold, scan one: `SOLD_NO_SWAP`, sold 6 → 6, stock 0 → 0.
+  Nothing written.
+- *Afterwards.* The released machine scans normally again and routes to the next
+  station.
+
+No schema change, no migration, no `SCHEMA_VERSION` bump — the two result codes
+are TypeScript only. Production was never connected to.
+
+**What this does not do.** A machine nobody ever scans again stays a guess. That
+is the honest state of it, and it corrects the instant anyone touches it. The
+version that never guesses is scan-to-pallet at dispatch, which is still worth
+building; this is the one that could be built and tested in an evening.

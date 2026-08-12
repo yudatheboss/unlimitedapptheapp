@@ -187,6 +187,38 @@ an admin has granted it. `src/lib/kiosk.ts`.
 | **State re-assertion on every move** | `UPDATE … WHERE serial = ? AND state = ?` | two scans of one sticker both succeeding. If the row did not change, somebody got there first and the scan is refused |
 | **Latest removal only** | LATERAL in `lossPerSource`, `trashedUnits` | a re-classified machine counted once per pile it has ever been in |
 | **Unique batch and shipment names** | `sources_name_key`, `shipments_name_key` | two batches nobody can tell apart |
+| **A sold-swap is one out, one in — or nothing** | `processScan`, the `state === 'BUYER'` branch | stock moving when a client sale is reassigned between serials. See §6b |
+
+### 6b. The sold-swap, and the count that must never move
+
+**A client sale is a quantity, not a list of serials.** `bulk_moves` holds
+`buyer_id`, `model_number`, `quantity`, `sale_price` — and no serial anywhere.
+`bulkMoveToBuyer` tags the oldest N units BUYER, which is a **guess** about which
+machines physically went out on the pallet. Nobody scanned them.
+
+So scanning a BUYER unit is proof the guess was wrong for that machine: it is in
+somebody's hand, here. The scanner puts it back on the shelf and moves the sale
+onto another machine of the same model. The guess corrects itself as the shelf is
+worked, and when a model runs out the assignment is exact.
+
+**The guardrail is that stock cannot move while this happens.**
+
+| What | How it is enforced |
+|---|---|
+| Exactly one released, exactly one promoted | both `UPDATE`s re-assert the state they read; `changes !== 1` on either **throws**, rolling the whole scan back |
+| The sold count for that model is identical after | counted before and after inside the transaction, compared, throws on any difference |
+| Never release without a replacement | the replacement is found **first**; if there is none the scan is refused (`SOLD_NO_SWAP`) and nothing is written |
+| The replacement comes off the same shelf | same model *and* same pre-sale state — a refurb sale cannot become a new-in-box one, a salvage sale stays in its own pile with its disposition |
+| The sale's date is inherited, not restamped | the promoted unit's BUYER scan carries the **original** sale timestamp, so a later return prices against the deal it is standing in for. Restamping it with today would refund a cheap deal's machine at an expensive deal's price — the bug already commented in `intakeReturn` |
+| The returns station is excluded | a client machine genuinely coming back is `intakeReturn`, not this |
+
+**Why it is safe at all:** the sale is a count. Which serials wear the tag never
+touches revenue, profit, the `bulk_moves` row, or how many machines you have. Sell
+50 of 100 and 50 remain, whichever 50 are tagged.
+
+**The correction is additive.** The original BUYER scan stays in the log; the swap
+adds two rows describing what changed and why. The guess remains visible, exactly
+as `unit_order_link` keeps a superseded Amazon pairing visible.
 
 ---
 

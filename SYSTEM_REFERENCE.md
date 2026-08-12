@@ -413,6 +413,51 @@ Never from CLEANED, NEW, FULFILLED or TRASH — those are either already there o
 already gone, and reopening them would be rewriting history rather than
 classifying a machine. Cleaners only; a tester asking is refused.
 
+### The sold-swap: BUYER → back on the shelf (12 Aug 2026)
+
+**New transition: `BUYER → CLEANED / NEW / TRASH`, always paired with another
+unit going the other way.** In `processScan`, before the track and station logic.
+
+A client sale is a **quantity**: `bulk_moves` carries `buyer_id`,
+`model_number`, `quantity`, `sale_price` and **no serial**. `bulkMoveToBuyer`
+tags the oldest N units BUYER, which is a guess about which machines physically
+left — nobody scanned the pallet. Scanning a BUYER unit proves the guess wrong
+for that one, so the tag moves to a machine still on the shelf.
+
+```
+scan a BUYER unit (any station but returns)
+  ├─ read its own BUYER scan  → pre-sale state + ORIGINAL sale timestamp
+  ├─ find a replacement       → same model, same pre-sale state,
+  │                             same disposition if that state is TRASH,
+  │                             oldest first, track='main'
+  ├─ none found               → SOLD_NO_SWAP, nothing written at all
+  └─ found →  release scanned unit  BUYER → pre-sale state, buyer_id NULL
+              promote replacement   pre-sale state → BUYER, same buyer_id
+              assert 1 row each, assert the model's BUYER count is unchanged
+              log both; the promoted unit's scan carries the ORIGINAL sale date
+```
+
+**Stock is invariant by construction.** One out, one in, one transaction, both
+counts asserted; any deviation throws and the scan rolls back. Sell 50 of 100 and
+50 remain no matter which serials wear the tag. Releasing a unit *without* a
+replacement is the one forbidden outcome — it would add one to stock and take one
+off the sale — so it is refused rather than half-done.
+
+**The date is inherited deliberately.** `intakeReturn` prices a refund from the
+unit's latest `to_state='BUYER'` scan, then the `bulk_moves` row at-or-before it.
+Stamping the promoted unit with *now* would refund a May machine at July's price,
+which is the exact defect already commented there.
+
+**Convergence.** Each correction is permanent, so as a model's shelf is worked the
+assignment sharpens; when the shelf empties it is exact. A machine nobody touches
+again stays a guess — which is the honest state of it — and corrects the moment
+anyone scans it. Same shape as `unit_order_link`: an inference superseded by
+observation, never overwritten.
+
+Result codes: `SOLD_SWAPPED` (accepted) and `SOLD_NO_SWAP` (refused). No schema
+change, no migration, no `SCHEMA_VERSION` bump — the two codes are TypeScript
+only.
+
 ### Where every machine came from
 
 **Every unit has a first `scans` row naming the doorway it came through** —
