@@ -161,9 +161,11 @@ full definition. It signs in at `/login` like anybody else and does exactly what
 an admin has granted it. `src/lib/kiosk.ts`.
 
 - **`requireKiosk(capability)`** on every kiosk action — `returns`, `existing`,
-  `shipment`, checked server-side on each call. A hidden button is not a rule,
-  and capabilities are re-read every time, so revoking one takes effect now
-  rather than at the next restart.
+  `delivery`, `shipment`, checked server-side on each call. A hidden button is
+  not a rule, and capabilities are re-read every time, so revoking one takes
+  effect now rather than at the next restart. `delivery` joined on 10 Aug 2026
+  and is refused by default: the column default is `returns,existing`, so an
+  existing station cannot log a delivery until an admin ticks it.
 - **A kiosk sees only its own batches.** It is signed in all day on a shared PC
   and must not become a key to the whole warehouse.
 - **A kiosk reaches no money, no staff records, no admin pages.**

@@ -3957,3 +3957,138 @@ comment describing it. `OWNERS_MANUAL.md` still promised the feature; it now
 records the loss instead. Not restored here, because that is a behaviour change
 nobody asked for — but it makes this default matter more than it looks, since it
 is what every page load lands on rather than only the first of the shift.
+
+## 10 Aug 2026 — the kiosk can log a delivery
+
+*"Add the deliveries tab to the kiosk. The fourth one… something comes in from
+Instacart, not a shipment."*
+
+Not a new feature. A **delivery** — stock bought in to resell, arriving by
+courier rather than on a truck — has been a batch kind since v26. `sources.kind`
+already permitted `'delivery'`, `createUnits` already wrote the
+`DELIVERY → starting stage` origin scan, `labellingRate` already counted it, and
+Intake and the Batches drawers already had a drawer for it. Three delivery
+batches were in production before this.
+
+The kiosk was the only surface that could not log one, so a delivery had to be
+entered on the admin side by somebody who was not the person holding the box.
+
+**What it is a lens on:** an intake batch, differing from existing stock by one
+column. `kioskDeliveryAction` is `kioskStockAction` with a different `kind`
+passed to the `addLines` helper that was already parameterised by it. No new
+table, no migration, no `SCHEMA_VERSION` bump, and nothing in `scan.ts` touched —
+the sandbox run produced `from_state='DELIVERY'` and "Logged in from delivery."
+without a line of scan logic changing, which is the clearest evidence the
+plumbing already knew about deliveries.
+
+**Grades follow the truck, not the shelf.** Unprocessed, New in box, Broken — no
+Cleaned. Bought-in stock arrived this morning from outside, so nobody here has
+cleaned it, and the button would only invite the same mis-tap it is kept off the
+truck to prevent. New in box stays, because bought-in stock is very often exactly
+that.
+
+**Batch names are prefixed `Delivery — `.** `sources.name` is unique across every
+kind, so a delivery and a shelf of the same model logged the same day would
+otherwise have been told apart only by a `(2)` suffix.
+
+**Capability, not a mode switch.** `delivery` is a fourth entry in `CAPABILITIES`,
+so the admin checkbox, the validation and `capabilitiesOf` all picked it up
+without further change. Existing kiosks default to `returns,existing` and are
+unaffected until somebody ticks it — which suits one-kiosk-per-purpose: an intake
+station can hold `delivery` and nothing else. Four modes lay out 2×2; three still
+lay out in a row.
+
+**Found while doing it:** the two `(mode === "existing" || mode === "shipment")`
+gates around the model picker and the line list were already dead. TypeScript
+proved it — the enclosing branch narrows `mode` to exclude returns, so both were
+always true. Removed rather than extended.
+
+Verified in the SQLite sandbox with a kiosk holding all four capabilities: batch
+`Delivery — DeLonghi Dedica Deluxe x3` at `kind='delivery'`, three units
+UNPROCESSED/REFURBISHED, three origin scans reading `DELIVERY → UNPROCESSED`.
+Production was never connected to.
+
+## 12 Aug 2026 — the catalog page stops nagging, and folds up
+
+*"The catalog should not say two hundred fifty seven models without client price.
+The client price is irrelevant. We add that on purchase… I don't have to fucking
+scroll every time I wanna add a model… the UPC should be standardized."*
+
+Three asks. Two were straightforwardly right; the third was half right in a way
+worth writing down.
+
+**The banner is gone.** It counted models with `avg_price = 0` and then listed
+every one of them by name — at 257 models, a wall of text across the top of the
+page, on every load. The premise was wrong as well as the presentation: a client
+price only matters when a machine goes out on a bulk move, and nearly everything
+sells on Amazon, which carries its own price from the ledger. A blank client
+price is the normal state of a catalogue row, not a fault.
+
+This is **the second nag of the same species** to be removed from this page. The
+first went on 3 Aug ("119 machines have no price set"). That one was removed for
+pointing at a field that no longer existed; this one survived because it pointed
+at a field that does. Both were asking the owner to do work that must not be
+done. Worth naming the pattern: a page that counts blanks and calls them a
+problem will be scrolled past, and then everything else on it is scrolled past too.
+
+**Settings got a front door — which is what "the menu" meant all along.**
+*"I want the menu to be proper"* was read twice as the catalogue list and twice
+wrongly; the third reply — *"THE SETTINGS PAGE HASN'T CHANGED"* — settled it.
+
+`/admin/settings` was a bare `redirect("/admin/catalog")`. Clicking Settings
+dropped you into the model list with no way to see what else lived in there, and
+`/admin/kiosks` was reachable only through a link buried on the Team page. Two of
+the four sections were effectively hidden behind a menu showing the other two.
+
+It is now an index page listing every section with a line on what it holds, and
+`SettingsTabs` carries the same list on every page inside Settings: Settings ·
+Catalog · Trash reasons · Stations · Test Lab. **Stations is gated on `isAdmin`**,
+because `/admin/kiosks` calls `requireAdmin` and a tab that bounces the person
+clicking it is worse than no tab at all. Test Lab keeps hiding itself when
+`DATABASE_URL` is set, on the same reasoning.
+
+Stations deliberately keeps its own **Team** heading rather than being copied
+into Settings. A station is a team member that is not a person (HANDOFF §0b-i),
+so it belongs under both — and the rule says one page read from two places, never
+two pages kept in step.
+
+**The catalogue also became a dropdown.** Separate from the menu, and from the
+same session's earlier misreads. First attempt folded the table away: add-form on
+top, catalogue in a shut `<details>`.
+
+It is now a native `<select>` of every model, above the fields, and **choosing
+one loads it in to be edited**. That is the half of the problem the fold never
+touched: reaching an existing model meant scrolling the table to find it and
+then retyping its model number by hand, exactly — and a typo did not fail, it
+silently upserted a *second* model. The dropdown removes the scroll and the
+retype together. A native select on purpose: it types-to-search, it is one tap
+on a touchscreen, and it needs no filter box of ours to go wrong.
+
+The form now says, when a model is loaded, that changing the model number adds a
+new model rather than renaming this one. The key is the model number, so that
+was always true and nothing on screen ever said so.
+
+**The UPC standardisation was built and then pulled, unshipped, at the owner's
+request** — *"don't push the UPC standardization right now"*. Recorded because
+the analysis stands and will be wanted:
+
+*"Standardise the UPC" cannot mean one length.* UPC-A is 12 digits, EAN-13 is 13,
+and both are real barcodes. The 77 barcodes on catalog rows are 62 × 12-digit,
+14 × 13-digit, 1 × 14-digit. The 13s are genuine European codes — `8021098…` is
+De'Longhi's own GS1 prefix, the same one the three-way verification on 6 Aug
+relied on — so squeezing one into 12 digits would destroy it. What *is* padding
+is leading zeros: `00885609001548` is the 12-digit `885609001548`. The workable
+version is therefore display and validation only — collapse padding, label each
+row UPC-A or EAN-13, recompute the GS1 check digit on render, write nothing.
+
+**Two barcodes fail their check digit** — `HM5100` and `MQ5000`, both stored as
+`00210987…`, both predating the 6 Aug verification pass. A failing check digit
+means the number is internally wrong, so reformatting cannot rescue it; they
+need the real barcode off the box. Deliberately **not** corrected: guessing a
+plausible barcode is precisely the failure the GS1 prefix test was built to
+catch, and four reseller inventions were rejected that way already. Still true,
+still unfixed, and now un-surfaced in the UI — it lives in `HANDOFF.md` instead.
+
+Verified in the SQLite sandbox: picking a model fills the three fields from what
+is stored and the button changes to *Save changes*. Production was never
+connected to.

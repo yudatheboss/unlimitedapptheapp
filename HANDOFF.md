@@ -210,6 +210,48 @@ who embed it — the model's own digits inside the code (`ECAM29043SB` →
 check-digit valid and belong to nobody — reseller inventions that would have
 gone straight into live listings.
 
+**Barcode standardisation: analysed, built, pulled before shipping (12 Aug
+2026).** Owner asked for "the UPC standardised — it's a standard number of
+digits", then asked for it to be held. Keep the finding, because the ask will
+come back: **UPC-A is 12 and EAN-13 is 13, and both are real.** Of the 77
+barcodes on catalog rows, 62 are 12-digit, 14 are 13-digit and one is 14-digit.
+The 13s are genuine European codes — `8021098…` is De'Longhi's own prefix — so
+squeezing one into 12 would destroy it. Only *leading zeros* are padding
+(`00885609001548` is `885609001548`). **There is therefore no single length to
+standardise to**; the workable version is display and validation only — collapse
+padding, label each row UPC-A or EAN-13, recompute the check digit on render,
+write nothing. **Nothing in the app does any of this today.**
+
+**Two barcodes fail their check digit right now**: `HM5100` and `MQ5000`, both
+stored as `00210987…`. They predate the three-way verification above. A failing
+check digit means the number is internally wrong, so no reformatting rescues
+them — they need the real barcode off the box. Not corrected: inventing a
+plausible barcode is exactly the failure mode the prefix test was built to
+catch. **Nothing in the app flags these** — this paragraph is the only record.
+
+**Settings has a front door (12 Aug 2026).** `/admin/settings` was
+`redirect("/admin/catalog")` — clicking Settings dropped you into the model list
+with no way to see what else was in there, and `/admin/kiosks` was reachable only
+through a link on the Team page. It is now an index of its four sections, and
+`SettingsTabs` carries them all: Settings · Catalog · Trash reasons · Stations ·
+Test Lab. **Stations is gated on `isAdmin`** because `/admin/kiosks` calls
+`requireAdmin` — a tab that bounces its clicker is worse than no tab — and Test
+Lab still hides itself when `DATABASE_URL` is set. Stations keeps its own Team
+heading: one page, reachable from two menus, rather than two pages that drift.
+
+**The Catalog tab was rebuilt (12 Aug 2026).** Add / edit a model is first, and
+the model list is a **native `<select>`**: choosing a model loads it into the
+fields to be edited. Reaching an existing model previously meant scrolling the
+table and retyping its model number exactly, where a typo silently upserted a
+second model. The upload card is second; the full table is folded into
+`All N models`.
+
+The banner counting models with no client price is **gone** — a blank client
+price is the normal state of a row, since nearly everything sells on Amazon,
+which carries its own price. It also listed every unpriced model by name, which
+at 257 of them was a wall of text across the top of the page. This is the second
+nag of that species to be removed; the first was the `avg_price` one on 3 Aug.
+
 **What the Amazon reports can and cannot give.** `GET_MERCHANT_LISTINGS_ALL_DATA`
 has `item_name`, `item_description` and `image_url` **empty on all 484 rows**,
 and `product_id_type = 1` (ASIN) on every one. Not a sync fault — Airbyte's
@@ -616,7 +658,7 @@ Everything follows from the definition:
 |---|---|
 | a name | a name |
 | a username and password | a username and password |
-| a role and stations | **capabilities — returns, existing stock, truck stock. These are its role** |
+| a role and stations | **capabilities — returns, existing stock, deliveries, truck stock. These are its role** |
 | a page listing what they did | a page listing what it did |
 | work attributed to them in the log | work attributed to it in the log, tagged *station* |
 | pay | *nothing* — a station is not paid, and appears in no payroll figure |

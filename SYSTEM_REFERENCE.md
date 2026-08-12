@@ -460,6 +460,8 @@ which drops every station row without saying so (LESSONS #23).
 UNPROCESSED / CLEANED / NEW / TRASH. **CLEANED is offered on the `existing`
 capability only** — a pallet does not arrive cleaned, and the button on the
 truck would only invite a mis-tap that puts untested stock in the ready pile.
+A `delivery` follows the truck here rather than the shelf, for the same reason:
+it arrived from outside this morning, so nobody here has cleaned it.
 Switching modes drops a grade the new mode does not offer.
 
 **A batch may be logged as broken.** `BROKEN` — deliberately *not* a `UnitCondition`, because broken is not a state a
@@ -469,7 +471,7 @@ units at `state='TRASH'` with the *origin scan itself* reading
 disposition set from the model's `scrap_route` exactly as at the tester's bench.
 One row, no pass through stock. The batch name is suffixed `— BROKEN`.
 
-Offered on **both stock capabilities** (`existing` and `shipment`). On a truck it
+Offered on **every stock capability** (`existing`, `delivery` and `shipment`). On a truck it
 counts a machine that arrived dead against the load; on existing stock it writes
 off something already in the building without labelling it into inventory first
 and scrapping it afterwards. Decided **per line**, so one dead machine on a
@@ -538,9 +540,17 @@ account.
 So a kiosk signs in at **`/login`**, the same door as everyone else, with its own username and password — the same
 way a person does, because it is typed once a year and there is no reason to
 invent a second kind of credential — and holds its own
-`capabilities` — `returns`, `existing`, `shipment` — toggled by an admin at
-`/admin/kiosks`. Every kiosk action re-reads them, so removing one takes effect
-on the station's next press rather than at its next restart.
+`capabilities` — `returns`, `existing`, `delivery`, `shipment` — toggled by an
+admin at `/admin/kiosks`. Every kiosk action re-reads them, so removing one takes
+effect on the station's next press rather than at its next restart.
+
+`delivery` arrived last (10 Aug 2026) and added no concept: `sources.kind` has
+permitted `'delivery'` since v26, `createUnits` has always written the
+`DELIVERY → starting stage` origin scan, and Intake and the Batches drawers have
+always shown one. The kiosk was the only surface that could not log one, so a
+delivery had to be entered on the admin side by somebody who was not holding it.
+`kioskDeliveryAction` is `kioskStockAction` with a different `kind` — no schema
+change, no migration, and nothing in `scan.ts` touched.
 
 The password is bcrypt-hashed like any other. What protects the business beyond
 that is the ceiling: a kiosk reaches no money, no staff records and no
@@ -854,8 +864,11 @@ record of them.
   bonus). *(Before v-this-session, produced counted every forward scan at full
   price — ~3× overstated; corrected.)*
 - **Net** = revenue − fees − shipping − payroll − expenses.
-- Models with `avg_price = 0` are flagged amber in the Catalog; their sales
-  contribute $0 until priced.
+- Models with `avg_price = 0` contribute $0 to a **client bulk move** until
+  priced. Amazon sales are unaffected — they carry their own price from the
+  ledger. This is **no longer surfaced anywhere**: the Catalog banner counting
+  them was removed on 12 Aug 2026, because 245 of 289 rows sit at 0 and a blank
+  client price is the normal state of a row, not a fault.
 - **Managers never see any of this** — every money figure is gated on
   `canSeeFinance()` (admin/partner only); the Finance route redirects managers.
 
@@ -1293,7 +1306,9 @@ Decisions applied:
   different prices. Done as two catalog rows rather than adding a condition
   field to every machine, since it's the only product needing it.
 
-**26 models have no price** and will import at $0 (flagged amber in the app):
+**26 models have no price** and will import at $0 (this was flagged amber in the
+app at the time; the banner was removed on 12 Aug 2026 — a missing client price
+is the normal case, not a fault):
 all Nespresso machines, both Braun drips, both grinders, four Kenwood items,
 Braun hand blender + TriForce, Hoover, DJI drone, Logitech webcam, ECP3220,
 3-in-1 brewer, Livenza fryer, both Aeroccinos, both capsule packs.

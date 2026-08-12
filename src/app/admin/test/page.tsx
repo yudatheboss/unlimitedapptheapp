@@ -13,13 +13,13 @@ export default async function TestLabPage({
 }: {
   searchParams: Promise<{ msg?: string; error?: string; emp?: string; trash?: string }>;
 }) {
-  await requireView();
+  const me = await requireView();
 
   // Production database: the Test Lab is completely disabled to protect real data.
   if (!demoAllowed()) {
     return (
       <div className="flex flex-col gap-6">
-        <SettingsTabs active="/admin/test" />
+        <SettingsTabs active="/admin/test" isAdmin={me.role === "admin"} />
         <Card>
           <div className="flex items-start gap-3">
             <span className="text-2xl">🔒</span>
@@ -63,7 +63,7 @@ export default async function TestLabPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <SettingsTabs active="/admin/test" />
+      <SettingsTabs active="/admin/test" isAdmin={me.role === "admin"} />
       <p className="text-sm text-slate-500">
         Practice database only — simulate scans as any worker, same state machine as the real scanner.
       </p>

@@ -26,10 +26,15 @@ const KIOSK_COOKIE = "inv_kiosk";
 /** A year: a station should not be logged out because a weekend went by. */
 const KIOSK_DAYS = 365;
 
-export type Capability = "returns" | "existing" | "shipment";
+export type Capability = "returns" | "existing" | "delivery" | "shipment";
 export const CAPABILITIES: { value: Capability; label: string; hint: string }[] = [
   { value: "returns", label: "Returns", hint: "Scan a return label, pick the condition, print" },
   { value: "existing", label: "Existing stock", hint: "Type a model and a count, print" },
+  /* Stock bought in to resell, arriving by courier rather than on a truck. It
+     was already a batch kind everywhere else — Intake, the Batches drawers, the
+     origin scan — and only the kiosk could not log one, so a delivery had to be
+     entered on the admin side by somebody who was not the person holding it. */
+  { value: "delivery", label: "Deliveries", hint: "Bought-in stock that arrived by courier" },
   { value: "shipment", label: "Truck stock", hint: "Label machines against a shipment" },
 ];
 

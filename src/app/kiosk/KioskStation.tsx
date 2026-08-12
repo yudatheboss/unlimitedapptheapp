@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogModel, UnitCondition } from "@/lib/types";
 import {
-  kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskSignOutAction,
-  kioskReceiveReturnAction, kioskLookupReturnAction,
+  kioskReturnAction, kioskStockAction, kioskShipmentAction, kioskDeliveryAction,
+  kioskSignOutAction, kioskReceiveReturnAction, kioskLookupReturnAction,
   type StockGrade,
   type KioskResult, type ReturnGrade, type ScannedReturn,
 } from "./actions";
@@ -21,9 +21,10 @@ import { ReturnsHistory } from "./ReturnsHistory";
  * keyboard that types a barcode and presses Enter, so the barcode box keeps
  * focus and Enter is always the action.
  *
- * Two modes, one at a time, because a station doing two jobs at once is a
- * station where the wrong one is running. The admin will be able to switch a
- * kiosk to returns-only later; the shape is here for that.
+ * One mode at a time, because a station doing two jobs at once is a station
+ * where the wrong one is running. A kiosk shows only the modes an admin granted
+ * it, which is how a station becomes returns-only — or deliveries-only —
+ * without editing anybody's account.
  */
 type Mode = Capability;
 
@@ -37,9 +38,14 @@ const GRADE_LABEL: Record<StockGrade, string> = {
 /* Cleaned is offered on **existing stock only**. A shelf of finished machines
    being labelled after the fact is an ordinary thing; a pallet arriving off a
    truck already cleaned is not, and offering it there would only invite a
-   mis-tap that puts untested stock straight into the ready-to-ship pile. */
+   mis-tap that puts untested stock straight into the ready-to-ship pile.
+
+   A delivery follows the truck, not the shelf, for the same reason: it arrived
+   from outside this morning, so nobody here has cleaned it. New in box stays,
+   because bought-in stock is very often exactly that. */
 const GRADES: Record<string, StockGrade[]> = {
   existing: ["REFURBISHED", "CLEANED", "NEW", "BROKEN"],
+  delivery: ["REFURBISHED", "NEW", "BROKEN"],
   shipment: ["REFURBISHED", "NEW", "BROKEN"],
 };
 
@@ -221,7 +227,9 @@ export function KioskStation({
               )
           : mode === "shipment"
             ? await kioskShipmentAction(Number(truckId), lines, condition)
-            : await kioskStockAction(lines, condition);
+            : mode === "delivery"
+              ? await kioskDeliveryAction(lines, condition)
+              : await kioskStockAction(lines, condition);
       setResult(res);
       if (res.ok && !res.printUrl) {
         /* Booked back in on its own label — there is no sheet, so the station
@@ -326,11 +334,12 @@ export function KioskStation({
 
       {/* Mode. Big, because getting this wrong mislabels a whole run. Only the
           modes this station holds are shown at all. */}
-      <div className={`grid gap-3 ${modes.length > 2 ? "grid-cols-3" : "grid-cols-2"}`}>
+      <div className={`grid gap-3 ${modes.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
         {(
           [
             ["returns", "Returns", "Scan the label, pick the condition"],
             ["existing", "Existing stock", "Type the model and how many"],
+            ["delivery", "Deliveries", "Bought in, arrived by courier"],
             ["shipment", "Truck stock", "Label against a shipment"],
           ] as [Mode, string, string][]
         ).filter(([m]) => modes.includes(m)).map(([m, label, hint]) => (
@@ -666,7 +675,7 @@ export function KioskStation({
 
       {/* Add a model to the batch, then another. Nothing prints until the
           pallet is on the list — a mixed pallet is one batch and one sheet. */}
-      {model && (mode === "existing" || mode === "shipment") && (
+      {model && (
         <div className="flex items-end gap-3">
           <label className="flex-1">
             <span className="mb-1 block text-sm font-semibold text-slate-600">How many?</span>
@@ -697,7 +706,7 @@ export function KioskStation({
         </div>
       )}
 
-      {(mode === "existing" || mode === "shipment") && lines.length > 0 && (
+      {lines.length > 0 && (
         <>
           <div className="rounded-xl border-2 border-slate-200 bg-white">
             {lines.map((l) => (
@@ -826,7 +835,7 @@ export function KioskStation({
       {mode === "returns" ? (
         <ReturnsHistory refreshKey={printed} />
       ) : (
-        <BatchHistory kind={mode === "shipment" ? "shipment" : "existing"} refreshKey={printed} />
+        <BatchHistory kind={mode} refreshKey={printed} />
       )}
 
       {result && (

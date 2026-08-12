@@ -1,10 +1,10 @@
-import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
+import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
-import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { Card, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
-import { upsertModelAction } from "./actions";
 import { CatalogUpload } from "./CatalogUpload";
+import { ModelForm } from "./ModelForm";
 import ScrapRoute from "./ScrapRoute";
 
 export const dynamic = "force-dynamic";
@@ -16,18 +16,13 @@ export default async function CatalogPage({
 }) {
   const me = await requireView();
   const writable = canWrite(me);
-  const showMoney = canSeeFinance(me); // managers see the model list + UPC for QR, never prices
   const { error, msg } = await searchParams;
   const conn = await db();
   const models = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
-  // Models with no CLIENT price. Not a fault in itself — most machines are only
-  // ever sold on Amazon, which prices itself. It only matters when one is about
-  // to go out on a pallet.
-  const missingPrice = models.filter((m) => m.avg_price === 0);
 
   return (
     <div className="flex flex-col gap-6">
-      <SettingsTabs active="/admin/catalog" />
+      <SettingsTabs active="/admin/catalog" isAdmin={me.role === "admin"} />
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && (
@@ -39,16 +34,21 @@ export default async function CatalogPage({
               : error}
         </div>
       )}
-      {showMoney && missingPrice.length > 0 && (
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          <span className="font-medium text-slate-700">
-            {missingPrice.length} model{missingPrice.length === 1 ? " has" : "s have"} no client
-            price.
-          </span>{" "}
-          Only matters if one goes out to a client — Amazon sales carry their own real price from
-          the ledger and need nothing set here:{" "}
-          {missingPrice.map((m) => m.item_name).join(", ")}
-        </div>
+      {/* Adding or editing a model is the thing done most often, so it is the
+          thing at the top. It used to sit *below* the whole catalog, which meant
+          scrolling past three hundred rows to reach a form with three fields in
+          it — and reaching an existing model meant retyping its number exactly.
+          Both are now one dropdown. */}
+      {writable && (
+      <Card title="Add / edit a model">
+        <ModelForm
+          models={models.map((m) => ({
+            model_number: m.model_number,
+            item_name: m.item_name,
+            upc: m.upc ?? null,
+          }))}
+        />
+      </Card>
       )}
 
       {writable && (
@@ -64,49 +64,40 @@ export default async function CatalogPage({
       </Card>
       )}
 
-      <Card>
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-slate-200">
-              <th className={thCls}>Item name</th>
-              <th className={thCls}>Model number</th>
-              <th className={thCls}>UPC</th>
-              <th className={thCls}>When scrapped</th>
-            </tr>
-          </thead>
-          <tbody>
-            {models.length === 0 && (
-              <tr><td colSpan={4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
-            )}
-            {models.map((m) => (
-              <tr key={m.model_number} className="border-b border-slate-100">
-                <td className={`${tdCls} font-medium`}>{m.item_name}</td>
-                <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
-                <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.upc || "—"}</td>
-                <td className={tdCls}>
-                  <ScrapRoute model={m.model_number} route={m.scrap_route ?? null} writable={writable} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-
-      {writable && (
+      {/* The whole catalog, folded away. It is reference — looked at
+          occasionally, scrolled past constantly. */}
       <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
-          + Add / edit a single model
+        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-slate-700">
+          All {models.length} model{models.length === 1 ? "" : "s"}
         </summary>
-        <form action={upsertModelAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
-          <input name="model" placeholder="Model number (e.g. SMB5000A)" required className={inputCls} />
-          <input name="name" placeholder='Item name (e.g. "Specialista")' required className={inputCls} />
-          <input name="upc" placeholder="UPC (optional)" className={inputCls} />
-          <div>
-            <button className={btnCls}>Save model</button>
-          </div>
-        </form>
+        <div className="border-t border-slate-100">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className={thCls}>Item name</th>
+                <th className={thCls}>Model number</th>
+                <th className={thCls}>UPC</th>
+                <th className={thCls}>When scrapped</th>
+              </tr>
+            </thead>
+            <tbody>
+              {models.length === 0 && (
+                <tr><td colSpan={4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+              )}
+              {models.map((m) => (
+                <tr key={m.model_number} className="border-b border-slate-100">
+                  <td className={`${tdCls} font-medium`}>{m.item_name}</td>
+                  <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
+                  <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.upc || "—"}</td>
+                  <td className={tdCls}>
+                    <ScrapRoute model={m.model_number} route={m.scrap_route ?? null} writable={writable} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
-      )}
     </div>
   );
 }

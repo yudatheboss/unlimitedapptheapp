@@ -322,6 +322,32 @@ export async function kioskStockAction(
   });
 }
 
+/**
+ * A delivery: bought-in stock that arrived by courier rather than on a truck.
+ *
+ * Identical to existing stock at the bench — type a model, a count, a condition,
+ * print — and identical in the data but for `sources.kind`. It is not a second
+ * way to log stock; it is the same way, filed under where it came from, which is
+ * the distinction Intake and the Batches drawers have always drawn and the kiosk
+ * simply could not.
+ */
+export async function kioskDeliveryAction(
+  lines: StockLine[],
+  grade: StockGrade
+): Promise<KioskResult> {
+  const kiosk = await requireKiosk("delivery");
+  if (!kiosk) return denied("delivery");
+  /* Named like a truck load rather than like a shelf: batch names are unique
+     across every kind, so a delivery of the same model logged the same day as
+     existing stock would otherwise be told apart only by a "(2)" suffix. */
+  return addLines("delivery", lines, grade, kiosk, (first, total, models, broken) => {
+    const tag = broken === 0 ? "" : broken === total ? " — BROKEN" : ` — ${broken} broken`;
+    return models === 1
+      ? `Delivery — ${first} x${total}${tag}`
+      : `Delivery — ${first} +${models - 1} more, ${total} machines${tag}`;
+  });
+}
+
 /** Truck stock: the same, tagged to a shipment. */
 export async function kioskShipmentAction(
   shipmentId: number,

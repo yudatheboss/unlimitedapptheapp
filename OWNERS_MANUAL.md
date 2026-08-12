@@ -400,9 +400,11 @@ only the *value* metric is fix+clean.)
   One screen, then the sticker sheet.
 - **Add to an existing shipment:** open it, enter more quantities; the print page
   shows **only the new batch** (`?since=`), not everything again.
-- **New model?** Settings → Catalog. Upload a sheet
-  (`model number · item name · avg sale price`) or add one by hand. Models
-  without a price are flagged amber — **their sales won't count until priced**.
+- **New model?** Settings → Catalog — the add form is the first thing on the
+  page, already open. Upload a sheet (`model number · item name · avg sale
+  price`) or add one by hand. **A price is optional and usually pointless**:
+  nearly every machine only ever sells on Amazon, which carries its own price,
+  and a client price is set when one actually goes out on a bulk move.
 - **Sell in bulk:** Clients → pick client, model, quantity, price per unit, date.
 - **Return arrives:** Inventory → Returns → scan or type the serial.
 - **Watch the business:** Dashboard. Click any number to drill in; click any
@@ -848,10 +850,62 @@ page, per shipment. Those are deals you negotiate and no API will ever know them
 entire list with nothing else, take machines in, and print stickers the same day.
 A price column is no longer read at all: Amazon prices its own sales, and client
 prices are set per model on the Catalog tab. The rest can be filled in whenever,
-by re-uploading or by
-editing a model on the Catalog tab. A model with no price simply counts as $0
-when it sells, which is why the Catalog tab reminds you which ones are still
-blank.
+by re-uploading or by editing a model on the Catalog tab.
+
+### Settings is a page now, not a redirect
+
+Clicking **Settings** used to drop you straight into the Catalog with no way to
+see what else was in there, and Stations could only be reached through a link
+buried on the Team page.
+
+Settings now opens on a list of what it holds, and the menu across the top
+carries the same list on every page inside it:
+
+| | |
+|---|---|
+| **Catalog** | Every model — model numbers, item names, barcodes, scrap routing |
+| **Trash reasons** | What a worker may give as a reason for scrapping, and who is offered which |
+| **Stations** | The labelling kiosks: what each may do, and its sign-in |
+| **Test Lab** | Practice data. Never appears on production |
+
+**Stations is admin-only** and is not shown at all to a manager, because that
+page refuses anyone else — a menu entry that bounces you is worse than none.
+Clicking it takes you to the same Stations page that lives under **Team**,
+heading and all: a station is a team member that is not a person, so it belongs
+in both places and is deliberately one page rather than two.
+
+### What the Catalog tab looks like
+
+Three things, in the order you use them:
+
+1. **Add / edit a model** — at the top. Start with the dropdown.
+2. **Upload catalog sheet** — for the whole master list at once.
+3. **All N models** — folded shut. Open it to browse, or to set what happens to
+   a model when it is scrapped.
+
+### Editing a model: use the dropdown
+
+**The dropdown lists every model.** Pick one and its model number, item name and
+UPC fill in from what is stored — the button changes to *Save changes*. Leave it
+on **+ New model** to add one from scratch.
+
+This is the whole point of it: to change an existing model you used to have to
+scroll the table until you found it and then retype its model number by hand,
+letter for letter. A typo didn't fail — it quietly created a *second* model.
+
+The dropdown types-to-search. Click it and start typing "vertuo" and it jumps
+there; you never scroll three hundred rows.
+
+**One thing to know:** the model number is the model's identity. If you load a
+model and then change its model number, you get a *new* model — the old one is
+untouched. The form says so on screen when a model is loaded. To genuinely
+rename something, change the item name and leave the model number alone.
+
+**There is no longer a banner counting models with no client price.** It was
+wrong to ask for: nearly every machine sells on Amazon, which carries its own
+price, so a blank client price is the normal state of a catalogue row, not a
+fault. It listed every unpriced model by name, which on 257 of them was a wall
+of text across the top of the page.
 
 **UPC is optional and purely for you.** Add a `UPC` column (or `barcode`, `EAN`,
 `GTIN`) whenever you like — nothing in the system reads it, it is there so you
@@ -1020,17 +1074,38 @@ fact. Without it they would have to be logged as unprocessed and then scanned
 through testing and cleaning to reach the state they were already in — which
 credits work nobody did that day and puts finished goods back in the queue.
 
-**Truck stock does not offer Cleaned**, on purpose. A pallet does not arrive
-already cleaned, and having the button there would only invite a mis-tap that
-puts untested stock straight into the ready-to-ship pile.
+**Truck stock and Deliveries do not offer Cleaned**, on purpose. A pallet does
+not arrive already cleaned, and having the button there would only invite a
+mis-tap that puts untested stock straight into the ready-to-ship pile. The same
+holds for a delivery: it arrived from outside this morning, so nobody here has
+cleaned it.
 
 It is per line: three cleaned and two unprocessed of the same model is two
 lines on one sheet. Tap a line's grade chip to change just that line.
 
+### Deliveries
+
+**Stock you bought in to resell, that arrived by courier rather than on a truck.**
+Machines ordered from a supplier or a retailer and dropped off in boxes.
+
+At the station it works exactly like Existing stock — type the model, say how
+many, pick the condition, print the sheet. The only difference is where it is
+filed: the batch is named `Delivery — …` and appears under **Deliveries** in the
+Batches list instead of under Existing stock, so your paperwork can tell bought-in
+stock from a shelf that was always here.
+
+This was always a kind of batch — Intake and the Batches drawers have had it for
+months. Until 10 Aug 2026 the kiosk was the only place that could not log one, so
+a delivery had to be entered on the admin side by somebody who was not the person
+holding the box.
+
+A station only shows it if an admin has ticked **Deliveries** on the kiosk at
+Settings → Kiosks. Existing stations are unaffected until you tick it.
+
 ### Writing a machine off as you label it
 
-Both **Existing stock** and **Truck stock** have a third button beside
-**Unprocessed** and **New in box**: **Broken**.
+**Existing stock**, **Deliveries** and **Truck stock** all have a third button
+beside **Unprocessed** and **New in box**: **Broken**.
 
 Add the models and quantities as usual, tap Broken, and they are labelled and
 written off in one motion — they get their QR codes and never enter stock. The
@@ -1313,6 +1388,6 @@ drill-downs are reached from the dashboard.
 | App can't reach the database | Supabase → is the project paused? (Free projects pause after ~1 week of zero traffic; click Restore. The nightly backup counts as traffic, so this shouldn't happen.) |
 | Worker's camera won't open | Cameras need HTTPS — use unlimitedapp.net, not an IP. The type-in box always works, as do USB/Bluetooth scanners. |
 | Wrong scan recorded | It stays in the log — that's the audit trail. Correct the unit's *state* with the next legal scan or a return intake. |
-| Sales look too low | Check Settings → Catalog for models with no price (flagged amber). |
+| A client bulk move prices at $0 | That model has no client price yet. Set it on the move itself, or in Settings → Catalog. Amazon sales are unaffected — they carry their own price from the ledger. |
 | Need yesterday's data | Download the nightly backup and restore it (§5). |
 | Deploy fails | Run `npm run build` locally to see the real error. |

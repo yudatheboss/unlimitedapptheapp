@@ -143,7 +143,7 @@ export default async function TrashReasonsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SettingsTabs active="/admin/trash-reasons" />
+      <SettingsTabs active="/admin/trash-reasons" isAdmin={me.role === "admin"} />
 
       <div>
         <h1 className="text-xl font-bold">What each person can do</h1>
