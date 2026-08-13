@@ -1387,3 +1387,59 @@ Admin at `unlimitedapp.net` → username **`admin`**. Forgot password → link o
 login (needs **Resend** connected to actually send). Locked out with email down:
 a developer mints a one-time link into `password_resets` — see the manual.
 Workers only ever see the scanner. **Change the admin password if you haven't.**
+
+---
+
+## The eBay relister — full state, 13 Aug 2026
+
+Everything below was checked end to end on this date, not assumed.
+
+### Working and verified
+
+| | |
+|---|---|
+| Credentials | keyset active, RuName created, refresh token minted with all three scopes |
+| Compliance endpoint | validated; still answering the challenge correctly in production |
+| Business policies | 18 fulfillment, 3 payment, 5 return |
+| Inventory location | `GROVELAND` |
+| Slots | **17**, nine at 7:15 PM and eight at 8:30 PM, all promoted at 7% (campaign `13886011018`) |
+| Relister | dry run puts up 16 of 17 — one is switched off, one genuinely has no stock |
+| Poller | runs clean; nothing to poll until something lists |
+| Crons | `/api/ebay/run` every 10 min, `/api/ebay/poll` every 15 min (Vercel **Pro**) |
+| Every route | all 25 respond; every internal `/admin` link resolves |
+
+### Faults the audit found and fixed
+
+**The stock minimum counted machines already on auction.** Five in the building
+with four listed read as five, so the slot listed the last machine believing it
+was keeping a cushion of five. Now measured against free stock.
+
+**A sold machine could be relisted.** The picker excluded only *live* auctions, so
+a machine that had already been won could go back up for sale while it waited on
+the shelf to be packed.
+
+**The preview offered one machine to two slots.** Boxed and unboxed draw on the
+same shelf; a live run is safe because each slot writes its reservation before the
+next looks, but the dry run writes nothing and so showed one serial twice. A
+preview that looks like a double-listing is worse than no preview.
+
+**The runner had no clock at all** — see above. This was the serious one.
+
+### The only thing left before it runs for real
+
+Set **`EBAY_RELIST_ENABLED=true`** in Vercel. Nothing else. The crons are wired,
+the slots are loaded, the dry run is clean.
+
+Until then `/api/ebay/run` is a rehearsal that writes to neither system, and the
+cron firing every ten minutes costs nothing but a no-op.
+
+### Still open
+
+- **Goflow must publish `available`, not on-hand** — `availabilityByModel()` in
+  `src/lib/reserved.ts` is the number it needs. Until that lands, Goflow can offer
+  a machine that is already on auction.
+- The Goflow scheduled push job (dry run passes 61/61) and the stale-order report.
+- The eBay listing's location reads **Clermont**, the inventory location is
+  **Groveland**. Harmless — Trading API listings carry their own location — but
+  worth aligning.
+- The Cert ID should still be rotated when eBay's page allows it.
