@@ -1,4 +1,5 @@
 import { db, nowIso, type Conn } from "./db";
+import { notReserved } from "./reserved";
 import { duration } from "./format";
 import { STOCK_POOLS, STRIP_REASON_ID, reasonVisibleTo } from "./types";
 import type {
@@ -1124,9 +1125,11 @@ export async function bulkMoveToBuyer(
    * conditions were split out.
    */
   kind?: "refurb" | "new"
-): Promise<{ moved: number }> {
+): Promise<{ moved: number; heldByAuction: number }> {
   const conn = await db();
   let moved = 0;
+  /** How many were passed over because an auction has them. */
+  let shortByAuction = 0;
   await conn.tx(async (c) => {
     // Working stock is anything ready to leave: CLEANED is a finished refurb,
     // NEW is a sealed box. The scrap pool sells a machine that was pulled from
@@ -1139,12 +1142,34 @@ export async function bulkMoveToBuyer(
       : "state IN ('CLEANED','NEW')";
     const where = pool === "stock" ? stockWhere : "state = 'TRASH' AND disposition = ?";
     const poolParams: (string | number)[] = pool === "stock" ? [] : [pool];
+    /* A machine on a live or won eBay auction is NOT available to a client, and
+       until this clause existed nothing stopped a bulk sale taking one. The
+       relister and every stock screen already subtract reservations; this was
+       the one path that did not, and it is the path that hands machines to a
+       client by the pallet. Selling one out from under a running auction means
+       an auction that cannot be honoured. */
     const units = await c.all<{ serial: string; state: string }>(
       `SELECT serial, state FROM units
         WHERE ${where} AND model_number = ? AND track = 'main'
+          AND ${notReserved("units")}
         ORDER BY created_at LIMIT ?`,
       [...poolParams, modelNumber, quantity]
     );
+
+    /* Only asked when the sale came up short, and only to explain why. Silently
+       moving 48 of 50 is how somebody loads a pallet two machines light and
+       finds out at the client's dock. */
+    let heldByAuction = 0;
+    if (units.length < quantity) {
+      const held = await c.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM units
+          WHERE ${where} AND model_number = ? AND track = 'main'
+            AND NOT (${notReserved("units")})`,
+        [...poolParams, modelNumber]
+      );
+      heldByAuction = Number(held?.n ?? 0);
+    }
+    shortByAuction = heldByAuction;
     // The disposition is deliberately left on the unit: it stays the record of
     // what condition this machine was in when it went out the door.
     // The update re-asserts the state the unit was read in, so two admins
@@ -1178,7 +1203,7 @@ export async function bulkMoveToBuyer(
       );
     }
   });
-  return { moved };
+  return { moved, heldByAuction: shortByAuction };
 }
 
 /** A customer return arrives: the unit re-enters the RETURNS track at Untested. */

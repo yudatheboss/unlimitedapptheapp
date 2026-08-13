@@ -97,6 +97,9 @@ export async function bulkMoveAction(formData: FormData) {
   // makes them one shipment.
   let moved = 0;
   let requested = 0;
+  /* Machines an eBay auction is holding. Reported rather than swallowed: a
+     pallet two machines light is discovered at the client's dock otherwise. */
+  let heldByAuction = 0;
   for (const line of lines) {
     const linePool: StockPool = line.kind === "salvage" ? "salvage" : "stock";
     const res = await bulkMoveToBuyer(
@@ -111,6 +114,7 @@ export async function bulkMoveAction(formData: FormData) {
     );
     moved += res.moved;
     requested += line.qty;
+    heldByAuction += res.heldByAuction;
   }
   // Freight, and whose money it was. A sale is several `bulk_moves` sharing a
   // moment; the freight belongs to the sale, so it hangs off the earliest line
@@ -236,7 +240,8 @@ export async function bulkMoveAction(formData: FormData) {
   revalidatePath("/admin/clients");
   revalidatePath("/admin/inventory");
   redirect(
-    `/admin/clients?moved=${moved}&requested=${requested}&pool=${pool}&models=${lines.length}`
+    `/admin/clients?moved=${moved}&requested=${requested}&pool=${pool}&models=${lines.length}` +
+      (heldByAuction > 0 ? `&onauction=${heldByAuction}` : "")
   );
 }
 

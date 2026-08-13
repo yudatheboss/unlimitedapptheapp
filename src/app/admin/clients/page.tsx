@@ -15,13 +15,13 @@ export default async function ClientsPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    error?: string; moved?: string; requested?: string; pool?: string; models?: string;
+    error?: string; moved?: string; requested?: string; pool?: string; models?: string; onauction?: string;
   }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see units moved to clients, never revenue/price
-  const { error, moved, requested, pool, models } = await searchParams;
+  const { error, moved, requested, pool, models, onauction } = await searchParams;
   const conn = await db();
   const totals = await clientTotals();
   // Everything a client could be sold, per model, split by which shelf it sits
@@ -107,6 +107,8 @@ export default async function ClientsPage({
           {pool && pool !== "stock" && ` from ${STOCK_POOLS.find((p) => p.value === pool)?.label ?? pool}`}.{" "}
           {Number(moved) < Number(requested) &&
             `Only ${moved} were available on that shelf (${requested} requested).`}
+          {Number(onauction) > 0 &&
+            ` ${onauction} ${Number(onauction) === 1 ? "is" : "are"} on an eBay auction right now and cannot be sold twice — end the auction first, or ship what moved.`}
         </div>
       )}
 

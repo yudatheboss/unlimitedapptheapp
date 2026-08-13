@@ -1487,6 +1487,16 @@ expires by itself at midnight.
   not left your count until it physically leaves the building.
 - If a buyer cancels before it ships, the machine comes back on its own.
 
+### Selling a pallet while auctions are running
+
+A client bulk sale **will not take a machine that is on an eBay auction.** It
+skips it and moves the next one instead.
+
+If that leaves the sale short, the screen says so plainly — *"Only 48 were
+available on that shelf (50 requested). 2 are on an eBay auction right now and
+cannot be sold twice."* End those auctions and move the rest, or ship what moved.
+It will never quietly hand over a machine somebody is bidding on.
+
 ### If you need to stop it
 
 Switch off an individual listing on its card — it loses nothing. To stop
