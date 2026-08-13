@@ -14,10 +14,11 @@ Started 13 Aug 2026, the night compliance was granted.
 | | |
 |---|---|
 | Developer account | `coffee-dev` |
-| Production keyset | **relister** |
-| App ID / Client ID | `unlimite-relister-PRD-6f8474de7-8c714996` — not a secret, it identifies the app |
+| Production keyset | **relister** — **active**, no longer showing the disabled banner |
+| App ID / Client ID | `unlimite-relister-PRD-6f8474de7-8c714996` — identifies the app, not a secret |
+| Dev ID | `ec4e4331-0faf-42d6-a948-9541cd3de846` — identifies the developer account |
 | Marketplace account deletion endpoint | **done, validated 13 Aug 2026** |
-| Cert ID (Client Secret) | **not yet collected** |
+| Cert ID (Client Secret) | exists — **rotate before use**, see below |
 | RuName (redirect) | **not yet created** |
 | OAuth refresh token | **not yet minted** |
 | Business policies | **unknown — check before building** |
@@ -26,6 +27,11 @@ Started 13 Aug 2026, the night compliance was granted.
 The keyset was disabled until the deletion endpoint validated. That gate is now
 passed; see `SYSTEM_REFERENCE.md` for how the endpoint works and why the hash
 order matters.
+
+> **The Cert ID was exposed in a screenshot on 13 Aug 2026** and should be rotated
+> at Application Keys → *Rotate (Reset) Cert ID* before anything uses it. Nothing
+> did at the time, so rotating cost nothing. **The replacement goes straight into
+> `.env.local` and Vercel — never into a screenshot, a chat, or this file.**
 
 ---
 
