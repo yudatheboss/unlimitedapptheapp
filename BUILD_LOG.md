@@ -4312,3 +4312,61 @@ Re-verified in the sandbox through `/api/scan`: a packer scanning a "sold"
 machine gets `MOVED · CLEANED → FULFILLED` and the sold count holds at 3, with the
 two correction rows in the log and the promoted unit still carrying the original
 `2026-07-01` sale date. The no-replacement path still refuses and writes nothing.
+
+## 13 Aug 2026 — eBay's account-deletion endpoint, so they stop blocking API access
+
+*"can we add this somewhere so i can get ebay to stop bugging me so i can get api
+access"*
+
+eBay grants no production API access until you host a **marketplace account
+deletion/closure endpoint** and pass their ownership challenge. It gates the
+entire auto-relister — Phase 0 of the roadmap cannot start without it — so it is
+worth doing exactly right rather than nearly right.
+
+`src/app/api/ebay/notifications/route.ts`. One URL, two jobs: a GET carrying
+`challenge_code` is eBay proving we own the endpoint; a POST is a real deletion
+notification.
+
+**The hash order is what everybody gets wrong.** SHA-256 of
+`challengeCode + verificationToken + endpoint`, in that order, hex. Any other
+order produces a perfectly well-formed hash that eBay rejects, and the only
+feedback is "validation failed" — which is why the forums are full of it. The
+sandbox test computes the wrong order deliberately alongside the right one to
+show they differ:
+
+```
+right order (code+token+endpoint) : a1323eec7fb3bbde…   matches independently computed
+wrong order (token+code+endpoint) : 4c6a4c828d479260…   what a plausible-looking bug returns
+```
+
+**The endpoint string must match the registered URL byte for byte**, so it is read
+from `EBAY_NOTIFICATION_ENDPOINT` rather than rebuilt from the incoming request.
+Vercel sits behind a proxy and a reconstructed host is not reliably the one eBay
+called — that reconstruction is the second most common way this fails.
+
+**`dynamic = "force-dynamic"` is load-bearing.** A cached challenge response is a
+wrong challenge response on every validation after the first.
+
+**A missing token fails loudly rather than hashing `undefined`.** Answering the
+challenge with a confident wrong hash is worse than a 500, because eBay's error
+message would not distinguish them.
+
+**Public on purpose, and safe to be.** It is the only route in the app with no
+auth check — eBay calls it with none of our credentials. It reads nothing and
+writes nothing, so there is nothing behind it to protect.
+
+**Nothing is stored.** We hold no eBay user data: this system stores machines,
+serials and our own staff, and an eBay buyer never appears in it. So a deletion
+notification is acknowledged 204 and logged to Vercel. Writing it to the database
+would create a table of deleted users' identifiers — the exact opposite of what
+the notification asks for.
+
+Verified against a local server with a throwaway token: challenge hash matches an
+independently computed SHA-256, POST returns 204, a plain GET returns a health
+response. The temporary `.env.local` used for the test carried no `DATABASE_URL`,
+so the sandbox stayed on SQLite and production was never connected to; it was
+deleted afterwards.
+
+**Left for the owner**, in this order — environment variables live in Vercel
+*first*, then register the URL and token in eBay's developer portal. Registering
+first means the challenge lands on an endpoint that cannot answer it.

@@ -76,6 +76,26 @@ label buying and the finances come for free**. That is why it is first.
 covers the relist cycle for us, which would delete a chunk of this work; and the
 API rate limits on listing creation at our volume.
 
+### The gate on API access — `BUILT 13 Aug 2026, needs registering`
+
+eBay hands out no production API access until a **marketplace account
+deletion/closure endpoint** exists and passes their ownership challenge. Built
+and verified at `/api/ebay/notifications`; see `SYSTEM_REFERENCE.md`.
+
+**Three things left, all on the owner's side:**
+
+1. Generate a verification token (32–80 chars, `A-Za-z0-9_-` only) —
+   `openssl rand -hex 24` produces a valid one.
+2. Set `EBAY_VERIFICATION_TOKEN` and `EBAY_NOTIFICATION_ENDPOINT` in Vercel's
+   environment, then redeploy so they exist in production.
+3. In the eBay developer portal, register the endpoint
+   `https://unlimitedapp.net/api/ebay/notifications` and the same token. eBay
+   sends the challenge immediately and validates on the spot.
+
+Order matters: the environment variables must be live **before** registering, or
+the challenge arrives at an endpoint that cannot answer it and eBay marks the
+validation failed.
+
 ### The design decision that matters most
 
 **Reserve the machine when the auction goes LIVE, not when it gets a bid.**

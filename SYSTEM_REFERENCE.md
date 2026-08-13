@@ -413,6 +413,39 @@ Never from CLEANED, NEW, FULFILLED or TRASH — those are either already there o
 already gone, and reopening them would be rewriting history rather than
 classifying a machine. Cleaners only; a tester asking is refused.
 
+### eBay's account-deletion endpoint (13 Aug 2026)
+
+`src/app/api/ebay/notifications/route.ts`. **eBay will not grant production API
+access until this exists and passes validation**, so it gates the whole auto-relister.
+
+```
+GET  ?challenge_code=<code>   → { "challengeResponse": sha256(code + token + endpoint) }
+POST <notification body>      → 204, logged, nothing stored
+GET  (no challenge code)      → 200, a plain health response
+```
+
+**The hash order is the one thing that silently fails:** `challengeCode`, then
+`verificationToken`, then `endpoint`. Any other order yields a valid-looking hash
+that eBay rejects with only "validation failed" to explain it. There is a test for
+this in the build log's entry — the wrong order was computed alongside the right
+one to prove they differ.
+
+**The endpoint string must match the registered URL byte for byte.** It comes from
+`EBAY_NOTIFICATION_ENDPOINT`, not from the incoming request: Vercel sits behind a
+proxy and a reconstructed host is not reliably the one eBay called.
+
+`export const dynamic = "force-dynamic"` is not decoration — a cached challenge
+response is a wrong challenge response on every validation after the first.
+
+**Nothing is written.** We hold no eBay user data — this system stores machines,
+serials and our own staff, and an eBay buyer never appears in it — so a deletion
+notification is acknowledged and logged. Storing it would create a table of
+deleted users' identifiers, which is precisely what the notification asks us not
+to have.
+
+Environment: `EBAY_VERIFICATION_TOKEN` (32–80 chars, `A-Za-z0-9_-` only) and
+`EBAY_NOTIFICATION_ENDPOINT`.
+
 ### The sold-swap: BUYER → back on the shelf (12 Aug 2026)
 
 **New transition: `BUYER → CLEANED / NEW / TRASH`, always paired with another
@@ -1266,6 +1299,7 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin, manager |
 | `/api/labels` | GET — ZPL download for Zebra (`?source=&model=&since=&all=&dpi=`) | admin, partner |
 | `/api/backup` | GET — nightly cron or admin-triggered | cron secret or admin |
+| `/api/ebay/notifications` | GET `?challenge_code=` — answers eBay's ownership challenge. POST — an account-deletion notification, acknowledged 204 | **public, by design** — eBay calls it with no credentials of ours. Reads nothing, writes nothing |
 | `/admin/processed?stage=FULFILLED` | what shipped, by model and by person. The day-price editor was removed 2026-08-02 | admin (view: partner) |
 | `/forgot` | request a password reset link by email | public |
 | `/reset/[token]` | set a new password from a link | one-time token |
