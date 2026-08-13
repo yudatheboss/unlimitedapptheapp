@@ -83,6 +83,33 @@ export async function saveSlotAction(formData: FormData) {
   redirect("/admin/ebay?msg=Saved.");
 }
 
+/**
+ * Relist one slot now, by hand.
+ *
+ * **Deliberately ignores the target and the minimum stock.** That is the whole
+ * point: the Maestro holds four and sells six, and the owner wanting to put one
+ * up tonight is a decision, not a rule to be enforced. It still cannot list a
+ * machine that is already on a live auction — that guard is the database's, not
+ * a preference.
+ */
+export async function relistNowAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!id) redirect("/admin/ebay");
+
+  if (process.env.EBAY_RELIST_ENABLED !== "true") {
+    redirect("/admin/ebay?error=Relisting+is+switched+off.+Set+EBAY_RELIST_ENABLED%3Dtrue+to+let+it+list+for+real.");
+  }
+
+  const { runRelister } = await import("@/lib/relist");
+  const [result] = await runRelister({ dryRun: false, onlySlotId: id });
+  revalidatePath("/admin/ebay");
+
+  if (!result) redirect("/admin/ebay?error=That+slot+no+longer+exists.");
+  if (result.action === "listed") redirect(`/admin/ebay?msg=${encodeURIComponent(`${result.slot}: ${result.detail}`)}`);
+  redirect(`/admin/ebay?error=${encodeURIComponent(`${result.slot} — ${result.detail}`)}`);
+}
+
 /** Off, not deleted — a slot carries its price history and why it existed. */
 export async function toggleSlotAction(formData: FormData) {
   await requireAdmin();

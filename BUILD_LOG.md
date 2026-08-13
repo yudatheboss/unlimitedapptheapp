@@ -4517,3 +4517,47 @@ are columns on `auction_slots`.
 Noted and not blocking: the listing's location reads Clermont, Florida while the
 Inventory API merchant location is Groveland. Trading API listings carry their
 own location.
+
+## 13 Aug 2026 — the relister runs (as a rehearsal)
+
+`src/lib/ebay.ts` talks to eBay and decides nothing. `src/lib/relist.ts` decides
+and touches no HTTP directly. `/api/ebay/run` is the timer, and **Relist now**
+on the eBay tab is the same engine for one slot.
+
+**It maintains a target rather than following a clock.** "Opera, two running" is
+the instruction; when one ends the count drops and the next pass puts it back.
+Same outcome as relisting the moment an auction finishes, but it self-heals — a
+missed run, a failed call or a machine sold elsewhere all correct themselves next
+pass instead of leaving a gap nobody notices until the evening's takings are short.
+
+**Duration and price are always sent, never inherited.** The live Opera listing
+reports `Days_3` while the playbook makes it a one-day auction; inheriting would
+have turned the daily cadence into a three-day one, silently. The SKU is set on
+every relist too — that is how these listings come to have one at all, and how
+Goflow will finally map them.
+
+**A machine is reserved before eBay is called.** The row goes in with a
+`PENDING-` id, then the listing is created, then the row is completed; if eBay
+refuses, the row is deleted and the machine is free. The other order would leave
+a live auction against a machine nothing had reserved, which could then sell on
+Amazon while the auction ran. The unique index on `serial WHERE status='live'`
+sits under all of it, so two runners racing cannot reserve the same machine
+whatever the code above them believes.
+
+**Manual relist ignores the target and the minimum, on purpose.** The Maestro
+holds four and sells six; the owner putting one up tonight is a decision, not a
+rule to enforce. It still cannot list a machine already on a live auction —
+that guard belongs to the database, not to a preference.
+
+**Dry run until `EBAY_RELIST_ENABLED=true`.** This creates real auctions and
+takes real machines out of stock, so it stays a rehearsal until somebody turns it
+on deliberately — the same way the Goflow push job was built read-only first.
+`?live=1` is ignored unless the environment already allows writing.
+
+Verified in the sandbox against three real slots:
+
+- *would list* — Opera picked `D-EC9555M-2`, correctly skipping `-1` which was
+  already on a live auction
+- *at target* — once Opera had 2 of 2 live, it stopped
+- *blocked: stock* — Evo held back at 3 in the building against a minimum of 5
+- `auction_listings` unchanged after the dry run, and `?live=1` still refused

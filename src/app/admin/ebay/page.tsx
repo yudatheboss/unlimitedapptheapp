@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { inputCls, btnCls } from "@/components/ui";
-import { saveSlotAction, toggleSlotAction } from "./actions";
+import { saveSlotAction, toggleSlotAction, relistNowAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -130,6 +130,15 @@ export default async function EbayRelistingPage({
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-col items-end gap-1">
+                      {/* Ignores the target and the minimum on purpose — the
+                          owner deciding to list one tonight is a decision, not
+                          a rule to enforce. */}
+                      <form action={relistNowAction}>
+                        <input type="hidden" name="id" value={s.id} />
+                        <button className="whitespace-nowrap rounded-lg border border-sky-600 px-2 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50">
+                          Relist now
+                        </button>
+                      </form>
                       <a className="text-xs text-sky-700 underline" href={`/admin/ebay?edit=${s.id}`}>Edit</a>
                       <form action={toggleSlotAction}>
                         <input type="hidden" name="id" value={s.id} />
