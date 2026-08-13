@@ -139,6 +139,44 @@ committed the moment the listing opens.
 
 ---
 
+## 5b. The 15 slots, loaded 13 Aug 2026
+
+Prices, durations and counts are the owner's playbook. **Finish times are ours** —
+the playbook asks for a 7:15 / 8:30 split and never assigns it, so slots are
+balanced by *auctions per evening* rather than by model count, since a 2-a-day
+slot is worth two of a 1-a-day one. Result: 7.3 at 19:15, 7.0 at 20:30.
+
+`min_stock` is **per slot**. Everyday movers sit at 5; the expensive ones at 1.
+A blanket five silently starved the Maestro, which sells 6 and holds 4.
+
+Two values are not in the playbook at all and came from the owner directly:
+**Cool Touch Fryer $79** and **MACHINE ONLY $379**.
+
+### Two blockers found while loading
+
+**1 — Promoted Listings is out of reach.** The playbook requires *"Promoted
+Listings (General) at 7%"* on every listing. `GET /sell/marketing/v1/ad_campaign`
+returns **403, "Insufficient permissions"**: our token carries `sell.inventory`
+and `sell.account` only. Promoted Listings needs **`sell.marketing`**, which
+means **another consent round** — scopes cannot be added to an existing refresh
+token. Until then the runner cannot set or verify the 7%, and a relisted auction
+may go up unpromoted.
+
+**2 — The live listing's duration disagrees with the slot.** Opera
+`278269134219` reports `ListingDuration: Days_3`, while the playbook makes Opera
+a **1-day** auction. So `RelistItem` must **override** duration from the slot
+rather than inherit it, or every Opera relist silently runs three days and the
+daily cadence collapses. The same applies to start price.
+
+What a listing *does* carry safely across a relist: photos, title, item
+specifics, category, shipping service and return policy. Those stay out of
+`auction_slots` deliberately — the listing owns them.
+
+*Also noted, not a blocker:* the listing's location reads **Clermont, Florida**
+while the merchant inventory location created for the Inventory API is
+**Groveland**. Trading API listings carry their own location, so nothing breaks;
+worth aligning eventually.
+
 ## 6. Still to establish
 
 - **Does eBay's own auto-relist cover the 1-and-3-day cycle?** If Seller Hub

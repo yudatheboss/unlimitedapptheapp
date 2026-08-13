@@ -64,6 +64,42 @@ silently become a new-in-box one.
 Built the night before a twelve-pallet pickup, because the alternative was
 scanning several thousand machines by morning. No schema change.
 
+## eBay relisting — where it stands (13 Aug 2026)
+
+**The eBay account is fully unblocked.** Keyset live, RuName configured with
+OAuth enabled, refresh token working, business policies all three present, and a
+`GROVELAND` inventory location created. `RelistItem` — the API form of "Sell
+similar" — is reachable with our OAuth token via `X-EBAY-API-IAF-TOKEN`.
+
+**The account holds** 56 active listings, 415 unsold and directly relistable, 71
+sold. Auction sales beat fixed price **59 to 12**: auctions are the business.
+
+**Two tables carry it.** `auction_slots` (v52) is the playbook — one row per
+standing instruction, every field editable at **Inventory → eBay relisting**.
+`auction_listings` (v51) is what is currently on auction, one row per run,
+guarded so a machine cannot be on two live auctions at once.
+
+**15 slots are loaded**, 7.3 finishing at 19:15 and 7.0 at 20:30. One is blocked
+on stock (Dinamica, zero in the building).
+
+### The two things that still block the runner
+
+**Promoted Listings needs a scope we do not have.** The playbook wants 7% on
+every listing; `sell.marketing` is not on our refresh token and scopes cannot be
+added to an existing one, so it needs **another consent round**. Until then a
+relisted auction may go up unpromoted.
+
+**`RelistItem` must override duration and price from the slot.** The live Opera
+listing reports `Days_3` while the playbook makes Opera a 1-day auction. Inherit
+the listing's duration and the daily cadence quietly collapses into three-day
+runs.
+
+### Not built yet
+
+The runner (relist when a slot is due), the poller (bid / no bid / ended), and
+the manual **Relist now** button. The tab, the slots and the guardrails exist;
+nothing lists automatically yet.
+
 ## The rule behind most of it
 
 **A new feature is almost always a lens on an old one.** A returns batch is an

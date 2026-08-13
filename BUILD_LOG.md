@@ -4472,3 +4472,48 @@ Verified on a fresh sandbox built by the real `migrate()`: table, 13 columns and
 all three indexes created; a second live row for the same serial refused
 (`SQLITE_CONSTRAINT_UNIQUE`); a status outside the four refused; and after the
 first ends `unsold`, the same machine lists again.
+
+### The 15 slots go in, and two blockers surface
+
+Loaded into production inside a transaction that refused to run if the table was
+not empty, with a whole-row export taken first. 7.3 auctions finishing at 19:15,
+7.0 at 20:30 — **balanced by auctions per evening, not by model count**, since a
+2-a-day slot is worth two of a 1-a-day one. One slot blocked on stock (Dinamica,
+zero in the building). The Maestro runs because its minimum is 1 rather than the
+blanket 5 that would have starved it.
+
+**The playbook, re-read properly — and a correction to yesterday's note.** The
+everyday column sums to **17, not 16**: my earlier count treated the FOR PARTS
+line separately and then reported the document as wrong. It was right. The 9 + 8
+split at 7:15 and 8:30 also sums to 17 and is internally consistent.
+
+What genuinely disagrees:
+
+- *"The batch is always exactly 20"* sits one clause before *"= 21 auctions
+  finishing every day (20 when there are no broken Magnifica Plus left)"*. The
+  parenthetical is correct; "always exactly 20" is an older draft surviving.
+- **The expensive fleet is three different numbers.** The table lists 16 models
+  at "always 1 running". The daily arithmetic assumes 12 (4/day × 3-day). The
+  startup plan — "4 Monday, 4 more Tuesday, the last 3 Wednesday" — assumes 11.
+  Sixteen models on 3-day cycles finish at **5.3/day**, not 4.
+- **The expensive machines have no finish time.** The 7:15/8:30 split covers the
+  17 everyday only.
+
+**Blocker 1 — Promoted Listings is unreachable.** The playbook requires 7% on
+every listing. `GET /sell/marketing/v1/ad_campaign` returns **403, insufficient
+permissions**: the refresh token carries `sell.inventory` and `sell.account`
+only. `sell.marketing` cannot be added to an existing token, so this needs
+another consent round. Until then a relisted auction may go up unpromoted, and
+neither the runner nor a person can verify it from here.
+
+**Blocker 2 — the listing's duration lies to the slot.** Opera `278269134219`
+reports `ListingDuration: Days_3` while the playbook makes Opera a **1-day**
+auction. `RelistItem` must therefore **override** duration and start price from
+the slot rather than inherit them, or every relist quietly becomes a three-day
+run and the daily cadence collapses. Photos, title, specifics, category,
+shipping service and return policy do carry safely — which is why none of them
+are columns on `auction_slots`.
+
+Noted and not blocking: the listing's location reads Clermont, Florida while the
+Inventory API merchant location is Groveland. Trading API listings carry their
+own location.
