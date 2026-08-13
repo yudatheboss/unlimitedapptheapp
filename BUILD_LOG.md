@@ -4623,3 +4623,33 @@ hours so a model never bids against itself.
 
 Seventeen slots, nine at 7:15 and eight at 8:30. `EBAY_RELIST_ENABLED` stays
 unset, so all of it is still a rehearsal — by choice.
+
+## Client paperwork: invoices and consignment agreements (v51)
+
+Two documents from one set of facts. A **sale** is priced per unit and totals to
+money owed. A **consignment** hands the machines over to be sold on, so it prints
+quantities, states the split, and deliberately carries **no per-unit price** —
+the price is not known yet, which is what consignment means. Printing a column of
+dashes would suggest one exists.
+
+**The address lives on the client, not on the document.** An address typed per
+invoice disagrees with itself by the third one, and the disagreement is only ever
+discovered by the person it was posted to. Our own end lives in `settings` as
+key/value rows: there is exactly one of us, and a table with a single row forever
+is a table nobody should have to read.
+
+**Nothing is stored.** The deal already holds every fact the paper needs, so the
+document is generated fresh each time — a corrected address or a fixed price is
+right on the next print instead of frozen into a file nobody can edit. Rendered
+as HTML rather than through a PDF library because it prints to PDF from the
+browser, which is how the sample was made, and it stays editable by somebody who
+is not a developer.
+
+**Notes moved.** The after-the-fact note box under each move-history row is gone;
+the note is now written with the deal and printed on the document the client
+holds. A note added later could not be dated to what was agreed, and it never
+reached the paperwork — the only place it would have mattered.
+
+Verified against the supplied sample: consignment renders 626 units across four
+lines with the fifty-fifty clause and the same two addresses; the sale mode
+prices the same lines out to $69,374.

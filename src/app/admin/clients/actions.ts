@@ -123,6 +123,29 @@ export async function bulkMoveAction(formData: FormData) {
   // Freight the CLIENT paid is not our money. Booking it as an expense would
   // understate the profit on the deal, so it is written against the sale and
   // nothing sums it as a cost.
+  /* The paperwork side of the deal, stamped onto every line of this sale so the
+     document can be rebuilt from any of them. Consignment carries no per-unit
+     price and a split instead; a sale carries the price and no split. */
+  const dealKind = String(formData.get("deal_kind") ?? "sale") === "consignment" ? "consignment" : "sale";
+  const orderNumber = String(formData.get("order_number") ?? "").trim() || null;
+  const documentDate = String(formData.get("document_date") ?? "").trim() || validDay;
+  const splitRaw = Number(formData.get("split_pct"));
+  const splitPct = dealKind === "consignment"
+    ? (Number.isFinite(splitRaw) && splitRaw > 0 && splitRaw < 100 ? splitRaw : 50)
+    : null;
+  /* The note is written here, with the deal, and nowhere else. A note added
+     afterwards is a note nobody can date to what was agreed. */
+  const saleNote = String(formData.get("sale_note") ?? "").trim() || null;
+  if (moved > 0) {
+    const conn = await db();
+    await conn.run(
+      `UPDATE bulk_moves SET deal_kind = ?, order_number = ?, document_date = ?,
+                             split_pct = ?, sale_note = ?
+        WHERE buyer_id = ? AND performed_at = ?`,
+      [dealKind, orderNumber, documentDate, splitPct, saleNote, clientId, movedAt]
+    );
+  }
+
   const freight = Number(formData.get("freight"));
   const freightPayer = String(formData.get("freight_paid_by") ?? "us") === "client" ? "client" : "us";
   const saleLineId = async () => {
@@ -201,28 +224,7 @@ export async function bulkMoveAction(formData: FormData) {
   );
 }
 
-/**
- * Note something about a sale, after the fact.
- *
- * Appended, never edited — the same rule as a truck note and for the same
- * reason. What a sale needs explaining about is usually a price that reads wrong
- * later: two Magnifica Plus left at $50 because they had already been stripped
- * for parts, and in six months the $50 is the only thing still visible. An
- * editable box would let the correction destroy the explanation.
- */
-export async function addSaleNoteAction(formData: FormData) {
-  const me = await requireAdmin();
-  const saleId = Number(formData.get("bulk_move_id"));
-  const body = String(formData.get("body") ?? "").trim();
-  if (!Number.isFinite(saleId) || !saleId) redirect("/admin/clients");
-  // An empty note is a mis-click, not an instruction.
-  if (body) {
-    const conn = await db();
-    await conn.run(
-      "INSERT INTO bulk_move_notes (bulk_move_id, body, created_by, created_at) VALUES (?, ?, ?, ?)",
-      [saleId, body.slice(0, 2000), me.id, nowIso()]
-    );
-  }
-  revalidatePath("/admin/clients");
-  redirect("/admin/clients");
-}
+/* `addSaleNoteAction` was removed. A note is now written with the deal, on
+   `bulk_moves.sale_note`, and printed on the document the client receives. A
+   note added afterwards could not be dated to what was agreed and never reached
+   the paperwork, which is the only place it would have mattered. */

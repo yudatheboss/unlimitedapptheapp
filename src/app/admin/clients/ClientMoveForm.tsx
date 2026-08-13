@@ -61,6 +61,17 @@ export default function ClientMoveForm({
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [freight, setFreight] = useState("");
+  /* How this deal is written up. A sale is priced per unit and invoiced; a
+     consignment hands the machines over and splits the proceeds, so it carries
+     no per-unit price — the price is not known yet, which is what consignment
+     means. The price column stays visible on a sale and is ignored on a
+     consignment rather than hidden, so switching back does not lose what was
+     typed. */
+  const [dealKind, setDealKind] = useState<"sale" | "consignment">("sale");
+  const [orderNumber, setOrderNumber] = useState("");
+  const [docDate, setDocDate] = useState("");
+  const [splitPct, setSplitPct] = useState("50");
+  const [saleNote, setSaleNote] = useState("");
   const [freightPayer, setFreightPayer] = useState<"us" | "client">("us");
   const [qty, setQty] = useState<Record<string, string>>({});
   const [price, setPrice] = useState<Record<string, string>>({});
@@ -353,6 +364,91 @@ export default function ClientMoveForm({
           One line asks for more than is on the shelf — only what&apos;s there will move.
         </div>
       )}
+
+      {/* The paperwork. Filled in with the deal, because every one of these is a
+          fact about what was agreed — and a fact recorded afterwards is one
+          nobody can date to the agreement. */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+        <div className="mb-3 flex flex-wrap gap-2">
+          {([
+            ["sale", "Sale", "priced per unit, invoiced"],
+            ["consignment", "Consignment", "they sell it on, proceeds split"],
+          ] as const).map(([v, label, hint]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setDealKind(v)}
+              aria-pressed={dealKind === v}
+              className={`flex-1 rounded-xl border-2 px-3 py-2 text-left transition ${
+                dealKind === v
+                  ? "border-sky-500 bg-sky-50"
+                  : "border-slate-200 bg-white opacity-60 hover:opacity-100"
+              }`}
+            >
+              <div className="text-sm font-bold">{label}</div>
+              <div className="text-[11px] text-slate-500">{hint}</div>
+            </button>
+          ))}
+        </div>
+        <input type="hidden" name="deal_kind" value={dealKind} />
+
+        <div className="grid gap-2 sm:grid-cols-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold text-slate-500">Order number</span>
+            <input
+              name="order_number"
+              value={orderNumber}
+              onChange={(e) => setOrderNumber(e.target.value)}
+              placeholder="VIP Order #008"
+              className={inputCls}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold text-slate-500">Document date</span>
+            <input
+              type="date"
+              name="document_date"
+              value={docDate}
+              onChange={(e) => setDocDate(e.target.value)}
+              className={inputCls}
+            />
+          </label>
+          {dealKind === "consignment" && (
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold text-slate-500">Our share %</span>
+              <input
+                name="split_pct"
+                type="number"
+                min={1}
+                max={99}
+                value={splitPct}
+                onChange={(e) => setSplitPct(e.target.value)}
+                className={inputCls}
+              />
+            </label>
+          )}
+        </div>
+
+        <label className="mt-2 flex flex-col gap-1">
+          <span className="text-[11px] font-semibold text-slate-500">
+            Note on the deal <span className="font-normal text-slate-400">— printed on the document</span>
+          </span>
+          <input
+            name="sale_note"
+            value={saleNote}
+            onChange={(e) => setSaleNote(e.target.value)}
+            placeholder="Anything agreed that the lines do not say."
+            className={inputCls}
+          />
+        </label>
+
+        {dealKind === "consignment" && (
+          <p className="mt-2 text-[11px] text-slate-500">
+            The document will read <strong>Sale &amp; Profit-Share Agreement</strong>, list
+            quantities without prices, and state the {splitPct || 50}/{100 - Number(splitPct || 50)} split.
+          </p>
+        )}
+      </div>
 
       {/* Freight, and whose money it was.
 

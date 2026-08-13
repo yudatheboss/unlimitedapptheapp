@@ -461,6 +461,21 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          of the deal is complete. Our own freight is an ordinary expense carrying
          bulk_move_id, which is where every finance figure already reads from. */
       client_freight DOUBLE PRECISION,
+      /* How the deal is written up. 'sale' is priced per unit and invoiced;
+         'consignment' hands the machines over to be sold on and splits the
+         proceeds, which is a different document with no per-unit price. Same
+         machines, same move — the paperwork is what differs. */
+      deal_kind TEXT NOT NULL DEFAULT 'sale' CHECK (deal_kind IN ('sale','consignment')),
+      /* The number and date printed on the document. Typed, not derived: they
+         belong to the client's own numbering, and the day the paperwork is
+         dated is not always the day it was keyed in. */
+      order_number TEXT,
+      document_date TEXT,
+      /* The split, when consignment. 50 means fifty-fifty. */
+      split_pct DOUBLE PRECISION,
+      /* What was agreed, in the seller's words. Written when the sale is made,
+         never after — a note added later is a note nobody can date to the deal. */
+      sale_note TEXT,
       performed_by INTEGER NOT NULL REFERENCES employees(id),
       performed_at TEXT NOT NULL`),
     t("expenses", `
@@ -928,6 +943,25 @@ async function migrate(c: Conn) {
       try { await c.run(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`, [k, v]); }
       catch { /* already set */ }
     }
+  }
+
+  /* v51b — a client sale carries its own paperwork. */
+  for (const ddl of [
+    "ALTER TABLE bulk_moves ADD COLUMN deal_kind TEXT NOT NULL DEFAULT 'sale'",
+    "ALTER TABLE bulk_moves ADD COLUMN order_number TEXT",
+    "ALTER TABLE bulk_moves ADD COLUMN document_date TEXT",
+    "ALTER TABLE bulk_moves ADD COLUMN split_pct DOUBLE PRECISION",
+    "ALTER TABLE bulk_moves ADD COLUMN sale_note TEXT",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  try {
+    await c.run(
+      `ALTER TABLE bulk_moves ADD CONSTRAINT bulk_moves_deal_kind_check
+       CHECK (deal_kind IN ('sale','consignment'))`
+    );
+  } catch {
+    // already constrained, or SQLite
   }
 
   /* v50 — a mis-printed label can be cancelled without being destroyed.

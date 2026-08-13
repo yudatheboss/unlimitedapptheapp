@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { clientTotals } from "@/lib/metrics";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { STOCK_POOLS } from "@/lib/types";
 import { Card, inputCls, tdCls, thCls } from "@/components/ui";
-import { addSaleNoteAction, createClientAction } from "./actions";
+import { createClientAction } from "./actions";
 import ClientMoveForm from "./ClientMoveForm";
 import { SubmitButton } from "@/components/SubmitButton";
 
@@ -49,29 +50,19 @@ export default async function ClientsPage({
      GROUP BY u.model_number, c.item_name, c.avg_price, c.price_new
      ORDER BY c.item_name, u.model_number`
   );
-  /* Every sale note in one read, grouped in memory rather than a query per row.
-     Kept beside the moves because a note only makes sense against the line it
-     explains. */
-  const saleNotes = await conn.all<{
-    id: number; bulk_move_id: number; body: string; author: string | null; created_at: string;
-  }>(
-    `SELECT n.id, n.bulk_move_id, n.body, e.name AS author, n.created_at
-       FROM bulk_move_notes n
-       LEFT JOIN employees e ON e.id = n.created_by
-      ORDER BY n.created_at DESC, n.id DESC`
-  );
-  const notesFor = new Map<number, typeof saleNotes>();
-  for (const n of saleNotes) {
-    const list = notesFor.get(n.bulk_move_id);
-    if (list) list.push(n);
-    else notesFor.set(n.bulk_move_id, [n]);
-  }
+  /* Notes are written with the deal now, on `bulk_moves.sale_note`, and are
+     printed on the document. The after-the-fact note box that used to live under
+     each row is gone: a note added later is a note nobody can date to what was
+     agreed, and it never reached the paperwork the client actually holds. */
   const moves = await conn.all<{
     id: number; client_name: string; item_name: string | null; model_number: string;
     quantity: number; sale_price: number; pool: string | null; admin_name: string; performed_at: string;
     invoice_id: number | null; our_freight: number | null; client_freight: number | null;
+    deal_kind: string | null; order_number: string | null; split_pct: number | null;
+    sale_note: string | null;
   }>(
     `SELECT m.id, m.model_number, m.quantity, m.sale_price, m.pool, m.performed_at,
+            m.deal_kind, m.order_number, m.split_pct, m.sale_note,
             b.name AS client_name, c.item_name, e.name AS admin_name,
             /* The invoice is filed against the earliest line of a sale, so every
                line of that sale finds it by looking across the same moment. */
@@ -137,7 +128,11 @@ export default async function ClientsPage({
               )}
               {totals.map((b) => (
                 <tr key={b.id} className="border-b border-slate-100">
-                  <td className={`${tdCls} font-medium`}>{b.name}</td>
+                  <td className={`${tdCls} font-medium`}>
+                    <Link href={`/admin/clients/${b.id}`} className="text-sky-700 hover:underline">
+                      {b.name}
+                    </Link>
+                  </td>
                   <td className={`${tdCls} font-bold`}>{b.units}</td>
                   {showMoney && (
                     <td className={`${tdCls} font-semibold text-slate-600`}>
@@ -278,32 +273,31 @@ export default async function ClientsPage({
                 )}
                 <td className={tdCls}>{m.admin_name}</td>
               </tr>,
-              /* A note lives under the line it explains rather than in a column
-                 of its own — most sales have none, and a mostly-empty column
-                 would cost every row width to serve a few. */
-              ((notesFor.get(m.id)?.length ?? 0) > 0 || writable) && (
-                <tr key={`${m.id}-notes`} className="border-b border-slate-100">
-                  <td colSpan={showMoney ? 8 : 5} className="px-3 pb-2 pt-0">
-                    {(notesFor.get(m.id) ?? []).map((n) => (
-                      <div key={n.id} className="mb-1 border-l-2 border-amber-300 pl-2">
-                        <p className="whitespace-pre-wrap text-xs text-slate-700">{n.body}</p>
-                        <p className="text-[10px] text-slate-400">
-                          {n.author ?? "someone"} · {fmtDateTime(n.created_at)}
-                        </p>
-                      </div>
-                    ))}
-                    {writable && (
-                      <form action={addSaleNoteAction} className="flex gap-2">
-                        <input type="hidden" name="bulk_move_id" value={m.id} />
-                        <input
-                          name="body"
-                          placeholder="Note something about this sale…"
-                          className={`${inputCls} text-xs`}
-                          maxLength={2000}
-                        />
-                        <SubmitButton pendingLabel="Adding…">Note</SubmitButton>
-                      </form>
-                    )}
+              /* The paperwork for this line's sale, generated on demand. */
+              showMoney && (
+                <tr key={`${m.id}-doc`} className="border-b border-slate-100">
+                  <td colSpan={8} className="px-3 pb-2 pt-0">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a
+                        href={`/api/sale-document/${m.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-semibold text-sky-700 hover:underline"
+                      >
+                        {m.deal_kind === "consignment" ? "Consignment agreement" : "Invoice"} →
+                      </a>
+                      {m.order_number && (
+                        <span className="text-[11px] text-slate-400">{m.order_number}</span>
+                      )}
+                      {m.deal_kind === "consignment" && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          {m.split_pct ?? 50}/{100 - (m.split_pct ?? 50)} SPLIT
+                        </span>
+                      )}
+                      {m.sale_note && (
+                        <span className="text-[11px] italic text-slate-500">{m.sale_note}</span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ),

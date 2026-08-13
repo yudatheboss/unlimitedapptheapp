@@ -215,3 +215,58 @@ export async function promoteListing(opts: {
   if (err?.errorId === 35025) return { ok: true, adId: null };
   return { ok: false, error: err?.longMessage ?? err?.message ?? `HTTP ${res.status}` };
 }
+
+export type EbayOrder = {
+  orderId: string;
+  status: string;
+  /** eBay's own cancel state. "NotApplicable" is the normal, healthy value. */
+  cancelStatus: string;
+  /** Every listing in the order — an auction win is usually one, but buyers combine. */
+  itemIds: string[];
+};
+
+/**
+ * The seller's recent orders, via the Trading API.
+ *
+ * **Deliberately Trading and not the Sell Fulfillment API.** Fulfillment would
+ * need the `sell.fulfillment` scope, and scopes cannot be added to a refresh
+ * token that already exists — it would mean sending the seller through consent a
+ * third time. Trading calls carry no scopes at all, so `GetOrders` answers on the
+ * token we already hold. Verified against production: HTTP 200, `Ack: Success`,
+ * with `OrderStatus` and `CancelStatus` on every order.
+ *
+ * `CancelStatus` is the field that matters here: it is what says a buyer backed
+ * out of a machine we are holding for them.
+ */
+export async function getSellerOrders(days: number): Promise<EbayOrder[]> {
+  const to = new Date();
+  const from = new Date(Date.now() - days * 86_400_000);
+  const xml =
+    `<?xml version="1.0" encoding="utf-8"?>` +
+    `<GetOrdersRequest xmlns="urn:ebay:apis:eBLBaseComponents">` +
+    `<CreateTimeFrom>${from.toISOString()}</CreateTimeFrom>` +
+    `<CreateTimeTo>${to.toISOString()}</CreateTimeTo>` +
+    `<OrderRole>Seller</OrderRole><DetailLevel>ReturnAll</DetailLevel>` +
+    `<Pagination><EntriesPerPage>200</EntriesPerPage></Pagination>` +
+    `</GetOrdersRequest>`;
+
+  const body = await tradingCall("GetOrders", xml);
+  const orders: EbayOrder[] = [];
+
+  /* One <Order> block at a time. A regex is enough here and avoids a parser
+     dependency for four fields, but it must be scoped per order — reading
+     OrderID across the whole document would pair the wrong order with the wrong
+     item the moment there is more than one. */
+  for (const block of body.split("<Order>").slice(1)) {
+    const order = block.split("</Order>")[0];
+    const orderId = (order.match(/<OrderID>([^<]+)<\/OrderID>/) ?? [])[1];
+    if (!orderId) continue;
+    orders.push({
+      orderId,
+      status: (order.match(/<OrderStatus>([^<]+)</) ?? [])[1] ?? "",
+      cancelStatus: (order.match(/<CancelStatus>([^<]+)</) ?? [])[1] ?? "NotApplicable",
+      itemIds: [...order.matchAll(/<ItemID>([^<]+)<\/ItemID>/g)].map((m) => m[1]),
+    });
+  }
+  return orders;
+}
