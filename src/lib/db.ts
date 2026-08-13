@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 51;
+const SCHEMA_VERSION = 52;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -177,6 +177,37 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       current_price DOUBLE PRECISION,
       sold_price DOUBLE PRECISION,
       ended_at TEXT,
+      created_at TEXT NOT NULL`),
+    /* One line of the listing playbook, made editable.
+       A **slot** is a standing instruction — "Opera, start $299, a 1-day
+       auction, one running, finishing at 19:15, every day, never below 1 in
+       stock". It points at an eBay **listing**, not at a machine: `RelistItem`
+       reuses that listing's photos, title and specifics and returns a new item
+       id each run, so the slot is permanent while the item id it holds moves on
+       every night. `auction_listings.relisted_from` chains those together.
+       Model is NOT unique here. The same model can hold two slots — a complete
+       Magnifica Plus and the "MACHINE ONLY" variant are one model number and two
+       quite different products. The listing is what is unique. */
+    t("auction_slots", `
+      __ID__,
+      model_number TEXT NOT NULL,
+      /* What the owner calls it, since one model can be two slots. */
+      label TEXT NOT NULL,
+      /* The listing this slot relists. Replaced after every run. */
+      ebay_item_id TEXT NOT NULL,
+      start_price DOUBLE PRECISION,
+      duration_days INTEGER NOT NULL DEFAULT 1,
+      /* How many of this slot should be live at once. */
+      running INTEGER NOT NULL DEFAULT 1,
+      /* When the auction should FINISH, New York time, 'HH:MM'. eBay ends an
+         auction at the same time of day it started, so the runner works
+         backwards from this. */
+      finish_time TEXT NOT NULL DEFAULT '19:15',
+      every_days INTEGER NOT NULL DEFAULT 1,
+      /* Never list if fewer than this are in the building. Per slot, because a
+         blanket five would starve the Maestro — it sells 6 and holds 4. */
+      min_stock INTEGER NOT NULL DEFAULT 5,
+      active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL`),
     /* A kiosk is a **station, not a person.**
        The labelling PC in the corner is signed in all day and used by whoever
@@ -824,6 +855,12 @@ async function migrate(c: Conn) {
     `CREATE INDEX IF NOT EXISTS auction_listings_item ON auction_listings (ebay_item_id)`,
     `CREATE INDEX IF NOT EXISTS auction_listings_open
        ON auction_listings (status, model_number, ends_at)`,
+    /* v52 — one slot per listing. Two slots pointed at the same item id would
+       relist it twice on the same evening and compete with themselves. The
+       model is deliberately NOT unique: one model can be two products, which is
+       exactly what the "MACHINE ONLY" variant is. */
+    `CREATE UNIQUE INDEX IF NOT EXISTS auction_slots_item
+       ON auction_slots (ebay_item_id)`,
   ]) {
     try {
       await c.run(ddl);

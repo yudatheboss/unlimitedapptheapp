@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-type Tab = "stock" | "intake" | "shipments";
+type Tab = "stock" | "intake" | "shipments" | "ebay";
 
 /**
  * Returns deliberately have no tab. A returned machine is ordinary stock that
@@ -14,6 +14,11 @@ const TABS: { key: Tab; href: string; label: string; adminOnly?: boolean }[] = [
      inventory — it is the question of what came in and what left on it. Admin
      only, so a manager sees two tabs and never a door they cannot open. */
   { key: "shipments", href: "/admin/shipments", label: "Shipments", adminOnly: true },
+  /* Relisting belongs to inventory for the same reason a truck does: it is the
+     question of which machines are spoken for and which are free. An auction
+     holds a machine as surely as a pallet does. Admin only — a slot decides what
+     goes on sale and at what price. */
+  { key: "ebay", href: "/admin/ebay", label: "eBay relisting", adminOnly: true },
 ];
 
 /** Everything physical in the warehouse lives under one tab. */
