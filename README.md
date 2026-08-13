@@ -43,6 +43,16 @@ are recorded separately at the price agreed for that client, and can draw from w
 (refurbished or new-in-box, priced separately) or from the Sell-broken pile. Every accepted or
 rejected scanner action is saved with the employee and timestamp.
 
+## Selling channels
+
+Machines leave by three routes, and only the first is automated end to end:
+
+- **eBay auctions** — the app relists them itself, every evening. A machine goes
+  out of sellable stock the moment its auction opens and comes back if nobody
+  buys it. See **`EBAY_RELISTER.md`**.
+- **Amazon** — orders and returns sync in; Goflow does labels and money.
+- **Client pallets** — bulk moves to a buyer, handled in the app.
+
 ## Accounts
 
 Four account types (role shows as a badge next to the name, top-right):

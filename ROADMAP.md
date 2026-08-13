@@ -52,7 +52,26 @@ it or is a loose end that can be picked up in any order.
 
 ---
 
-## PHASE 0 — The eBay auto-relister  `NOT STARTED` · **the keystone**
+## PHASE 0 — The eBay auto-relister  `SHIPPED 13 Aug 2026` · **the keystone**
+
+> **Built and live.** 17 slots loaded, the relister runs on a 10-minute schedule
+> and acts only inside each slot's hour, machines are reserved the moment an
+> auction opens and released if it ends unsold, cancellations come back from
+> eBay automatically, and Inventory shows *on auction* and *free to sell* beside
+> the shelf count. One slot is switched on while the write path proves itself;
+> the other sixteen are off by choice. **See `EBAY_RELISTER.md`.**
+>
+> Built on the **Trading API** (`RelistItem`), not `createOffer` as planned
+> below — relisting reuses the existing listing's photos, title, category and
+> policies, where creating an offer from scratch would have meant re-uploading
+> photos every night and losing each listing's history.
+>
+> Still open from this phase: **Goflow does not know about auctions.** It holds no
+> stock counts at all, so nothing limits what other channels offer by what is
+> actually free. That is the next piece, and it is blocked on Goflow credentials.
+
+<details>
+<summary>The original plan, kept for the reasoning</summary>
 
 A tab in our software. It relists the ~25 auction models on a **1-day or 3-day
 cycle depending on the model**, and before it relists anything it **asks our own
@@ -134,6 +153,8 @@ by it too. **Build one API, serve both.** Do not build a private hook for the
 relister and a second one for Goflow.
 
 ---
+
+</details>
 
 ## PHASE 1 — Make Goflow worth having  `NOT STARTED`
 

@@ -1388,6 +1388,84 @@ clumsiness.
 
 ---
 
+## 10b. Selling on eBay — the relister
+
+**Inventory → eBay relisting.** Full detail in `EBAY_RELISTER.md`; this is what it
+means on the floor.
+
+### What it does for you
+
+Auctions are what move the machines, and they only work if they go up *again*,
+every evening. The app now does that itself: at each listing's hour it puts the
+auction back up, takes one machine out of sellable stock, and — if nobody buys
+it — puts that machine back and tries again tomorrow.
+
+Nobody has to open Seller Hub. Nobody has to remember.
+
+### What it means for stock
+
+**A machine on auction has not left the building.** It is still on the shelf and
+still counts when somebody counts the shelf. What it stops being is *sellable*.
+
+The Inventory page now shows both, side by side:
+
+| In stock | On auction | Free to sell |
+|---|---|---|
+| 39 | 1 | 38 |
+
+- **In stock** — what is physically here. This is the number that must match the
+  shelf.
+- **Free to sell** — what you can still promise anybody else.
+
+Quote the *free to sell* number when a client asks how many you have. That is the
+one that already accounts for the machines an auction has spoken for.
+
+### The one rule that protects you
+
+Each listing holds back a **minimum stock**. It is how many machines of that model
+must stay free for Amazon and for clients, and the relister will not touch them.
+Set it per model, thinking: *how many do I need to keep available while an auction
+runs?*
+
+This is what stops the same machine being sold twice on two platforms. It is
+sized generously today — the fastest-selling model shifts a fifth of a machine a
+day against a one-day auction — but it is the number to raise if a model starts
+moving quickly.
+
+### The buttons
+
+| Control | What it does |
+|---|---|
+| The green switch | auto-relisting on or off. Off keeps every setting — turn it back on and nothing needs retyping |
+| The listing name | opens that listing on eBay |
+| `2/3` | how many are running against how many you want, and whether any have bids |
+| `38 free · min 5` | what is free to sell, and the cushion being held back |
+| **Relist today** | only appears when a listing is under its minimum — puts it up tonight anyway, at its normal hour |
+| **Buyer cancelled — release** | a buyer backed out: puts that machine straight back into stock |
+
+**"Relist today" does not list straight away, on purpose.** An eBay auction ends
+at the same clock time it started, so a listing created at 2am would finish at
+2am with nobody watching. The button queues it for that listing's proper hour. If
+you press it and change your mind, press it again to cancel; if you forget, it
+expires by itself at midnight.
+
+### What you should expect to see
+
+- **Most auctions end with no buyer.** That is normal and it is the strategy —
+  the machine is released and goes up again.
+- A machine that sells **stays reserved** until the packer scans it out. It has
+  not left your count until it physically leaves the building.
+- If a buyer cancels before it ships, the machine comes back on its own.
+
+### If you need to stop it
+
+Switch off an individual listing on its card — it loses nothing. To stop
+everything at once, the master switch is an environment setting
+(`EBAY_RELIST_ENABLED`) in the hosting dashboard; removing it turns every run
+back into a rehearsal that changes nothing, on eBay or here.
+
+---
+
 ## 11. Code map
 
 ```

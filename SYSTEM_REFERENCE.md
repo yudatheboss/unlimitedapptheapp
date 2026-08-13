@@ -1308,6 +1308,20 @@ apply to refurbished stock.
 
 ## 7. Routes
 
+**eBay (creates real auctions — see `EBAY_RELISTER.md`):**
+- `GET /api/ebay/run` — the relister. Vercel cron every 10 min (Bearer
+  `CRON_SECRET`) or an admin. **Dry run unless `EBAY_RELIST_ENABLED=true` AND
+  `?live=1`.** Acts only within 25 minutes of a slot's `start_time` in New York;
+  dry runs ignore the clock so the page can preview tonight, live runs never do.
+- `GET /api/ebay/poll` — the watcher. Cron every 15 min. **Writes by default**
+  (`?dry=1` to look only): it creates nothing and sells nothing, it only records
+  what eBay already did. Also reconciles orders — links the sale and releases a
+  machine whose buyer cancelled.
+- `GET /api/ebay/notifications` — eBay's marketplace-account-deletion compliance
+  endpoint. **Public by design**; GET answers the challenge, POST returns 204.
+- `GET /api/ebay/oauth/callback` and `/declined` — the one-time consent flow. The
+  refresh token is shown once and never stored.
+
 **Amazon (read-only against Amazon; nothing here can change the seller account):**
 - `GET /api/amazon/test` — admin only. Exchanges the refresh token for an access
   token and says in words whether the credentials work.
@@ -1326,7 +1340,8 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/login` | Username + password | public |
 | `/scan` | **The scanner** — workers move; admin/manager verify-only (locked) | worker, admin, manager |
 | `/admin` | Dashboard: sales hero, charts, leaderboard, KPI tiles | admin, partner |
-| `/admin/inventory` | Stock (+ `?track=returns`) | admin, partner |
+| `/admin/inventory` | Stock (+ `?track=returns`), with **on auction / free to sell** per model | admin, partner |
+| `/admin/ebay` | **eBay relisting** — the 17 slots, reserved machines, release button | admin |
 | `/admin/intake` | New shipment, one screen | admin, partner |
 | `/admin/intake/[id]` | Shipment detail, add more machines | admin, partner |
 | `/admin/intake/[id]/print` | QR sticker packs (`?since=` batch, `?all=1`) | admin, partner |
