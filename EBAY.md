@@ -369,3 +369,66 @@ for: 23 hours a day the call is a no-op.
 This needs **Vercel Pro**. Hobby caps crons at once per day with ±59 minutes of
 precision, which cannot hit a 25-minute window. The account was upgraded on
 13 Aug 2026.
+
+---
+
+## 10. Not double-selling the same machine
+
+The owner's requirement, stated plainly: *the inventory has to be accurate, and we
+must not sell the same machine on two platforms.* Not serial tracking, not order
+linking — just never promising one machine twice.
+
+### There is no sold-to-shipped gap
+
+The worry was the window between an auction being won and the packer shipping it.
+**That window carries no risk, because the machine was already unavailable before
+it sold.** The reservation is taken when the auction *goes live*, not when it
+sells — hours or days earlier. The sale changes nothing about availability; it
+was already out of the sellable count.
+
+What the sale does change is that the machine stays reserved rather than being
+released, which is what an unsold auction does instead.
+
+### The guard that actually does the work is `min_stock`
+
+Everything else is bookkeeping. The one number that prevents an overcommitment is
+the per-slot minimum: it is how many machines of that model must stay free for
+every other channel. The relister measures it against **free** stock, so
+reservations cannot be spent twice.
+
+Sized against real demand it is comfortable. Sales across all channels over the
+30 days to 13 Aug 2026 (Goflow, which sees eBay too):
+
+| Model | sold / 30d | per day | on hand | most ever on auction | left over |
+|---|---|---|---|---|---|
+| ECAM29084SB | 6 | 0.20 | 126 | 3 | 123 |
+| ECAM29063SB | 4 | 0.13 | 140 | 1 | 139 |
+| EC9885M Maestro | 3 | 0.10 | 4 | 1 | 3 |
+| EC890W | 3 | 0.10 | 39 | 1 | 38 |
+| EC9555M | 2 | 0.07 | 55 | 3 | 52 |
+| EM450M | 1 | 0.03 | 54 | 1 | 53 |
+| every other slot | 0 | 0 | 2–20 | 1 | 1–19 |
+
+The cushion a model needs is roughly **velocity × auction length**. The fastest
+mover here sells 0.2 a day against a 1-day auction — 0.2 of a machine. Every slot
+holds back at least 1, and most hold back dozens. The margin is two orders of
+magnitude.
+
+The thin ones are worth naming: **D677UX** and **ESAM04110S** hold 2 and would
+run 1 on auction, leaving 1. Neither has sold anywhere in 30 days, so the risk is
+theoretical — but they are the two to watch if demand ever appears.
+
+### The real exposure is not eBay
+
+**Goflow holds no inventory counts at all.** Every one of 500 products returns
+`available: null`, so nothing is bounding channel quantity by what is actually on
+the shelf. Whatever Amazon offers is not derived from our stock.
+
+That is a larger and older hole than anything the auctions introduce, and it is
+where the next work belongs: push `availabilityByModel().available` — on hand
+minus auction-reserved — into `POST /v1/inventory/adjustments` as an absolute
+adjustment. Goflow then subtracts its own reserved on top, so the two
+subtractions do not overlap.
+
+**Blocked on credentials:** no `GOFLOW_*` keys exist in the environment, so the
+app cannot push. Nothing else is in the way.
