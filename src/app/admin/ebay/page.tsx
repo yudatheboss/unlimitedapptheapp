@@ -1,21 +1,25 @@
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { inputCls, btnCls } from "@/components/ui";
-import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction } from "./actions";
+import { inputCls, btnCls, stateLabel } from "@/components/ui";
+import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction, releaseAuctionAction } from "./actions";
+import { availabilityByModel, reservedUnits } from "@/lib/reserved";
 
 export const dynamic = "force-dynamic";
 
 /**
  * eBay relisting.
  *
- * **Grouped by the hour the auctions start, because that is how the evening
- * actually works** — a batch goes up at 7:15 and another at 8:30, and the owner
- * thinks in those two blocks rather than in a list of models. The first version
- * was a ten-column grid and unreadable: "a lot of numbers, my eyes just fly
- * across". Everything a slot does is now one sentence in plain English, with the
- * only numbers that need comparing — live against target, and stock — pulled out
- * to the right where the eye can run down them.
+ * **One list, in columns.** The first version was a ten-column grid and
+ * unreadable: "a lot of numbers, my eyes just fly across". The second split the
+ * slots into a section per start time, which read better but made the page twice
+ * as tall — and every card already states its own time, so the headings bought
+ * nothing but scrolling. Everything a slot does is now one sentence in plain
+ * English on a card, and the cards run two or three abreast.
+ *
+ * **Stock here means FREE stock** — in the building and not already reserved by
+ * an auction. Showing the on-hand count invited the reading that machines already
+ * spoken for were spare.
  *
  * **"Relist today" queues rather than lists**, and only appears on a slot that is
  * under its stock minimum — the one case the automatic rules hold back and the
@@ -67,12 +71,9 @@ export default async function EbayRelistingPage({
 
   const slots = await conn.all<Slot>("SELECT * FROM auction_slots ORDER BY start_time, label");
 
-  const stockRows = await conn.all<{ model_number: string; building: number }>(
-    `SELECT model_number, COUNT(*) AS building FROM units
-      WHERE track = 'main' AND state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')
-      GROUP BY model_number`
-  );
-  const stock = new Map(stockRows.map((r) => [r.model_number.toUpperCase(), Number(r.building)]));
+  /* On hand, reserved and free, from the one definition every screen reads. */
+  const stock = await availabilityByModel();
+  const reserved = await reservedUnits();
 
   /* Bids alongside the count, because "two live" and "two live, neither bid on"
      are very different evenings and the owner asked to see which. */
@@ -94,8 +95,8 @@ export default async function EbayRelistingPage({
     day: "2-digit",
   }).format(new Date());
 
-  const times = [...new Set(slots.map((s) => s.start_time))].sort();
   const onCount = slots.filter((s) => s.active).length;
+  const liveTotal = [...live.values()].reduce((a, v) => a + v.n, 0);
 
   return (
     <div className="flex flex-col gap-5">
@@ -104,129 +105,174 @@ export default async function EbayRelistingPage({
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p className="text-sm text-slate-600">
-          <strong className="text-slate-900">{onCount}</strong> of {slots.length} listings set to relist
-          automatically.
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+        <p className="text-slate-600">
+          <strong className="text-slate-900">{onCount}</strong> of {slots.length} listings relist automatically
         </p>
-        <p className="text-sm text-slate-500">
-          Stock counts everything <strong>in the building</strong>, cleaned or not.
+        <p className="text-slate-500">
+          <strong className="text-slate-800">{liveTotal}</strong> on auction now
+        </p>
+        <p className="text-slate-500">
+          Stock is what is <strong>free</strong> — in the building and not already on an auction
         </p>
       </div>
 
-      {times.map((time) => {
-        const group = slots.filter((s) => s.start_time === time);
-        return (
-          <section key={time} className="flex flex-col gap-2">
-            <h2 className="flex items-baseline gap-2 text-sm font-bold uppercase tracking-wide text-slate-500">
-              {clock(time)}
-              <span className="text-xs font-normal normal-case tracking-normal text-slate-400">
-                {group.length} listing{group.length === 1 ? "" : "s"}
-              </span>
-            </h2>
-
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              {group.map((s, i) => {
-                const have = stock.get(s.model_number.toUpperCase()) ?? 0;
-                const l = live.get(s.model_number.toUpperCase()) ?? { n: 0, bid: 0 };
-                const nowLive = l.n;
-                const short = have < s.min_stock;
-                return (
-                  <div
-                    key={s.id}
-                    className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 ${
-                      i > 0 ? "border-t border-slate-100" : ""
-                    } ${s.active ? "" : "bg-slate-50/70"}`}
+      {/* One list, in columns. It used to be split into a section per start time,
+          which made the page twice as tall for no gain: every row already says
+          its own time, so the headings only added scrolling. */}
+      <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
+        {slots.map((s) => {
+          const st = stock.get(s.model_number.toUpperCase()) ?? { onHand: 0, reserved: 0, available: 0 };
+          const l = live.get(s.model_number.toUpperCase()) ?? { n: 0, bid: 0 };
+          const nowLive = l.n;
+          const short = st.available < s.min_stock;
+          return (
+            <div
+              key={s.id}
+              className={`flex flex-col gap-1.5 rounded-lg border p-3 shadow-sm ${
+                s.active ? "border-slate-200 bg-white" : "border-slate-200 bg-slate-50/80"
+              }`}
+            >
+              <div className="flex items-start gap-2">
+                {/* the switch, first, because it is the thing most often changed */}
+                <form action={toggleSlotAction} className="shrink-0 pt-0.5">
+                  <input type="hidden" name="id" value={s.id} />
+                  <button
+                    title={s.active ? "Auto-relisting is on" : "Auto-relisting is off"}
+                    className={`flex h-5 w-9 items-center rounded-full px-0.5 transition ${
+                      s.active ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
+                    }`}
                   >
-                    {/* the switch, first, because it is the thing most often changed */}
-                    <form action={toggleSlotAction} className="shrink-0">
-                      <input type="hidden" name="id" value={s.id} />
-                      <button
-                        title={s.active ? "Auto-relisting is on" : "Auto-relisting is off"}
-                        className={`flex h-6 w-11 items-center rounded-full px-0.5 transition ${
-                          s.active ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
-                        }`}
-                      >
-                        <span className="h-5 w-5 rounded-full bg-white shadow" />
-                      </button>
-                    </form>
+                    <span className="h-4 w-4 rounded-full bg-white shadow" />
+                  </button>
+                </form>
+                <a
+                  href={`https://www.ebay.com/itm/${s.ebay_item_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`flex-1 text-sm font-medium leading-snug hover:underline ${
+                    s.active ? "text-slate-900" : "text-slate-500"
+                  }`}
+                >
+                  {s.label}
+                </a>
+                <a className="shrink-0 text-xs font-medium text-sky-700 underline" href={`/admin/ebay?edit=${s.id}`}>
+                  Edit
+                </a>
+              </div>
 
-                    <div className="min-w-[16rem] flex-1">
-                      <a
-                        href={`https://www.ebay.com/itm/${s.ebay_item_id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`font-medium hover:underline ${s.active ? "text-slate-900" : "text-slate-500"}`}
-                      >
-                        {s.label}
-                      </a>
-                      <div className="text-xs text-slate-500">
-                        {schedule(s)} · start ${s.start_price ?? "—"} · {s.model_number}
-                        {s.promo_campaign_id && s.promo_percent ? (
-                          <span className="ml-1 font-medium text-emerald-700">· promoted {s.promo_percent}%</span>
-                        ) : (
-                          <span className="ml-1 text-slate-400">· not promoted</span>
-                        )}
-                      </div>
-                    </div>
+              <p className="text-[11px] leading-snug text-slate-500">
+                {schedule(s)} · start ${s.start_price ?? "—"} · {s.model_number}
+                {s.promo_campaign_id && s.promo_percent ? (
+                  <span className="font-medium text-emerald-700"> · promoted {s.promo_percent}%</span>
+                ) : (
+                  <span className="text-slate-400"> · not promoted</span>
+                )}
+              </p>
 
-                    <div className="w-24 text-right">
-                      <div className={`text-sm font-semibold tabular-nums ${nowLive >= s.running ? "text-emerald-700" : "text-amber-700"}`}>
-                        {nowLive} / {s.running}
-                      </div>
-                      <div className={`text-[11px] ${l.bid > 0 ? "font-semibold text-emerald-700" : "text-slate-400"}`}>
-                        {nowLive === 0 ? "live now" : l.bid > 0 ? `${l.bid} with a bid` : "no bids yet"}
-                      </div>
-                    </div>
+              <div className="flex items-end gap-4 border-t border-slate-100 pt-1.5">
+                <div>
+                  <span className={`text-sm font-semibold tabular-nums ${nowLive >= s.running ? "text-emerald-700" : "text-amber-700"}`}>
+                    {nowLive}/{s.running}
+                  </span>
+                  <span className={`ml-1 text-[11px] ${l.bid > 0 ? "font-semibold text-emerald-700" : "text-slate-400"}`}>
+                    {nowLive === 0 ? "live" : l.bid > 0 ? `· ${l.bid} bid on` : "· no bids"}
+                  </span>
+                </div>
+                <div>
+                  <span className={`text-sm font-semibold tabular-nums ${short ? "text-red-700" : "text-slate-800"}`}>
+                    {st.available}
+                  </span>
+                  <span className={`ml-1 text-[11px] ${short ? "text-red-600" : "text-slate-400"}`}>
+                    {short ? `free · under ${s.min_stock}` : `free · min ${s.min_stock}`}
+                    {st.reserved > 0 ? ` · ${st.reserved} held` : ""}
+                  </span>
+                </div>
 
-                    <div className="w-28 text-right">
-                      <div className={`text-sm font-semibold tabular-nums ${short ? "text-red-700" : "text-slate-800"}`}>
-                        {have}
-                      </div>
-                      <div className={`text-[11px] ${short ? "text-red-600" : "text-slate-400"}`}>
-                        {short ? `below the ${s.min_stock} minimum` : `in stock · min ${s.min_stock}`}
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-3">
-                      {/* Only where the rules would otherwise hold it back. */}
-                      {short && s.active ? (
-                        s.relist_today === today ? (
-                          <form action={cancelTodayAction}>
-                            <input type="hidden" name="id" value={s.id} />
-                            <button
-                              title={`Queued to go up tonight at ${clock(s.start_time)}`}
-                              className="whitespace-nowrap rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white"
-                            >
-                              Queued for {clock(s.start_time)} ✕
-                            </button>
-                          </form>
-                        ) : (
-                          <form action={relistTodayAction}>
-                            <input type="hidden" name="id" value={s.id} />
-                            <button
-                              title="Go up tonight at the scheduled time, despite being under the minimum"
-                              className="whitespace-nowrap rounded-lg border border-sky-600 px-2 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50"
-                            >
-                              Relist today
-                            </button>
-                          </form>
-                        )
-                      ) : null}
-                      <a
-                        className="text-xs font-medium text-sky-700 underline"
-                        href={`/admin/ebay?edit=${s.id}`}
-                      >
-                        Edit
-                      </a>
-                    </div>
-                  </div>
-                );
-              })}
+                <div className="ml-auto">
+                  {/* Only where the rules would otherwise hold it back. */}
+                  {short && s.active ? (
+                    s.relist_today === today ? (
+                      <form action={cancelTodayAction}>
+                        <input type="hidden" name="id" value={s.id} />
+                        <button
+                          title={`Queued to go up tonight at ${clock(s.start_time)}`}
+                          className="whitespace-nowrap rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white"
+                        >
+                          Queued {clock(s.start_time)} ✕
+                        </button>
+                      </form>
+                    ) : (
+                      <form action={relistTodayAction}>
+                        <input type="hidden" name="id" value={s.id} />
+                        <button
+                          title="Go up tonight at the scheduled time, despite being under the minimum"
+                          className="whitespace-nowrap rounded border border-sky-600 px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50"
+                        >
+                          Relist today
+                        </button>
+                      </form>
+                    )
+                  ) : null}
+                </div>
+              </div>
             </div>
-          </section>
-        );
-      })}
+          );
+        })}
+      </div>
+
+      {/* The reservations themselves — the machines this page has taken out of
+          circulation. Kept on this page because it is the same fact as the counts
+          above, read one row at a time rather than totalled. */}
+      {reserved.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+            Reserved for auction
+            <span className="ml-2 text-xs font-normal normal-case tracking-normal text-slate-400">
+              {reserved.length} machine{reserved.length === 1 ? "" : "s"} · still on the shelf, not available to any
+              other channel
+            </span>
+          </h2>
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            {reserved.map((r, i) => (
+              <div
+                key={r.serial}
+                className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm ${
+                  i > 0 ? "border-t border-slate-100" : ""
+                }`}
+              >
+                <span className="font-mono text-xs text-slate-700">{r.serial}</span>
+                <span className="text-xs text-slate-500">{r.model_number}</span>
+                <a
+                  href={`https://www.ebay.com/itm/${r.ebay_item_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-sky-700 underline"
+                >
+                  {r.ebay_item_id}
+                </a>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                    r.status === "sold" ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"
+                  }`}
+                >
+                  {r.status === "sold" ? "sold — waiting to be packed" : r.bid_count > 0 ? `${r.bid_count} bids` : "no bids"}
+                </span>
+                <span className="text-[11px] text-slate-400">was {stateLabel(r.state)}</span>
+                <form action={releaseAuctionAction} className="ml-auto">
+                  <input type="hidden" name="id" value={r.id} />
+                  <button
+                    title="The buyer cancelled — put this machine back into stock"
+                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                  >
+                    Buyer cancelled — release
+                  </button>
+                </form>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {slots.length === 0 && (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm">

@@ -151,3 +151,45 @@ export async function toggleSlotAction(formData: FormData) {
   revalidatePath("/admin/ebay");
   redirect("/admin/ebay");
 }
+
+/**
+ * The buyer cancelled before the machine shipped — put it back.
+ *
+ * **Nothing needs unwinding in inventory, and that is the point of the design.**
+ * The machine never left: it kept its own state the whole time and was merely
+ * *reserved* by the auction row beside it. Releasing it is one status change, and
+ * the machine is instantly available again in exactly the condition it was in —
+ * CLEANED, NEW, whatever it was — because that was never overwritten.
+ *
+ * Had listing moved the unit to a "reserved" state, this action would have to
+ * guess what state to put it back to, and would guess wrong.
+ *
+ * The row is kept, not deleted. It is the record that this machine was on auction
+ * and what happened — a correction supersedes, it does not erase.
+ */
+export async function releaseAuctionAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!id) redirect("/admin/ebay");
+
+  const conn = await db();
+  const row = await conn.get<{ serial: string; status: string }>(
+    "SELECT serial, status FROM auction_listings WHERE id = ?",
+    [id]
+  );
+  if (!row) redirect("/admin/ebay?error=That+auction+is+no+longer+there.");
+
+  /* Only a machine still being held can be released. One already scanned out has
+     physically gone; freeing it would invent a machine that is not on the shelf. */
+  if (row.status !== "live" && row.status !== "sold") {
+    redirect("/admin/ebay?error=That+auction+is+already+closed.");
+  }
+
+  await conn.run(
+    "UPDATE auction_listings SET status = 'cancelled', ended_at = ? WHERE id = ? AND status IN ('live','sold')",
+    [nowIso(), id]
+  );
+  revalidatePath("/admin/ebay");
+  revalidatePath("/admin/inventory");
+  redirect(`/admin/ebay?msg=${encodeURIComponent(`${row.serial} is back in stock.`)}`);
+}

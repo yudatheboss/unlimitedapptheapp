@@ -1,0 +1,132 @@
+import { db } from "./db";
+
+/**
+ * Reserved for auction — one definition, read from everywhere.
+ *
+ * **A machine on auction is NOT moved to a new unit state.** It keeps the state
+ * it already had (CLEANED, NEW, UNPROCESSED), and its reservation lives in the
+ * `auction_listings` row beside it. "Reserved" is a *lens*, not a place.
+ *
+ * That is deliberate, and it is what makes a cancelled sale cheap. If listing
+ * rewrote `units.state` to RESERVED, the state it came from would be gone — and
+ * when the buyer cancels there is nothing to put it back to. Was it CLEANED, or
+ * NEW, or still UNPROCESSED? The one copy of that answer was overwritten to
+ * create the reservation. Keeping the reservation in its own row means the
+ * machine's real state was never disturbed and a cancel is a single delete.
+ *
+ * It is also why Goflow cannot get confused: available is *computed* from
+ * on-hand minus reserved, so the two can never drift. They are one row read
+ * twice, not two counts kept in step.
+ *
+ * ### The lifecycle, and where stock actually leaves
+ *
+ * ```
+ * auction goes live   → RESERVED   still on hand, unavailable to every other channel
+ * somebody wins it    → RESERVED   still on hand — the buyer may yet cancel
+ * the packer scans it → FULFILLED  it physically leaves; this is the decrement
+ * buyer cancels first → available  the reservation is dropped, nothing to unwind
+ * ```
+ *
+ * **Stock leaves when the machine ships, not when it sells** — the packer's scan
+ * is the event, exactly as it already is for an Amazon order. A sale is a promise
+ * and promises get broken; a scan is a machine going out of the door. Decrementing
+ * on the sale would mean every cancelled auction needed an inventory correction,
+ * and corrections are how counts drift.
+ *
+ * Between the sale and the scan the machine stays **reserved**, so nothing else
+ * can take it while it waits to be packed.
+ */
+
+/** A machine is spoken for while its auction is live, and after it sells, until it ships. */
+export const RESERVED_STATUSES = "('live','sold')";
+
+/** In the building and therefore reservable — not merely cleaned. */
+export const IN_BUILDING = "('UNPROCESSED','REPAIRED','CLEANED','NEW')";
+
+/**
+ * `NOT EXISTS` against the reservation, as a SQL fragment.
+ *
+ * Written once so no caller can accidentally count a machine that is already on
+ * an auction. `alias` is the `units` alias in the surrounding query.
+ */
+export function notReserved(alias = "u"): string {
+  return `NOT EXISTS (
+    SELECT 1 FROM auction_listings a
+     WHERE a.serial = ${alias}.serial AND a.status IN ${RESERVED_STATUSES}
+  )`;
+}
+
+export type ReservedUnit = {
+  id: number;
+  serial: string;
+  model_number: string;
+  state: string;
+  ebay_item_id: string;
+  status: "live" | "sold";
+  bid_count: number;
+  current_price: number | null;
+  started_at: string | null;
+  ends_at: string | null;
+};
+
+/** Every machine currently spoken for by an auction, newest first. */
+export async function reservedUnits(): Promise<ReservedUnit[]> {
+  const conn = await db();
+  return conn.all<ReservedUnit>(
+    `SELECT a.id, a.serial, a.model_number, u.state, a.ebay_item_id, a.status,
+            a.bid_count, a.current_price, a.started_at, a.ends_at
+       FROM auction_listings a
+       JOIN units u ON u.serial = a.serial
+      WHERE a.status IN ${RESERVED_STATUSES}
+      ORDER BY a.started_at DESC`
+  );
+}
+
+/** How many of each model are reserved, keyed by UPPERCASE model number. */
+export async function reservedByModel(): Promise<Map<string, { live: number; sold: number }>> {
+  const conn = await db();
+  const rows = await conn.all<{ model_number: string; status: string; n: number }>(
+    `SELECT model_number, status, COUNT(*) AS n FROM auction_listings
+      WHERE status IN ${RESERVED_STATUSES} GROUP BY model_number, status`
+  );
+  const out = new Map<string, { live: number; sold: number }>();
+  for (const r of rows) {
+    const key = r.model_number.toUpperCase();
+    const cur = out.get(key) ?? { live: 0, sold: 0 };
+    if (r.status === "sold") cur.sold += Number(r.n);
+    else cur.live += Number(r.n);
+    out.set(key, cur);
+  }
+  return out;
+}
+
+/**
+ * On hand, reserved, and what is genuinely free to sell — per model.
+ *
+ * `available = onHand − reserved`, computed rather than stored, which is the
+ * only way the two cannot disagree.
+ */
+export async function availabilityByModel(): Promise<
+  Map<string, { onHand: number; reserved: number; available: number }>
+> {
+  const conn = await db();
+  const onHand = await conn.all<{ model_number: string; n: number }>(
+    `SELECT model_number, COUNT(*) AS n FROM units
+      WHERE track = 'main' AND state IN ${IN_BUILDING} GROUP BY model_number`
+  );
+  const reserved = await reservedByModel();
+  const out = new Map<string, { onHand: number; reserved: number; available: number }>();
+  for (const r of onHand) {
+    const key = r.model_number.toUpperCase();
+    const res = reserved.get(key);
+    const held = (res?.live ?? 0) + (res?.sold ?? 0);
+    const n = Number(r.n);
+    out.set(key, { onHand: n, reserved: held, available: Math.max(0, n - held) });
+  }
+  /* A model can be fully reserved with nothing left on hand — it still belongs in
+     the map, or its availability reads as "unknown" rather than "none". */
+  for (const [key, res] of reserved) {
+    if (!out.has(key)) out.set(key, { onHand: 0, reserved: res.live + res.sold, available: 0 });
+  }
+  return out;
+}

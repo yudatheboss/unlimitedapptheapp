@@ -1,5 +1,6 @@
 import { db, nowIso, BUSINESS_TZ } from "./db";
 import { relistItem, promoteListing } from "./ebay";
+import { IN_BUILDING, notReserved } from "./reserved";
 
 /**
  * The relister. One job: keep each slot's target number of auctions running,
@@ -93,8 +94,6 @@ export type RunOutcome = {
   promoWarning?: string;
 };
 
-/** What a slot may draw on: in the building, not merely cleaned. */
-const IN_BUILDING = "('UNPROCESSED','REPAIRED','CLEANED','NEW')";
 
 export async function runRelister(opts: {
   dryRun: boolean;
@@ -144,15 +143,22 @@ export async function runRelister(opts: {
       continue;
     }
 
+    /* The minimum is measured against what is genuinely FREE, not against what is
+       physically here. Counting on-hand meant machines already on auction were
+       counted as spare: five in the building with four on auction read as five,
+       and the slot happily listed the last one while believing it was keeping a
+       cushion of five. Reserved stock is stock that is already spoken for. */
     const stock = await conn.get<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM units WHERE model_number = ? AND track = 'main' AND state IN ${IN_BUILDING}`,
+      `SELECT COUNT(*) AS n FROM units u
+        WHERE u.model_number = ? AND u.track = 'main' AND u.state IN ${IN_BUILDING}
+          AND ${notReserved("u")}`,
       [slot.model_number]
     );
-    const inBuilding = Number(stock?.n ?? 0);
+    const available = Number(stock?.n ?? 0);
     /* The override buys past the minimum and nothing else. There must still be
        a machine, and it must still be this slot's hour. */
-    if (inBuilding < slot.min_stock && !overrideToday) {
-      out.push({ slot: slot.label, action: "blocked: stock", detail: `${inBuilding} in the building, minimum ${slot.min_stock}` });
+    if (available < slot.min_stock && !overrideToday) {
+      out.push({ slot: slot.label, action: "blocked: stock", detail: `${available} free, minimum ${slot.min_stock}` });
       continue;
     }
 
@@ -161,13 +167,16 @@ export async function runRelister(opts: {
       continue;
     }
 
-    /* Oldest first, and never one already on a live auction. FIFO matters here
-       for the same reason it does on a client pallet: the machine that has sat
-       longest is the one to move. */
+    /* Oldest first. FIFO matters here for the same reason it does on a client
+       pallet: the machine that has sat longest is the one to move.
+
+       `notReserved` covers sold-but-not-yet-shipped as well as live. Excluding
+       only live auctions would let a machine that has already been WON be put
+       straight back up for sale while it sits waiting to be packed. */
     const machine = await conn.get<{ serial: string }>(
       `SELECT u.serial FROM units u
         WHERE u.model_number = ? AND u.track = 'main' AND u.state IN ${IN_BUILDING}
-          AND NOT EXISTS (SELECT 1 FROM auction_listings a WHERE a.serial = u.serial AND a.status = 'live')
+          AND ${notReserved("u")}
         ORDER BY u.created_at LIMIT 1`,
       [slot.model_number]
     );

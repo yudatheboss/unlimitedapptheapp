@@ -103,11 +103,48 @@ only, never past the target count or a switched-off slot.
 Stored as a date, so an unused click **expires at midnight** rather than waiting
 to bypass the minimum on a future evening.
 
+### Reserved for auction — where stock actually leaves
+
+**A machine on auction is not moved to a new state.** It keeps CLEANED / NEW /
+whatever it was, and the `auction_listings` row beside it is what reserves it.
+Reserved is a *lens*, not a place.
+
+That is what makes a cancelled sale cheap. If listing rewrote the unit's state,
+the state it came from would be gone, and on a cancel there would be nothing to
+put it back to. Instead the machine's real state is never disturbed:
+
+```
+auction goes live   -> RESERVED   still on hand, unavailable to every other channel
+somebody wins it    -> RESERVED   still on hand, because the buyer may yet cancel
+the packer scans it -> FULFILLED  it physically leaves; THIS is the decrement
+buyer cancels first -> available  one status change, nothing to unwind
+```
+
+**Stock leaves when the machine ships, not when it sells.** The packer's scan is
+the event, exactly as it already is for an Amazon order. A sale is a promise and
+promises get broken; a scan is a machine going out of the door. Decrementing on
+the sale would mean every cancelled auction needed an inventory correction, and
+corrections are how counts drift.
+
+`src/lib/reserved.ts` is the single definition — `available = on hand − reserved`,
+computed, never stored, so the two cannot disagree. This is also the answer to
+Goflow: it must publish **available**, not on-hand.
+
+The eBay page lists every reserved machine with a **"Buyer cancelled — release"**
+button. The auction row is kept, marked `cancelled`, with its bid history intact.
+
 ### The switch is still off
 
 `EBAY_RELIST_ENABLED` is unset, so `/api/ebay/run` is a rehearsal: it reports
 what it would do and writes nothing. **Nothing lists automatically yet, by
-choice.** Turning it on is a one-line env change plus the Vercel cron.
+choice.** Turning it on is now a one-line env change and nothing else — the cron
+is wired.
+
+The crons run **every 10 minutes** rather than at 19:15 and 20:30, because Vercel
+schedules in UTC and a fixed UTC time drifts an hour at daylight saving; the
+runner's own New York clock would then say "not its hour" and the evening would
+silently never fire. This needs **Vercel Pro** (Hobby is once a day, ±59 min).
+Upgraded 13 Aug 2026.
 
 The poller is the opposite and **writes by default** — it creates nothing and
 sells nothing, it only records what eBay already did, and withholding that would

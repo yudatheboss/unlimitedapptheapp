@@ -306,3 +306,66 @@ until the packer scans it out — same as an Amazon order.
 **An unreadable auction leaves its machine reserved, deliberately.** Releasing on
 a failed network read is how a live auction ends up with its machine sold to
 somebody else.
+
+---
+
+## 9. Reserved for auction — and where stock actually leaves
+
+The question this answers: *when the machine sells, does it come out of
+inventory?*
+
+**No — it comes out when it ships.** A sale is a promise and promises get broken;
+a scan is a machine going out of the door. If stock were decremented on the sale,
+every cancelled auction would need an inventory correction, and corrections are
+how counts drift.
+
+```
+auction goes live   -> RESERVED   still on hand, unavailable to every other channel
+somebody wins it    -> RESERVED   still on hand, because the buyer may yet cancel
+the packer scans it -> FULFILLED  it physically leaves; THIS is the decrement
+buyer cancels first -> available  one status change, nothing to unwind
+```
+
+This is deliberately the **same rule Amazon orders already follow**: the packer's
+scan is the event. One rule, two channels.
+
+### Reserved is a lens, not a place
+
+**A machine on auction is never moved to a new unit state.** It keeps CLEANED,
+NEW, or UNPROCESSED, and the `auction_listings` row beside it is what reserves
+it.
+
+Rewriting `units.state` to something like RESERVED would destroy the only copy of
+where the machine came from — and a cancel would have nothing to put it back to.
+Was it CLEANED? NEW? Still UNPROCESSED? The answer was overwritten to create the
+reservation. Keeping the reservation in its own row means the machine's real
+state is never disturbed and a cancel is a single status change.
+
+It is also the answer to Goflow. `src/lib/reserved.ts` computes
+`available = on hand − reserved`; nothing stores it. Two stored counts disagree
+the first time anything fails halfway, and then nobody can say which is right.
+**Goflow must publish `available`, not on-hand.**
+
+### What this fixed on the way in
+
+- The relister measured its stock minimum against **on-hand**, so five in the
+  building with four already on auction read as five — and it listed the last
+  machine believing it was keeping a cushion of five. It now measures free stock.
+- The machine picker excluded only **live** auctions, so a machine that had
+  already been *won* could be put straight back up for sale while it sat waiting
+  to be packed. `notReserved()` covers `('live','sold')`.
+
+### The cron
+
+Four crons in `vercel.json`; the two eBay ones run **every 10 and 15 minutes**
+rather than at 19:15 and 20:30.
+
+That is not laziness — Vercel crons are UTC, and a fixed UTC time **drifts by an
+hour at daylight saving**. The runner's own New York clock would then say "not its
+hour" and the evening would silently never fire. Firing often and letting the
+runner decide is DST-proof, and it is exactly what the 25-minute window was built
+for: 23 hours a day the call is a no-op.
+
+This needs **Vercel Pro**. Hobby caps crons at once per day with ±59 minutes of
+precision, which cannot hit a 25-minute window. The account was upgraded on
+13 Aug 2026.
