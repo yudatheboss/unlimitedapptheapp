@@ -4561,3 +4561,65 @@ Verified in the sandbox against three real slots:
 - *at target* — once Opera had 2 of 2 live, it stopped
 - *blocked: stock* — Evo held back at 3 in the building against a minimum of 5
 - `auction_listings` unchanged after the dry run, and `?live=1` still refused
+
+## 13 Aug 2026 — the relister learns what time it is
+
+The runner was finished and had no clock. It relisted whenever it was called.
+
+That is worse than it sounds, because **an eBay auction ends at the clock time it
+began**. A cron firing at 2am would have put the whole evening's stock up to
+finish at 2am, in front of nobody — every machine locked out of stock for a day,
+every auction ending to an empty room. The owner caught it before it ran.
+
+The fix is a 25-minute window per slot, read in New York time. Called every
+fifteen minutes all day, the runner now does nothing 23 hours out of 24. The
+window is deliberately **wider than the cron cadence**: a 15-minute cron against
+a 15-minute window can drift past each other and miss the evening entirely, which
+is a failure that shows up as silence.
+
+Dry runs ignore the clock and live runs never do. That asymmetry is the point —
+previewing has to show what tonight will do, and nobody is going to sit at the
+screen at 19:15 to find out.
+
+### "Relist now" became "Relist today"
+
+Same mistake, one layer up. A manual button that lists immediately ends the
+auction at whatever hour it was pressed. It now queues: the slot is marked due
+and the runner puts it up **at its scheduled hour**.
+
+It appears **only on a slot under its stock minimum**, because that is the only
+case the rules hold back and the owner might reasonably overrule — the Maestro
+holding four and selling six. On a healthy slot there is nothing to override, so
+there is no button to press by mistake.
+
+The override is stored as a **business date rather than a boolean**. A flag set
+in June and never acted on would sit there waiting to bypass the stock minimum on
+some unrelated evening in August. A date expires by itself at midnight. It buys
+past `min_stock` and nothing else: a switched-off slot stays off, and the target
+count still caps the evening.
+
+### The 7% went on, and it goes on again every night
+
+`sell.marketing` cost a second consent round — scopes cannot be added to an
+existing refresh token, which is worth remembering the *first* time. All 17 slots
+now carry campaign `13886011018` at 7%.
+
+The part that would have been missed: **an eBay ad does not survive a relist.**
+The relisted item gets a new item id, the campaign never hears about it, and
+nothing errors — the auction simply runs unpromoted, and the only symptom is a
+quiet evening. So the runner re-adds the promotion on every single relist, and
+treats errorId 35025 ("already in campaign") as success.
+
+A promotion failure is reported and **never rolled back**. By then the machine is
+genuinely on auction; unwinding a live listing to fix an ad is the more expensive
+mistake.
+
+### Two listings, one model, two hours apart
+
+The Opera and the Magnifica Evo 29084 are each listed twice — with box and
+without — which is why `ebay_item_id` is unique in `auction_slots` and
+`model_number` deliberately is not. Each pair is split across the two evening
+hours so a model never bids against itself.
+
+Seventeen slots, nine at 7:15 and eight at 8:30. `EBAY_RELIST_ENABLED` stays
+unset, so all of it is still a rehearsal — by choice.

@@ -79,26 +79,39 @@ standing instruction, every field editable at **Inventory → eBay relisting**.
 `auction_listings` (v51) is what is currently on auction, one row per run,
 guarded so a machine cannot be on two live auctions at once.
 
-**15 slots are loaded**, 7.3 finishing at 19:15 and 7.0 at 20:30. One is blocked
-on stock (Dinamica, zero in the building).
+**17 slots are loaded**, nine starting at 19:15 and eight at 20:30, all promoted
+at 7% against campaign `13886011018`. Two models appear twice, boxed and
+unboxed — the Opera and the Magnifica Evo 29084 — always split across the two
+hours so a model never bids against itself.
 
-### The two things that still block the runner
+### It only acts within 25 minutes of a slot's hour
 
-**Promoted Listings needs a scope we do not have.** The playbook wants 7% on
-every listing; `sell.marketing` is not on our refresh token and scopes cannot be
-added to an existing one, so it needs **another consent round**. Until then a
-relisted auction may go up unpromoted.
+An auction **ends at the clock time it began**. The first runner had no clock, so
+a 2am cron would have put the evening's stock up to finish at 2am, in front of
+nobody. It now checks New York time and does nothing 23 hours a day.
 
-**`RelistItem` must override duration and price from the slot.** The live Opera
-listing reports `Days_3` while the playbook makes Opera a 1-day auction. Inherit
-the listing's duration and the daily cadence quietly collapses into three-day
-runs.
+**Dry runs ignore the clock deliberately** so the page can preview tonight; live
+runs never do.
 
-### Not built yet
+### "Relist today" queues, it does not list
 
-The runner (relist when a slot is due), the poller (bid / no bid / ended), and
-the manual **Relist now** button. The tab, the slots and the guardrails exist;
-nothing lists automatically yet.
+It marks the slot due for tonight and the runner puts it up **at its scheduled
+hour**. It shows **only on a slot under its stock minimum** — the one case worth
+overruling, the Maestro holding four and selling six — and buys past `min_stock`
+only, never past the target count or a switched-off slot.
+
+Stored as a date, so an unused click **expires at midnight** rather than waiting
+to bypass the minimum on a future evening.
+
+### The switch is still off
+
+`EBAY_RELIST_ENABLED` is unset, so `/api/ebay/run` is a rehearsal: it reports
+what it would do and writes nothing. **Nothing lists automatically yet, by
+choice.** Turning it on is a one-line env change plus the Vercel cron.
+
+The poller is the opposite and **writes by default** — it creates nothing and
+sells nothing, it only records what eBay already did, and withholding that would
+mean the screen knowingly showing stale bids.
 
 ## The rule behind most of it
 

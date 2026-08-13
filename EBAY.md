@@ -18,11 +18,15 @@ Started 13 Aug 2026, the night compliance was granted.
 | App ID / Client ID | `unlimite-relister-PRD-6f8474de7-8c714996` — identifies the app, not a secret |
 | Dev ID | `ec4e4331-0faf-42d6-a948-9541cd3de846` — identifies the developer account |
 | Marketplace account deletion endpoint | **done, validated 13 Aug 2026** |
-| Cert ID (Client Secret) | exists — **rotate before use**, see below |
-| RuName (redirect) | **not yet created** |
-| OAuth refresh token | **not yet minted** |
-| Business policies | **unknown — check before building** |
-| Inventory location | **unknown — check before building** |
+| Cert ID (Client Secret) | exists — **rotate when the page allows it**, see below |
+| RuName (redirect) | **created** — accept and decline pages both live |
+| OAuth refresh token | **minted**, with `sell.marketing` added in a second consent round |
+| Business policies | **18 fulfillment, 3 payment, 5 return** |
+| Inventory location | **`GROVELAND`, created** |
+
+All four prerequisites are green. The relister, the poller and the tab are built;
+the only thing still holding auctions back is the `EBAY_RELIST_ENABLED` switch,
+which is off on purpose.
 
 The keyset was disabled until the deletion endpoint validated. That gate is now
 passed; see `SYSTEM_REFERENCE.md` for how the endpoint works and why the hash
@@ -77,9 +81,22 @@ to be somebody's job, or the relister silently stops in a year and a half.
 |---|---|
 | `https://api.ebay.com/oauth/api_scope/sell.inventory` | inventory items, offers, publishing — the listing itself |
 | `https://api.ebay.com/oauth/api_scope/sell.account` | business policies and inventory locations |
+| `https://api.ebay.com/oauth/api_scope/sell.marketing` | Promoted Listings — the 7% |
 
-Request both at consent time. Adding a scope later means sending the seller
-through the consent flow again.
+Request **all three** at consent time. Adding a scope later means sending the
+seller through the consent flow again — which is exactly what happened here:
+`sell.marketing` was left out of the first round and cost a second one.
+
+### The relisting calls take no scopes at all
+
+`RelistItem`, `GetItem` and `GetMyeBaySelling` are **Trading API** calls. They
+authenticate with the same OAuth token passed as `X-EBAY-API-IAF-TOKEN`, but they
+are not scoped — the scope table above governs the modern Sell APIs only.
+
+Worth knowing because `GeteBayOfficialTime` now returns **HTTP 410**, which reads
+like the whole Trading API has been retired. It has not: `GetMyeBaySelling`,
+`RelistItem` and `AddItem` were all tested and return HTTP 200. One dead
+call is not a dead API.
 
 ---
 
@@ -139,12 +156,12 @@ committed the moment the listing opens.
 
 ---
 
-## 5b. The 15 slots, loaded 13 Aug 2026
+## 5b. The 17 slots, loaded 13 Aug 2026
 
-Prices, durations and counts are the owner's playbook. **Finish times are ours** —
+Prices, durations and counts are the owner's playbook. **Start times are ours** —
 the playbook asks for a 7:15 / 8:30 split and never assigns it, so slots are
 balanced by *auctions per evening* rather than by model count, since a 2-a-day
-slot is worth two of a 1-a-day one. Result: 7.3 at 19:15, 7.0 at 20:30.
+slot is worth two of a 1-a-day one.
 
 `min_stock` is **per slot**. Everyday movers sit at 5; the expensive ones at 1.
 A blanket five silently starved the Maestro, which sells 6 and holds 4.
@@ -152,17 +169,32 @@ A blanket five silently starved the Maestro, which sells 6 and holds 4.
 Two values are not in the playbook at all and came from the owner directly:
 **Cool Touch Fryer $79** and **MACHINE ONLY $379**.
 
-### Two blockers found while loading
+**Two models are listed twice, boxed and unboxed** — the Opera (`…4219` with box
+at 19:15, `…4216` without at 20:30) and the Magnifica Evo 29084 (`…2820` with box
+at 19:15, `…7630` without at 20:30). This is why `ebay_item_id` is unique in
+`auction_slots` and **`model_number` deliberately is not**. The pair is always
+split across the two hours so the same machine never bids against itself.
 
-**1 — Promoted Listings is out of reach.** The playbook requires *"Promoted
-Listings (General) at 7%"* on every listing. `GET /sell/marketing/v1/ad_campaign`
-returns **403, "Insufficient permissions"**: our token carries `sell.inventory`
-and `sell.account` only. Promoted Listings needs **`sell.marketing`**, which
-means **another consent round** — scopes cannot be added to an existing refresh
-token. Until then the runner cannot set or verify the 7%, and a relisted auction
-may go up unpromoted.
+**All 17 run Promoted Listings at 7%** against campaign `13886011018`, as the
+playbook asks.
 
-**2 — The live listing's duration disagrees with the slot.** Opera
+### The blocker that is now cleared
+
+**Promoted Listings needed a scope we did not have.** `sell.marketing` is not
+addable to an existing refresh token, so it took **another consent round**. Done
+— 33 campaigns are visible and the runner promotes every relist. The re-add is
+not optional housekeeping: **an eBay ad does not survive a relist.** The relisted
+item gets a *new item id*, the campaign never hears about it, and nothing errors
+— the auction simply runs unpromoted. `promoteListing` is called on every single
+relist, and errorId **35025** ("already in campaign") is treated as success.
+
+A promotion failure is **reported but never rolled back**. The machine is
+genuinely on auction by then; unwinding a live listing to fix an ad is the more
+expensive mistake.
+
+### The blocker that shaped the runner
+
+**The live listing's duration disagrees with the slot.** Opera
 `278269134219` reports `ListingDuration: Days_3`, while the playbook makes Opera
 a **1-day** auction. So `RelistItem` must **override** duration from the slot
 rather than inherit it, or every Opera relist silently runs three days and the
@@ -203,3 +235,74 @@ worth aligning eventually.
 5. **Check the three prerequisites in §4** before writing any relister code.
 
 Step 5 is the one that gets skipped and costs the most.
+
+---
+
+## 8. The runner, the clock, and "Relist today"
+
+### It only acts within 25 minutes of a slot's hour
+
+The first version of the runner had **no clock at all**. It relisted whenever it
+was called — and since an auction **ends at the clock time it began**, a cron
+firing at 2am would have put the whole evening's stock up to finish at 2am, in
+front of nobody. The owner caught this before it ran.
+
+`runRelister` now reads the current time in `America/New_York` and skips any slot
+outside `[start_time, start_time + 25min)`, reporting *"not its hour"*. Called
+every fifteen minutes all day, it does nothing 23 hours out of 24. The window is
+**wider than the cron cadence on purpose** — a 15-minute cron and a 15-minute
+window can drift past each other and miss the evening entirely.
+
+**Dry runs ignore the clock; live runs never do.** The point of previewing is to
+see what tonight will do, and nobody is going to sit at the screen at 19:15 to
+find out. `?live=1` passes `ignoreClock: false` always.
+
+### "Relist today" queues — it does not list
+
+The button replaces an earlier "Relist now", which was removed for exactly the
+reason above: clicking it at 2am would have ended the auction at 2am. It marks
+the slot due for tonight; the runner puts it up **at its scheduled hour**.
+
+It appears **only on a slot under its stock minimum** — the single case the rules
+hold back and the owner might reasonably overrule, the Maestro holding four and
+selling six. On a healthy slot there is nothing to override, so no button.
+
+The override is stored as a **business date** (`relist_today`, v55), not a
+boolean. A click that is never acted on **expires at midnight** instead of lying
+in wait to bypass the minimum on some future evening. The runner clears it the
+moment it is spent, and it buys past `min_stock` **only** — never past the target
+count, never past a slot being switched off.
+
+### Reserve before eBay, not after
+
+The runner inserts an `auction_listings` row with a placeholder id
+(`PENDING-<slotId>-<ts>`) **before** calling `RelistItem`, then rewrites it with
+the real item id. If eBay fails, the row is deleted.
+
+Reserving afterwards leaves a window where the machine is live on eBay and free
+in our stock — long enough for a packer to ship it against an Amazon order. The
+partial unique index on `(serial) WHERE status='live'` is the backstop.
+
+The poller skips `PENDING-` rows: there is nothing to ask eBay about yet.
+
+### The switch is still off
+
+`EBAY_RELIST_ENABLED` is unset, so `/api/ebay/run` is a **rehearsal** — it reports
+what it would do and writes to neither system. The poller is the opposite and
+**writes by default**: it creates nothing and sells nothing, it only records what
+eBay has already done, and holding that back would mean the screen knowingly
+showing stale bids.
+
+### What the poller will and will not conclude
+
+**Sold and unsold are told apart by `QuantitySold`, never by the listing being
+over.** An auction nobody bid on ends `Completed` exactly like one that sold for
+$400; reading status alone would mark dud auctions sold and delete real machines
+from stock.
+
+**A sale does not mark the machine shipped.** It stays reserved, `status='sold'`,
+until the packer scans it out — same as an Amazon order.
+
+**An unreadable auction leaves its machine reserved, deliberately.** Releasing on
+a failed network read is how a live auction ends up with its machine sold to
+somebody else.
