@@ -32,6 +32,40 @@ silently replacing it.
 - Retiring anything means **exporting it to a named file first**, never dropping
   it.
 
+# What a serial number is for
+
+**Serials matter inside the building. They stop mattering the moment a machine
+ships.**
+
+Stated by the owner, 13 Aug 2026, and it settles a class of question that kept
+coming up:
+
+> "Serial numbers don't really matter outside our warehouse. When they come in
+> and go out doesn't really matter. What matters is that when we have the
+> machine, we can track exactly where it started, where it ended, and whether
+> it's tested or not."
+
+So a serial answers **provenance and process**: which shipment it arrived on,
+who tested it, who cleaned it, what it was scrapped for, where it is now. Those
+are the questions only we can answer and only about machines we are holding.
+
+A serial is **not** an identity other systems are expected to share. It does not
+need to survive a sale, match an eBay order, or come back attached to a return.
+
+What this rules out, in practice:
+
+- inferring which machine a packer picked, so an order can be linked to a serial
+- reconstructing which serial a return was, from the order it came back on
+- any feature whose correctness depends on a guess about a machine that has left
+
+What it asks for instead: count what is here, and record what happened to it
+while it was here. A return is a machine *arriving*, so it is booked in as a
+machine of the right model and gets a fresh sticker — the same as any intake.
+
+**This is expected to change.** The owner has said as much: *"we're going to
+change some things."* When it does, this section is the thing to revisit first,
+because several deliberate omissions hang off it.
+
 # A new feature is almost always a lens on an old one
 
 Before building anything that looks new, work out which existing thing it is a

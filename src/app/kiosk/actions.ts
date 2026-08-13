@@ -174,7 +174,7 @@ export async function kioskReturnAction(
         detail = `Not linked — ${seen.message}`;
       }
     } catch {
-      detail = "Not linked — Amazon could not be reached.";
+      detail = "Not linked — the marketplace could not be reached.";
     }
   }
 
@@ -849,7 +849,7 @@ export async function kioskLookupReturnAction(
     try {
       label = await previewRef(ref);
     } catch {
-      return { ok: false, message: "Amazon could not be reached — try the serial on its own." };
+      return { ok: false, message: "The marketplace could not be reached — try the serial on its own." };
     }
   }
 

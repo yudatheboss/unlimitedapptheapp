@@ -1547,3 +1547,65 @@ Inventory reads 39 → 38 with one machine reserved.
 
 **To turn the rest back on** once the loop is proven: restore `active` from the
 backup file above.
+
+---
+
+## eBay returns — 13 Aug 2026
+
+**The returns bench now accepts eBay labels as well as Amazon ones.** Same
+screen, same buttons, same result: scan the label, the machine and reason come
+up, pick a condition, it goes onto the returns track and prints a fresh sticker.
+
+**It is not a second returns system.** `unit_return_ref`, the returns track,
+`returned_at`, `intakeReturn` and the kiosk are all untouched. The only new thing
+is a second place to look up a scanned reference: Amazon is asked first (a
+database read, no network call), and eBay only when Amazon has no answer. Two
+marketplaces cannot own one tracking number, so there is no contest to settle.
+
+### The blocker that was actually stopping it
+
+**eBay's return labels are FedEx, and FedEx tracking numbers are 12 digits.** The
+scanner's pattern demanded 18 to 22, so a real eBay label was rejected as "not
+recognised" before any lookup happened. 12- and 15-digit forms are now accepted;
+there is no collision with the 17-digit bare Amazon order id.
+
+eBay order ids are also 2-5-5 digits where Amazon's are 3-7-7, so a typed eBay
+packing slip works too.
+
+### Where the data comes from
+
+The **Post-Order API** (`post-order/v2/return`), not the modern Sell APIs. It
+takes **no OAuth scopes** — same credentials the relister already holds. Sell
+would have needed `sell.fulfillment`, and a scope cannot be added to an existing
+refresh token, so it would have meant a third consent round.
+
+Verified against production: 7 real returns, 6 carrying tracking numbers, each
+with the item, order, listing title, reason, quantity and buyer.
+
+**The model is read out of the listing title**, matched against the catalog
+longest-first. eBay gives no SKU on a return, and the item id is useless here
+because a relist mints a new one every night — last month's return names a
+listing that no longer exists. Titles carry the model, and these listings are all
+titled with it. Confirmed live on three returns: ECAM29084SB, ECAM29084SB,
+EC9555M.
+
+**Every tracking number is matched, not just the current one.** A return can
+carry two labels — one voided, one live — and whichever is physically on the box
+is the one the worker will scan. There is a real example on the account: a USPS
+label and a FedEx label on one return.
+
+### Deliberately not done
+
+**Nothing tries to work out which machine originally shipped.** See the serial
+principle in `AGENTS.md`: serials matter inside the building and stop mattering
+once a machine leaves. A return is a machine *arriving*, so it is booked in as a
+returns-track machine of the right model with a fresh sticker.
+
+The owner has flagged this area will change — *"we're going to change some
+things"* — so that principle is the first thing to revisit when it does.
+
+### Not yet exercised
+
+No eBay return has been booked in through the bench yet. Return `5326183741`
+(ECAM29084SB, arrived damaged, FedEx `875547875160`) was **in transit to the
+dock** when this shipped, and is the natural first test.

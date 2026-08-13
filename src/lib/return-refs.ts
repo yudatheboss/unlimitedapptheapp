@@ -42,7 +42,15 @@ const RMA_RE = /^[A-Z0-9]{9}RMA$/;
 /* 18-22 characters. UPS is `1Z` + 16; the rest are long digit strings from other
    carriers. An order id is 17 digits once its dashes are stripped, so the length
    floor of 18 keeps the two apart with a digit to spare. */
-const TRACKING_RE = /^(1Z[A-Z0-9]{16}|[0-9]{18,22})$/;
+/* UPS, then the long USPS/FedEx forms, then FedEx's SHORT forms.
+   The 12- and 15-digit cases were added for eBay: every eBay return label on
+   this account so far is FedEx, and a 12-digit FedEx number was being rejected
+   outright as "not recognised" — the bench could not even begin. There is no
+   collision with the 17-digit bare Amazon order id handled above. */
+const TRACKING_RE = /^(1Z[A-Z0-9]{16}|[0-9]{18,22}|[0-9]{12}|[0-9]{15})$/;
+
+/** eBay order ids are 2-5-5 digits, where Amazon's are 3-7-7. */
+const EBAY_ORDER_RE = /^\d{2}-\d{5}-\d{5}$/;
 
 /**
  * Work out which kind of reference this is, or null if it is neither.
@@ -67,6 +75,9 @@ export function parseRef(raw: string): ParsedRef | null {
     return { type: "order", value: cleaned, norm: dashed };
   }
   if (RMA_RE.test(v)) return { type: "rma", value: cleaned, norm: v };
+  /* Typed off an eBay packing slip. It is an "order" to us: the Amazon lookup
+     will find nothing, and the eBay lookup matches on order id. */
+  if (EBAY_ORDER_RE.test(v)) return { type: "order", value: cleaned, norm: v };
   if (TRACKING_RE.test(v)) return { type: "tracking", value: cleaned, norm: v };
   return null;
 }
@@ -75,7 +86,7 @@ export function parseRef(raw: string): ParsedRef | null {
 export function describeRef(raw: string): string {
   const p = parseRef(raw);
   if (!p) {
-    return "Not recognised — an order id looks like 111-7177914-7120243, an RMA like D5qxjSGMRRMA, tracking like 1ZF2C2469067883876.";
+    return "Not recognised — an order id looks like 111-7177914-7120243 (Amazon) or 16-14848-57444 (eBay), an RMA like D5qxjSGMRRMA, tracking like 1ZF2C2469067883876 or 875523732570.";
   }
   return p.type === "order" ? "Amazon order"
        : p.type === "rma" ? "Amazon RMA"
@@ -171,11 +182,25 @@ export async function previewRef(
   const ref = parseRef(raw);
   if (!ref) return { ok: false, message: describeRef(raw) };
   let facts: ReturnFacts | null = null;
+  let amazonReachable = true;
   try {
     facts = await factsForRef(ref);
   } catch {
     // The `amazon` schema only exists on production; the sandbox has no copy.
-    return { ok: false, message: "Amazon's returns data is not available here." };
+    amazonReachable = false;
+  }
+
+  /* eBay is asked only when Amazon has no answer. Two marketplaces cannot both
+     own one tracking number, so there is no contest to resolve — and asking
+     Amazon first keeps the common case at one database read with no network
+     call at all. */
+  if (!facts) {
+    const { ebayFactsForRef } = await import("./ebay-returns");
+    facts = await ebayFactsForRef(ref);
+  }
+
+  if (!facts && !amazonReachable) {
+    return { ok: false, message: "Returns data is not available here." };
   }
   if (!facts) {
     return {
@@ -185,7 +210,7 @@ export async function previewRef(
           ? "No return on file for that order. Check the number, or leave it blank."
           : ref.type === "rma"
             ? "No return on file for that RMA. Check the number, or leave it blank."
-            : "No return on file for that tracking number. Amazon may not have received it yet.",
+            : "No return on file for that tracking number, on Amazon or eBay. It may not have been booked yet.",
     };
   }
   return { ok: true, ref, facts };
