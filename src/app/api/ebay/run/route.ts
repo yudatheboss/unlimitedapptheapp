@@ -38,7 +38,10 @@ export async function GET(req: NextRequest) {
   const dryRun = !(enabled && asked);
 
   try {
-    const results = await runRelister({ dryRun });
+    /* A dry run ignores the clock on purpose: the point of looking is to see
+       what tonight will do, and nobody is going to sit at the screen at 19:15 to
+       find out. A live run never ignores it. */
+    const results = await runRelister({ dryRun, ignoreClock: dryRun });
     const listed = results.filter((r) => r.action === "listed").length;
     const failed = results.filter((r) => r.action === "failed").length;
     return NextResponse.json({

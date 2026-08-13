@@ -12,10 +12,11 @@ import { db, nowIso } from "@/lib/db";
  * running, started at 19:15, never below 1 in the building". The runner relists
  * it when the count drops below the target.
  *
- * **There is no relist-now action, on purpose.** It existed and was removed: a
- * relist off-schedule finishes off-schedule, and the whole strategy rests on
- * auctions ending in the evening. A button that quietly moves an auction's
- * ending to 3pm is worse than no button.
+ * **"Relist today" queues; it does not list.** An auction ends at the clock time
+ * it began, so listing the moment somebody clicks at 2am would end the auction
+ * at 2am, in front of nobody. The button marks the slot due for tonight and the
+ * runner puts it up at its scheduled hour. It exists only to buy past the stock
+ * minimum for one evening — the Maestro holds four and sells six.
  *
  * Admin only. A slot decides what goes on sale and at what price.
  */
@@ -96,6 +97,42 @@ export async function saveSlotAction(formData: FormData) {
 
   revalidatePath("/admin/ebay");
   redirect("/admin/ebay?msg=Saved.");
+}
+
+/**
+ * Mark a slot to go up tonight despite being under its stock minimum.
+ *
+ * Stored as a business date, not a flag, so a click that is never acted on
+ * expires by itself at midnight rather than lying in wait to bypass the minimum
+ * on some future evening. The runner clears it the moment it is used.
+ */
+export async function relistTodayAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!id) redirect("/admin/ebay");
+
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const conn = await db();
+  await conn.run("UPDATE auction_slots SET relist_today = ? WHERE id = ?", [today, id]);
+  revalidatePath("/admin/ebay");
+  redirect("/admin/ebay?msg=Queued+for+tonight+at+its+scheduled+time.");
+}
+
+/** Change of mind before the evening comes round. */
+export async function cancelTodayAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!id) redirect("/admin/ebay");
+  const conn = await db();
+  await conn.run("UPDATE auction_slots SET relist_today = NULL WHERE id = ?", [id]);
+  revalidatePath("/admin/ebay");
+  redirect("/admin/ebay");
 }
 
 /**

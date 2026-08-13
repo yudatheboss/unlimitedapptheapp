@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 54;
+const SCHEMA_VERSION = 55;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -214,6 +214,11 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          runner has to add it every time. NULL means do not promote at all. */
       promo_campaign_id TEXT,
       promo_percent DOUBLE PRECISION,
+      /* A one-evening override, as a business date ('YYYY-MM-DD'). Set by the
+         "Relist today" button so a slot below its minimum still goes up tonight
+         — at its scheduled hour, never at the moment of the click. Cleared once
+         it has been used. */
+      relist_today TEXT,
       active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL`),
     /* A kiosk is a **station, not a person.**
@@ -1193,6 +1198,8 @@ async function migrate(c: Conn) {
   for (const ddl of [
     "ALTER TABLE auction_slots ADD COLUMN promo_campaign_id TEXT",
     "ALTER TABLE auction_slots ADD COLUMN promo_percent DOUBLE PRECISION",
+    /* v55 — the one-evening override behind "Relist today". */
+    "ALTER TABLE auction_slots ADD COLUMN relist_today TEXT",
   ]) {
     try {
       await c.run(ddl);

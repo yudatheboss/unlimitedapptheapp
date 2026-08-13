@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { inputCls, btnCls } from "@/components/ui";
-import { saveSlotAction, toggleSlotAction } from "./actions";
+import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +17,11 @@ export const dynamic = "force-dynamic";
  * only numbers that need comparing — live against target, and stock — pulled out
  * to the right where the eye can run down them.
  *
- * There is no relist-now button. It existed and was removed: relisting off
- * schedule finishes off schedule, and the whole strategy rests on auctions
- * ending in the evening.
+ * **"Relist today" queues rather than lists**, and only appears on a slot that is
+ * under its stock minimum — the one case the automatic rules hold back and the
+ * owner may want to overrule. An auction ends at the clock time it began, so a
+ * button that listed on click would end the auction at whatever hour it was
+ * clicked. It marks the slot due for tonight; the runner puts it up at its hour.
  */
 
 type Slot = {
@@ -35,6 +37,7 @@ type Slot = {
   min_stock: number;
   promo_campaign_id: string | null;
   promo_percent: number | null;
+  relist_today: string | null;
   active: number;
 };
 
@@ -83,6 +86,13 @@ export default async function EbayRelistingPage({
   const editing = edit ? slots.find((s) => String(s.id) === edit) : undefined;
   const blank: Partial<Slot> = { duration_days: 1, running: 1, start_time: "19:15", every_days: 1, min_stock: 5, active: 1 };
   const f = editing ?? blank;
+
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
   const times = [...new Set(slots.map((s) => s.start_time))].sort();
   const onCount = slots.filter((s) => s.active).length;
@@ -178,12 +188,38 @@ export default async function EbayRelistingPage({
                       </div>
                     </div>
 
-                    <a
-                      className="shrink-0 text-xs font-medium text-sky-700 underline"
-                      href={`/admin/ebay?edit=${s.id}`}
-                    >
-                      Edit
-                    </a>
+                    <div className="flex shrink-0 items-center gap-3">
+                      {/* Only where the rules would otherwise hold it back. */}
+                      {short && s.active ? (
+                        s.relist_today === today ? (
+                          <form action={cancelTodayAction}>
+                            <input type="hidden" name="id" value={s.id} />
+                            <button
+                              title={`Queued to go up tonight at ${clock(s.start_time)}`}
+                              className="whitespace-nowrap rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white"
+                            >
+                              Queued for {clock(s.start_time)} ✕
+                            </button>
+                          </form>
+                        ) : (
+                          <form action={relistTodayAction}>
+                            <input type="hidden" name="id" value={s.id} />
+                            <button
+                              title="Go up tonight at the scheduled time, despite being under the minimum"
+                              className="whitespace-nowrap rounded-lg border border-sky-600 px-2 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                            >
+                              Relist today
+                            </button>
+                          </form>
+                        )
+                      ) : null}
+                      <a
+                        className="text-xs font-medium text-sky-700 underline"
+                        href={`/admin/ebay?edit=${s.id}`}
+                      >
+                        Edit
+                      </a>
+                    </div>
                   </div>
                 );
               })}

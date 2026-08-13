@@ -1,4 +1,4 @@
-import { db, nowIso } from "./db";
+import { db, nowIso, BUSINESS_TZ } from "./db";
 import { relistItem, promoteListing } from "./ebay";
 
 /**
@@ -21,7 +21,42 @@ import { relistItem, promoteListing } from "./ebay";
  * The unique index on `serial WHERE status='live'` is the backstop under all of
  * this: two runners racing cannot reserve the same machine, whatever the code
  * above them believes.
+ *
+ * **Nothing lists outside its scheduled hour.** An auction ends at the clock
+ * time it began, so a relist at 2am is an auction ending at 2am — in front of
+ * nobody. The runner therefore only acts inside a short window after each slot's
+ * `start_time`, in New York, and does nothing the rest of the day however often
+ * it is called.
  */
+
+/** Minutes after `start_time` during which a slot may go up. Comfortably wider
+ *  than the cron's 15-minute cadence, so a slow run does not miss its evening. */
+const WINDOW_MINUTES = 25;
+
+/** "HH:MM" and "YYYY-MM-DD" in New York, whatever the server thinks it is. */
+function nowInNewYork(): { hhmm: string; date: string; minutes: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BUSINESS_TZ,
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(new Date());
+  const g = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+  const hh = g("hour") === "24" ? "00" : g("hour");
+  return {
+    hhmm: `${hh}:${g("minute")}`,
+    date: `${g("year")}-${g("month")}-${g("day")}`,
+    minutes: Number(hh) * 60 + Number(g("minute")),
+  };
+}
+
+const toMinutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+};
 
 export type SlotRow = {
   id: number;
@@ -36,12 +71,21 @@ export type SlotRow = {
   min_stock: number;
   promo_campaign_id: string | null;
   promo_percent: number | null;
+  relist_today: string | null;
   active: number;
 };
 
 export type RunOutcome = {
   slot: string;
-  action: "listed" | "would list" | "at target" | "blocked: stock" | "blocked: no machine" | "failed" | "no price";
+  action:
+    | "listed"
+    | "would list"
+    | "at target"
+    | "not its hour"
+    | "blocked: stock"
+    | "blocked: no machine"
+    | "failed"
+    | "no price";
   detail: string;
   /* Set when the listing went up but the ad did not. Deliberately NOT a failure:
      the auction is live and selling, it is simply not promoted, and rolling the
@@ -52,7 +96,12 @@ export type RunOutcome = {
 /** What a slot may draw on: in the building, not merely cleaned. */
 const IN_BUILDING = "('UNPROCESSED','REPAIRED','CLEANED','NEW')";
 
-export async function runRelister(opts: { dryRun: boolean; onlySlotId?: number }): Promise<RunOutcome[]> {
+export async function runRelister(opts: {
+  dryRun: boolean;
+  onlySlotId?: number;
+  /** Dry runs only — see what tonight would do without waiting for tonight. */
+  ignoreClock?: boolean;
+}): Promise<RunOutcome[]> {
   const conn = await db();
   const out: RunOutcome[] = [];
 
@@ -60,17 +109,37 @@ export async function runRelister(opts: { dryRun: boolean; onlySlotId?: number }
     ? await conn.all<SlotRow>("SELECT * FROM auction_slots WHERE id = ?", [opts.onlySlotId])
     : await conn.all<SlotRow>("SELECT * FROM auction_slots WHERE active = 1 ORDER BY start_time, label");
 
+  const ny = nowInNewYork();
+
   for (const slot of slots) {
+    /* The clock comes first. Everything below is about whether a slot *should*
+       list; this is about whether it may list *now*. `ignoreClock` exists only
+       for the dry run on the page, so somebody can see what tonight will do
+       without waiting until tonight. */
+    if (!opts.ignoreClock) {
+      const due = toMinutes(slot.start_time);
+      const since = ny.minutes - due;
+      if (since < 0 || since >= WINDOW_MINUTES) {
+        out.push({
+          slot: slot.label,
+          action: "not its hour",
+          detail: `goes up at ${slot.start_time} New York; it is ${ny.hhmm}`,
+        });
+        continue;
+      }
+    }
+
+    /* "Relist today" — the owner overriding the stock minimum for one evening.
+       It never lists at the moment of the click, only when the slot's hour comes
+       round, because an auction ends at the clock time it began. */
+    const overrideToday = slot.relist_today === ny.date;
     const live = await conn.get<{ n: number }>(
       "SELECT COUNT(*) AS n FROM auction_listings WHERE status = 'live' AND model_number = ?",
       [slot.model_number]
     );
     const liveCount = Number(live?.n ?? 0);
 
-    /* A manual relist is a deliberate act — it lists one, target or not. That is
-       the whole point of the button: the owner deciding to sell a machine the
-       automatic rules would hold back. */
-    if (!opts.onlySlotId && liveCount >= slot.running) {
+    if (liveCount >= slot.running) {
       out.push({ slot: slot.label, action: "at target", detail: `${liveCount} of ${slot.running} live` });
       continue;
     }
@@ -80,7 +149,9 @@ export async function runRelister(opts: { dryRun: boolean; onlySlotId?: number }
       [slot.model_number]
     );
     const inBuilding = Number(stock?.n ?? 0);
-    if (!opts.onlySlotId && inBuilding < slot.min_stock) {
+    /* The override buys past the minimum and nothing else. There must still be
+       a machine, and it must still be this slot's hour. */
+    if (inBuilding < slot.min_stock && !overrideToday) {
       out.push({ slot: slot.label, action: "blocked: stock", detail: `${inBuilding} in the building, minimum ${slot.min_stock}` });
       continue;
     }
@@ -151,10 +222,12 @@ export async function runRelister(opts: { dryRun: boolean; onlySlotId?: number }
       "UPDATE auction_listings SET ebay_item_id = ?, ends_at = ? WHERE ebay_item_id = ?",
       [res.itemId, res.endsAt, pending]
     );
-    /* The slot now points at the new listing, which is what the next relist will
-       be built from. eBay issues a new id every run; relisted_from keeps the
-       chain walkable. */
-    await conn.run("UPDATE auction_slots SET ebay_item_id = ? WHERE id = ?", [res.itemId, slot.id]);
+    /* The slot now points at the new listing, and the one-evening override is
+       spent — leaving it set would quietly bypass the minimum every night. */
+    await conn.run(
+      "UPDATE auction_slots SET ebay_item_id = ?, relist_today = NULL WHERE id = ?",
+      [res.itemId, slot.id]
+    );
 
     /* The ad does NOT survive a relist — the new item id is not in the campaign,
        and nothing errors, the listing simply gets less traffic. So it is added
