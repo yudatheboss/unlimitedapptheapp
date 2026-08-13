@@ -1,5 +1,5 @@
 import { db, nowIso } from "./db";
-import { relistItem } from "./ebay";
+import { relistItem, promoteListing } from "./ebay";
 
 /**
  * The relister. One job: keep each slot's target number of auctions running,
@@ -31,9 +31,11 @@ export type SlotRow = {
   start_price: number | null;
   duration_days: number;
   running: number;
-  finish_time: string;
+  start_time: string;
   every_days: number;
   min_stock: number;
+  promo_campaign_id: string | null;
+  promo_percent: number | null;
   active: number;
 };
 
@@ -41,6 +43,10 @@ export type RunOutcome = {
   slot: string;
   action: "listed" | "would list" | "at target" | "blocked: stock" | "blocked: no machine" | "failed" | "no price";
   detail: string;
+  /* Set when the listing went up but the ad did not. Deliberately NOT a failure:
+     the auction is live and selling, it is simply not promoted, and rolling the
+     listing back over an ad would be worse than the problem. */
+  promoWarning?: string;
 };
 
 /** What a slot may draw on: in the building, not merely cleaned. */
@@ -52,7 +58,7 @@ export async function runRelister(opts: { dryRun: boolean; onlySlotId?: number }
 
   const slots = opts.onlySlotId
     ? await conn.all<SlotRow>("SELECT * FROM auction_slots WHERE id = ?", [opts.onlySlotId])
-    : await conn.all<SlotRow>("SELECT * FROM auction_slots WHERE active = 1 ORDER BY finish_time, label");
+    : await conn.all<SlotRow>("SELECT * FROM auction_slots WHERE active = 1 ORDER BY start_time, label");
 
   for (const slot of slots) {
     const live = await conn.get<{ n: number }>(
@@ -103,7 +109,11 @@ export async function runRelister(opts: { dryRun: boolean; onlySlotId?: number }
       out.push({
         slot: slot.label,
         action: "would list",
-        detail: `${machine.serial} · relist ${slot.ebay_item_id} · ${slot.duration_days}d · $${slot.start_price} · SKU UVG-${slot.model_number}`,
+        detail:
+          `${machine.serial} · relist ${slot.ebay_item_id} · ${slot.duration_days}d · $${slot.start_price} · SKU UVG-${slot.model_number}` +
+          (slot.promo_campaign_id && slot.promo_percent
+            ? ` · promote at ${slot.promo_percent}%`
+            : " · no promotion"),
       });
       continue;
     }
@@ -146,10 +156,28 @@ export async function runRelister(opts: { dryRun: boolean; onlySlotId?: number }
        chain walkable. */
     await conn.run("UPDATE auction_slots SET ebay_item_id = ? WHERE id = ?", [res.itemId, slot.id]);
 
+    /* The ad does NOT survive a relist — the new item id is not in the campaign,
+       and nothing errors, the listing simply gets less traffic. So it is added
+       every time. A failure here is reported, never rolled back: an auction that
+       is live but unpromoted is worth far more than no auction. */
+    let promoWarning: string | undefined;
+    if (slot.promo_campaign_id && slot.promo_percent) {
+      const promo = await promoteListing({
+        campaignId: slot.promo_campaign_id,
+        itemId: res.itemId,
+        bidPercentage: slot.promo_percent,
+      });
+      if (!promo.ok) promoWarning = `listed, but not promoted: ${promo.error}`;
+    }
+
     out.push({
       slot: slot.label,
       action: "listed",
-      detail: `${machine.serial} → item ${res.itemId}${res.warning ? ` (eBay noted: ${res.warning})` : ""}`,
+      detail:
+        `${machine.serial} → item ${res.itemId}` +
+        (slot.promo_campaign_id && slot.promo_percent && !promoWarning ? ` · promoted ${slot.promo_percent}%` : "") +
+        (res.warning ? ` (eBay noted: ${res.warning})` : ""),
+      promoWarning,
     });
   }
 

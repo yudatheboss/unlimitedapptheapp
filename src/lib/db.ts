@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 52;
+const SCHEMA_VERSION = 54;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -199,14 +199,21 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       duration_days INTEGER NOT NULL DEFAULT 1,
       /* How many of this slot should be live at once. */
       running INTEGER NOT NULL DEFAULT 1,
-      /* When the auction should FINISH, New York time, 'HH:MM'. eBay ends an
-         auction at the same time of day it started, so the runner works
-         backwards from this. */
-      finish_time TEXT NOT NULL DEFAULT '19:15',
+      /* When the runner STARTS the auction, New York time, 'HH:MM'. eBay ends an
+         auction at the same clock time it began, so a 19:15 start is also a
+         19:15 finish — the same number either way. It is named for the thing the
+         software actually does, because "finish" made the page read as though it
+         were scheduling an ending it does not control. */
+      start_time TEXT NOT NULL DEFAULT '19:15',
       every_days INTEGER NOT NULL DEFAULT 1,
       /* Never list if fewer than this are in the building. Per slot, because a
          blanket five would starve the Maestro — it sells 6 and holds 4. */
       min_stock INTEGER NOT NULL DEFAULT 5,
+      /* Promoted Listings. eBay does not carry an ad across a relist — the new
+         listing has a new item id and is simply not in the campaign — so the
+         runner has to add it every time. NULL means do not promote at all. */
+      promo_campaign_id TEXT,
+      promo_percent DOUBLE PRECISION,
       active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL`),
     /* A kiosk is a **station, not a person.**
@@ -1168,6 +1175,30 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE bulk_moves ADD COLUMN pool TEXT");
   } catch {
     // column already exists — nothing to do
+  }
+
+  /* v53 — `finish_time` became `start_time`. eBay ends an auction at the clock
+     time it began, so the number never changed; the name was wrong. The page
+     read as though the software scheduled an ending, when what it schedules is
+     a beginning. */
+  try {
+    await c.run("ALTER TABLE auction_slots RENAME COLUMN finish_time TO start_time");
+  } catch {
+    // already renamed, or the table was created new with the right name
+  }
+
+  /* v54 — Promoted Listings per slot. A relisted item is NOT carried into the
+     campaign by eBay: it is a new item id and the ad does not follow it, so the
+     runner adds it after every relist or the listing goes up unpromoted. */
+  for (const ddl of [
+    "ALTER TABLE auction_slots ADD COLUMN promo_campaign_id TEXT",
+    "ALTER TABLE auction_slots ADD COLUMN promo_percent DOUBLE PRECISION",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // column already exists
+    }
   }
 }
 

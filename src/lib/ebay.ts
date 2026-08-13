@@ -13,8 +13,13 @@
 const TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token";
 const TRADING_URL = "https://api.ebay.com/ws/api.dll";
 const COMPAT = "1193";
-const SCOPES =
-  "https://api.ebay.com/oauth/api_scope/sell.inventory https://api.ebay.com/oauth/api_scope/sell.account";
+const SCOPES = [
+  "https://api.ebay.com/oauth/api_scope/sell.inventory",
+  "https://api.ebay.com/oauth/api_scope/sell.account",
+  /* Promoted Listings. Added 13 Aug 2026 — it needed a fresh consent, because
+     scopes cannot be granted to a refresh token that already exists. */
+  "https://api.ebay.com/oauth/api_scope/sell.marketing",
+].join(" ");
 
 /** Access tokens last two hours; minting one per call would be silly. */
 let cached: { token: string; expires: number } | null = null;
@@ -119,22 +124,94 @@ export async function relistItem(opts: {
   return { ok: false, error: xmlTag(xml, "LongMessage") ?? xmlTag(xml, "ShortMessage") ?? `eBay said ${ack || "nothing"}` };
 }
 
-/** What a listing currently is — used by the poller to see bids and endings. */
+/**
+ * What a listing currently is — bids, price, and whether it has ended.
+ *
+ * `QuantitySold` is what separates a sale from a dud: an auction that ends with
+ * no bidder is `Completed` exactly like one that sold, and only the quantity
+ * tells them apart. Getting that backwards would mark unsold machines as sold
+ * and take them out of stock for good.
+ */
 export async function getItemState(itemId: string): Promise<{
   ok: boolean;
-  status: string | null;
+  ended: boolean;
+  sold: boolean;
   bidCount: number;
   price: number | null;
   endsAt: string | null;
+  error?: string;
 }> {
   const xml = await trading("GetItem", `<ItemID>${itemId}</ItemID>`);
   const ack = xmlTag(xml, "Ack") ?? "";
-  if (ack !== "Success" && ack !== "Warning") return { ok: false, status: null, bidCount: 0, price: null, endsAt: null };
+  if (ack !== "Success" && ack !== "Warning") {
+    return {
+      ok: false,
+      ended: false,
+      sold: false,
+      bidCount: 0,
+      price: null,
+      endsAt: null,
+      error: xmlTag(xml, "LongMessage") ?? `eBay said ${ack || "nothing"}`,
+    };
+  }
+  const status = xmlTag(xml, "ListingStatus");
+  const qtySold = Number(xmlTag(xml, "QuantitySold") ?? 0);
   return {
     ok: true,
-    status: xmlTag(xml, "ListingStatus"),
+    ended: status === "Completed" || status === "Ended",
+    sold: qtySold > 0,
     bidCount: Number(xmlTag(xml, "BidCount") ?? 0),
     price: Number(xmlTag(xml, "CurrentPrice") ?? 0) || null,
     endsAt: xmlTag(xml, "EndTime"),
   };
+}
+
+export type PromoteResult = { ok: true; adId: string | null } | { ok: false; error: string };
+
+/**
+ * Put a listing into a Promoted Listings campaign.
+ *
+ * **This has to happen on every relist.** eBay does not carry an ad across —
+ * `RelistItem` returns a new item id, and the campaign has never heard of it, so
+ * a relisted auction goes up unpromoted unless something adds it back. That is
+ * the single most easily-missed part of automating this, because nothing errors:
+ * the listing is live and simply gets less traffic.
+ *
+ * A listing already in the campaign comes back as a duplicate error, which is
+ * success as far as we care — the ad exists either way.
+ */
+export async function promoteListing(opts: {
+  campaignId: string;
+  itemId: string;
+  bidPercentage: number;
+}): Promise<PromoteResult> {
+  const token = await ebayToken();
+  const res = await fetch(
+    `https://api.ebay.com/sell/marketing/v1/ad_campaign/${opts.campaignId}/ad`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-EBAY-C-MARKETPLACE-ID": "EBAY_US",
+      },
+      body: JSON.stringify({
+        listingId: opts.itemId,
+        bidPercentage: opts.bidPercentage.toFixed(1),
+      }),
+    }
+  );
+
+  if (res.status === 201 || res.status === 200) {
+    const loc = res.headers.get("location");
+    return { ok: true, adId: loc ? loc.split("/").pop() ?? null : null };
+  }
+
+  const body = (await res.json().catch(() => null)) as
+    | { errors?: { errorId?: number; message?: string; longMessage?: string }[] }
+    | null;
+  const err = body?.errors?.[0];
+  // 35025 is "already exists in this campaign", which is the state we wanted.
+  if (err?.errorId === 35025) return { ok: true, adId: null };
+  return { ok: false, error: err?.longMessage ?? err?.message ?? `HTTP ${res.status}` };
 }
