@@ -743,3 +743,41 @@ column that silently never exists.
 The failure mode to recognise: *the code is right, the deploy succeeded, and
 production behaves as though the change was never made.* Check what
 `settings.schema_version` actually says before assuming the migration ran.
+
+## The scanner can eat a clean, and nobody finds out
+
+**13 Aug 2026.** The owner counted 27 Rapid Crisps on the finished shelf. The
+system said 25.
+
+Both missing machines were real. What happened is worth understanding, because
+the scanner behaved exactly as written and still lost work:
+
+1. A cleaner finishes machine A, scans it. Accepted. A goes on the done pile.
+2. They pick up machine B and raise the phone — and the camera catches **A's
+   label**, sitting right there on the pile, before it finds B's.
+3. The system refuses: *"Already done."*
+4. The cleaner sees a message about a machine that genuinely is done, reads it as
+   a harmless duplicate, and moves on.
+5. **Machine B is clean and recorded as UNPROCESSED.** Nobody will know until
+   somebody counts the shelf by hand.
+
+The 3-second guard against repeat reads does not help here — the second read is
+5 to 60 seconds later, long past it. Worse, *inside* those 3 seconds the repeat
+is swallowed in silence, so the worker gets no feedback at all and assumes the
+scan landed.
+
+**107 of these across the warehouse**, every worker, worst on the highest-volume
+models: ENV120C 56, EC9255M 15, ECP3220 6, CAM51025MB 6.
+
+Not every one lost a machine — some are a genuine double-tap on one box — but
+nothing in the record tells the two apart, and the Rapid Crisp proves at least
+some are real losses.
+
+**The rule this buys:** *"Already done" is not a harmless message.* When a scan
+is refused because the machine is already past that station, the most likely
+explanation is not that the worker scanned twice — it is that **the machine in
+their hands was never scanned at all.** The refusal has to say so, in those
+words, and has to be impossible to walk past.
+
+A silent ignore is worse than a refusal. If the system will not act on a scan, it
+must say which machine it is talking about and what to do next.
