@@ -1520,3 +1520,32 @@ cron firing every ten minutes costs nothing but a no-op.
   **Groveland**. Harmless — Trading API listings carry their own location — but
   worth aligning.
 - The Cert ID should still be rotated when eBay's page allows it.
+
+### First live night — 13 Aug 2026
+
+`EBAY_RELIST_ENABLED=true` is **set**. The relister is no longer a rehearsal.
+
+**Fifteen slots were switched off and one left on**, because until tonight
+`RelistItem` had never actually created a listing — every run to that point was a
+dry run. The logic was verified; the write path was not. Sixteen auctions going up
+at once on an untested write path is an evening spent unwinding listings that
+already have bids on them.
+
+The one left on: **Dedica Duo white (EC890W)**, item `287518522821`, 8:30 PM New
+York, 1-day auction, $94, one at a time, 39 in the building. Cheap, deep stock,
+and a one-day auction so the whole cycle — list, run, end, poll, relist — proves
+itself by the following evening.
+
+Every slot's original `active` value is backed up to
+`~/UnlimitedAppBackups/deletions/2026-08-13-auction-slots-before-first-live-night.json`.
+Nothing but the `active` flag was touched; verified field by field against the
+backup.
+
+**What to check after 8:30 PM:** that the listing carries the slot's duration and
+price rather than the old listing's (the Opera listing claims 3 days where the
+playbook says 1 — if the override does not take, every auction quietly runs three
+days), that the SKU is set, that the ad attached to the *new* item id, and that
+Inventory reads 39 → 38 with one machine reserved.
+
+**To turn the rest back on** once the loop is proven: restore `active` from the
+backup file above.
