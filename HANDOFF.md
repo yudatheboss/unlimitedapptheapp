@@ -316,47 +316,37 @@ paperwork — the only place it would have mattered.
 `bulk_move_notes` (v49) still exists and is unread. It was built for
 after-the-fact notes an hour before that turned out to be the wrong idea.
 
+### The document is stored, not re-rendered
+
+**An invoice is set in stone when it is generated.** It is built once — at the
+moment the sale is made — written into the private bucket and recorded in
+`invoice_files` with `generated = 1`. `/api/sale-document/[id]` serves *that
+file*, never a fresh render, so a later correction to a client's address cannot
+rewrite paperwork somebody already holds.
+
+It lives in `invoice_files` rather than a new table because a generated document
+is the same kind of object as an invoice somebody scanned in: same bucket, same
+archiving, same download path. `generated` tells them apart, and only a generated
+one may be replaced — a file a person uploaded is theirs and the app does not get
+to overwrite it.
+
+**Regenerate replaces.** The previous row is archived, never deleted: the client
+has exactly one current document, and the one it replaced is still there for
+whoever asks why a number moved. The button is on each sale line, admin only.
+
+A sale made before documents existed has none; the first click generates and
+stores one rather than 404-ing at somebody. After that, only regenerate changes
+it.
+
 ### Still open — do not assume these are done
 
-- **The document must be stored, not regenerated.** It currently renders live
-  from the deal at `/api/sale-document/[id]`. The owner is explicit that an
-  invoice is *set in stone when generated*, and regenerating means a later
-  address correction silently rewrites paperwork a client already holds. **This
-  is the next change.** Back-end edits stay possible — that is a deliberate
-  override, not the default path.
-- **It must be a PDF**, not an HTML page.
-- **The item column wraps badly** on long names and needs fixing.
-- **The company-details editor** — `updateCompanyAction` exists in
-  `src/app/admin/clients/[id]/actions.ts`, with no form calling it.
-- **"Paid by" was disabled** until a shipping amount was typed, which read as
-  broken.
-- **The "Choose file" invoice upload** on the sale form is left over from before
-  documents were generated.
-
----
-
-## 0-C. Where the money is
-
-Inventory → **In the building, by model** carries a **"Where the money is"**
-button. It ranks stock by **value — units × price** — with a running cumulative
-share, and answers the question a flat list cannot: *how few models is most of
-my capital sitting in?*
-
-Today that is **4 models holding half of it, 11 holding 80%**, out of 86.
-
-Value rather than either half of it, because the two disagree and the
-disagreement is the point. The Vertuo Next Chrome is 1,077 machines — a third of
-everything in the building — and about a twentieth of its worth. The Dedica
-Deluxe is 264 machines and the single largest block of money on the floor.
-Ranking by units tells you what fills the shelves; ranking by price tells you
-what is dear; only the product tells you which pile hurts to be wrong about.
-
-Derived from the same rows the chart above it draws, never stored — so the two
-cannot drift. Money-visible only: managers see counts and never dollars, so the
-button does not appear for them. Models with no price contribute nothing and the
-panel says how many units that silently leaves out.
-
----
+- **The company-details editor.** `updateCompanyAction` exists in
+  `src/app/admin/clients/[id]/actions.ts` with no form calling it. The values are
+  seeded (`company_*` in `settings`) and correct, so documents are right — they
+  just cannot be changed from the UI yet.
+- **Nothing renders the document inline.** The link opens the stored PDF via a
+  five-minute signed URL, which is right for a private bucket but means the link
+  cannot be forwarded.
 
 ## 0-F. The migration gate: bumping the number is not optional (13 Aug 2026)
 

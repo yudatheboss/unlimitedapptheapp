@@ -4653,3 +4653,28 @@ reached the paperwork — the only place it would have mattered.
 Verified against the supplied sample: consignment renders 626 units across four
 lines with the fifty-fifty clause and the same two addresses; the sale mode
 prices the same lines out to $69,374.
+
+## The document is set in stone when it is generated (v57)
+
+The first version rendered the document live from the deal on every request. The
+reasoning was that a corrected address should be right on the next print — which
+is exactly backwards for a document somebody already holds. The owner put it
+plainly: *when an invoice is generated, it is set in stone.*
+
+He is right, and the failure is not hypothetical. Fix a client's address and every
+past invoice quietly changes to match. Two prints of the same order number stop
+being guaranteed to agree. A document is a statement of what was agreed on a day;
+it does not get to change its mind.
+
+Generated once, at the moment the sale is made, and stored in `invoice_files`
+alongside uploaded invoices — same bucket, same archiving, same download path,
+because a generated document is the same kind of object as a scanned one.
+`generated = 1` tells them apart so that regenerating can never overwrite a file
+a person uploaded.
+
+**Regenerate replaces**, as asked: the previous row is archived rather than
+deleted. The client has one current document; what it replaced is still there for
+whoever asks why a number moved. Verified against a real sale — generate, then
+regenerate, leaving exactly one current row and one archived.
+
+Back-end edits stay possible, which is what the owner wanted the exception for.

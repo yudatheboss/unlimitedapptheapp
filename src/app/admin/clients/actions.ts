@@ -146,8 +146,6 @@ export async function bulkMoveAction(formData: FormData) {
     );
   }
 
-  const freight = Number(formData.get("freight"));
-  const freightPayer = String(formData.get("freight_paid_by") ?? "us") === "client" ? "client" : "us";
   const saleLineId = async () => {
     const conn = await db();
     const row = await conn.get<{ id: number }>(
@@ -156,6 +154,24 @@ export async function bulkMoveAction(formData: FormData) {
     );
     return row?.id ?? null;
   };
+  /* Written the moment the sale is made, because that is the moment it is set in
+     stone. Failing to produce it must not fail the sale — the machines have
+     already moved, and a missing document is a click to fix. */
+  if (moved > 0) {
+    try {
+      const anchorId = await saleLineId();
+      if (anchorId) {
+        const { generateDocument } = await import("@/lib/sale-document");
+        await generateDocument(anchorId, admin.id);
+      }
+    } catch {
+      // storage unreachable; the document can be generated from the page later
+    }
+  }
+
+  const freight = Number(formData.get("freight"));
+  const freightPayer = String(formData.get("freight_paid_by") ?? "us") === "client" ? "client" : "us";
+
   if (moved > 0 && Number.isFinite(freight) && freight > 0) {
     try {
       const lineId = await saleLineId();
@@ -228,3 +244,25 @@ export async function bulkMoveAction(formData: FormData) {
    `bulk_moves.sale_note`, and printed on the document the client receives. A
    note added afterwards could not be dated to what was agreed and never reached
    the paperwork, which is the only place it would have mattered. */
+
+/**
+ * Regenerate a sale's document.
+ *
+ * Replaces: the previous one is archived, so the client has exactly one current
+ * document and what it replaced is still on the record. For the case the owner
+ * described — spotting a typo before sending — which is a correction, not a
+ * second document.
+ */
+export async function regenerateDocumentAction(formData: FormData) {
+  const me = await requireAdmin();
+  const id = Number(formData.get("bulk_move_id"));
+  if (!Number.isFinite(id) || !id) redirect("/admin/clients");
+  const { generateDocument } = await import("@/lib/sale-document");
+  const res = await generateDocument(id, me.id);
+  revalidatePath("/admin/clients");
+  redirect(
+    "error" in res
+      ? `/admin/clients?error=${encodeURIComponent(res.error)}`
+      : `/admin/clients?msg=${encodeURIComponent("Document regenerated — the previous one is archived.")}`
+  );
+}

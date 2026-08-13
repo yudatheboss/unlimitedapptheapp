@@ -5,7 +5,7 @@ import { clientTotals } from "@/lib/metrics";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { STOCK_POOLS } from "@/lib/types";
 import { Card, inputCls, tdCls, thCls } from "@/components/ui";
-import { createClientAction } from "./actions";
+import { createClientAction, regenerateDocumentAction } from "./actions";
 import ClientMoveForm from "./ClientMoveForm";
 import { SubmitButton } from "@/components/SubmitButton";
 
@@ -307,6 +307,17 @@ export default async function ClientsPage({
                       )}
                       {m.sale_note && (
                         <span className="text-[11px] italic text-slate-500">{m.sale_note}</span>
+                      )}
+                      {writable && (
+                        /* Replaces rather than adds. A typo spotted before
+                           sending is a correction, not a second document — the
+                           one it replaces is archived, never deleted. */
+                        <form action={regenerateDocumentAction} className="inline">
+                          <input type="hidden" name="bulk_move_id" value={m.id} />
+                          <button className="text-[11px] font-semibold text-slate-400 hover:text-slate-700 hover:underline">
+                            Regenerate
+                          </button>
+                        </form>
                       )}
                     </div>
                   </td>
