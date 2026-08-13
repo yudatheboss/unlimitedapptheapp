@@ -1243,6 +1243,36 @@ sits at this screen all day doing, and making that re-choose on every page load
 cost more than it saved. Returns is getting a station of its own, which settles
 the question — a single-purpose kiosk has nothing to choose.
 
+### Client paperwork — invoices and consignment agreements
+
+Every client sale produces a document, generated the moment you ship and **stored
+from then on**.
+
+**Choose the kind on the sale form before shipping:**
+
+- **Sale** — priced per unit. Prints as an **Invoice**, with Unit and Amount
+  columns and a money total.
+- **Consignment** — they sell it on and the proceeds are split. Prints as a
+  **Sale & Profit-Share Agreement**: quantities only, **no prices** (the price is
+  not known yet, which is what consignment means), and the split stated in words.
+
+You also fill in the **order number**, the **document date**, the **split %** on a
+consignment, and a **note** that prints on the document.
+
+**An invoice is set in stone when it is generated.** Correcting a client's
+address tomorrow does not change an invoice sent yesterday — that copy is a
+stored file. **Regenerate** on any sale line replaces the current document; the
+one it replaces is archived, never deleted.
+
+**Where the addresses come from:**
+- The client's — **Clients → click the client's name**. Address, city, state,
+  ZIP, email, phone.
+- Yours — **Settings → Company details**. Printed as SUPPLIER on every document.
+
+**Notes:** written *with* the sale, not afterwards. There is no way to add a note
+to a sale that has already shipped, because a note added later cannot be dated to
+what was agreed and never reaches the paperwork the client holds.
+
 ### Cancelling a label printed by mistake
 
 About one label in twenty-five gets printed by accident. On the batch page —

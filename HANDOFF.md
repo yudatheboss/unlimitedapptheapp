@@ -354,6 +354,36 @@ it.
   five-minute signed URL, which is right for a private bucket but means the link
   cannot be forwarded.
 
+## 0-G. Settings is a page, not a menu of itself (13 Aug 2026)
+
+**What was wrong.** `/admin/settings` listed Catalog, Trash reasons and Stations
+as cards — the same destinations already in the tab bar directly above them. One
+list of links is a menu; the same list twice on one screen is noise, and it made
+Settings look like it had no content of its own.
+
+**What it is now.**
+
+- **No `Settings` tab.** Settings is the page you are on when you arrive, and a
+  tab pointing at the page you are looking at does nothing. The **heading is the
+  link back**, which is what a heading is for.
+- **No `Stations` tab, and no Stations card.** A station is a team member that is
+  not a person, so it lives under **Team**. Listing it here meant two routes to
+  one screen and a tab that took you out of Settings entirely.
+- **Tabs are `Catalog` and `Trash reasons`.** Test Lab still appears on a
+  practice database only — never on production.
+- **Settings itself now holds the company details** — the SUPPLIER block printed
+  at the top of every invoice and consignment agreement.
+
+`SettingsTabs` no longer needs `isAdmin`; the prop is accepted and ignored so the
+four callers did not all have to change at once.
+
+**Changing the company details does not alter a document already generated.**
+Those are stored files, fixed when they were made. The new details apply to the
+next one. That is the point of storing them and it is worth knowing before
+somebody "fixes" an address expecting old paperwork to follow.
+
+---
+
 ## 0-F. The migration gate: bumping the number is not optional (13 Aug 2026)
 
 **This cost a live crash on `/admin/clients` and it will happen again.**

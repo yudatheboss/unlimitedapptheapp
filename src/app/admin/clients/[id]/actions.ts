@@ -39,23 +39,6 @@ export async function updateClientAction(formData: FormData) {
   redirect(`/admin/clients/${id}?msg=${encodeURIComponent("Saved.")}`);
 }
 
-/**
- * Our own details, as they appear at the top of every document. Ordinary
- * settings rows because there is exactly one of us, and a table with a single
- * row forever is a table nobody should have to read.
- */
-export async function updateCompanyAction(formData: FormData) {
-  await requireAdmin();
-  const conn = await db();
-  for (const k of ["company_name", "company_address1", "company_address2",
-                   "company_city", "company_region", "company_postal"]) {
-    const v = String(formData.get(k) ?? "").trim();
-    await conn.run(
-      `INSERT INTO settings (key, value) VALUES (?, ?)
-       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
-      [k, v]
-    );
-  }
-  revalidatePath("/admin/clients");
-  redirect(`/admin/clients?msg=${encodeURIComponent("Company details saved.")}`);
-}
+/* `updateCompanyAction` moved to `src/app/admin/settings/actions.ts`. The company
+   details are edited on Settings, where they belong — they are not a property of
+   any one client. */

@@ -4678,3 +4678,35 @@ whoever asks why a number moved. Verified against a real sale — generate, then
 regenerate, leaving exactly one current row and one archived.
 
 Back-end edits stay possible, which is what the owner wanted the exception for.
+
+## Settings stops listing itself, and gains something to say
+
+The Settings page listed Catalog, Trash reasons and Stations as cards — the same
+three destinations already in the tab bar directly above them. One list of links
+is a menu. The same list twice on one screen is noise, and it left Settings
+looking like a page with no content of its own.
+
+Three changes, all removals except the last:
+
+**No Settings tab.** A tab pointing at the page you are already looking at does
+nothing. The heading is the way back, which is what a heading is for.
+
+**No Stations, anywhere in here.** A station is a team member that is not a
+person, so it belongs under Team — where it already was. Listing it in Settings
+meant two routes to one screen, and clicking it took you out of Settings
+entirely, which is why it read as broken rather than as duplicated.
+
+**The cards are gone.** The tab bar was always the menu.
+
+**Settings now holds the company details** — the SUPPLIER block on every invoice
+and consignment agreement. It was the last piece of the paperwork feature with an
+action and no form. Read-only for anyone who is not an admin rather than hidden,
+so a manager can see what documents say without being able to change it.
+
+Worth stating on the page, and stated there: changing these does not alter a
+document already generated. Those are stored files, fixed when they were made.
+The new details apply to the next one.
+
+**Verified by compile only.** The other session held the dev port, so these pages
+were not rendered in a browser — build and typecheck pass, and the page is a form
+over `settings` rows, but nobody has looked at it.
