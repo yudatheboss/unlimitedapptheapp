@@ -1,6 +1,7 @@
 # Goflow — the plan, the findings, and where we stopped
 
-Paused 6 Aug 2026, part-way through. Everything needed to resume is here.
+Paused 6 Aug 2026. **Picked back up 12 Aug 2026 — several steps below had been
+done in the meantime and the status table was wrong. Corrected.**
 
 **Why we are doing this:** Goflow lists and delists on twenty channels. Our app
 knows what is physically on the shelf. Neither can do the other's job, and the
@@ -15,13 +16,30 @@ commerce.*
 |---|---|
 | Catalog cleaned and named | **done** |
 | 164 Goflow products generated and validated | **done** — `goflow/GOFLOW-PRODUCTS-ALL-STOCK.csv` |
-| Availability derivation working | **done** — 48 sellable SKUs, 818 machines |
-| Products uploaded to Goflow | **not yet** — owner does this |
-| Goflow warehouse created | **not yet** |
-| Push job built | **not started** |
+| Availability derivation working | **done** — now 61 sellable SKUs, 1,002 machines |
+| Products uploaded to Goflow | **done** (by 12 Aug) — 500+ products live, `NEW-`/`UVG-` as designed |
+| Goflow warehouse created | **done** — `Default`, `02050cb9-a0ae-4a15-a455-55e13d772f67`, Groveland FL |
+| API access | **done** — reachable, read and write |
+| Push job — dry run | **done 12 Aug** — 61 of 61 SKUs resolve to a `product_id` |
+| Push job — writing on a timer | **not started** ← *this is the next build* |
+| Stale-order report | **not started** |
 
-**To resume, three things are needed:** the Goflow subdomain, an API token
-(read-only first) in `.env.local`, and the name of the warehouse once created.
+### State of the account, 12 Aug 2026
+
+| Store | Channel | Status | Imports |
+|---|---|---|---|
+| coffee-export | eBay | **active** | listings + orders |
+| unlimited appliances | Temu | **active** | listings + orders |
+| coffee appliances | Amazon USA | **disconnected** | — |
+| jcpens | JC Penney | **disconnected** | — |
+
+**112 eBay listings are mapped to products**, and they are good: the model number
+in the eBay description matches the model in the mapped item number on 112 of 112.
+**Three are wrong in one specific way** — listings reading *"MACHINE ONLY!"* mapped
+to `UVG-ECAM32070SB`, the complete-machine product. An incomplete machine sharing
+a complete machine's inventory pool will eventually ship a complete one against a
+machine-only sale. Fix is a separate product for the incomplete variant, not a
+re-map to something that already exists.
 
 ---
 
@@ -217,17 +235,46 @@ never release, and our listings would quietly shrink toward zero. That failure i
 
 ## 7. When we come back
 
-1. **Upload the 164.** Then check they landed **Active** and **Sellable** —
-   those columns were deliberately omitted so Goflow's defaults apply.
-2. **Create the warehouse** for the building.
-3. **Put the credentials in `.env.local`** — subdomain and a read-only token.
-   Never in chat.
-4. **Build the push job, read-only first.** Fetch all 164 products, resolve each
-   `product_id`, and *print what it would send*. Compare against the shelves.
-   Only then let it write.
-5. **Add the stale-order report** — anything shipped in Goflow but never scanned
-   out here. That is the one way this drifts, and it should appear on a screen
-   rather than quietly shrinking a listing.
+~~1. Upload the 164.~~ **Done.**
+~~2. Create the warehouse.~~ **Done** — `Default`, Groveland FL.
+~~3. Credentials.~~ **Done** — the API is reachable.
+
+**4. Build the push job, read-only first — the dry run is DONE (12 Aug 2026).**
+
+Derived straight from the shelf with the rule in §2, resolved against Goflow's
+live product list:
+
+```
+sellable SKUs on the shelf        61
+machines behind them           1,002
+resolved to a Goflow product_id   61   ← every one
+would silently fail to list        0
+```
+
+Top lines it would send: `UVG-ENV120C` 211, `UVG-EC9255M` 162, `UVG-EC685M` 131,
+`UVG-ECAM29084SB` 46, `UVG-EN220M` 44. Nothing was sent.
+
+*A first pass reported 6 SKUs missing from Goflow. That was an artefact of
+fetching only the first 500 products — each was then found by item number
+(`UVG-CAM51025MB` → 1061, `NEW-AERO3` → 1006, `UVG-CKS1660D` → 1071,
+`UVG-CKM1641D` → 1069, `NEW-CAM51025MB` → 1062, `UVG-AERO3` → 1005). **Resolve
+by item number, never by paging the product list** — the list is far longer than
+the 164 originally planned.*
+
+**5. What is actually left to build:**
+
+- **The scheduled push.** `POST /v1/inventory/adjustments`, `type: absolute`,
+  every 15 minutes. Absolute means idempotent — an unchanged line is ignored and
+  returns 204, so it is safe on a timer forever (§3 fact 3).
+- **The stale-order report** — anything shipped in Goflow but never scanned out
+  here. Still the one way this drifts, and it should appear on a screen rather
+  than quietly shrinking a listing.
+
+### Reconnect before the push goes live
+
+**Amazon and JC Penney are disconnected stores.** Pushing stock is harmless while
+they are down, but nothing will list there. Amazon is the account that matters —
+reconnect it before expecting the sync to do anything visible on Amazon.
 
 ### Still open
 
