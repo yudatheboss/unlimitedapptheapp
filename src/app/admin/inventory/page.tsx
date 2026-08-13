@@ -19,6 +19,7 @@ import { NavSelect } from "@/components/NavFilters";
 import { fmtDateTime, money } from "@/lib/format";
 import InventoryChart from "./InventoryChart";
 import ReturnsArrivals from "./ReturnsArrivals";
+import { reservedByModel } from "@/lib/reserved";
 
 export const dynamic = "force-dynamic";
 
@@ -99,11 +100,19 @@ export default async function InventoryPage({
 
   const inBuildingTotal = IN_BUILDING.reduce((a, st) => a + totals[st], 0);
 
+  /* Machines committed to a live or won auction. They are still physically here
+     and still count as being in the building — what they are not is *sellable*,
+     and a stock screen that cannot say so will happily send one to Amazon. */
+  const heldByModel = await reservedByModel();
+  const heldTotal = [...heldByModel.values()].reduce((a, v) => a + v.live + v.sold, 0);
+
   // What's still in the building, by model — biggest pile first.
   const stockRows = rows
     .map((r) => {
       const units = activeStates.reduce((a, st) => a + (r.counts[st] ?? 0), 0);
-      return { ...r, inBuilding: units, value: units * r.avgPrice };
+      const h = heldByModel.get(r.model.toUpperCase());
+      const held = (h?.live ?? 0) + (h?.sold ?? 0);
+      return { ...r, inBuilding: units, held, free: Math.max(0, units - held), value: units * r.avgPrice };
     })
     .filter((r) => r.inBuilding > 0)
     .sort((a, b) => (byValue ? b.value - a.value : b.inBuilding - a.inBuilding));
@@ -417,6 +426,8 @@ export default async function InventoryPage({
                         <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
                       ))}
                       <th className={`${thCls} text-center`}>In stock</th>
+                      <th className={`${thCls} text-center`}>On auction</th>
+                      <th className={`${thCls} text-center`}>Free to sell</th>
                       {showMoney && <th className={`${thCls} text-right`}>Value</th>}
                     </tr>
                   </thead>
@@ -434,6 +445,10 @@ export default async function InventoryPage({
                           </td>
                         ))}
                         <td className={`${tdCls} text-center font-bold`}>{r.inBuilding}</td>
+                        <td className={`${tdCls} text-center ${r.held ? "font-semibold text-amber-700" : "text-slate-300"}`}>
+                          {r.held || 0}
+                        </td>
+                        <td className={`${tdCls} text-center font-bold ${r.held ? "text-sky-800" : ""}`}>{r.free}</td>
                         {showMoney && <td className={`${tdCls} text-right font-semibold text-emerald-700`}>{money(r.value)}</td>}
                       </tr>
                     ))}
