@@ -53,8 +53,8 @@ export async function reconcileAuctionOrders(opts: { dryRun: boolean }): Promise
   const conn = await db();
   const out: OrderOutcome[] = [];
 
-  const sold = await conn.all<{ id: number; serial: string; ebay_item_id: string; state: string }>(
-    `SELECT a.id, a.serial, a.ebay_item_id, u.state
+  const sold = await conn.all<{ id: number; serial: string; ebay_item_id: string; state: string; started_at: string | null }>(
+    `SELECT a.id, a.serial, a.ebay_item_id, u.state, a.started_at
        FROM auction_listings a JOIN units u ON u.serial = a.serial
       WHERE a.status = 'sold' ORDER BY a.id`
   );
@@ -75,11 +75,35 @@ export async function reconcileAuctionOrders(opts: { dryRun: boolean }): Promise
     }));
   }
 
-  const byItem = new Map<string, EbayOrder>();
-  for (const o of orders) for (const item of o.itemIds) byItem.set(item, o);
+  /* An item id does NOT identify one sale. A fixed-price listing sells over and
+     over under a single id — across 30 days of this account's orders, 71 orders
+     covered only 62 listings, and 9 ids appeared under two different orders.
+
+     Our relisted auctions are genuinely one-to-one (eBay forces quantity 1 and a
+     relist mints a fresh id), but matching on the id alone would still be one
+     stray fixed-price listing away from linking a machine to a stranger's order —
+     or, far worse, reading somebody else's cancellation and putting a machine
+     that really did sell back on the shelf.
+
+     So a candidate must also have been created AFTER the auction went up, and
+     the earliest such order wins. */
+  const byItem = new Map<string, EbayOrder[]>();
+  for (const o of orders) {
+    for (const item of o.itemIds) {
+      const list = byItem.get(item) ?? [];
+      list.push(o);
+      byItem.set(item, list);
+    }
+  }
+  const matchFor = (itemId: string, startedAt: string | null): EbayOrder | undefined => {
+    const candidates = (byItem.get(itemId) ?? []).filter(
+      (o) => !startedAt || !o.createdAt || o.createdAt >= startedAt
+    );
+    return candidates.sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+  };
 
   for (const row of sold) {
-    const order = byItem.get(row.ebay_item_id);
+    const order = matchFor(row.ebay_item_id, row.started_at);
     if (!order) {
       /* Normal for a little while: the auction has ended but eBay has not opened
          the order yet, or the winner has not paid. The machine stays reserved. */

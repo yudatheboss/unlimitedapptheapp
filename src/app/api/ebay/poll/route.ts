@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pollAuctions } from "@/lib/auction-poll";
+import { reconcileAuctionOrders } from "@/lib/auction-orders";
 import { getCurrentUser } from "@/lib/auth";
 
 /**
@@ -34,9 +35,17 @@ export async function GET(req: NextRequest) {
 
   try {
     const results = await pollAuctions({ dryRun });
+    /* Straight after, because a machine that has just been marked sold is exactly
+       the one whose order we want to find — and whose cancellation would free it
+       again. Running them apart would leave a machine reserved for a sale that no
+       longer exists until the next tick. */
+    const orders = await reconcileAuctionOrders({ dryRun });
     return NextResponse.json({
       mode: dryRun ? "dry run — nothing was written" : "live",
       checked: results.length,
+      linked: orders.filter((o) => o.action === "linked").length,
+      released: orders.filter((o) => o.action === "released").length,
+      orders,
       sold: results.filter((r) => r.action === "sold").length,
       unsold: results.filter((r) => r.action === "unsold").length,
       unreadable: results.filter((r) => r.action === "unreadable").length,

@@ -223,6 +223,8 @@ export type EbayOrder = {
   cancelStatus: string;
   /** Every listing in the order — an auction win is usually one, but buyers combine. */
   itemIds: string[];
+  /** When eBay opened the order. Needed to tell two sales of one listing apart. */
+  createdAt: string;
 };
 
 /**
@@ -241,16 +243,13 @@ export type EbayOrder = {
 export async function getSellerOrders(days: number): Promise<EbayOrder[]> {
   const to = new Date();
   const from = new Date(Date.now() - days * 86_400_000);
-  const xml =
-    `<?xml version="1.0" encoding="utf-8"?>` +
-    `<GetOrdersRequest xmlns="urn:ebay:apis:eBLBaseComponents">` +
+  const body = await trading(
+    "GetOrders",
     `<CreateTimeFrom>${from.toISOString()}</CreateTimeFrom>` +
-    `<CreateTimeTo>${to.toISOString()}</CreateTimeTo>` +
-    `<OrderRole>Seller</OrderRole><DetailLevel>ReturnAll</DetailLevel>` +
-    `<Pagination><EntriesPerPage>200</EntriesPerPage></Pagination>` +
-    `</GetOrdersRequest>`;
-
-  const body = await tradingCall("GetOrders", xml);
+      `<CreateTimeTo>${to.toISOString()}</CreateTimeTo>` +
+      `<OrderRole>Seller</OrderRole><DetailLevel>ReturnAll</DetailLevel>` +
+      `<Pagination><EntriesPerPage>200</EntriesPerPage></Pagination>`
+  );
   const orders: EbayOrder[] = [];
 
   /* One <Order> block at a time. A regex is enough here and avoids a parser
@@ -266,6 +265,7 @@ export async function getSellerOrders(days: number): Promise<EbayOrder[]> {
       status: (order.match(/<OrderStatus>([^<]+)</) ?? [])[1] ?? "",
       cancelStatus: (order.match(/<CancelStatus>([^<]+)</) ?? [])[1] ?? "NotApplicable",
       itemIds: [...order.matchAll(/<ItemID>([^<]+)<\/ItemID>/g)].map((m) => m[1]),
+      createdAt: (order.match(/<CreatedTime>([^<]+)</) ?? [])[1] ?? "",
     });
   }
   return orders;
