@@ -133,12 +133,18 @@ Goflow: it must publish **available**, not on-hand.
 The eBay page lists every reserved machine with a **"Buyer cancelled — release"**
 button. The auction row is kept, marked `cancelled`, with its bid history intact.
 
-### The switch is still off
+### The switch is ON, with one slot behind it
 
-`EBAY_RELIST_ENABLED` is unset, so `/api/ebay/run` is a rehearsal: it reports
-what it would do and writes nothing. **Nothing lists automatically yet, by
-choice.** Turning it on is now a one-line env change and nothing else — the cron
-is wired.
+`EBAY_RELIST_ENABLED=true` as of the evening of 13 Aug 2026. `/api/ebay/run` is
+live and will create real auctions.
+
+**Sixteen of the seventeen slots are switched off**, deliberately, because until
+that evening the write path had never executed once. The one running is the
+Dedica Duo white at 8:30 PM. Full account in `EBAY_RELISTER.md` §9, original
+settings backed up.
+
+**To stop everything at once:** remove `EBAY_RELIST_ENABLED`. Every run reverts
+to a rehearsal without touching a single slot's settings.
 
 The crons run **every 10 minutes** rather than at 19:15 and 20:30, because Vercel
 schedules in UTC and a fixed UTC time drifts an hour at daylight saving; the
@@ -1496,13 +1502,11 @@ preview that looks like a double-listing is worse than no preview.
 
 **The runner had no clock at all** — see above. This was the serious one.
 
-### The only thing left before it runs for real
+### It is running
 
-Set **`EBAY_RELIST_ENABLED=true`** in Vercel. Nothing else. The crons are wired,
-the slots are loaded, the dry run is clean.
-
-Until then `/api/ebay/run` is a rehearsal that writes to neither system, and the
-cron firing every ten minutes costs nothing but a no-op.
+**`EBAY_RELIST_ENABLED=true` was set on 13 Aug 2026** and one slot is live — see
+`EBAY_RELISTER.md` §9 for what to check after the first listing goes up, and why
+the other sixteen are off.
 
 ### Still open
 
