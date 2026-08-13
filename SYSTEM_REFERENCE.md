@@ -454,9 +454,15 @@ again stays a guess — which is the honest state of it — and corrects the mom
 anyone scans it. Same shape as `unit_order_link`: an inference superseded by
 observation, never overwritten.
 
-Result codes: `SOLD_SWAPPED` (accepted) and `SOLD_NO_SWAP` (refused). No schema
-change, no migration, no `SCHEMA_VERSION` bump — the two codes are TypeScript
-only.
+**The swap is silent.** It does not return a code of its own and does not end the
+scan: the unit is put back to its pre-sale state in memory and `processScan`
+carries straight on, so the worker gets the ordinary result for their station and
+never scans twice. Which serial hangs off a client invoice is bookkeeping, and
+the person holding the machine has no action to take. The correction is in the
+`scans` log, which is where the office reads it.
+
+One code exists, `SOLD_NO_SWAP`, for the refusal — the only case the floor must
+act on. No schema change, no migration, no `SCHEMA_VERSION` bump.
 
 ### Where every machine came from
 

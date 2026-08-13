@@ -294,9 +294,8 @@ export async function processScan(
 
       if (!replacement) {
         const msg =
-          `${itemName} is recorded as sold to a client, and there is no other ` +
-          `${unit.model_number} in stock to take its place. Nothing was changed. ` +
-          `The sale quantity is higher than what actually left — tell the office.`;
+          `${itemName} is booked as sold to a client and the stock says none are ` +
+          `left. Put it aside and tell the office — nothing has been changed.`;
         await logScan(c, serial, unit.model_number, employee.id, "BUYER", null, false, msg);
         return {
           accepted: false,
@@ -355,22 +354,14 @@ export async function processScan(
         `Sold to client #${buyerId} in place of ${serial}.`, null, soldAt
       );
 
-      const msg =
-        `${itemName} was recorded as sold, but it is here — so it is back in stock ` +
-        `and ${replacement.serial} took its place in the sale. Stock is unchanged. ` +
-        `Scan it again to carry on.`;
-      return {
-        accepted: true,
-        code: "SOLD_SWAPPED",
-        serial,
-        itemName,
-        modelNumber: unit.model_number,
-        fromState: "BUYER",
-        toState: wasState,
-        state: wasState,
-        nextStation: stationThatWants(wasState, unit.track, unit.condition === "NEW"),
-        message: msg,
-      };
+      /* **The worker is told nothing, and does not scan twice.** Which serial
+         is attached to a client's invoice is bookkeeping; the person holding
+         the machine is cleaning or packing it and has no action to take. So the
+         unit is put back where it was and the scan carries straight on as if it
+         had never been mis-tagged — which is exactly what should have happened.
+         The correction lives in the scan log, where the office reads it. */
+      unit.state = wasState;
+      unit.buyer_id = null;
     }
 
     // Returns are NOT a separate flow. A returned machine re-enters normal

@@ -661,27 +661,33 @@ the system takes fifty off that shelf and books the deal. It picks which fifty
 serials to tag — the oldest — because nobody scanned the pallet. That pick is a
 **guess** about which machines physically went.
 
-**So the guess corrects itself.** If one of those machines is still in the
-building, the next person to scan it gets told:
+**So the guess corrects itself, and nobody on the floor ever sees it happen.**
+If one of those machines is still in the building, the next person to scan it
+gets their ordinary result — *"CLEANED → FULFILLED"*, or whatever their station
+does. Behind that, the machine quietly comes back into stock and another one of
+the same model takes its place in the sale.
 
-> *"…was recorded as sold, but it is here — so it is back in stock and
-> \<other serial\> took its place in the sale. Stock is unchanged. Scan it again
-> to carry on."*
+The worker is told nothing on purpose. Which serial hangs off a client's invoice
+is bookkeeping; the person holding the machine is cleaning or packing it and has
+nothing to do about it. Making them read a notice — or scan twice — would be
+charging the floor for an office problem.
 
-The machine in your hand goes back on the shelf, and another one of the same
-model quietly takes its place in the sale. Nobody has to do anything about it;
-carry on working. Over time every mistaken pick gets corrected this way, and once
-that model sells out the record is exactly right.
+**The correction is in the scan log**, which is where the office reads it: one
+row saying the machine is still in stock and which serial took its place, and one
+on that serial saying it was sold in this one's place. Over time every mistaken
+pick gets corrected this way, and once that model sells out the record is exactly
+right.
 
 **Your stock count never moves while this happens.** One machine out of the sale,
 one in, at the same instant. Sell fifty of a hundred and fifty remain — always,
 whichever serials are tagged. The money, the deal and the count are untouched;
 only the question of *which* machine went is being answered.
 
-**The one case where it stops and tells you:** if there is no other machine of
-that model left to take its place, nothing is changed and the scanner says so.
-That means the sale was booked for more machines than actually left — a real
-counting error, and it needs the office rather than a fix on the floor.
+**The one case where the scanner does speak up:** if there is no other machine of
+that model left to take its place, it refuses and says *"put it aside and tell
+the office — nothing has been changed."* That is the one situation the floor
+genuinely has to act on: the sale was booked for more machines than actually
+left, which is a real counting error and cannot be fixed by scanning.
 
 **Returns still price correctly.** A machine that takes another's place inherits
 the original sale's date, so if the client sends it back it refunds at the price

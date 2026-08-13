@@ -220,6 +220,13 @@ touches revenue, profit, the `bulk_moves` row, or how many machines you have. Se
 adds two rows describing what changed and why. The guess remains visible, exactly
 as `unit_order_link` keeps a superseded Amazon pairing visible.
 
+**And it is silent.** The swap returns no code and does not end the scan — the
+unit is put back to its pre-sale state and `processScan` carries on, so the
+worker gets the ordinary result for their station. Telling the floor which serial
+sits on a client's invoice, or making them scan twice for it, would charge the
+warehouse for an office problem. `SOLD_NO_SWAP` is the one thing said out loud,
+because it is the one thing the floor must act on.
+
 ---
 
 ## 7. What protects the data itself

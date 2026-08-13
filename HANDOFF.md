@@ -47,6 +47,14 @@ scan is refused and *nothing* is written — releasing one alone would add to st
 and subtract from the sale, the single outcome that must never happen. Full rules
 in `GUARDRAILS.md` §6b; the flow in `SYSTEM_REFERENCE.md`.
 
+**The swap is silent.** It returns no code and does not end the scan — the unit
+is put back to its pre-sale state and `processScan` carries on, so the packer who
+scanned it just sees `CLEANED → FULFILLED` and gets on with the box. Which serial
+sits on a client's invoice is bookkeeping; the floor has nothing to do about it,
+and being made to read a notice or scan twice would charge the warehouse for an
+office problem. The correction lives in the scan log. `SOLD_NO_SWAP` is the only
+thing said out loud, because it is the only case the floor must act on.
+
 **Two sharp edges to know about.** The promoted unit inherits the **original sale
 date** — restamping it with today refunds a May machine at July's price, the
 defect already commented in `intakeReturn`. And the replacement must come off the

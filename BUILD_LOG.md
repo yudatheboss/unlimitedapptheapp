@@ -4283,3 +4283,32 @@ are TypeScript only. Production was never connected to.
 is the honest state of it, and it corrects the instant anyone touches it. The
 version that never guesses is scan-to-pallet at dispatch, which is still worth
 building; this is the one that could be built and tested in an evening.
+
+### The swap should never have spoken to the floor
+
+*"Why are we notifying the scanners about this back end activity?"*
+
+Right, and it was worse than noise: the first version ended the scan with a
+notice explaining the reassignment and told the worker to **scan the machine
+again** to actually do their job. A packer holding a box was being made to read
+about client invoicing and then repeat themselves, for a correction they cannot
+act on and have no stake in.
+
+The swap is now silent. The unit is put back to its pre-sale state in memory and
+`processScan` carries straight on, so the packer sees `CLEANED → FULFILLED` — the
+ordinary result for their station — and nothing else. One scan, one action, as if
+the machine had never been mis-tagged, which is exactly what should have happened.
+
+The `SOLD_SWAPPED` result code is gone; nothing returns it. `SOLD_NO_SWAP` stays,
+because a machine booked as sold with none left in stock *is* something the floor
+must act on — put it aside, tell the office — and its wording was cut down to say
+just that.
+
+The correction still lands in the `scans` log, which is where the office reads it:
+one row on the machine that stayed, one on the machine that took its place. That
+was always the right audience.
+
+Re-verified in the sandbox through `/api/scan`: a packer scanning a "sold"
+machine gets `MOVED · CLEANED → FULFILLED` and the sold count holds at 3, with the
+two correction rows in the log and the promoted unit still carrying the original
+`2026-07-01` sale date. The no-replacement path still refuses and writes nothing.

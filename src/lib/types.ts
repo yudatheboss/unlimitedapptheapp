@@ -381,15 +381,14 @@ export type ScanResultCode =
   /** A unit was scanned back as a return implausibly soon after it shipped. */
   | "TOO_SOON"
   /**
-   * A machine marked sold to a client turned up in our hands, so the sale was
-   * handed to another machine of the same model and this one is back on the
-   * shelf. One out, one in — stock is unchanged.
-   */
-  | "SOLD_SWAPPED"
-  /**
-   * Same situation, but nothing is left to take its place. Nothing was
-   * changed: releasing it alone would add one to stock and take one off the
-   * sale, and the counts must not move. It means the sale quantity is wrong.
+   * A machine marked sold to a client turned up in our hands, and there is
+   * nothing left of that model to take its place in the sale.
+   *
+   * There is no matching "swapped" code on purpose: when the swap *can* happen
+   * it is silent and the scan carries on normally, because which serial hangs
+   * off a client's invoice is bookkeeping and the person holding the machine
+   * has nothing to do about it. Only the dead end needs saying out loud —
+   * nothing was changed, and the sale was booked for more machines than left.
    */
   | "SOLD_NO_SWAP";
 
