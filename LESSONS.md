@@ -710,3 +710,36 @@ the page import it; the model routing is counted from `catalog` on each render;
 and every condition the scanner applies is printed under the option it applies
 to. If a condition cannot be stated on the page, that is a sign it should be a
 column rather than code.
+
+---
+
+## 34. A migration under an already-reached version number never runs
+
+`/admin/clients` crashed live on `column m.deal_kind does not exist`. The column
+had been written, reviewed, committed and deployed. It had simply never been
+created.
+
+**Why.** `db.ts` gates the whole schema pass on one comparison:
+
+```
+if (stored === SCHEMA_VERSION) { bootstrap(); return; }
+```
+
+The columns went in under **v51**. Another session then landed **v55** and
+production migrated to 55. From that moment the gate matched on every boot, and
+the pass — including those `ALTER`s — was skipped forever. Nothing errored.
+Nothing logged. The code was present and correct and did nothing.
+
+**The rule.** Adding a migration means **bumping `SCHEMA_VERSION`**, even when
+the number in the file looks current. It is not current if somebody else moved it
+while you were working, and with two people on one repo that is the normal case,
+not the unusual one.
+
+Corollary worth keeping: **every `ALTER` in that file is idempotent**, so
+re-running the pass is free. When unsure whether the number needs bumping, bump
+it. The cost of a needless bump is one extra pass; the cost of a missed one is a
+column that silently never exists.
+
+The failure mode to recognise: *the code is right, the deploy succeeded, and
+production behaves as though the change was never made.* Check what
+`settings.schema_version` actually says before assuming the migration ran.

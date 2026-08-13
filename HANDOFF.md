@@ -275,16 +275,63 @@ on every render rather than written out as prose that quietly goes stale.
 
 ---
 
-## 0-D. Notes on a client sale
+## 0-E. Client paperwork — invoices and consignment agreements (13 Aug 2026)
 
-Every line on Clients → **Move history** has a note box under it. Notes are
-**appended, never edited** — the same rule as truck notes, for the same reason:
-what a sale needs explaining about is usually a price that reads wrong later, and
-an editable box lets the correction destroy the explanation.
+**Read this before touching `/admin/clients` or `src/lib/document.ts`.**
 
-The case that built it: Dan Heisler took two Magnifica Plus at $50 on 7 August
-because they had already been stripped for parts. The sale row can hold the $50
-and not the reason.
+A client deal now produces a document. Two shapes from one set of facts:
+
+| | Sale | Consignment |
+|---|---|---|
+| Document title | **Invoice** | **Sale & Profit-Share Agreement** |
+| Other party labelled | BILL TO | SALES PARTNER |
+| Per-unit price | shown, with Amount and a money total | **none at all** — the price is not known yet, which is what consignment means |
+| Split clause | none | *"50/50 split. All proceeds… split fifty-fifty…"* |
+
+Chosen on the sale form before shipping, along with **order number**, **document
+date**, **our share %** (consignment only) and a **note**. All of those are typed,
+not derived: the order number belongs to the client's own numbering, and the day
+paperwork is dated is not always the day it was keyed in.
+
+### Where the addresses live
+
+- **The client's** is on `buyers` (`address_line1/2`, `city`, `region`,
+  `postal_code`, `email`, `phone`), edited at **`/admin/clients/[id]`**. It is on
+  the client and not on each document because an address typed per invoice
+  disagrees with itself by the third one, and the disagreement is only ever found
+  by whoever it was posted to.
+- **Ours** is in `settings` under `company_*`, seeded from the owner's own
+  invoice. There is exactly one of us, and a table with a single row forever is a
+  table nobody should have to read. **The editor for these is not built yet** —
+  see Still open below.
+
+### Notes moved, deliberately
+
+The after-the-fact note box under each Move-history row is **gone**, and
+`addSaleNoteAction` with it. A note is now written **with the deal**
+(`bulk_moves.sale_note`) and printed on the document the client receives. A note
+added afterwards could not be dated to what was agreed, and it never reached the
+paperwork — the only place it would have mattered.
+
+`bulk_move_notes` (v49) still exists and is unread. It was built for
+after-the-fact notes an hour before that turned out to be the wrong idea.
+
+### Still open — do not assume these are done
+
+- **The document must be stored, not regenerated.** It currently renders live
+  from the deal at `/api/sale-document/[id]`. The owner is explicit that an
+  invoice is *set in stone when generated*, and regenerating means a later
+  address correction silently rewrites paperwork a client already holds. **This
+  is the next change.** Back-end edits stay possible — that is a deliberate
+  override, not the default path.
+- **It must be a PDF**, not an HTML page.
+- **The item column wraps badly** on long names and needs fixing.
+- **The company-details editor** — `updateCompanyAction` exists in
+  `src/app/admin/clients/[id]/actions.ts`, with no form calling it.
+- **"Paid by" was disabled** until a shipping amount was typed, which read as
+  broken.
+- **The "Choose file" invoice upload** on the sale form is left over from before
+  documents were generated.
 
 ---
 
@@ -308,6 +355,36 @@ Derived from the same rows the chart above it draws, never stored — so the two
 cannot drift. Money-visible only: managers see counts and never dollars, so the
 button does not appear for them. Models with no price contribute nothing and the
 panel says how many units that silently leaves out.
+
+---
+
+## 0-F. The migration gate: bumping the number is not optional (13 Aug 2026)
+
+**This cost a live crash on `/admin/clients` and it will happen again.**
+
+`src/lib/db.ts` runs its schema pass only when the stored version differs:
+
+```
+if (stored === SCHEMA_VERSION) { bootstrap(); return; }   // skips EVERYTHING
+```
+
+Client-paperwork columns were written under **v51**. Meanwhile another change
+landed **v55**, production migrated to 55, and the gate then matched — so the
+whole pass was skipped and those `ALTER`s never ran. The code was correct and
+present; production simply never executed it, and the page crashed on
+`column m.deal_kind does not exist`.
+
+**The rule: a migration added under a version number production has already
+reached will never run.** Adding an `ALTER` always means bumping
+`SCHEMA_VERSION`, even when the number looks current — especially when two people
+are working at once, because the other one may have bumped past you.
+
+Every `ALTER` in that file is idempotent, so re-running the pass is free. When in
+doubt, bump.
+
+Recovered by moving to **56** and running the pass; verified live that no column
+is missing on `bulk_moves` or `buyers`, and the query that was crashing returns
+rows.
 
 ---
 

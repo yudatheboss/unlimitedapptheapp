@@ -219,15 +219,26 @@ export default async function ClientsPage({
                 </td>
                 <td className={tdCls}>{m.client_name}</td>
                 <td className={tdCls}>
-                  {m.item_name ?? m.model_number}{" "}
-                  <span className="font-mono text-xs text-slate-400">{m.model_number}</span>
-                  {/* Only a non-standard shelf is worth calling out — every
-                      move before pools existed was ordinary working stock. */}
-                  {m.pool && m.pool !== "stock" && (
-                    <span className="ml-2 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">
-                      {STOCK_POOLS.find((p) => p.value === m.pool)?.label ?? m.pool}
-                    </span>
-                  )}
+                  {/* Catalog names run to 90 characters. Left to flow they
+                      wrapped mid-word and dragged the model number and the pool
+                      badge onto lines of their own, so one sale read as three.
+                      The name is clamped to two lines and the two labels are
+                      kept on one row that cannot break inside itself. */}
+                  <div className="max-w-[22rem]">
+                    <div className="line-clamp-2 leading-snug" title={m.item_name ?? m.model_number}>
+                      {m.item_name ?? m.model_number}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className="whitespace-nowrap font-mono text-[11px] text-slate-400">
+                        {m.model_number}
+                      </span>
+                      {m.pool && m.pool !== "stock" && (
+                        <span className="whitespace-nowrap rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-800">
+                          {STOCK_POOLS.find((p) => p.value === m.pool)?.label ?? m.pool}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </td>
                 <td className={`${tdCls} font-bold`}>
                   {m.quantity}

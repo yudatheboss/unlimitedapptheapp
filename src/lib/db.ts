@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 55;
+const SCHEMA_VERSION = 56;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -944,6 +944,19 @@ async function migrate(c: Conn) {
       catch { /* already set */ }
     }
   }
+
+  /* v56 — re-run the client-paperwork columns.
+                                                                                    
+     They were written under v51 and never reached production: another change
+     landed SCHEMA_VERSION 55 first, production migrated to 55, and the gate
+     `stored === SCHEMA_VERSION` then matched and skipped the whole pass. The
+     ALTERs sat in the file doing nothing while /admin/clients crashed on a
+     column that did not exist.
+                                                                                    
+     The lesson is about the gate, not these columns: **a migration added under a
+     version number that production has already reached will never run.** Adding
+     one always means bumping the number, even when the number looks current.
+     Every ALTER here is idempotent, so re-running the pass costs nothing. */
 
   /* v51b — a client sale carries its own paperwork. */
   for (const ddl of [

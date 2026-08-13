@@ -478,7 +478,6 @@ export default function ClientMoveForm({
             value={freightPayer}
             onChange={(e) => setFreightPayer(e.target.value as "us" | "client")}
             className={inputCls}
-            disabled={!Number(freight)}
           >
             <option value="us">Us</option>
             <option value="client">The client</option>
@@ -493,19 +492,9 @@ export default function ClientMoveForm({
         </p>
       )}
 
-      {/* Some client sales come with an invoice and most do not, so it is offered
-          rather than demanded. It files against this sale in the same place, and
-          the same way, as a purchase invoice files against an expense. */}
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium text-slate-500">Invoice (optional)</span>
-        <input
-          type="file"
-          name="invoice"
-          accept="application/pdf,image/jpeg,image/png,image/heic"
-          className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
-        />
-        <span className="text-[11px] text-slate-400">PDF or a photo, up to 25MB.</span>
-      </label>
+      {/* The invoice upload was removed. A client sale generates its own document
+          now — invoice or consignment agreement — so a box asking for one to be
+          attached was asking for the thing the page had just produced. */}
 
       <label className="flex flex-col gap-1">
         <span className="text-xs font-medium text-slate-500">Date of the shipment</span>

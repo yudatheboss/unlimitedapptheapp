@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { canSeeFinance, requireView } from "@/lib/auth";
-import { companyDetails, renderDocument, type DocLine } from "@/lib/document";
+import { companyDetails, type DocLine } from "@/lib/document";
+import { buildPdf } from "@/lib/pdf";
 import type { Buyer, DealKind } from "@/lib/types";
 
 /**
@@ -55,7 +56,7 @@ export async function GET(
     unitPrice: first.deal_kind === "consignment" ? null : Number(l.sale_price),
   }));
 
-  const html = renderDocument({
+  const pdf = await buildPdf({
     kind: first.deal_kind ?? "sale",
     orderNumber: first.order_number ?? `Order #${id}`,
     date: first.document_date ?? anchor.performed_at.slice(0, 10),
@@ -66,9 +67,13 @@ export async function GET(
     note: first.sale_note,
   });
 
-  return new NextResponse(html, {
+  const label = (first.order_number ?? `sale-${id}`).replace(/[^A-Za-z0-9#—\- ]/g, "").trim();
+  return new NextResponse(new Uint8Array(pdf), {
     headers: {
-      "Content-Type": "text/html; charset=utf-8",
+      "Content-Type": "application/pdf",
+      /* inline, so a click opens it in the viewer rather than dropping a file in
+         Downloads that somebody then has to find. Save is one more click. */
+      "Content-Disposition": `inline; filename="${label || "document"}.pdf"`,
       "Cache-Control": "no-store",
     },
   });
