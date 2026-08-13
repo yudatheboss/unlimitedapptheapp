@@ -1459,6 +1459,10 @@ Workers only ever see the scanner. **Change the admin password if you haven't.**
 
 ## The eBay relister — full state, 13 Aug 2026
 
+> **`EBAY_RELISTER.md` is the full account** — purpose, every step of the evening,
+> where a machine goes when it is auctioned, what each button does, and what to do
+> when something looks wrong. Read that first; this section is the summary.
+
 Everything below was checked end to end on this date, not assumed.
 
 ### Working and verified
