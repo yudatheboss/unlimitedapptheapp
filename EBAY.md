@@ -1,0 +1,161 @@
+# eBay — what the relister needs
+
+Companion to `GOFLOW.md`. Everything required to build the auction relister
+(ROADMAP Phase 0), and nothing that is a secret — **no key, token or password
+belongs in this file**. It says what each credential *is*, where it comes from,
+and the environment variable it lives in.
+
+Started 13 Aug 2026, the night compliance was granted.
+
+---
+
+## 1. Where we are
+
+| | |
+|---|---|
+| Developer account | `coffee-dev` |
+| Production keyset | **relister** |
+| App ID / Client ID | `unlimite-relister-PRD-6f8474de7-8c714996` — not a secret, it identifies the app |
+| Marketplace account deletion endpoint | **done, validated 13 Aug 2026** |
+| Cert ID (Client Secret) | **not yet collected** |
+| RuName (redirect) | **not yet created** |
+| OAuth refresh token | **not yet minted** |
+| Business policies | **unknown — check before building** |
+| Inventory location | **unknown — check before building** |
+
+The keyset was disabled until the deletion endpoint validated. That gate is now
+passed; see `SYSTEM_REFERENCE.md` for how the endpoint works and why the hash
+order matters.
+
+---
+
+## 2. The credentials, and what each is for
+
+Collected from **developer.ebay.com → Application Keys → relister (Production)**.
+
+| Credential | What it is | Secret? | Goes in |
+|---|---|---|---|
+| App ID / Client ID | identifies our app to eBay | no | `EBAY_CLIENT_ID` |
+| Cert ID / Client Secret | proves it is really our app | **yes** | `EBAY_CLIENT_SECRET` |
+| RuName | the named redirect target for the consent flow — an eBay-generated name, not a URL | no | `EBAY_RUNAME` |
+| Refresh token | long-lived proof the seller consented | **yes** | `EBAY_REFRESH_TOKEN` |
+| Verification token | already set — for the deletion endpoint only, unrelated to listing | **yes** | `EBAY_VERIFICATION_TOKEN` |
+
+Secrets go in `.env.local` locally and Vercel's environment in production. Never
+in this repo, never in chat.
+
+---
+
+## 3. OAuth — the part that is easy to get wrong
+
+**It is the authorization code grant, not client credentials.** Listing acts *on
+behalf of the seller*, so eBay requires a consent flow with a real sign-in, not a
+machine-to-machine token. A client-credentials token will authenticate and then
+fail on every listing call, which is a confusing way to lose an afternoon.
+
+```
+one time, in a browser:
+  seller signs in and consents  →  authorization code  →  REFRESH TOKEN
+
+then forever, in code:
+  refresh token  →  access token (~2 hours)  →  API calls
+```
+
+**The refresh token is the thing to store.** It lasts about 18 months; the access
+token is minted from it as needed and never persisted. Renewing before expiry has
+to be somebody's job, or the relister silently stops in a year and a half.
+
+### Scopes to request
+
+| Scope | For |
+|---|---|
+| `https://api.ebay.com/oauth/api_scope/sell.inventory` | inventory items, offers, publishing — the listing itself |
+| `https://api.ebay.com/oauth/api_scope/sell.account` | business policies and inventory locations |
+
+Request both at consent time. Adding a scope later means sending the seller
+through the consent flow again.
+
+---
+
+## 4. Three things must exist in the eBay account before ANY listing publishes
+
+These are account setup, not code, and each one fails *at publish* rather than at
+create — which is the trap. An offer can be created happily and then refuse to go
+live.
+
+**1. Business policies must be opted into, and all three must exist.**
+Fulfillment (shipping), payment, and return. eBay's docs are explicit that all
+three are required to publish through the Inventory API. Set up in Seller Hub or
+through the Account API.
+
+**2. An inventory location must exist.** `publishOffer` fails without a
+`merchantLocationKey` on the offer. Note the asymmetry that catches people:
+> *"a missing `merchantLocationKey` will not cause issues when creating an offer,
+> but calling the `publishOffer` method will fail"*
+
+**3. The seller must have consented** — §3 above.
+
+**Check all three before writing relister code.** Building against an account
+that cannot publish means debugging our own code for a fault that is not in it.
+
+---
+
+## 5. The listing flow, for one auction
+
+Confirmed against eBay's API docs 12–13 Aug 2026.
+
+```
+1. createOrReplaceInventoryItem   SKU = the machine's serial
+2. createOffer                    format: AUCTION
+                                  availableQuantity: 1        ← eBay enforces this
+                                  pricingSummary.auctionStartPrice
+                                  listingDuration             ← real durations; only
+                                                                fixed-price is forced to GTC
+                                  merchantLocationKey
+                                  listingPolicies (the three from §4)
+3. publishOffer                   → a live auction
+```
+
+**SKU = serial number** is the design decision from ROADMAP Phase 0. One auction,
+one machine, one string — the listing-to-machine link cannot drift because it is
+the same value on both sides.
+
+### Hearing back
+
+| Event | Notification |
+|---|---|
+| someone bids | `BidReceived` |
+| the winner pays | `AuctionCheckoutComplete` |
+
+**Reserve the machine when the auction goes live, not on the first bid** — the
+reasoning is in ROADMAP Phase 0. eBay forces quantity 1, so the machine is
+committed the moment the listing opens.
+
+---
+
+## 6. Still to establish
+
+- **Does eBay's own auto-relist cover the 1-and-3-day cycle?** If Seller Hub
+  already relists unsold auctions, a large piece of Phase 0 does not need building.
+- **Rate limits on listing creation** at ~25 listings every one to three days.
+- **How the auction listing maps to a Goflow product.** SKU is the serial, but
+  Goflow needs the listing pointed at an ordinary `UVG-<model>` product for orders
+  and finances to resolve — a product per serial would explode that catalog. Likely
+  a mapping CSV generated by our software. Unsettled.
+- **Which existing eBay listings are auctions vs fixed price.** Of 100 sampled,
+  79 carry no price and 21 do. Goflow cannot tell them apart — it has no listing
+  format field at all — so the split has to come from eBay.
+
+---
+
+## 7. Collecting the credentials — the order that works
+
+1. **Cert ID** — Application Keys → relister → it is on the same row as the App ID.
+2. **RuName** — Application Keys → *User Tokens (eBay Sign-in)* → create one. Its
+   accept/decline URLs must be real pages that respond.
+3. **Consent once**, with both scopes from §3, and keep the refresh token.
+4. Put `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_RUNAME` and
+   `EBAY_REFRESH_TOKEN` into `.env.local` and Vercel.
+5. **Check the three prerequisites in §4** before writing any relister code.
+
+Step 5 is the one that gets skipped and costs the most.

@@ -4370,3 +4370,36 @@ deleted afterwards.
 **Left for the owner**, in this order — environment variables live in Vercel
 *first*, then register the URL and token in eBay's developer portal. Registering
 first means the challenge lands on an endpoint that cannot answer it.
+
+### Compliance granted, and `EBAY.md` opened
+
+The endpoint validated on the first real attempt — eBay checks the challenge
+synchronously on save, so the green *"settings successfully saved"* **is** the
+pass. The keyset `relister` was disabled until that moment.
+
+**Worth recording, because it nearly cost an hour:** filling eBay's form
+programmatically put the values on screen but never into the page's own state, so
+Save submitted empty and flagged the token field red. Retyping as real keystrokes
+turned Save blue and it went through. A red border on a box that visibly contains
+text means the page thinks it is empty.
+
+`EBAY.md` now holds everything the relister needs, deliberately with **no secrets
+in it** — what each credential is, where it comes from, and the environment
+variable it belongs in.
+
+**The finding that matters most for Phase 0:** three things must exist in the eBay
+account before *any* listing can publish — business policies (fulfillment,
+payment and return, all three), an inventory location, and seller consent. Each
+fails at `publishOffer` rather than at `createOffer`, so an offer can be built
+happily and then refuse to go live. eBay's own docs call this out:
+
+> *"a missing `merchantLocationKey` will not cause issues when creating an offer,
+> but calling the `publishOffer` method will fail"*
+
+Checking those three is cheaper than debugging our own code for a fault that is
+not in it.
+
+Also settled: the relister needs the **authorization code grant**, not client
+credentials. Listing acts on behalf of the seller, so a machine-to-machine token
+authenticates and then fails on every listing call. Scopes `sell.inventory` and
+`sell.account`, requested together — adding one later means another consent round.
