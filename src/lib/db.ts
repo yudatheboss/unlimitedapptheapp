@@ -390,6 +390,17 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       __ID__,
       name TEXT NOT NULL,
       notes TEXT,
+      /* Where the paperwork goes. Held on the client rather than typed onto each
+         invoice: an address typed per document is an address that disagrees with
+         itself by the third one. Every field is optional — a client who only
+         ever collects in person needs none of it. */
+      address_line1 TEXT,
+      address_line2 TEXT,
+      city TEXT,
+      region TEXT,
+      postal_code TEXT,
+      email TEXT,
+      phone TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL`),
     t("units", `
@@ -879,6 +890,45 @@ async function migrate(c: Conn) {
     } catch {
       // index already exists — nothing to do
     }
+
+  /* v51 — clients get an address, and the company gets one too.
+
+     Invoices need both ends of the paperwork. The client's goes on `buyers`,
+     because it belongs to the client and not to any one document — an address
+     retyped per invoice disagrees with itself by the third one. Ours goes in
+     `settings` as ordinary key/value rows, because there is exactly one of us
+     and a table with a single row forever is a table nobody should have to
+     read. */
+  for (const col of [
+    "address_line1 TEXT", "address_line2 TEXT", "city TEXT", "region TEXT",
+    "postal_code TEXT", "email TEXT", "phone TEXT",
+  ]) {
+    try {
+      await c.run(`ALTER TABLE buyers ADD COLUMN ${col}`);
+    } catch {
+      // column already exists
+    }
+  }
+  /* Seeded from the invoice the owner supplied, so the first invoice is right
+     without anybody typing it. Editable on the settings page. */
+  for (const [k, v] of [
+    ["company_name", "Unlimited Appliances Corp"],
+    ["company_address1", "26444 CR-33"],
+    ["company_address2", ""],
+    ["company_city", "Groveland"],
+    ["company_region", "FL"],
+    ["company_postal", "34736"],
+  ] as [string, string][]) {
+    try {
+      await c.run(
+        `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`,
+        [k, v]
+      );
+    } catch {
+      try { await c.run(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`, [k, v]); }
+      catch { /* already set */ }
+    }
+  }
 
   /* v50 — a mis-printed label can be cancelled without being destroyed.
 

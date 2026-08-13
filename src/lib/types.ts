@@ -320,9 +320,43 @@ export interface Buyer {
   id: number;
   name: string;
   notes: string | null;
+  /** Where the paperwork goes. All optional — a client who collects in person
+   *  needs none of it, and an invoice simply omits the lines that are blank. */
+  address_line1: string | null;
+  address_line2: string | null;
+  city: string | null;
+  region: string | null;
+  postal_code: string | null;
+  email: string | null;
+  phone: string | null;
   is_demo: number;
   created_at: string;
 }
+
+/** Our own end of the paperwork, from `settings`. One of us, so key/value. */
+export interface CompanyDetails {
+  name: string;
+  address1: string;
+  address2: string;
+  city: string;
+  region: string;
+  postal: string;
+}
+
+/**
+ * How a client deal is written up.
+ *
+ * A **sale** is ordinary: we are paid a price per unit and that is the end of
+ * it. A **consignment** hands the machines over to be sold on, and the proceeds
+ * are split — which is why the document is a Sale & Profit-Share Agreement
+ * rather than an invoice, carries no per-unit price, and states the split.
+ * Same machines, same move, different piece of paper.
+ */
+export const DEAL_KINDS = [
+  { value: "sale", label: "Sale", blurb: "priced per unit, paid on invoice" },
+  { value: "consignment", label: "Consignment", blurb: "they sell it on, proceeds split" },
+] as const;
+export type DealKind = (typeof DEAL_KINDS)[number]["value"];
 
 export interface BulkMove {
   id: number;

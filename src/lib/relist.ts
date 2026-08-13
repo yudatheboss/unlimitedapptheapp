@@ -110,6 +110,16 @@ export async function runRelister(opts: {
 
   const ny = nowInNewYork();
 
+  /* Machines already spoken for *by this run*.
+     A live run does not need this — each slot writes its reservation before the
+     next one looks, so the database already answers correctly. A dry run writes
+     nothing, so without it the same machine is offered to two slots and the
+     preview reads as though one serial were being listed twice. It is not, but a
+     preview that looks like a double-listing is worse than no preview.
+     Two slots on one model is normal here: boxed and unboxed are separate
+     listings of the same machine. */
+  const claimed = new Set<string>();
+
   for (const slot of slots) {
     /* The clock comes first. Everything below is about whether a slot *should*
        list; this is about whether it may list *now*. `ignoreClock` exists only
@@ -173,17 +183,20 @@ export async function runRelister(opts: {
        `notReserved` covers sold-but-not-yet-shipped as well as live. Excluding
        only live auctions would let a machine that has already been WON be put
        straight back up for sale while it sits waiting to be packed. */
+    const taken = [...claimed];
     const machine = await conn.get<{ serial: string }>(
       `SELECT u.serial FROM units u
         WHERE u.model_number = ? AND u.track = 'main' AND u.state IN ${IN_BUILDING}
           AND ${notReserved("u")}
+          ${taken.length ? `AND u.serial NOT IN (${taken.map(() => "?").join(",")})` : ""}
         ORDER BY u.created_at LIMIT 1`,
-      [slot.model_number]
+      [slot.model_number, ...taken]
     );
     if (!machine) {
       out.push({ slot: slot.label, action: "blocked: no machine", detail: "every one of these is already on an auction" });
       continue;
     }
+    claimed.add(machine.serial);
 
     if (opts.dryRun) {
       out.push({
