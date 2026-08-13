@@ -4403,3 +4403,72 @@ Also settled: the relister needs the **authorization code grant**, not client
 credentials. Listing acts on behalf of the seller, so a machine-to-machine token
 authenticates and then fails on every listing call. Scopes `sell.inventory` and
 `sell.account`, requested together — adding one later means another consent round.
+
+## 13 Aug 2026 — `auction_listings`, and the eBay account is fully unblocked
+
+A long night that ended with eBay wired up and the one table the relister cannot
+exist without.
+
+**eBay, end to end.** Compliance held, so the `relister` keyset went live.
+Credentials proved by minting an application token. A RuName could not exist
+without accept and decline URLs that really respond, so those were built, and a
+privacy page with them because eBay refuses a RuName without one. The owner
+created the RuName, OAuth was enabled, consent granted, and the refresh token
+exchanges cleanly for a user token carrying `sell.inventory` and `sell.account`.
+
+**The prerequisite check paid for itself.** Three of four were already there —
+18 fulfillment policies, 3 payment (one literally named "ebay auction"), 5
+return. **No inventory location**, which fails at `publishOffer` rather than
+`createOffer`, so it would have surfaced as our bug at the very last step.
+Created `GROVELAND` from the same address Goflow holds. All four green.
+
+**The design correction that mattered most.** I had concluded auctions could not
+be relisted and that each run must be a fresh listing. The owner pushed back —
+he relists the same listing daily and it is his main income — and he was right.
+`RelistItem` in the Trading API is exactly "Sell similar", reuses the photos,
+title and specifics, and returns a new ItemID. It responds to our OAuth token via
+`X-EBAY-API-IAF-TOKEN`; traditional APIs take no scopes.
+
+**A near-miss worth recording:** my first Trading API probe was
+`GeteBayOfficialTime`, which returns **410 Gone**, and I nearly concluded the
+whole Trading API was retired. It is not — `GetMyeBaySelling`, `RelistItem` and
+`AddItem` all return 200. **Never diagnose an API's health from one dead call.**
+
+**What the account actually holds:** 56 active listings, 415 unsold and directly
+relistable, 71 sold. 445 auctions matched against stock.
+
+**The owner's rule change, and it is a good one.** List from anything *in the
+building* with more than five of that model, not only what is cleaned. It nearly
+doubles what can run — `EC890M` has 147 in the building and 0 cleaned, `EM450M`
+54 and 0 — and the buffer of five is what makes it safe, because if the reserved
+machine dies on the bench the sold-swap moves the sale to another of the model.
+Listings were starved of stock sitting fifty feet away.
+
+**The playbook, reviewed.** Genuinely good — the economics are stated honestly
+and the Wednesday→Thursday rule is a stable 7-day loop that keeps expensive
+machines finishing on the two best days. Three faults that a human absorbs and a
+bot cannot: the everyday column sums to **16, not 17**; "the batch is always
+exactly 20" sits one line above "21 finishing every day"; and 16 expensive models
+on 3-day cycles finish at **5.3/day, not 4**. The startup plan launches 11 of the
+16 expensive models, so five would silently never run.
+
+### The table
+
+`auction_listings`, schema **v51**. A table beside `units` rather than a state on
+it — an auction is not a place a machine *is*, so the scanner never learns a new
+word, and an auction ending unsold closes a row instead of unwinding a state
+machine. `scan.ts` untouched. Same reasoning as `unit_order_link`.
+
+`relisted_from` exists because `RelistItem` returns a **new** ItemID every run;
+without it there is no way to see that tonight's listing is the tenth run of the
+same slot.
+
+**The guardrail is a unique index on `serial WHERE status='live'`.** The relister
+checks before it lists, but a retry, a double-fired schedule or two runners
+racing would each list the same machine happily, and the second sale could not be
+honoured. Ended rows are ignored, so it goes up again tomorrow.
+
+Verified on a fresh sandbox built by the real `migrate()`: table, 13 columns and
+all three indexes created; a second live row for the same serial refused
+(`SQLITE_CONSTRAINT_UNIQUE`); a status outside the four refused; and after the
+first ends `unsold`, the same machine lists again.

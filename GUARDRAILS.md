@@ -188,6 +188,7 @@ an admin has granted it. `src/lib/kiosk.ts`.
 | **Latest removal only** | LATERAL in `lossPerSource`, `trashedUnits` | a re-classified machine counted once per pile it has ever been in |
 | **Unique batch and shipment names** | `sources_name_key`, `shipments_name_key` | two batches nobody can tell apart |
 | **A sold-swap is one out, one in — or nothing** | `processScan`, the `state === 'BUYER'` branch | stock moving when a client sale is reassigned between serials. See §6b |
+| **One live auction per machine** | `auction_listings_live_serial`, a unique index on `serial WHERE status='live'` | the same machine being listed on two eBay auctions at once. The relister checks first, but a retry, a double-fired schedule or two runners racing would each list it happily — and the second sale could not be honoured. Ended rows are ignored, so it can go up again tomorrow |
 
 ### 6b. The sold-swap, and the count that must never move
 

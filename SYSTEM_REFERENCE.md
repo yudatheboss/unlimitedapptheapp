@@ -413,6 +413,42 @@ Never from CLEANED, NEW, FULFILLED or TRASH — those are either already there o
 already gone, and reopening them would be rewriting history rather than
 classifying a machine. Cleaners only; a tester asking is refused.
 
+### `auction_listings` — a machine standing on an eBay auction (v51, 13 Aug 2026)
+
+**A table beside `units`, never a state on it.** An auction is not a place a
+machine *is* — it is still on the shelf, still scannable, still ours — so the
+scanner never learns a new word, and an auction ending unsold closes a row
+rather than needing a state machine to unwind. Same reasoning as
+`unit_order_link`, and `scan.ts` is untouched.
+
+```
+serial          → the machine, FK to units
+model_number    → denormalised: "how many of this model are live?" needs no join
+ebay_item_id    → eBay's ItemID for THIS run
+relisted_from   → the ItemID it came from; RelistItem returns a new id every
+                  time, so this is the only way to walk a slot's history
+started_at, ends_at, ended_at
+status          → live | sold | unsold | cancelled   (only 'live' reserves)
+bid_count, current_price, sold_price
+```
+
+**Reserved at listing, not at first bid.** eBay forces quantity 1, so the
+machine is committed the moment the listing opens. Waiting for a bid leaves it
+sellable on Amazon, Temu or a client pallet for the whole run, and a bid can
+land in the final ten seconds — cancelling an eBay sale is a seller defect.
+
+**Indexes, and what each is for:**
+
+| Index | Why |
+|---|---|
+| `auction_listings_live_serial` UNIQUE on `serial WHERE status='live'` | **the guardrail** — one live auction per machine, enforced by the database rather than by the relister remembering |
+| `auction_listings_item` on `ebay_item_id` | the poller reads by eBay's id |
+| `auction_listings_open` on `(status, model_number, ends_at)` | the slot logic counts what is live per model, every few minutes |
+
+Verified on a fresh sandbox: a second live row for the same serial is refused
+(`SQLITE_CONSTRAINT_UNIQUE`), a status outside the four is refused, and once the
+first ends `unsold` the same machine lists again.
+
 ### eBay's account-deletion endpoint (13 Aug 2026)
 
 `src/app/api/ebay/notifications/route.ts`. **eBay will not grant production API
@@ -820,6 +856,7 @@ also run manually against production and inspected before deploying.
 | v40 | `kiosks` — a labelling station as its own principal: a name, a short sign-in code, and comma-separated `capabilities` an admin toggles. Plus `sources.kiosk_id`, nullable, so a batch records the station that made it rather than borrowing a person's name |
 | v41 | `kiosks.username` / `password_hash` — a station signs in like every other account. The six-character code it replaced was justified by "typed on a shared warehouse keyboard", which does not survive the fact that it is typed once a year. Any kiosk made before this keeps its old code as a username so none is stranded |
 | v42 | `scans.kiosk_id`, and `scans.employee_id` made nullable — one or the other, never both. A station could not author anything before this, so a return scrapped at the kiosk left no trace that it had ever been a return or who decided. Every existing row keeps its employee |
+| v51 | `auction_listings` — **a machine standing on an eBay auction.** A table beside `units`, never a state on it: an auction is not a place a machine *is* (it is still on the shelf and still scannable), so `scan.ts` is untouched and an auction ending unsold closes a row rather than needing a state machine to unwind. Carries `relisted_from` because eBay's `RelistItem` returns a **new** ItemID every run, and that column is the only way to see that tonight's listing is the tenth run of the same slot. Guarded by a unique index on `serial WHERE status='live'` — one live auction per machine, enforced by the database rather than by the relister remembering. Created by the table list on both drivers, so there is no `ALTER` in the migration block |
 | v50 | `units.state` gains **`VOID`**, plus `units.voided_by`. A label printed by mistake is cancelled rather than deleted — the serial is never reused, the intake scan stays, and it can be restored. Deliberately a state rather than a `voided_at` flag: 16 queries already name the states they want so a new state is excluded automatically, where a flag needed a filter in 41 queries and the one that got missed would have counted a cancelled label as stock. The 5 `state NOT IN ('FULFILLED','TRASH')` exclusion lists were updated by hand. Postgres migrates by DROP/ADD CONSTRAINT; **SQLite cannot alter a CHECK, so a sandbox predating v50 must be deleted and rebuilt** |
 | v49 | `bulk_move_notes` — **a client sale can carry notes.** Mirrors `shipment_notes` exactly: a table rather than a column, so several remarks accumulate over time and each keeps its author and date instead of overwriting the one before. What forced it: two Magnifica Plus went to a client at $50 because they had already been stripped for parts, and nothing in the sale row could say so — in six months the $50 is the only thing still visible. Created by the table list on both drivers, so there is no `ALTER` in the migration block; the version moved to record why |
 | v48 | `trash_reasons.requires_disposition` — **the strip pile gets an exit.** A machine the technician has taken parts off cannot be sold (a machine with its lid off is not sellable, which is why the sale form deliberately never offered that pile), so until now it had nowhere left to go and sat in the building indefinitely — 5 machines, oldest since 29 July. A reason carrying this column is only offered when the machine is *already* on that shelf, which makes it a way **off** a shelf rather than onto one. Deliberately a column rather than a second hardcoded id beside `STRIP_REASON_ID`: that constant is the reason routing could not be changed from the admin page, and repeating it to fix the symptom would have been the wrong trade. `disposition` and `requires_disposition` are both editable on `/admin/trash-reasons` now. `STRIP_REASON_ID` lives in `src/lib/types.ts`, not `scan.ts` — the admin page has to show the same option the scanner offers, and while the constant was private to the scanner that page could not see it at all |

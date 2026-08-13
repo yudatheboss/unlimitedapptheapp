@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 50;
+const SCHEMA_VERSION = 51;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -143,6 +143,41 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       linked_at TEXT NOT NULL,
       /* Set when a better link replaces this one. The old row stays. */
       superseded_at TEXT`),
+    /* A machine standing on an eBay auction.
+       An auction is one machine — eBay forces quantity 1 — so the moment a
+       listing goes live that machine is spoken for, whether or not anybody has
+       bid yet. Waiting for a bid would leave it sellable on Amazon, Temu or a
+       client pallet for the whole run, and a bid can land in the final ten
+       seconds; cancelling an eBay sale is a seller defect.
+       A **table beside `units`, not a state on it**. An auction is not a place
+       a machine *is* — it is still on the shelf, still scannable, still ours —
+       so the scanner never has to learn a new word for it, and an auction that
+       ends unsold simply closes a row rather than needing a state machine to
+       unwind. Same reasoning as `unit_order_link`.
+       `relisted_from` keeps the chain: eBay's RelistItem returns a NEW item id
+       each time, so the only way to see that tonight's listing is the tenth run
+       of the same one is to record what it came from. */
+    t("auction_listings", `
+      __ID__,
+      serial TEXT NOT NULL REFERENCES units(serial),
+      /* Denormalised on purpose: a slot asks "how many of this model are on
+         auction right now", which should not need a join to answer. */
+      model_number TEXT NOT NULL,
+      ebay_item_id TEXT NOT NULL,
+      /* The item id this was relisted from, so a slot's history is walkable. */
+      relisted_from TEXT,
+      started_at TEXT NOT NULL,
+      ends_at TEXT,
+      /* live -> sold | unsold | cancelled. Only 'live' reserves the machine. */
+      status TEXT NOT NULL DEFAULT 'live'
+        CHECK (status IN ('live','sold','unsold','cancelled')),
+      /* Shown on Inventory beside the machine, so the floor can see at a glance
+         whether tonight's auction is going anywhere. */
+      bid_count INTEGER NOT NULL DEFAULT 0,
+      current_price DOUBLE PRECISION,
+      sold_price DOUBLE PRECISION,
+      ended_at TEXT,
+      created_at TEXT NOT NULL`),
     /* A kiosk is a **station, not a person.**
        The labelling PC in the corner is signed in all day and used by whoever
        walks up to it. Making it borrow somebody's staff login was wrong twice
@@ -777,6 +812,18 @@ async function migrate(c: Conn) {
     `CREATE INDEX IF NOT EXISTS invoice_files_expense ON invoice_files (expense_id)`,
     // v49: a sale's notes, newest first.
     `CREATE INDEX IF NOT EXISTS bulk_move_notes_sale ON bulk_move_notes (bulk_move_id)`,
+    /* v51 — **one live auction per machine, enforced by the database.**
+       The relister checks before it lists, but a retry, a double-fired schedule
+       or two runners racing would each happily list the same machine twice, and
+       the second sale could not be honoured. Ended rows are ignored by the
+       index, so the same machine can go up again tomorrow. */
+    `CREATE UNIQUE INDEX IF NOT EXISTS auction_listings_live_serial
+       ON auction_listings (serial) WHERE status = 'live'`,
+    /* The poller reads by eBay's id, and the slot logic counts what is live for
+       a model. Both are hot paths every few minutes. */
+    `CREATE INDEX IF NOT EXISTS auction_listings_item ON auction_listings (ebay_item_id)`,
+    `CREATE INDEX IF NOT EXISTS auction_listings_open
+       ON auction_listings (status, model_number, ends_at)`,
   ]) {
     try {
       await c.run(ddl);
