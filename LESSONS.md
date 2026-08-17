@@ -781,3 +781,34 @@ words, and has to be impossible to walk past.
 
 A silent ignore is worse than a refusal. If the system will not act on a scan, it
 must say which machine it is talking about and what to do next.
+
+## Correct numbers are not a working page
+
+**17 Aug 2026.** The dashboard was made fast, the figures were verified against
+the database figure by figure, and it was shipped. It then would not load at all.
+
+The numbers were right. The page was dead.
+
+The cause was concurrency, not speed. `scansInRange` fetched its five lookup
+tables in a `Promise.all` — six queries — and the dashboard wrapped that inside a
+`Promise.all` of its own. Eleven queries wanting a pool of five: the outer ones
+took connections and waited on inner ones that could never get one. Nothing was
+slow. Everything was waiting.
+
+That is why it hung rather than dragged, and why every other page was fine —
+none of them nest concurrency like that.
+
+**The rule this buys:** *never call a page done without opening it.* Verifying
+the arithmetic proves the arithmetic. It says nothing about whether the page
+renders, and those are different failures with different causes. A page that
+loads with a wrong number is a bug; a page that never loads is an outage.
+
+Two smaller lessons underneath it:
+
+- **Do not nest `Promise.all` across a connection pool.** Concurrency inside a
+  function is invisible to the caller who wraps it in more concurrency. The pool
+  was 5; it is now 12, but the shape is the real fix.
+- **Laptop timings are for spotting deadlocks, not judging speed.** The same
+  trivial query measured 121ms and 558ms twenty minutes apart from this machine.
+  Vercel and Supabase are both in `us-east-1` and pay neither. One run of this
+  work read 17 seconds and was entirely home wifi.

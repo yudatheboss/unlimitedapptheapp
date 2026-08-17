@@ -25,6 +25,20 @@ other one's stock.
 answer is always a column and a filter. Two of anything that holds a count is two
 counts that will disagree.
 
+# Never call a page done without opening it
+
+Verifying the numbers proves the numbers. It says nothing about whether the page
+renders. On 17 Aug a dashboard shipped with every figure checked against the
+database and then would not load at all — eleven queries wanting a connection
+pool of five, each holding what the others needed.
+
+**Load the page. Every time.** A wrong number is a bug; a page that never opens
+is an outage, and they have different causes.
+
+Related, and the reason that one happened: **do not nest `Promise.all` across the
+connection pool.** Concurrency inside a function is invisible to a caller who
+wraps it in more concurrency.
+
 # Read LESSONS.md first
 
 `LESSONS.md` records every mistake that has shipped or nearly shipped on this
