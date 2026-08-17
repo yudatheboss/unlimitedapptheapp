@@ -456,14 +456,14 @@ function editDistance(a: string, b: string, max = 3): number {
  * A tie is returned as a list, because guessing between two machines is how the
  * wrong one gets booked in.
  */
-async function nearestSerials(loose: string): Promise<string[]> {
+async function nearestSerials(loose: string, warehouseId: number): Promise<string[]> {
   const conn = await db();
   const batch = loose.match(/^S(\d+)/)?.[1];
   const rows = await conn.all<{ serial: string }>(
     batch
-      ? "SELECT serial FROM units WHERE serial LIKE ?"
-      : "SELECT serial FROM units WHERE UPPER(REPLACE(serial, '-', '')) LIKE ?",
-    [batch ? `S${batch}-%` : `${loose.slice(0, 4)}%`]
+      ? "SELECT serial FROM units WHERE serial LIKE ? AND warehouse_id = ?"
+      : "SELECT serial FROM units WHERE UPPER(REPLACE(serial, '-', '')) LIKE ? AND warehouse_id = ?",
+    [batch ? `S${batch}-%` : `${loose.slice(0, 4)}%`, warehouseId]
   );
   if (rows.length === 0 || rows.length > 4000) return [];
   const scored = rows
@@ -832,7 +832,7 @@ export async function kioskLookupReturnAction(
          almost certainly meant turns a dead end into a correction. It is only
          ever offered, never applied — guessing between machines is how the
          wrong one gets booked in. */
-      const near = await nearestSerials(ser.replace(/[^A-Za-z0-9]/g, "").toUpperCase());
+      const near = await nearestSerials(ser.replace(/[^A-Za-z0-9]/g, "").toUpperCase(), kiosk.warehouse_id ?? 1);
       serialNote =
         near.length === 1
           ? `Not found. Did you mean ${near[0]}?`

@@ -1,3 +1,6 @@
+/* scope-ok: returns all arrive at Groveland by decision (WAREHOUSES.md §7),
+   so every query in this file is already about one building. New York has no
+   returns bench and no route by which a returned machine could land there. */
 import { db } from "./db";
 
 /**

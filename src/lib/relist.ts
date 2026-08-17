@@ -30,6 +30,12 @@ import { IN_BUILDING, notReserved } from "./reserved";
  * it is called.
  */
 
+/* eBay is Groveland's, by decision — New York is a fulfilment centre and does
+   not auction. Pinning the stock query here is the whole of that decision: a New
+   York machine can never be drawn onto an auction, and the auction tables need
+   no warehouse column that somebody would later misread. */
+const GROVELAND = 1;
+
 /** Minutes after `start_time` during which a slot may go up. Comfortably wider
  *  than the cron's 15-minute cadence, so a slow run does not miss its evening. */
 const WINDOW_MINUTES = 25;
@@ -161,6 +167,7 @@ export async function runRelister(opts: {
     const stock = await conn.get<{ n: number }>(
       `SELECT COUNT(*) AS n FROM units u
         WHERE u.model_number = ? AND u.track = 'main' AND u.state IN ${IN_BUILDING}
+          AND u.warehouse_id = ${GROVELAND}
           AND ${notReserved("u")}`,
       [slot.model_number]
     );
@@ -187,6 +194,7 @@ export async function runRelister(opts: {
     const machine = await conn.get<{ serial: string }>(
       `SELECT u.serial FROM units u
         WHERE u.model_number = ? AND u.track = 'main' AND u.state IN ${IN_BUILDING}
+          AND u.warehouse_id = ${GROVELAND}
           AND ${notReserved("u")}
           ${taken.length ? `AND u.serial NOT IN (${taken.map(() => "?").join(",")})` : ""}
         ORDER BY u.created_at LIMIT 1`,

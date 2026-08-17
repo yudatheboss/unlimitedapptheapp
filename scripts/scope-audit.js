@@ -59,6 +59,13 @@ for (const file of files) {
     if (hits.length === 0) continue;
 
     const scoped = /warehouse_id/i.test(stmt);
+    /* A query can also be reviewed and found not to need a filter — a page that
+       already reads one batch, a scan already pinned to one machine, or a thing
+       that is Groveland's by decision. Writing `scope-ok: <reason>` within the
+       few lines above it records that judgement, so the list ends with no
+       unknowns rather than with 97 shrugs. */
+    const before = src.slice(Math.max(0, src.indexOf(stmt) - 400), src.indexOf(stmt));
+    const reviewed = /scope-ok:/.test(before);
     /* A statement that only ever reads one row by primary key cannot leak a
        list across buildings, so it is not interesting here. */
     const byId = /WHERE\s+\w*\.?id\s*=\s*\?/i.test(stmt) || /WHERE\s+serial\s*=\s*\?/i.test(stmt);
@@ -69,20 +76,23 @@ for (const file of files) {
       line,
       tables: hits.join(", "),
       scoped,
+      reviewed,
       byId,
       snippet: stmt.replace(/\s+/g, " ").slice(1, 90),
     });
   }
 }
 
-const unscoped = findings.filter((f) => !f.scoped && !f.byId);
+const unscoped = findings.filter((f) => !f.scoped && !f.byId && !f.reviewed);
 const ok = findings.filter((f) => f.scoped);
 const single = findings.filter((f) => !f.scoped && f.byId);
+const reviewed = findings.filter((f) => !f.scoped && !f.byId && f.reviewed);
 
 console.log("\nSCOPE AUDIT — queries that touch a building's tables\n");
 console.log(`  scoped by warehouse .......... ${ok.length}`);
 console.log(`  single-row lookups (fine) .... ${single.length}`);
-console.log(`  NOT scoped ................... ${unscoped.length}`);
+console.log(`  reviewed, no filter needed ... ${reviewed.length}`);
+console.log(`  NOT scoped, NOT reviewed ..... ${unscoped.length}`);
 
 if (unscoped.length) {
   console.log("\n  These can show one building another building's data:\n");

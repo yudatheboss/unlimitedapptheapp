@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireView } from "@/lib/auth";
+import { currentWarehouse } from "@/lib/warehouse";
 import { db } from "@/lib/db";
 import { etDayStart, fmtDateTime, resolveRange } from "@/lib/format";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
@@ -18,25 +19,26 @@ export default async function ScanLogPage({
     days?: string; rejected?: string; page?: string;
   }>;
 }) {
-  await requireView();
+  const me = await requireView();
+  const here = await currentWarehouse(me);
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page ?? 1));
   const conn = await db();
 
   const employees = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM employees ORDER BY name"
+    "SELECT id, name FROM employees WHERE warehouse_id = ? ORDER BY name", [here.id]
   );
   /* A station is functionally an employee: it scans, it moves machines, and its
      work has to be answerable for. It is filtered alongside people, prefixed so
      one dropdown can carry both without the ids colliding. */
   const kiosks = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM kiosks ORDER BY name"
+    "SELECT id, name FROM kiosks WHERE warehouse_id = ? ORDER BY name", [here.id]
   );
   const models = await conn.all<{ model_number: string; item_name: string }>(
     "SELECT model_number, item_name FROM catalog ORDER BY item_name"
   );
   const sources = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM sources ORDER BY id DESC"
+    "SELECT id, name FROM sources WHERE warehouse_id = ? ORDER BY id DESC", [here.id]
   );
 
   const where: string[] = [];

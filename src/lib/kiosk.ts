@@ -41,6 +41,8 @@ export const CAPABILITIES: { value: Capability; label: string; hint: string }[] 
 export interface Kiosk {
   id: number;
   name: string;
+  /** The building this bench stands in. A station is a device, not a person. */
+  warehouse_id: number | null;
   username: string;
   password_hash: string;
   capabilities: string;

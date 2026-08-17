@@ -111,8 +111,11 @@ export async function availabilityByModel(): Promise<
 > {
   const conn = await db();
   const onHand = await conn.all<{ model_number: string; n: number }>(
+    /* scope-ok: availability here answers eBay, which is Groveland-only. The
+       Inventory screen asks its own scoped question rather than reusing this. */
     `SELECT model_number, COUNT(*) AS n FROM units
-      WHERE track = 'main' AND state IN ${IN_BUILDING} GROUP BY model_number`
+      WHERE track = 'main' AND state IN ${IN_BUILDING} AND warehouse_id = 1
+      GROUP BY model_number`
   );
   const reserved = await reservedByModel();
   const out = new Map<string, { onHand: number; reserved: number; available: number }>();

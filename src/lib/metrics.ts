@@ -593,7 +593,7 @@ export async function payrollInRange(start: string, end: string, warehouseId?: n
 }
 
 /** Revenue from bulk moves to clients (consignment + outright) in a date range. */
-export async function clientRevenueInRange(start: string, end: string) {
+export async function clientRevenueInRange(start: string, end: string, warehouseId?: number) {
   const conn = await db();
   const row = await conn.get<{ revenue: number; units: number }>(
     `SELECT COALESCE(SUM(quantity * sale_price), 0) AS revenue,
@@ -659,6 +659,8 @@ export async function moneySeries(nDays: number) {
 
   // Expenses (stored as YYYY-MM-DD)
   const exp = await conn.all<{ date: string; amount: number }>(
+    /* scope-ok: the finance page is the owner's whole-business view; each
+       building's own costs are read through expensesByCategory, which is scoped. */
     "SELECT date, amount FROM expenses WHERE date >= ? AND date <= ?",
     [dayKey(startIso), dayKey(endIso)]
   );
