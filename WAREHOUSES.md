@@ -1,8 +1,11 @@
 # A second warehouse — how New York fits
 
 Design for adding a New York building alongside Groveland. **Nothing here is
-built yet.** It is the plan, the reasoning, and the decisions that need making
-before any code is written.
+built yet** — this is the plan and the reasoning behind it.
+
+**All four decisions are settled (17 Aug 2026), and three of them removed work:**
+eBay stays in Groveland, returns stay in Groveland, and nothing moves between the
+buildings. New York buys its own new stock, holds it, and ships it.
 
 Written 17 Aug 2026.
 
@@ -94,24 +97,27 @@ centre instead of quietly becoming a second workshop.
 
 ---
 
-## 4. Moving stock from Groveland to New York
+## 4. Moving stock between buildings — NOT BUILT
 
-Also not new. **A transfer is a shipment out of one building and an intake into
-the other**, and the machines keep their serials and their history — which is the
-whole reason serials exist inside a building.
+**Settled 17 Aug: New York buys its own new stock. Nothing moves between the two
+buildings.** So there is no transfer feature, no cross-warehouse move, and no
+extra scan type. Each building receives its own trucks and ships its own orders.
 
-```
-Groveland: fulfiller scans each machine out   -> leaves Groveland's count
-New York:  it arrives and is received          -> enters New York at CLEANED or NEW
-```
+That also means the two sites never contend for the same machine, which removes a
+whole class of problem before it exists.
 
-The unit's `warehouse_id` changes and the move is written to `scans` like every
-other movement, so the machine's history reads continuously: tested in Groveland
-by Domingo, cleaned by Magaly, transferred, shipped from New York. One machine,
-one story, two buildings.
+<details>
+<summary>If stock ever does need to move, here is the shape it should take</summary>
 
-**What it must not be:** a delete in Florida and a create in New York. That breaks
-the history and invents a machine.
+A transfer is **a shipment out of one building and an intake into the other** —
+not a new concept. The unit's `warehouse_id` changes and the move is written to
+`scans` like any other movement, so the machine reads as one story across two
+buildings: tested in Groveland, cleaned in Groveland, transferred, shipped from
+New York.
+
+**What it must never be:** a delete in Florida and a create in New York. That
+breaks the history and invents a machine.
+</details>
 
 ---
 
@@ -180,9 +186,17 @@ worth enforcing.
 **3. Clients are separate per warehouse, for now.** ✅ *Settled* — see §2 for how
 that is built so it can be undone.
 
-**4. Is New York's stock transferred from Groveland, or bought in sealed?**
-❓ **Still open.** It decides whether §4 (transfers) is step five or never. It does
-not block steps 1 to 4, so building can start without it.
+**4. New York buys its own new stock. Nothing moves between buildings.**
+✅ *Settled.*
+
+Transfers are **not built** — see §4. Each site receives its own trucks and ships
+its own orders, and the two never contend for the same machine.
+
+In practice New York's stock will therefore be **NEW**. `CLEANED` stays permitted,
+because you named both and a supplier selling refurbished stock is an ordinary
+thing; nothing has to change if that day comes.
+
+**All four decisions are settled. The design is complete.**
 
 ## 8. How I would build it, in order
 
@@ -197,9 +211,10 @@ Each step is shippable and leaves the system working.
 3. **The switch**, with only one thing to switch to. Proves the plumbing.
 4. **Create New York**, empty, with its station rules. It appears in the switcher
    and shows nothing, which is correct.
-5. **Transfers** (§4), so stock can get there.
-6. **Goflow's second warehouse**, push and pull scoped.
-7. **The combined view** for the owner.
+5. **Goflow's second warehouse**, push and pull scoped.
+6. **The combined view** for the owner.
+
+*(Transfers were step five and are no longer needed — §4.)*
 
 Steps 1 and 2 are the risky ones and touch the scanner. They need an explicit go
 ahead, a backup taken first, and ideally a quiet day.

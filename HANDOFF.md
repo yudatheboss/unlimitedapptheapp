@@ -1674,6 +1674,9 @@ and mapping before anything can be pushed.
   `buyers` table rather than two tables, so "shared" later is clearing a field
   rather than a migration.
 
-**Still open:** whether New York's stock is transferred from Groveland or bought
-in sealed. It decides whether transfers are built at all, and blocks nothing in
-steps 1–4.
+- **New York buys its own new stock; nothing moves between buildings.** So
+  transfers are **not built** — no cross-warehouse move, no extra scan type, and
+  the two sites never contend for the same machine.
+
+**All four decisions are settled and the design is complete.** Six build steps
+remain, the first two of which touch the scanner and need an explicit go-ahead.
