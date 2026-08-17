@@ -262,3 +262,55 @@ export async function testSlotAction(formData: FormData) {
       encodeURIComponent(`${slot.label} would list fine — ${slot.duration_days}-day, $${slot.start_price}${detail}. Nothing was listed.`)
   );
 }
+
+/**
+ * Pull an auction back — end it on eBay and put the machine back in stock.
+ *
+ * The listing is ended FIRST. If that fails the machine stays reserved, because
+ * a machine freed while its auction is still running is one that can be sold
+ * twice — and eBay refusing is usually eBay protecting a live bid.
+ *
+ * Only then is the reservation closed. The row is kept and marked `cancelled`,
+ * with whatever bids it had: a correction supersedes, it does not erase.
+ */
+export async function endAuctionAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!id) redirect("/admin/ebay");
+
+  const conn = await db();
+  const row = await conn.get<{ serial: string; ebay_item_id: string; status: string; model_number: string }>(
+    "SELECT serial, ebay_item_id, status, model_number FROM auction_listings WHERE id = ?",
+    [id]
+  );
+  if (!row) redirect("/admin/ebay?error=That+auction+is+no+longer+there.");
+  if (row.status !== "live" && row.status !== "sold") {
+    redirect("/admin/ebay?error=That+auction+is+already+closed.");
+  }
+
+  if (row.ebay_item_id.startsWith("PENDING-")) {
+    redirect("/admin/ebay?error=That+listing+is+still+being+created+%E2%80%94+try+again+in+a+moment.");
+  }
+
+  const { endItem } = await import("@/lib/ebay");
+  const res = await endItem(row.ebay_item_id);
+  if (!res.ok) {
+    redirect(
+      "/admin/ebay?error=" +
+        encodeURIComponent(
+          `eBay would not end that listing: ${res.error} — the machine is still reserved.`
+        )
+    );
+  }
+
+  await conn.run(
+    "UPDATE auction_listings SET status = 'cancelled', ended_at = ? WHERE id = ? AND status IN ('live','sold')",
+    [nowIso(), id]
+  );
+  revalidatePath("/admin/ebay");
+  revalidatePath("/admin/inventory");
+  redirect(
+    "/admin/ebay?msg=" +
+      encodeURIComponent(`Auction ended. ${row.model_number} is back in stock.`)
+  );
+}

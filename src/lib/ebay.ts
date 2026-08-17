@@ -323,3 +323,33 @@ export async function verifyRelistItem(opts: {
   }
   return { ok: true, fees, warning: ack === "Warning" ? xmlTag(xml, "LongMessage") : null };
 }
+
+export type EndResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * End a live auction now.
+ *
+ * `NotAvailable` is the honest reason for pulling a machine back: it says the
+ * item is no longer available for sale, which is what has happened, rather than
+ * claiming an error in the listing.
+ *
+ * **eBay refuses to end an auction that has bids within 12 hours of closing**,
+ * and it is right to — somebody is mid-bid. The refusal comes back as a plain
+ * message so whoever pressed the button is told why rather than left wondering.
+ */
+export async function endItem(itemId: string): Promise<EndResult> {
+  let xml: string;
+  try {
+    xml = await trading("EndItem", `<ItemID>${itemId}</ItemID><EndingReason>NotAvailable</EndingReason>`);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "network error" };
+  }
+  const ack = xmlTag(xml, "Ack") ?? "";
+  if (ack === "Success" || ack === "Warning") return { ok: true };
+
+  const msg = xmlTag(xml, "LongMessage") ?? xmlTag(xml, "ShortMessage") ?? `eBay said ${ack || "nothing"}`;
+  /* Already over is not a failure. The auction we were asked to stop is stopped;
+     the poller will notice and free the machine on its next pass. */
+  if (/ended|not active|cannot be ended/i.test(msg)) return { ok: true };
+  return { ok: false, error: msg };
+}

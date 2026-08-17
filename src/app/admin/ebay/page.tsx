@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { inputCls, btnCls, stateLabel } from "@/components/ui";
-import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction } from "./actions";
+import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction, endAuctionAction } from "./actions";
 import SlotCard from "./SlotCard";
 import { availabilityByModel, reservedUnits } from "@/lib/reserved";
 
@@ -206,6 +206,20 @@ export default async function EbayRelistingPage({
                       ? `${r.bid_count} bid${r.bid_count === 1 ? "" : "s"}`
                       : "no bids yet"}
                 </span>
+                {/* Pull it back. Ends the listing on eBay first — a machine freed
+                    while its auction is still running is one that can be sold
+                    twice — and only then puts the machine back in stock. */}
+                {r.status === "live" && (
+                  <form action={endAuctionAction}>
+                    <input type="hidden" name="id" value={r.id} />
+                    <button
+                      title="End this auction on eBay and put the machine back in stock"
+                      className="whitespace-nowrap rounded border border-red-300 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                    >
+                      End auction
+                    </button>
+                  </form>
+                )}
               </div>
             ))}
           </div>
