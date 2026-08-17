@@ -139,7 +139,9 @@ Confirmed against eBay's API docs 12–13 Aug 2026.
 3. publishOffer                   → a live auction
 ```
 
-**SKU = serial number** is the design decision from ROADMAP Phase 0. One auction,
+> **Superseded.** SKU is `<CONDITION>-<MODEL>`, not the serial — see §11.
+
+**SKU = serial number** was the design decision from ROADMAP Phase 0. One auction,
 one machine, one string — the listing-to-machine link cannot drift because it is
 the same value on both sides.
 
@@ -432,3 +434,37 @@ subtractions do not overlap.
 
 **Blocked on credentials:** no `GOFLOW_*` keys exist in the environment, so the
 app cannot push. Nothing else is in the way.
+
+
+---
+
+## 11. The SKU on a relisted auction
+
+**`<CONDITION>-<MODEL>`.** `NEW-EC9885M` for a sealed machine, `UVG-EC9885M` for
+a refurbished one.
+
+It is not a free choice: it must match the item number Goflow computes for the
+same machine (`GOFLOW.md` §2), because the SKU is how an eBay order finds the
+product it belongs to. Send `UVG-` for a sealed machine and the order resolves to
+the refurbished product — wrong price, wrong count, on the wrong line.
+
+Early plans said the SKU would be the machine's **serial**. That was dropped: it
+would need a Goflow product per serial, which would mean thousands of products
+for machines that are interchangeable.
+
+### The bug this replaced
+
+It was hardcoded to `UVG-` for every listing, which was right only by accident.
+The first live auction went up as `UVG-EC890W` on an UNPROCESSED machine, and a
+dry run across all seventeen showed the **Maestro** — a sealed, new-in-box machine
+at $449 — would have listed as `UVG-EC9885M`.
+
+Nothing would have errored. The listing would have been live, sold, and filed
+against the wrong product.
+
+### Why UNPROCESSED and REPAIRED are both `UVG-`
+
+They are listed today by the owner's decision, and they are cleaned before they
+ship — so `UVG` describes what the buyer receives. It is the **sealed** ones that
+must not be mislabelled, because those are a genuinely different product at a
+genuinely different price.
