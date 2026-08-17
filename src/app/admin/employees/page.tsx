@@ -41,13 +41,13 @@ export default async function EmployeesPage({
   const rows = await Promise.all(
     employees.map(async (e) => ({
       ...e,
-      rangeProfit: e.role === "worker" ? await employeeProfit(e, range.start, range.end) : null,
+      rangeProfit: e.role === "worker" ? await employeeProfit(e, range.start, range.end, here.id) : null,
     }))
   );
 
   // Same window the picker names, so the bars tie out to each person's page.
   // Skipped entirely for managers — the whole chart is a money metric.
-  const valueProduced = showMoney ? await valueProducedByPerson(range.start, range.end) : [];
+  const valueProduced = showMoney ? await valueProducedByPerson(range.start, range.end, here.id) : [];
 
   return (
     <div className="flex flex-col gap-6">

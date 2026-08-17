@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { currentWarehouse } from "@/lib/warehouse";
 import { canManageInventory, canSeeShipments, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
@@ -16,12 +17,17 @@ export default async function IntakePage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const me = await requireView();
+  const here = await currentWarehouse(me);
   const writable = canManageInventory(me); // admins and managers log batches
   const { error } = await searchParams;
   const conn = await db();
   const catalog = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
   const shipmentOptions = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM shipments ORDER BY id"
+    /* This building's trucks only. A New York intake offered Shipment 1 —
+       Florida's — which is how stock would have been filed into a building it
+       never arrived at. */
+    "SELECT id, name FROM shipments WHERE warehouse_id = ? ORDER BY id",
+    [here.id]
   );
   /* Trucks are numbered, never named, so the next one is derived rather than
      typed — "Shipment 3" and "shipment 3 " must never become two trucks. Reads

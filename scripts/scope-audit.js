@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+/**
+ * Which queries know what building they are in — and which do not.
+ *
+ * The second warehouse was added by hand, function by function, and the result
+ * was exactly what you would expect: the inventory was scoped, the dashboard was
+ * scoped, and the truck picker quietly offered a New York user a Florida
+ * shipment. Nobody had a list, so nobody could check.
+ *
+ * This is the list, generated rather than maintained. It reads the source, finds
+ * every query that touches a table belonging to a building, and reports whether
+ * that query filters by one.
+ *
+ *     node scripts/scope-audit.js          # the report
+ *     node scripts/scope-audit.js --fail   # exit 1 if anything is unscoped
+ *
+ * The second form is the useful one: run it before shipping and an unscoped
+ * query stops being something you have to remember to look for.
+ *
+ * It is deliberately dumb — it reads text, not types. A false positive costs a
+ * comment; a false negative costs a warehouse showing another warehouse's stock.
+ */
+
+const fs = require("fs");
+const path = require("path");
+
+/** Tables that belong to a building. Everything else is shared on purpose. */
+const SCOPED = ["units", "sources", "shipments", "employees", "kiosks", "expenses", "bulk_moves", "buyers"];
+
+/** Shared by design — listed so the next person does not have to wonder. */
+const SHARED = ["catalog", "trash_reasons", "settings", "platform_map", "auction_slots", "auction_listings", "scans", "sessions", "unit_order_link", "unit_return_ref", "invoice_files", "warehouses", "catalog_prices", "print_runs", "password_resets", "bulk_move_notes", "shipment_notes"];
+
+const ROOT = path.join(__dirname, "..", "src");
+const files = [];
+(function walk(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walk(full);
+    else if (/\.(ts|tsx)$/.test(e.name)) files.push(full);
+  }
+})(ROOT);
+
+/* A query is "scoped" if the same statement mentions warehouse_id, or the
+   function around it threads a warehouse through. Both are legitimate. */
+const findings = [];
+
+for (const file of files) {
+  const src = fs.readFileSync(file, "utf8");
+  const rel = path.relative(path.join(__dirname, ".."), file);
+  if (rel.includes("lib/db.ts") || rel.includes("lib/seed.ts") || rel.includes("lib/warehouse.ts")) continue;
+
+  /* Split on template literals and quoted strings that look like SQL. Crude, and
+     that is the point — anything SQL-shaped gets looked at. */
+  const stmts = src.match(/(`|"|')[^`"']*\b(FROM|INTO|UPDATE)\s+\w+[\s\S]*?\1/gi) ?? [];
+  for (const stmt of stmts) {
+    const tables = new Set();
+    for (const m of stmt.matchAll(/\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z_]+)/gi)) tables.add(m[1].toLowerCase());
+    const hits = [...tables].filter((t) => SCOPED.includes(t));
+    if (hits.length === 0) continue;
+
+    const scoped = /warehouse_id/i.test(stmt);
+    /* A statement that only ever reads one row by primary key cannot leak a
+       list across buildings, so it is not interesting here. */
+    const byId = /WHERE\s+\w*\.?id\s*=\s*\?/i.test(stmt) || /WHERE\s+serial\s*=\s*\?/i.test(stmt);
+
+    const line = src.slice(0, src.indexOf(stmt)).split("\n").length;
+    findings.push({
+      file: rel,
+      line,
+      tables: hits.join(", "),
+      scoped,
+      byId,
+      snippet: stmt.replace(/\s+/g, " ").slice(1, 90),
+    });
+  }
+}
+
+const unscoped = findings.filter((f) => !f.scoped && !f.byId);
+const ok = findings.filter((f) => f.scoped);
+const single = findings.filter((f) => !f.scoped && f.byId);
+
+console.log("\nSCOPE AUDIT — queries that touch a building's tables\n");
+console.log(`  scoped by warehouse .......... ${ok.length}`);
+console.log(`  single-row lookups (fine) .... ${single.length}`);
+console.log(`  NOT scoped ................... ${unscoped.length}`);
+
+if (unscoped.length) {
+  console.log("\n  These can show one building another building's data:\n");
+  const byFile = new Map();
+  for (const f of unscoped) {
+    if (!byFile.has(f.file)) byFile.set(f.file, []);
+    byFile.get(f.file).push(f);
+  }
+  for (const [file, list] of [...byFile.entries()].sort((a, b) => b[1].length - a[1].length)) {
+    console.log(`  ${file}`);
+    for (const f of list) console.log(`     line ${String(f.line).padEnd(5)} [${f.tables}]  ${f.snippet}`);
+  }
+}
+
+console.log(`\n  scoped tables: ${SCOPED.join(", ")}`);
+console.log(`  shared on purpose: ${SHARED.slice(0, 8).join(", ")}, …\n`);
+
+if (process.argv.includes("--fail") && unscoped.length) process.exit(1);

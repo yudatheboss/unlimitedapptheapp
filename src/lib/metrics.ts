@@ -314,7 +314,7 @@ export function moneyMade(scans: ScanJoined[]): { total: number; units: number }
  * the bulk buyer or a warranty claim is held goods, not a write-off, so those
  * dispositions are excluded here (they live in the disposition piles instead).
  */
-export async function lossPerSource() {
+export async function lossPerSource(warehouseId?: number) {
   const conn = await db();
   const rows = await conn.all<{
     source_id: number; source_name: string; model_number: string;
@@ -337,7 +337,9 @@ export async function lossPerSource() {
      ) s ON TRUE
      LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
      WHERE u.state = 'TRASH' AND (u.disposition IS NULL OR u.disposition = 'trash')
-     GROUP BY src.id, src.name, u.model_number, c.item_name, c.avg_price, tr.label`
+       ${warehouseId ? "AND u.warehouse_id = ?" : ""}
+     GROUP BY src.id, src.name, u.model_number, c.item_name, c.avg_price, tr.label`,
+    warehouseId ? [warehouseId] : []
   );
   const perSource = new Map<number, { name: string; units: number; loss: number; reasons: Map<string, number> }>();
   for (const r of rows) {
@@ -396,9 +398,10 @@ export async function dispositionCounts(track?: string, shipmentId?: number, war
  * parts", by machine. Count and value per model, biggest first. Same trash +
  * track + shipment filter as the pile list so the two always agree.
  */
-export async function dispositionByModel(disp: string, track?: string, shipmentId?: number) {
+export async function dispositionByModel(disp: string, track?: string, shipmentId?: number, warehouseId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
+  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
   if (disp === "trash") where.push("(u.disposition IS NULL OR u.disposition = 'trash')");
   else { where.push("u.disposition = ?"); params.push(disp); }
   if (track) { where.push("u.track = ?"); params.push(track); }
@@ -425,9 +428,10 @@ export async function dispositionByModel(disp: string, track?: string, shipmentI
 }
 
 /** Serial-level list of scrapped machines in one disposition pile, newest first. */
-export async function unitsByDisposition(disp: string, limit = 300, track?: string, shipmentId?: number) {
+export async function unitsByDisposition(disp: string, limit = 300, track?: string, shipmentId?: number, warehouseId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
+  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
   // NULL disposition is plain trash, so the trash pile must also catch the old rows.
   if (disp === "trash") where.push("(u.disposition IS NULL OR u.disposition = 'trash')");
   else { where.push("u.disposition = ?"); params.push(disp); }
@@ -557,10 +561,11 @@ export interface PayrollRow {
   total: number;
 }
 
-export async function payrollInRange(start: string, end: string): Promise<PayrollRow[]> {
+export async function payrollInRange(start: string, end: string, warehouseId?: number): Promise<PayrollRow[]> {
   const conn = await db();
   const workers = await conn.all<Employee>(
-    "SELECT * FROM employees WHERE role = 'worker' ORDER BY name"
+    `SELECT * FROM employees WHERE role = 'worker' ${warehouseId ? "AND warehouse_id = ?" : ""} ORDER BY name`,
+    warehouseId ? [warehouseId] : []
   );
   /* Deliberately a sequential loop, not `Promise.all`.
      `employeeProfit` runs a three-table join over `scans`. Firing one per worker
@@ -600,13 +605,14 @@ export async function clientRevenueInRange(start: string, end: string) {
 }
 
 /** Expenses in a range, grouped by category (largest first). */
-export async function expensesByCategory(startDay: string, endDay: string) {
+export async function expensesByCategory(startDay: string, endDay: string, warehouseId?: number) {
   const conn = await db();
   const rows = await conn.all<{ category: string; total: number; n: number }>(
     `SELECT category, SUM(amount) AS total, COUNT(*) AS n
      FROM expenses WHERE date >= ? AND date <= ?
+       ${warehouseId ? "AND warehouse_id = ?" : ""}
      GROUP BY category ORDER BY total DESC`,
-    [startDay, endDay]
+    warehouseId ? [startDay, endDay, warehouseId] : [startDay, endDay]
   );
   return rows.map((r) => ({ category: r.category, total: Number(r.total), count: Number(r.n) }));
 }
@@ -746,7 +752,7 @@ export async function hoursWorkedByDay(employeeId: number, start: string, end: s
  * they produced. (`units` still tallies every forward move as raw throughput,
  * and `machines` still drives piece pay unchanged — only the value differs.)
  */
-export async function employeeProfit(employee: Employee, start: string, end: string) {
+export async function employeeProfit(employee: Employee, start: string, end: string, warehouseId?: number) {
   const conn = await db();
   const scans = await conn.all<{ scanned_at: string; to_state: string | null; avg_price: number | null }>(
     `SELECT s.scanned_at, s.to_state, COALESCE(u.sold_price, c.avg_price) AS avg_price
@@ -754,8 +760,9 @@ export async function employeeProfit(employee: Employee, start: string, end: str
      LEFT JOIN catalog c ON c.model_number = s.model_number
      LEFT JOIN units u ON u.serial = s.serial
      WHERE s.employee_id = ? AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
+       ${warehouseId ? "AND u.warehouse_id = ?" : ""}
      ORDER BY s.scanned_at`,
-    [employee.id, start, end]
+    warehouseId ? [employee.id, start, end, warehouseId] : [employee.id, start, end]
   );
   let produced = 0;
   let units = 0;
@@ -991,10 +998,12 @@ export interface ValueProducedRow {
   total: number;
 }
 
-export async function valueProducedByPerson(start?: string, end?: string): Promise<ValueProducedRow[]> {
+export async function valueProducedByPerson(start?: string, end?: string, warehouseId?: number): Promise<ValueProducedRow[]> {
   const conn = await db();
   const where = ["s.accepted = 1", "s.to_state IN ('REPAIRED', 'CLEANED')"];
   const params: (string | number)[] = [];
+  /* Work is done to a machine, so it counts for that machine's building. */
+  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
   if (start && end) { where.push("s.scanned_at >= ?", "s.scanned_at < ?"); params.push(start, end); }
   const rows = await conn.all<{ employee_id: number; name: string; to_state: string; value: number }>(
     `SELECT s.employee_id, e.name, s.to_state,
@@ -1037,7 +1046,7 @@ export interface AddedTodayBatch {
  * A quiet line on the stock page rather than a headline: "what did we take in
  * today" is worth a glance, but it is not the number the page is about.
  */
-export async function addedToday(): Promise<{ total: number; batches: AddedTodayBatch[] }> {
+export async function addedToday(warehouseId?: number): Promise<{ total: number; batches: AddedTodayBatch[] }> {
   const conn = await db();
   const start = etDayStart(new Date(), 0).toISOString();
   const batches = await conn.all<AddedTodayBatch>(
@@ -1046,10 +1055,10 @@ export async function addedToday(): Promise<{ total: number; batches: AddedToday
        FROM units u
        JOIN sources src ON src.id = u.source_id
        LEFT JOIN employees e ON e.id = src.created_by
-      WHERE u.created_at >= ?
+      WHERE u.created_at >= ? ${warehouseId ? "AND u.warehouse_id = ?" : ""}
       GROUP BY u.source_id, src.name, src.kind, e.name
       ORDER BY COUNT(*) DESC`,
-    [start]
+    warehouseId ? [start, warehouseId] : [start]
   );
   const clean = batches.map((b) => ({ ...b, units: Number(b.units) }));
   return { total: clean.reduce((a, b) => a + b.units, 0), batches: clean };
