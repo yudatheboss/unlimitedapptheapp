@@ -1639,3 +1639,29 @@ things"* — so that principle is the first thing to revisit when it does.
 No eBay return has been booked in through the bench yet. Return `5326183741`
 (ECAM29084SB, arrived damaged, FedEx `875547875160`) was **in transit to the
 dock** when this shipped, and is the natural first test.
+
+
+---
+
+## A second warehouse (New York) — designed, not built
+
+`WAREHOUSES.md` is the full plan. The short version:
+
+**A warehouse is a column, not a second system.** One units table, one catalog,
+one clients table, with a `warehouse_id` and a switch in the header. Two of
+anything that holds a count is how two counts of one model start disagreeing.
+
+**New York is Groveland with two stations missing.** It holds only NEW and
+CLEANED — no tester, no cleaner, no scrapping. Same state machine, fewer doors.
+
+**A transfer is a shipment out and an intake in.** The machine keeps its serial
+and its history, so one machine reads as one story across two buildings. It is
+never a delete in Florida and a create in New York.
+
+Goflow has exactly one warehouse today (Groveland). New York needs creating there
+and mapping before anything can be pushed.
+
+**Four decisions are open** and they change the shape of the work — whether New
+York runs eBay auctions, whether returns land there, whether clients are shared
+or per-site, and whether New York holds transferred stock or only sealed stock.
+They are listed in `WAREHOUSES.md` §7.
