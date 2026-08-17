@@ -1,3 +1,5 @@
+/* scope-ok: this page is one batch, and a batch belongs to one building —
+   everything it reads is already inside that batch. */
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { canWrite, requireView } from "@/lib/auth";

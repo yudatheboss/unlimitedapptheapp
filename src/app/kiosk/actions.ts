@@ -419,64 +419,6 @@ export interface ScannedReturn {
  * returns on file resolve. All that is left for a person to decide is the
  * condition, which is the one thing only they can see.
  */
-/**
- * How many single-character edits separate two strings.
- *
- * Bounded: anything past `max` stops early and returns max + 1, because a serial
- * five edits away is not a typo and there is no reason to finish counting.
- */
-function editDistance(a: string, b: string, max = 3): number {
-  if (Math.abs(a.length - b.length) > max) return max + 1;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    let best = i;
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
-      if (row[j] < best) best = row[j];
-    }
-    if (best > max) return max + 1;
-    prev = row;
-  }
-  return prev[b.length];
-}
-
-/**
- * The serial somebody *meant*, when what they typed does not exist.
- *
- * Typed off a sticker, the hard part is not the dashes — it is knowing where the
- * groups end. `S53-EN127S-0004-3Z6B` is read aloud as "…zero zero four three z
- * six b", and written down as `0043-Z6B`: one character adrift, in the right
- * order, and no amount of ignoring punctuation will find it.
- *
- * So when nothing matches exactly, the batch is used to narrow the field — the
- * leading `S53` is short and rarely wrong — and the closest serial *within that
- * batch* is found by edit distance. One clear winner is returned as the answer.
- * A tie is returned as a list, because guessing between two machines is how the
- * wrong one gets booked in.
- */
-async function nearestSerials(loose: string, warehouseId: number): Promise<string[]> {
-  const conn = await db();
-  const batch = loose.match(/^S(\d+)/)?.[1];
-  const rows = await conn.all<{ serial: string }>(
-    batch
-      ? "SELECT serial FROM units WHERE serial LIKE ? AND warehouse_id = ?"
-      : "SELECT serial FROM units WHERE UPPER(REPLACE(serial, '-', '')) LIKE ? AND warehouse_id = ?",
-    [batch ? `S${batch}-%` : `${loose.slice(0, 4)}%`, warehouseId]
-  );
-  if (rows.length === 0 || rows.length > 4000) return [];
-  const scored = rows
-    .map((r) => ({
-      serial: r.serial,
-      d: editDistance(loose, r.serial.replace(/[^A-Za-z0-9]/g, "").toUpperCase()),
-    }))
-    .filter((x) => x.d <= 2)
-    .sort((a, b) => a.d - b.d);
-  if (scored.length === 0) return [];
-  const best = scored[0].d;
-  return scored.filter((x) => x.d === best).map((x) => x.serial);
-}
 
 /** Narrow helper so the usage check can read `lines` before `facts` is aliased. */
 function f0(seen: { facts: { lines: number } }) {
@@ -490,6 +432,9 @@ function f0(seen: { facts: { lines: number } }) {
  * tries the carrier formats. Everything else is an answer — including a refusal,
  * because "this machine never left" is more useful at a bench than silence.
  */
+/* scope-ok: the returns bench reads a sticker on a machine somebody is holding,
+   at a station bolted to one building. `kioskReceiveReturnAction` is what writes,
+   and it books the machine in against this kiosk's own warehouse. */
 async function ourSticker(code: string): Promise<ScannedReturn | null> {
   const conn = await db();
   /* Typed by hand as often as it is scanned, so the serial is met where it is
@@ -826,19 +771,12 @@ export async function kioskLookupReturnAction(
   if (ser) {
     mine = await ourSticker(ser);
     if (!mine) {
-      /* One character adrift is the ordinary failure, not a wrong machine: read
-         off a sticker, `S53-EN127S-0004-3Z6B` becomes `0043-Z6B` because the
-         ear puts the group boundary in the wrong place. Naming the serial they
-         almost certainly meant turns a dead end into a correction. It is only
-         ever offered, never applied — guessing between machines is how the
-         wrong one gets booked in. */
-      const near = await nearestSerials(ser.replace(/[^A-Za-z0-9]/g, "").toUpperCase(), kiosk.warehouse_id ?? 1);
-      serialNote =
-        near.length === 1
-          ? `Not found. Did you mean ${near[0]}?`
-          : near.length > 1
-            ? `Not found. Close to: ${near.join(", ")}`
-            : "Not one of our serials.";
+      /* No guessing. A near-miss suggestion was offered here and has been
+         removed on the owner's instruction: a serial the system *proposes* is a
+         machine somebody may book in without checking, and the whole point of a
+         serial is that it came off the machine in their hands. Not found means
+         not found — read the sticker again. */
+      serialNote = "Not one of our serials — check the sticker.";
     }
     else if (!mine.ok) serialNote = mine.message;
   }

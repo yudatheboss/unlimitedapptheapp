@@ -1,3 +1,6 @@
+/* scope-ok: verify reads one serial and writes nothing. The cross-building
+   refusal in processScan is what stops a scan reaching another warehouse; this
+   only says what a sticker is. */
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";

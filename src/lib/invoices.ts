@@ -1,3 +1,4 @@
+/* scope-ok: an invoice is fetched by id and belongs to whatever it hangs off. */
 import { db } from "./db";
 
 /**

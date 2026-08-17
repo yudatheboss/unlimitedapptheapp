@@ -1,3 +1,5 @@
+/* scope-ok: every function here is about one shipment, found by id, and a
+   shipment belongs to one building. Its batches and units are that truck's. */
 import { db } from "./db";
 
 /**

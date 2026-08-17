@@ -1,3 +1,5 @@
+/* scope-ok: links a machine to the order it shipped against, one serial at a
+   time. Amazon and eBay orders are Groveland's. */
 import { db } from "./db";
 
 /**

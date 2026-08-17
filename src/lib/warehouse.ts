@@ -75,8 +75,14 @@ export async function currentWarehouse(me: Employee): Promise<Warehouse> {
  * stations do not exist there, whatever an employee's account happens to say.
  * This is a property of the **building**: a Groveland cleaner standing in New
  * York still cannot clean, because there is no cleaning there to do.
+ *
+ * **Returns are the exception, and every site has them.** A machine sold from New
+ * York can come back to New York, and somebody has to be able to book it in. It
+ * arrives untested like any return, so a fulfilment-only building does hold
+ * returns-track stock — what it still cannot do is test, clean or scrap the
+ * ordinary shelf.
  */
-export const FULFILMENT_ONLY_STATIONS = ["fulfiller", "verify"] as const;
+export const FULFILMENT_ONLY_STATIONS = ["fulfiller", "verify", "returns"] as const;
 
 export function stationsAllowedAt(w: Warehouse): readonly string[] {
   return w.refurbishes
@@ -87,13 +93,16 @@ export function stationsAllowedAt(w: Warehouse): readonly string[] {
 /**
  * States a machine may hold in a building.
  *
- * New York receives stock that is already finished and ships it. There is no
- * route by which a machine becomes UNPROCESSED or REPAIRED there — it has no
- * tester and no cleaner, and returns all go to Groveland. An invariant with no
- * exceptions is worth stating rather than leaving implied.
+ * New York's SHELF is finished stock only — it has no tester and no cleaner, so
+ * nothing there can be worked on. Its returns bench is the exception: a machine
+ * sold from New York can come back to New York, and it arrives untested like any
+ * other return.
  */
 export function statesAllowedAt(w: Warehouse): readonly string[] {
+  /* A fulfilment site's *shelf* is finished stock only. Its returns track is a
+     different thing and carries whatever comes through the door, because a
+     machine coming back has not been looked at yet. */
   return w.refurbishes
     ? ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW", "TRASH", "BUYER", "FULFILLED", "VOID"]
-    : ["CLEANED", "NEW", "BUYER", "FULFILLED"];
+    : ["UNPROCESSED", "CLEANED", "NEW", "BUYER", "FULFILLED"];
 }

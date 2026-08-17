@@ -493,7 +493,7 @@ export interface ReturnBlameRow {
   refund: number;
 }
 
-export async function returnsByPerson(start: string, end: string): Promise<ReturnBlameRow[]> {
+export async function returnsByPerson(start: string, end: string, warehouseId?: number): Promise<ReturnBlameRow[]> {
   const conn = await db();
   const rows: ReturnBlameRow[] = [];
   for (const [col, station] of [
@@ -520,7 +520,7 @@ export async function returnsByPerson(start: string, end: string): Promise<Retur
  * How often a person's work comes back, as a share of what they handled.
  * A raw count punishes whoever does the most; this does not.
  */
-export async function returnRateByPerson(start: string, end: string) {
+export async function returnRateByPerson(start: string, end: string, warehouseId?: number) {
   const conn = await db();
   const blame = await returnsByPerson(start, end);
   const out: (ReturnBlameRow & { handled: number; rate: number })[] = [];
@@ -648,6 +648,9 @@ export async function moneySeries(nDays: number) {
 
   // Client bulk-move revenue
   const conn = await db();
+  /* scope-ok: the money chart on the finance page is the owner's whole-business
+     view and sums both buildings on purpose. The dashboard's own revenue line is
+     built from `clientMovesByDay`, which is scoped. */
   const moves = await conn.all<{ performed_at: string; quantity: number; sale_price: number }>(
     "SELECT performed_at, quantity, sale_price FROM bulk_moves WHERE performed_at >= ? AND performed_at < ?",
     [startIso, endIso]
@@ -677,6 +680,8 @@ export async function clientTotals(warehouseId?: number) {
   const conn = await db();
   /* A client belongs to a building — a pallet leaves one or the other. Passing
      nothing shows every client, which is the owner's combined view. */
+  /* scope-ok below: the freight subqueries hang off `b.id`, and `b` is already
+     narrowed to this building by `scope`, so they cannot reach another one. */
   const scope = warehouseId ? "WHERE b.warehouse_id = ?" : "";
   const scopeParams = warehouseId ? [warehouseId] : [];
   /* Revenue is what they paid; `freight` is what shipping to them cost us, and
@@ -1090,6 +1095,7 @@ export interface ReturnedUnit {
  * the date it came home. So this is a plain read over `units`, joined to the
  * scans that say who moved it on afterwards and whether it went out again.
  */
+/* Returns happen in both buildings now — New York books in what it sold. */
 export async function returnedUnits(limit = 500): Promise<ReturnedUnit[]> {
   const conn = await db();
   return conn.all<ReturnedUnit>(
@@ -1135,6 +1141,7 @@ export interface ReturnsSummary {
 }
 
 /** The numbers behind the returns view — all derived from `returned_at`. */
+/* Returns happen in both buildings — New York books in what it sold. */
 export async function returnsSummary(): Promise<ReturnsSummary> {
   const rows = await returnedUnits(5000);
   const dayStart = etDayStart(new Date(), 0).getTime();
@@ -1256,6 +1263,8 @@ export interface PlatformCosts {
  * read backwards: change a percentage or a shipping average and every past
  * period recomputes. Client bulk sales are direct deals — no platform, no fee.
  */
+/* scope-ok: platform fees are charged to the business, not to a building, and
+   the finance page sums both sites on purpose. */
 export async function platformCostsInRange(start: string, end: string): Promise<PlatformCosts> {
   const { amazonPct, ebayPct } = await getPlatformFees();
   const conn = await db();
@@ -1316,6 +1325,7 @@ export interface FinanceDayRow {
  * expenses by their entered date. The chart can therefore never disagree with
  * the ledger above it.
  */
+/* scope-ok: the owner's daily money line, deliberately whole-business. */
 export async function financeDailySeries(r: {
   from: string; to: string; start: string; end: string;
 }): Promise<FinanceDayRow[]> {

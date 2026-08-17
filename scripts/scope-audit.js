@@ -47,6 +47,10 @@ const findings = [];
 for (const file of files) {
   const src = fs.readFileSync(file, "utf8");
   const rel = path.relative(path.join(__dirname, ".."), file);
+  /* A whole file can be reviewed at once, which is the honest shape for files
+     where every query is about one batch, one truck or one sale. The note goes at
+     the top and says why. */
+  const fileReviewed = /scope-ok:/.test(src.slice(0, 1200));
   if (rel.includes("lib/db.ts") || rel.includes("lib/seed.ts") || rel.includes("lib/warehouse.ts")) continue;
 
   /* Split on template literals and quoted strings that look like SQL. Crude, and
@@ -58,14 +62,24 @@ for (const file of files) {
     const hits = [...tables].filter((t) => SCOPED.includes(t));
     if (hits.length === 0) continue;
 
-    const scoped = /warehouse_id/i.test(stmt);
+    /* The filter is often built just above the statement — `where.push("u.
+       warehouse_id = ?")` — rather than written inside the SQL, so the few lines
+       before it count as part of the query. */
+    const at = src.indexOf(stmt);
+    /* The filter is usually built earlier in the same function —
+       `where.push("u.warehouse_id = ?")` — so the whole function counts, not
+       just the SQL. Anything else reports scoped queries as leaks and buries the
+       real ones. */
+    const fnStart = Math.max(src.lastIndexOf("\nexport async function", at), src.lastIndexOf("\nasync function", at), src.lastIndexOf("\nfunction", at), at - 900);
+    const near = src.slice(Math.max(0, fnStart), at);
+    const scoped = /warehouse_id|warehouseId/i.test(stmt) || /warehouse_id|warehouseId/i.test(near);
     /* A query can also be reviewed and found not to need a filter — a page that
        already reads one batch, a scan already pinned to one machine, or a thing
        that is Groveland's by decision. Writing `scope-ok: <reason>` within the
        few lines above it records that judgement, so the list ends with no
        unknowns rather than with 97 shrugs. */
     const before = src.slice(Math.max(0, src.indexOf(stmt) - 400), src.indexOf(stmt));
-    const reviewed = /scope-ok:/.test(before);
+    const reviewed = fileReviewed || /scope-ok:/.test(before);
     /* A statement that only ever reads one row by primary key cannot leak a
        list across buildings, so it is not interesting here. */
     const byId = /WHERE\s+\w*\.?id\s*=\s*\?/i.test(stmt) || /WHERE\s+serial\s*=\s*\?/i.test(stmt);

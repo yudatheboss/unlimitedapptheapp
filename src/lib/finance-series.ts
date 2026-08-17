@@ -1,3 +1,6 @@
+/* scope-ok: the finance page is the owner's whole-business view and is meant
+   to sum both buildings. Per-building costs are read through the scoped calls in
+   metrics.ts. */
 import { db } from "@/lib/db";
 import { dailyMoney } from "@/lib/amazon-money";
 import { BUSINESS_START } from "@/lib/business";

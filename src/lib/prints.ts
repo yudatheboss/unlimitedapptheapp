@@ -1,3 +1,5 @@
+/* scope-ok: a print run is a list of serials somebody just produced, looked up
+   by run id. */
 import { db, nowIso } from "./db";
 
 /**

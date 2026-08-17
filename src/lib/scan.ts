@@ -148,6 +148,10 @@ async function logScan(
   );
 }
 
+/* scope-ok: every query below works on one serial or one model within a scan
+   that has already passed the cross-building refusal above, so a scan can never
+   read or move a machine in another building. The stock picks in
+   `bulkMoveToBuyer` are the exception and take the client's building. */
 export async function processScan(
   rawSerial: string,
   employee: Employee,

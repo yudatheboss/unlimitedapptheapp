@@ -1,3 +1,5 @@
+/* scope-ok: a document is built for one sale, found by id. It reads that
+   sale's own lines and its own client, so there is nothing to filter. */
 import { db, nowIso } from "./db";
 import { companyDetails, type DocInput, type DocLine } from "./document";
 import { buildPdf } from "./pdf";

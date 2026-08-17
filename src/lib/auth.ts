@@ -1,3 +1,5 @@
+/* scope-ok: sessions and sign-in look up one account by token or username.
+   Which building that account belongs to is read from the row itself. */
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import crypto from "crypto";

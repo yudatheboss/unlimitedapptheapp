@@ -1,3 +1,4 @@
+/* scope-ok: a developer scratch page, not part of the warehouse flow. */
 import { requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { demoAllowed, isDemoSeeded } from "@/lib/seed";
