@@ -28,6 +28,8 @@ export type SlotView = {
   model_number: string;
   itemName: string;
   variant: string | null;
+  /** "UVG" or "NEW" — what this listing sells. Drives the SKU. */
+  conditionCode: string | null;
   ebay_item_id: string;
   start_price: number | null;
   duration_days: number;
@@ -136,6 +138,7 @@ export default function SlotCard({
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400">
             <span className="font-mono">{slot.model_number}</span>
+            <span className="font-mono">{(slot.conditionCode === "NEW" ? "NEW" : "UVG") + "-" + slot.model_number}</span>
             <a
               href={`https://www.ebay.com/itm/${slot.ebay_item_id}`}
               target="_blank"
@@ -228,6 +231,14 @@ export default function SlotCard({
           </p>
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {/* Drives the SKU an order comes back on, so it is shown as the SKU
+                itself rather than as jargon. */}
+            <Field label={`Sells as — SKU ${slot.conditionCode === "NEW" ? "NEW" : "UVG"}-${slot.model_number}`}>
+              <select name="condition_code" defaultValue={slot.conditionCode ?? "UVG"} className={inputCls}>
+                <option value="UVG">Used — very good (UVG)</option>
+                <option value="NEW">New in box (NEW)</option>
+              </select>
+            </Field>
             <Field label="Which one">
               <select name="variant" defaultValue={slot.variant ?? ""} className={inputCls}>
                 <option value="">— not specified —</option>

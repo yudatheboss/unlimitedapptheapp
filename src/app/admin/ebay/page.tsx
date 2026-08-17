@@ -34,6 +34,7 @@ type Slot = {
   /** "With box", "No box", "Machine only" — the one thing that separates two
       listings of the same model. */
   variant: string | null;
+  condition_code: string | null;
   model_number: string;
   label: string;
   ebay_item_id: string;
@@ -150,6 +151,7 @@ export default async function EbayRelistingPage({
                 model_number: s.model_number,
                 itemName: s.item_name ?? s.model_number,
                 variant: s.variant,
+                conditionCode: s.condition_code,
                 ebay_item_id: s.ebay_item_id,
                 start_price: s.start_price,
                 duration_days: s.duration_days,

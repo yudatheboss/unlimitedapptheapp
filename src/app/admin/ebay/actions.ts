@@ -68,6 +68,8 @@ export async function saveSlotAction(formData: FormData) {
   const every = num(formData.get("every_days"), 1, 1, 30);
   const minStock = num(formData.get("min_stock"), 5, 0, 500);
 
+  /* Only two, and UVG unless told otherwise — every listing today is UVG. */
+  const conditionCode = String(formData.get("condition_code") ?? "").trim() === "NEW" ? "NEW" : "UVG";
   const rawVariant = String(formData.get("variant") ?? "").trim();
   const variant = VARIANTS.has(rawVariant) ? rawVariant : null;
 
@@ -79,9 +81,9 @@ export async function saveSlotAction(formData: FormData) {
        was decided when it was added and is not a setting. */
     await conn.run(
       `UPDATE auction_slots SET start_price=?, duration_days=?, running=?, start_time=?,
-         every_days=?, min_stock=?, promo_percent=?, variant=?
+         every_days=?, min_stock=?, promo_percent=?, variant=?, condition_code=?
        WHERE id=?`,
-      [price, duration, running, startTime, every, minStock, pct, variant, id]
+      [price, duration, running, startTime, every, minStock, pct, variant, conditionCode, id]
     );
     revalidatePath("/admin/ebay");
     redirect("/admin/ebay?msg=Saved.");
@@ -103,11 +105,12 @@ export async function saveSlotAction(formData: FormData) {
     await conn.run(
       `INSERT INTO auction_slots
          (model_number, label, ebay_item_id, start_price, duration_days, running,
-          start_time, every_days, min_stock, promo_campaign_id, promo_percent, variant, active, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          start_time, every_days, min_stock, promo_campaign_id, promo_percent, variant,
+          condition_code, active, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       /* `label` is legacy and no longer read; the model goes in so old rows and
          new ones look the same to anything still touching it. */
-      [model, model, item, price, duration, running, startTime, every, minStock, "13886011018", pct, variant, 0, nowIso()]
+      [model, model, item, price, duration, running, startTime, every, minStock, "13886011018", pct, variant, conditionCode, 0, nowIso()]
     );
   } catch {
     /* The unique index on ebay_item_id is the only thing that can fail here, and

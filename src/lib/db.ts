@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 60;
+const SCHEMA_VERSION = 61;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1406,6 +1406,27 @@ async function migrate(c: Conn) {
         // table may not exist in an older sandbox
       }
     }
+  }
+
+  /* v61 — the SKU follows the LISTING, not whichever machine is picked.
+
+     An eBay listing describes a condition: its title, its photos and its
+     description are a refurbished machine or a sealed one, and that is what the
+     buyer is buying. Deriving the SKU from whatever machine the runner happened
+     to reach for meant one listing could send `UVG-` one evening and `NEW-` the
+     next, filing the same listing's sales against two different products.
+
+     Every listing today is used-very-good, which is why the default is UVG. A
+     new-in-box listing is a dropdown, not a code change. */
+  try {
+    await c.run("ALTER TABLE auction_slots ADD COLUMN condition_code TEXT DEFAULT 'UVG'");
+  } catch {
+    // already there
+  }
+  try {
+    await c.run("UPDATE auction_slots SET condition_code = 'UVG' WHERE condition_code IS NULL");
+  } catch {
+    // nothing to backfill
   }
 
   /* v60 — the listing's name comes from the catalog, not from a typed label.

@@ -41,7 +41,7 @@ const GROVELAND = 1;
 const WINDOW_MINUTES = 25;
 
 /**
- * The SKU a listing carries — **the machine's condition, then its model.**
+ * The SKU a listing carries — **the LISTING's condition, then the model.**
  *
  * This is the same rule Goflow computes its own item numbers from (`GOFLOW.md`
  * §2): a sealed machine is `NEW-`, a refurbished one is `UVG-`. It has to match,
@@ -49,17 +49,16 @@ const WINDOW_MINUTES = 25;
  * `UVG-` for a sealed machine and the order resolves to the refurbished product
  * — wrong price, wrong count, on the wrong line.
  *
- * It used to be hardcoded to `UVG-` for every listing, which was right only by
- * luck. The machine on the first live auction was UNPROCESSED and went up as
- * `UVG-EC890W`.
+ * It follows the listing rather than the machine on purpose. An eBay listing
+ * describes a condition — its title, photos and description are a refurbished
+ * machine or a sealed one — and that is what the buyer is buying. Reading it off
+ * whichever machine the runner reached for meant one listing could send `UVG-`
+ * one evening and `NEW-` the next, filing its own sales against two products.
  *
- * UNPROCESSED and REPAIRED both map to `UVG-` deliberately: they are listed
- * today by the owner's decision and are cleaned before they ship, so `UVG` is
- * what the buyer actually receives. It is the sealed ones that must not be
- * mislabelled.
+ * Every listing today is `UVG`, which is why that is the default.
  */
-function skuFor(state: string, model: string): string {
-  return `${state === "NEW" ? "NEW" : "UVG"}-${model}`;
+function skuFor(conditionCode: string | null, model: string): string {
+  return `${conditionCode === "NEW" ? "NEW" : "UVG"}-${model}`;
 }
 
 /** "HH:MM" and "YYYY-MM-DD" in New York, whatever the server thinks it is. */
@@ -101,6 +100,8 @@ export type SlotRow = {
   promo_campaign_id: string | null;
   promo_percent: number | null;
   relist_today: string | null;
+  /** "UVG" or "NEW" — what this LISTING sells, not what a machine happens to be. */
+  condition_code: string | null;
   active: number;
 };
 
@@ -233,7 +234,7 @@ export async function runRelister(opts: {
         slot: slot.label,
         action: "would list",
         detail:
-          `${machine.serial} · relist ${slot.ebay_item_id} · ${slot.duration_days}d · $${slot.start_price} · SKU ${skuFor(machine.state, slot.model_number)}` +
+          `${machine.serial} · relist ${slot.ebay_item_id} · ${slot.duration_days}d · $${slot.start_price} · SKU ${skuFor(slot.condition_code, slot.model_number)}` +
           (slot.promo_campaign_id && slot.promo_percent
             ? ` · promote at ${slot.promo_percent}%`
             : " · no promotion"),
@@ -260,7 +261,7 @@ export async function runRelister(opts: {
       itemId: slot.ebay_item_id,
       durationDays: slot.duration_days,
       startPrice: slot.start_price,
-      sku: skuFor(machine.state, slot.model_number),
+      sku: skuFor(slot.condition_code, slot.model_number),
     });
 
     if (!res.ok) {

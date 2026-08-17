@@ -440,8 +440,12 @@ app cannot push. Nothing else is in the way.
 
 ## 11. The SKU on a relisted auction
 
-**`<CONDITION>-<MODEL>`.** `NEW-EC9885M` for a sealed machine, `UVG-EC9885M` for
-a refurbished one.
+**`<CONDITION>-<MODEL>`, and the condition belongs to the LISTING, not to
+whichever machine the runner picks.** `UVG-EC9885M` for a refurbished listing,
+`NEW-EC9885M` for a sealed one.
+
+**Every listing today is `UVG`.** It is a setting on each listing — "Sells as",
+in Settings — so a new-in-box listing is a dropdown rather than a code change.
 
 It is not a free choice: it must match the item number Goflow computes for the
 same machine (`GOFLOW.md` §2), because the SKU is how an eBay order finds the
@@ -462,9 +466,14 @@ at $449 — would have listed as `UVG-EC9885M`.
 Nothing would have errored. The listing would have been live, sold, and filed
 against the wrong product.
 
-### Why UNPROCESSED and REPAIRED are both `UVG-`
+### Why it follows the listing and not the machine
 
-They are listed today by the owner's decision, and they are cleaned before they
-ship — so `UVG` describes what the buyer receives. It is the **sealed** ones that
-must not be mislabelled, because those are a genuinely different product at a
-genuinely different price.
+An eBay listing describes a condition — its title, its photos and its description
+are a refurbished machine or a sealed one, and that is what somebody is bidding
+on. Reading the SKU off whichever machine the runner reached for meant one
+listing could send `UVG-` one evening and `NEW-` the next, filing its own sales
+against two different products.
+
+A first attempt did exactly that, and the Maestro would have gone up as `NEW-`
+because the oldest free machine happened to be sealed — on a listing that sells
+refurbished.
