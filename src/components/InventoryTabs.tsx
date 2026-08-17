@@ -21,7 +21,10 @@ const TABS: { key: Tab; href: string; label: string; adminOnly?: boolean; apart?
      what is here, what came in, what left on a truck. Relisting is what we *do*
      with them, which is adjacent rather than the same thing, and the tab bar
      should say so without needing a second row of navigation. */
-  { key: "ebay", href: "/admin/ebay", label: "eBay relisting", adminOnly: true, apart: true },
+  /* Not admin-only. A manager runs the listings day to day and a partner is
+     entitled to see what is being sold — the difference between them is whether
+     the controls do anything, not whether the page exists. */
+  { key: "ebay", href: "/admin/ebay", label: "eBay relisting", apart: true },
 ];
 
 /** Everything physical in the warehouse lives under one tab. */

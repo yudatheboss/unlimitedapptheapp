@@ -52,6 +52,7 @@ export default function SlotCard({
   relistToday,
   cancelToday,
   queuedForToday,
+  writable,
 }: {
   slot: SlotView;
   save: (fd: FormData) => void;
@@ -59,6 +60,8 @@ export default function SlotCard({
   relistToday: (fd: FormData) => void;
   cancelToday: (fd: FormData) => void;
   queuedForToday: boolean;
+  /** A partner reads this page and changes nothing. */
+  writable: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const short = slot.free < slot.min_stock;
@@ -66,6 +69,10 @@ export default function SlotCard({
      it is obvious WHY it cannot be turned on — the server refuses this too, and
      a greyed switch that still worked would be the worse lie. */
   const nothingToSell = slot.free === 0 && !slot.active;
+  /* A partner sees the switch in its real position and cannot move it. Shown
+     rather than hidden: what is switched on is exactly what they are here to
+     read. */
+  const locked = !writable;
 
   return (
     <div
@@ -78,9 +85,11 @@ export default function SlotCard({
         <form action={toggle} className="shrink-0 pt-0.5">
           <input type="hidden" name="id" value={slot.id} />
           <button
-            disabled={nothingToSell}
+            disabled={nothingToSell || locked}
             title={
-              nothingToSell
+              locked
+                ? "Read only — ask an admin or manager to change this"
+                : nothingToSell
                 ? `No ${slot.model_number} free to sell — book some in before switching this on`
                 : slot.active
                   ? "Relisting automatically — click to stop"
@@ -88,7 +97,7 @@ export default function SlotCard({
             }
             className={`flex h-5 w-9 items-center rounded-full px-0.5 transition ${
               slot.active ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
-            } ${nothingToSell ? "cursor-not-allowed opacity-40" : ""}`}
+            } ${nothingToSell || locked ? "cursor-not-allowed opacity-40" : ""}`}
           >
             <span className="h-4 w-4 rounded-full bg-white shadow" />
           </button>
@@ -119,12 +128,14 @@ export default function SlotCard({
           </div>
         </div>
 
+        {writable && (
         <button
           onClick={() => setOpen((v) => !v)}
           className="shrink-0 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
         >
           {open ? "Close" : "Settings"}
         </button>
+        )}
       </div>
 
       {/* ---- the numbers that matter, always visible ---- */}
@@ -149,7 +160,7 @@ export default function SlotCard({
         {/* Only where the stock minimum is holding it back — the one case worth
             overruling. It queues for the listing's own hour; it never lists on
             click, because an auction ends at the time it began. */}
-        {short && slot.active && (
+        {writable && short && slot.active && (
           queuedForToday ? (
             <form action={cancelToday} className="inline">
               <input type="hidden" name="id" value={slot.id} />

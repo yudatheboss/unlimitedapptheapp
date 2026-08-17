@@ -1498,6 +1498,19 @@ sized generously today — the fastest-selling model shifts a fifth of a machine
 day against a one-day auction — but it is the number to raise if a model starts
 moving quickly.
 
+### Who can use it
+
+| | Sees the page | Can change it |
+|---|---|---|
+| You (admin) | yes | yes |
+| Manager | yes | **yes** — they run it day to day |
+| Partner | yes | **no** — read only |
+| Worker | no | no |
+
+A partner sees every listing, its price and whether it is switched on, and the
+controls simply are not there for them. A manager can do everything you can on
+this page.
+
 ### The buttons
 
 | Control | What it does |

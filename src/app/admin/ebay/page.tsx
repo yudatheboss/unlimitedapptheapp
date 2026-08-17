@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { canManageInventory, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { inputCls, btnCls, stateLabel } from "@/components/ui";
@@ -69,7 +69,12 @@ export default async function EbayRelistingPage({
 }: {
   searchParams: Promise<{ error?: string; msg?: string; edit?: string; add?: string }>;
 }) {
-  await requireAdmin();
+  /* Admin, manager and partner may all read this page. Only admins and managers
+     may change anything — a partner sees exactly what is being sold and at what
+     price, and the controls are not rendered for them at all. Hiding a button is
+     not a rule, so every action guards itself again on the server. */
+  const me = await requireView();
+  const writable = canManageInventory(me);
   const { error, msg, edit, add } = await searchParams;
   const conn = await db();
 
@@ -139,6 +144,7 @@ export default async function EbayRelistingPage({
               relistToday={relistTodayAction}
               cancelToday={cancelTodayAction}
               queuedForToday={s.relist_today === today}
+              writable={writable}
               slot={{
                 id: s.id,
                 model_number: s.model_number,
@@ -209,7 +215,7 @@ export default async function EbayRelistingPage({
                 {/* Pull it back. Ends the listing on eBay first — a machine freed
                     while its auction is still running is one that can be sold
                     twice — and only then puts the machine back in stock. */}
-                {r.status === "live" && (
+                {writable && r.status === "live" && (
                   <form action={endAuctionAction}>
                     <input type="hidden" name="id" value={r.id} />
                     <button
@@ -234,6 +240,7 @@ export default async function EbayRelistingPage({
 
       {/* Adding is the only time the model and the eBay item are chosen. After
           that they are fixed — everything else is edited on the card itself. */}
+      {writable && (
       <details open={Boolean(add)} className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
           + Add a listing
@@ -305,6 +312,7 @@ export default async function EbayRelistingPage({
           <button className={btnCls}>Add listing</button>
         </form>
       </details>
+      )}
     </div>
   );
 }
