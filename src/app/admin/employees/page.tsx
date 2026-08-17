@@ -47,7 +47,7 @@ export default async function EmployeesPage({
 
   // Same window the picker names, so the bars tie out to each person's page.
   // Skipped entirely for managers — the whole chart is a money metric.
-  const valueProduced = showMoney ? await valueProducedByPerson(range.start, range.end, here.id) : [];
+  const valueProduced = showMoney ? await valueProducedByPerson(here.id, range.start, range.end) : [];
 
   return (
     <div className="flex flex-col gap-6">

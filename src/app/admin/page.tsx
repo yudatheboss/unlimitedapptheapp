@@ -42,7 +42,7 @@ export default async function DashboardPage({
   const sp = await searchParams;
   const range = resolveRange(sp);
   const here = await currentWarehouse(me);
-  const scans = await scansInRange(range.start, range.end, true, here.id);
+  const scans = await scansInRange(here.id, range.start, range.end, true);
 
   const processed = itemsProcessed(scans);
   const times = stageAverages(scans);
@@ -61,7 +61,7 @@ export default async function DashboardPage({
   // subset actually thrown out (real write-offs) which live on the Losses page.
   // Same population the Inventory page counts, which defaults to the main
   // track — otherwise the tile and the page it opens disagree.
-  const pulled = await dispositionCounts("main", undefined, here.id);
+  const pulled = await dispositionCounts(here.id, "main");
   const pulledTotal = Object.values(pulled).reduce((a, b) => a + b.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
   const handled =

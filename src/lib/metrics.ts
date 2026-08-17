@@ -2,6 +2,18 @@ import { db, localDay } from "./db";
 import { dayKey, etDayStart, etDayStartOf, etMinutesOfDay, etToday, shiftYmd, etHourOfDay } from "./format";
 import type { Employee, Scan, Station } from "./types";
 
+/* Every function here that reads a building's data takes `warehouseId` as its
+   FIRST argument, and it is required, not optional.
+
+   It used to be optional and trailing. That meant a page could call it without a
+   building and get both warehouses back, which is exactly what happened: New York
+   showed Florida's trucks, Florida's scrapped machines and Florida's scan log,
+   while an audit that only read the SQL reported everything scoped. A parameter
+   nobody has to pass is a parameter somebody will not pass.
+
+   Required and first, the compiler refuses to build until every caller says which
+   building it means. */
+
 /** Everything on the dashboard is a view over the scans table. */
 
 export interface ScanJoined extends Scan {
@@ -18,7 +30,7 @@ export interface ScanJoined extends Scan {
   trash_reason: string | null;
 }
 
-export async function scansInRange(start: string, end: string, acceptedOnly = true, warehouseId?: number): Promise<ScanJoined[]> {
+export async function scansInRange(warehouseId: number, start: string, end: string, acceptedOnly = true): Promise<ScanJoined[]> {
   const conn = await db();
   return conn.all<ScanJoined>(
     /* LEFT JOIN. An inner join here hid every scan a station made from the
@@ -314,7 +326,7 @@ export function moneyMade(scans: ScanJoined[]): { total: number; units: number }
  * the bulk buyer or a warranty claim is held goods, not a write-off, so those
  * dispositions are excluded here (they live in the disposition piles instead).
  */
-export async function lossPerSource(warehouseId?: number) {
+export async function lossPerSource(warehouseId: number) {
   const conn = await db();
   const rows = await conn.all<{
     source_id: number; source_name: string; model_number: string;
@@ -361,7 +373,7 @@ export async function lossPerSource(warehouseId?: number) {
  * (track + shipment) so the tiles always sum to that page's trash total.
  * A NULL disposition (scrapped before this existed) counts as plain trash.
  */
-export async function dispositionCounts(track?: string, shipmentId?: number, warehouseId?: number) {
+export async function dispositionCounts(warehouseId: number, track?: string, shipmentId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
   if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
@@ -398,7 +410,7 @@ export async function dispositionCounts(track?: string, shipmentId?: number, war
  * parts", by machine. Count and value per model, biggest first. Same trash +
  * track + shipment filter as the pile list so the two always agree.
  */
-export async function dispositionByModel(disp: string, track?: string, shipmentId?: number, warehouseId?: number) {
+export async function dispositionByModel(warehouseId: number, disp: string, track?: string, shipmentId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
   if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
@@ -428,7 +440,7 @@ export async function dispositionByModel(disp: string, track?: string, shipmentI
 }
 
 /** Serial-level list of scrapped machines in one disposition pile, newest first. */
-export async function unitsByDisposition(disp: string, limit = 300, track?: string, shipmentId?: number, warehouseId?: number) {
+export async function unitsByDisposition(warehouseId: number, disp: string, limit = 300, track?: string, shipmentId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
   if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
@@ -561,7 +573,7 @@ export interface PayrollRow {
   total: number;
 }
 
-export async function payrollInRange(start: string, end: string, warehouseId?: number): Promise<PayrollRow[]> {
+export async function payrollInRange(warehouseId: number, start: string, end: string): Promise<PayrollRow[]> {
   const conn = await db();
   const workers = await conn.all<Employee>(
     `SELECT * FROM employees WHERE role = 'worker' ${warehouseId ? "AND warehouse_id = ?" : ""} ORDER BY name`,
@@ -575,7 +587,7 @@ export async function payrollInRange(start: string, end: string, warehouseId?: n
      which is cheaper than the contention. */
   const rows: PayrollRow[] = [];
   for (const w of workers) {
-    const p = await employeeProfit(w, start, end);
+    const p = await employeeProfit(w, start, end, warehouseId);
     if (p.hours === 0 && p.machines === 0) continue; // nobody who did nothing
     rows.push({
       employeeId: w.id,
@@ -605,7 +617,7 @@ export async function clientRevenueInRange(start: string, end: string, warehouse
 }
 
 /** Expenses in a range, grouped by category (largest first). */
-export async function expensesByCategory(startDay: string, endDay: string, warehouseId?: number) {
+export async function expensesByCategory(warehouseId: number, startDay: string, endDay: string) {
   const conn = await db();
   const rows = await conn.all<{ category: string; total: number; n: number }>(
     `SELECT category, SUM(amount) AS total, COUNT(*) AS n
@@ -618,7 +630,7 @@ export async function expensesByCategory(startDay: string, endDay: string, wareh
 }
 
 /** Daily money series: revenue (fulfilled + client moves) vs expenses. */
-export async function moneySeries(nDays: number) {
+export async function moneySeries(nDays: number, warehouseId: number) {
   // ET day boundaries throughout.
   const now = new Date();
   const start = etDayStart(now, nDays - 1);
@@ -640,7 +652,7 @@ export async function moneySeries(nDays: number) {
   }
 
   // Fulfillment revenue
-  for (const s of await scansInRange(startIso, endIso)) {
+  for (const s of await scansInRange(warehouseId, startIso, endIso)) {
     if (s.to_state !== "FULFILLED") continue;
     const i = index.get(dayKey(s.scanned_at));
     if (i !== undefined) days[i].revenue += s.avg_price ?? 0;
@@ -676,7 +688,7 @@ export async function moneySeries(nDays: number) {
 }
 
 /** Client totals: units + revenue moved to each client profile, running totals. */
-export async function clientTotals(warehouseId?: number) {
+export async function clientTotals(warehouseId: number) {
   const conn = await db();
   /* A client belongs to a building — a pallet leaves one or the other. Passing
      nothing shows every client, which is the owner's combined view. */
@@ -759,7 +771,7 @@ export async function hoursWorkedByDay(employeeId: number, start: string, end: s
  * they produced. (`units` still tallies every forward move as raw throughput,
  * and `machines` still drives piece pay unchanged — only the value differs.)
  */
-export async function employeeProfit(employee: Employee, start: string, end: string, warehouseId?: number) {
+export async function employeeProfit(employee: Employee, start: string, end: string, warehouseId: number) {
   const conn = await db();
   const scans = await conn.all<{ scanned_at: string; to_state: string | null; avg_price: number | null }>(
     `SELECT s.scanned_at, s.to_state, COALESCE(u.sold_price, c.avg_price) AS avg_price
@@ -853,13 +865,13 @@ function tallyScan(row: SeriesPoint, s: ScanJoined) {
  */
 export async function seriesForRange(r: {
   from: string; to: string; start: string; end: string;
-}, warehouseId?: number): Promise<SeriesPoint[]> {
+}, warehouseId: number): Promise<SeriesPoint[]> {
   return r.from === r.to ? hourlySeriesForDay(r, warehouseId) : dailySeriesBetween(r, warehouseId);
 }
 
 /** One day, hour by hour. */
-async function hourlySeriesForDay(r: { from: string; start: string; end: string }, warehouseId?: number): Promise<SeriesPoint[]> {
-  const scans = await scansInRange(r.start, r.end, true, warehouseId);
+async function hourlySeriesForDay(r: { from: string; start: string; end: string }, warehouseId: number): Promise<SeriesPoint[]> {
+  const scans = await scansInRange(warehouseId, r.start, r.end, true);
   const client = await clientMovesByDay(r.start, r.end, warehouseId);
   const etHour = (iso: string) =>
     Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }).format(new Date(iso))) % 24;
@@ -892,8 +904,8 @@ async function hourlySeriesForDay(r: { from: string; start: string; end: string 
 }
 
 /** Several days, one bucket each. */
-async function dailySeriesBetween(r: { from: string; to: string; start: string; end: string }, warehouseId?: number): Promise<SeriesPoint[]> {
-  const scans = await scansInRange(r.start, r.end, true, warehouseId);
+async function dailySeriesBetween(r: { from: string; to: string; start: string; end: string }, warehouseId: number): Promise<SeriesPoint[]> {
+  const scans = await scansInRange(warehouseId, r.start, r.end, true);
   const client = await clientMovesByDay(r.start, r.end, warehouseId);
 
   // "All time" reaches back to 2000, which would draw thousands of empty bars.
@@ -937,7 +949,7 @@ async function dailySeriesBetween(r: { from: string; to: string; start: string; 
 }
 
 /** Inventory counts: state x model, optionally filtered. */
-export async function inventoryCounts(track?: string, sourceId?: number, shipmentId?: number, warehouseId?: number) {
+export async function inventoryCounts(warehouseId: number, track?: string, sourceId?: number, shipmentId?: number) {
   const where: string[] = [];
   const params: (string | number)[] = [];
   /* Stock is always a question about a building. Passing no warehouse means
@@ -1005,7 +1017,7 @@ export interface ValueProducedRow {
   total: number;
 }
 
-export async function valueProducedByPerson(start?: string, end?: string, warehouseId?: number): Promise<ValueProducedRow[]> {
+export async function valueProducedByPerson(warehouseId: number, start?: string, end?: string): Promise<ValueProducedRow[]> {
   const conn = await db();
   const where = ["s.accepted = 1", "s.to_state IN ('REPAIRED', 'CLEANED')"];
   const params: (string | number)[] = [];
@@ -1053,7 +1065,7 @@ export interface AddedTodayBatch {
  * A quiet line on the stock page rather than a headline: "what did we take in
  * today" is worth a glance, but it is not the number the page is about.
  */
-export async function addedToday(warehouseId?: number): Promise<{ total: number; batches: AddedTodayBatch[] }> {
+export async function addedToday(warehouseId: number): Promise<{ total: number; batches: AddedTodayBatch[] }> {
   const conn = await db();
   const start = etDayStart(new Date(), 0).toISOString();
   const batches = await conn.all<AddedTodayBatch>(
@@ -1097,7 +1109,7 @@ export interface ReturnedUnit {
  */
 /* Returns happen in both buildings now — New York books in what it sold. */
 /* Returns exist in both buildings now, so this takes one. */
-export async function returnedUnits(limit = 500): Promise<ReturnedUnit[]> {
+export async function returnedUnits(limit = 500, warehouseId?: number): Promise<ReturnedUnit[]> {
   const conn = await db();
   return conn.all<ReturnedUnit>(
     `SELECT u.serial, u.model_number, c.item_name, u.state, u.condition,

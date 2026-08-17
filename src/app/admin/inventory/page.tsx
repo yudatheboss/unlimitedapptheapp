@@ -94,7 +94,7 @@ export default async function InventoryPage({
   );
   const shipmentId = shipment ? Number(shipment) : undefined;
   const here = await currentWarehouse(me);
-  const rows = await inventoryCounts(track, undefined, shipmentId, here.id);
+  const rows = await inventoryCounts(here.id, track, undefined, shipmentId);
 
   const totals: Record<string, number> = {};
   for (const st of [...IN_BUILDING, ...LEFT_BUILDING]) totals[st] = 0;
@@ -188,12 +188,12 @@ export default async function InventoryPage({
   const rsum = isReturns ? await returnsSummary() : null;
   const rmoney = isReturns ? await returnsMoney() : null;
   const scrapped = isReturns ? await scrappedReturns() : [];
-  const ledger = isReturns ? await returnedUnits(300) : [];
-  const disp = lens === "pulled" ? await dispositionCounts(track, shipmentId) : null;
+  const ledger = isReturns ? await returnedUnits(300, here.id) : [];
+  const disp = lens === "pulled" ? await dispositionCounts(here.id, track, shipmentId) : null;
   const PILE_LIST_CAP = 300;
-  const pileRows = pile ? await unitsByDisposition(pile, PILE_LIST_CAP, track, shipmentId) : [];
-  const pileByModel = pile ? await dispositionByModel(pile, track, shipmentId) : [];
-  const intake = await addedToday();
+  const pileRows = pile ? await unitsByDisposition(here.id, pile, PILE_LIST_CAP, track, shipmentId) : [];
+  const pileByModel = pile ? await dispositionByModel(here.id, pile, track, shipmentId) : [];
+  const intake = await addedToday(here.id);
 
   // Headline numbers: stage-aware inside the building lens, total everywhere else.
   const headlineUnits = lens === "building" && stageFilter ? stockUnits : inBuildingTotal;

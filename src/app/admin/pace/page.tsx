@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { currentWarehouse } from "@/lib/warehouse";
 import { requireView } from "@/lib/auth";
 import { duration, resolveRange } from "@/lib/format";
 import { paceByPerson, scansInRange, stageAverages } from "@/lib/metrics";
@@ -32,10 +33,11 @@ export default async function PacePage({
 }: {
   searchParams: Promise<{ p?: string; from?: string; to?: string }>;
 }) {
-  await requireView();
+  const me = await requireView();
+  const here = await currentWarehouse(me);
   const sp = await searchParams;
   const range = resolveRange(sp);
-  const scans = await scansInRange(range.start, range.end);
+  const scans = await scansInRange(here.id, range.start, range.end);
   const team = stageAverages(scans);
   const people = paceByPerson(scans);
 

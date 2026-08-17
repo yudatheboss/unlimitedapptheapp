@@ -156,7 +156,7 @@ export default async function EmployeePage({
   // pinned to today/this-week/30-days no matter what was selected, so changing
   // the dates moved the graph while the figures beside it stayed still — which
   // made them look like they disagreed with the chart.
-  const perf = await employeeProfit(emp!, range.start, range.end);
+  const perf = await employeeProfit(emp!, range.start, range.end, emp!.warehouse_id ?? 1);
   const hoursByDay = await hoursWorkedByDay(emp!.id, range.start, range.end);
   const rangeHours = hoursByDay.reduce((a, b) => a + b.hours, 0);
   const daysWorked = hoursByDay.length;

@@ -155,6 +155,8 @@ export const CONDITIONS = [
 export interface Employee {
   id: number;
   name: string;
+  /** The building this person works in. */
+  warehouse_id: number | null;
   email: string | null;
   phone: string | null;
   username: string;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { currentWarehouse } from "@/lib/warehouse";
 import { canSeeFinance, requireView } from "@/lib/auth";
 import { etDayStartOf, money2, resolveRange } from "@/lib/format";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -32,11 +33,12 @@ export default async function ProcessedPage({
   searchParams: Promise<{ stage?: string; p?: string; from?: string; to?: string; msg?: string; error?: string }>;
 }) {
   const me = await requireView();
+  const here = await currentWarehouse(me);
   const showMoney = canSeeFinance(me); // managers see units shipped, never sale prices
   const sp = await searchParams;
   const stage = STAGE_INFO[sp.stage ?? ""] ? sp.stage! : "FULFILLED";
   const range = resolveRange(sp);
-  const scans = await scansInRange(range.start, range.end);
+  const scans = await scansInRange(here.id, range.start, range.end);
   const processed = itemsProcessed(scans);
   const days = Math.max(
     1,

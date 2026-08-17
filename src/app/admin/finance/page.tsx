@@ -2,6 +2,7 @@
    deliberately. Per-building costs and payroll are read through the scoped calls
    in metrics.ts. */
 import Link from "next/link";
+import { currentWarehouse } from "@/lib/warehouse";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Expense } from "@/lib/types";
@@ -119,6 +120,7 @@ export default async function FinancePage({
   searchParams: Promise<{ p?: string; from?: string; to?: string; line?: string; error?: string }>;
 }) {
   const me = await requireFinanceView();
+  const here = await currentWarehouse(me);
   const writable = canWrite(me);
   const sp = await searchParams;
   const range = resolveRange(sp.p || sp.from || sp.to ? sp : { p: "30d" });
@@ -149,12 +151,12 @@ export default async function FinancePage({
   const bank = await amazonBalance();
   const health = await dataHealth();
   const settled = await settledShare(range.start, range.end);
-  const payroll = await payrollInRange(range.start, range.end);
-  const categories = await expensesByCategory(range.from, range.to);
+  const payroll = await payrollInRange(here.id, range.start, range.end);
+  const categories = await expensesByCategory(here.id, range.from, range.to);
   const clients = await clientRevenueInRange(range.start, range.end);
   // Always fetched now: the chart is never absent, so neither is its data.
   const series = await financeSeries(range.start, range.end);
-  const prior = prevFrom >= BUSINESS_START ? await priorProfit(prevFrom, prevTo) : null;
+  const prior = prevFrom >= BUSINESS_START ? await priorProfit(prevFrom, prevTo, here.id) : null;
 
   const totalPayroll = payroll.reduce((n, p) => n + p.total, 0);
   const totalExpenses = categories.reduce((n, c) => n + Number(c.total), 0);
@@ -547,11 +549,11 @@ export default async function FinancePage({
 }
 
 /** Profit for a window, computed exactly as the headline is. */
-async function priorProfit(from: string, to: string): Promise<number> {
+async function priorProfit(from: string, to: string, warehouseId: number): Promise<number> {
   const r = resolveRange({ from, to });
   const m = await moneySummary(r.start, r.end);
-  const payroll = await payrollInRange(r.start, r.end);
-  const categories = await expensesByCategory(r.from, r.to);
+  const payroll = await payrollInRange(warehouseId, r.start, r.end);
+  const categories = await expensesByCategory(warehouseId, r.from, r.to);
   const clients = await clientRevenueInRange(r.start, r.end);
   const pay = payroll.reduce((n, p) => n + p.total, 0);
   const exp = categories.reduce((n, c) => n + Number(c.total), 0);

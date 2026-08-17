@@ -80,6 +80,17 @@ export default async function ScanLogPage({
   }
   if (sp.rejected === "1") where.push("s.accepted = 0");
 
+  /* The log is this building's. A scan belongs to the machine it moved, so it is
+     filtered through the unit rather than carrying a building of its own that
+     could disagree with it.
+
+     `u.warehouse_id IS NULL` is kept deliberately: a refused scan of a code that
+     is not one of ours has no unit to join to, and those rows are exactly the
+     ones somebody comes to this page to find. Dropping them would hide the
+     mis-scans while claiming to show everything. */
+  where.push("(u.warehouse_id = ? OR u.warehouse_id IS NULL)");
+  params.push(here.id);
+
   const whereSql = where.length ? "WHERE " + where.join(" AND ") : "";
   const totalRow = await conn.get<{ n: number }>(
     `SELECT COUNT(*) AS n FROM scans s LEFT JOIN units u ON u.serial = s.serial ${whereSql}`,

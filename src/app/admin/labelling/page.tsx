@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { currentWarehouse } from "@/lib/warehouse";
 import { requireView } from "@/lib/auth";
 import { resolveRange, fmtDate } from "@/lib/format";
 import { scansInRange, labellingDetail } from "@/lib/metrics";
@@ -21,10 +22,11 @@ export default async function LabellingPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string; p?: string }>;
 }) {
-  await requireView();
+  const me = await requireView();
+  const here = await currentWarehouse(me);
   const sp = await searchParams;
   const range = resolveRange(sp);
-  const scans = await scansInRange(range.start, range.end);
+  const scans = await scansInRange(here.id, range.start, range.end);
   const d = labellingDetail(scans);
 
   const WHERE_FROM: Record<string, string> = {

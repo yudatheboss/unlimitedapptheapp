@@ -62,8 +62,10 @@ export default async function IntakePage({
      LEFT JOIN employees e ON e.id = src.created_by
      LEFT JOIN kiosks ki ON ki.id = src.kiosk_id
      LEFT JOIN shipments sh ON sh.id = src.shipment_id
+     WHERE src.warehouse_id = ?
      GROUP BY src.id, src.name, src.kind, src.created_at, e.name, ki.id, ki.name, sh.name
-     ORDER BY src.id DESC`
+     ORDER BY src.id DESC`,
+    [here.id]
   );
   const byKind = {
     shipment: allBatches.filter((b) => b.kind === "shipment"),

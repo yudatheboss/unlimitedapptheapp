@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { currentWarehouse } from "@/lib/warehouse";
 import { canSeeFinance, requireView } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { lossPerSource } from "@/lib/metrics";
@@ -9,8 +10,9 @@ export const dynamic = "force-dynamic";
 /** Loss per truck — the supplier negotiation number, with the reasons behind it. */
 export default async function LossesPage() {
   const me = await requireView();
+  const here = await currentWarehouse(me);
   const showMoney = canSeeFinance(me); // managers see units trashed + reasons, not the $ lost
-  const losses = await lossPerSource();
+  const losses = await lossPerSource(here.id);
   const totalLoss = [...losses.values()].reduce((a, l) => a + l.loss, 0);
   const totalUnits = [...losses.values()].reduce((a, l) => a + l.units, 0);
 
