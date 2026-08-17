@@ -67,6 +67,19 @@ silently replacing it.
 - Retiring anything means **exporting it to a named file first**, never dropping
   it.
 
+# One serial is one machine — read SERIALS_AND_STOCK.md
+
+Six hundred serials means six hundred machines. Always. **No commitment — a
+client sale, an eBay reservation — ever changes that count; it only changes which
+serial it points at.**
+
+When a machine is scanned and the records say it was sold or reserved, the
+commitment moves to another identical machine and the worker carries on. The
+count is asserted before and after, and the scan rolls back if it moved.
+
+`SERIALS_AND_STOCK.md` is the whole rule, in plain English, including what must
+respect a reservation and why reserved never means "condition changed".
+
 # What a serial number is for
 
 **Serials matter inside the building. They stop mattering the moment a machine

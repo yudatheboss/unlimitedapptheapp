@@ -308,11 +308,17 @@ export async function processScan(
         shelf.push(wasState);
       }
 
+      /* The stand-in must be genuinely free. Two things it must not be:
+         already on an eBay auction — which would promise one machine to a client
+         and a bidder at once — or standing in a different building, which would
+         move a machine between warehouses by bookkeeping alone. */
       const replacement = await c.get<{ serial: string }>(
         `SELECT serial FROM units
           WHERE ${shelfWhere} AND model_number = ? AND track = 'main' AND serial <> ?
+            AND warehouse_id = ?
+            AND ${notReserved("units")}
           ORDER BY created_at LIMIT 1`,
-        [...shelf, unit.model_number, serial]
+        [...shelf, unit.model_number, serial, (unit as Unit & { warehouse_id?: number | null }).warehouse_id ?? 1]
       );
 
       if (!replacement) {
@@ -385,6 +391,101 @@ export async function processScan(
          The correction lives in the scan log, where the office reads it. */
       unit.state = wasState;
       unit.buyer_id = null;
+    }
+
+    /* ---------------------------------------------------------------------
+     * RESERVED FOR AN AUCTION — the same swap, for the same reason.
+     *
+     * A machine on eBay is spoken for. If somebody scans it for anything else —
+     * packing an Amazon order, most likely — then that machine is leaving, and
+     * the auction behind it has nothing to sell.
+     *
+     * Which machine is on the auction does not matter. **One serial is one
+     * machine of that model and they are interchangeable**, so the reservation
+     * simply moves to another identical machine and the scan carries on. The
+     * count of reserved machines never changes; that is asserted below and the
+     * whole scan rolls back if it ever would.
+     *
+     * The packer is told nothing, because there is nothing for him to do. He is
+     * holding a machine and shipping it, which is correct. The bookkeeping
+     * catches up behind him.
+     *
+     * Not applied when the machine is being scanned FULFILLED against its own
+     * auction — that is the sale completing, and the reservation should end with
+     * it rather than hop to an innocent machine.
+     * ------------------------------------------------------------------- */
+    const heldBy = await c.get<{ id: number; status: string }>(
+      "SELECT id, status FROM auction_listings WHERE serial = ? AND status IN ('live','sold')",
+      [serial]
+    );
+    if (heldBy) {
+      /* A sold auction being packed is the normal, correct end of the story:
+         the machine ships against the auction it was won on. Leave it alone. */
+      const packingItsOwnSale = heldBy.status === "sold" && station === "fulfiller";
+      if (!packingItsOwnSale) {
+        const swapTo = await c.get<{ serial: string }>(
+          `SELECT u.serial FROM units u
+            WHERE u.model_number = ? AND u.track = 'main' AND u.serial <> ?
+              AND u.warehouse_id = ?
+              AND u.state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')
+              AND NOT EXISTS (
+                SELECT 1 FROM auction_listings a
+                 WHERE a.serial = u.serial AND a.status IN ('live','sold'))
+            ORDER BY u.created_at LIMIT 1`,
+          [unit.model_number, serial, (unit as Unit & { warehouse_id?: number | null }).warehouse_id ?? 1]
+        );
+
+        if (!swapTo) {
+          /* Nothing to stand in for it. Refusing is the only safe answer: let
+             this one go and the auction is left with no machine at all, which
+             is a sale that cannot be honoured. */
+          const msg =
+            `${itemName} is on a live eBay auction and there is no other one to put ` +
+            `in its place. Leave it and tell the office — nothing has been changed.`;
+          await logScan(c, serial, unit.model_number, employee.id, unit.state, null, false, msg);
+          return {
+            accepted: false,
+            code: "SOLD_NO_SWAP",
+            serial,
+            itemName,
+            modelNumber: unit.model_number,
+            state: unit.state,
+            message: msg,
+          };
+        }
+
+        const before = await c.get<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM auction_listings a JOIN units u ON u.serial = a.serial
+            WHERE u.model_number = ? AND a.status IN ('live','sold')`,
+          [unit.model_number]
+        );
+
+        /* Re-asserts the serial it read, so two scanners racing cannot move the
+           same reservation twice. */
+        const moved = await c.run(
+          "UPDATE auction_listings SET serial = ? WHERE id = ? AND serial = ?",
+          [swapTo.serial, heldBy.id, serial]
+        );
+        if (moved.changes !== 1) {
+          throw new Error(`reservation swap moved ${moved.changes} rows; exactly 1 was required`);
+        }
+
+        const after = await c.get<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM auction_listings a JOIN units u ON u.serial = a.serial
+            WHERE u.model_number = ? AND a.status IN ('live','sold')`,
+          [unit.model_number]
+        );
+        if (Number(after?.n ?? -1) !== Number(before?.n ?? -2)) {
+          throw new Error(
+            `reservation swap changed the reserved count for ${unit.model_number}: ${before?.n} -> ${after?.n}`
+          );
+        }
+
+        await logScan(
+          c, serial, unit.model_number, employee.id, unit.state, unit.state, true,
+          `Was reserved for an eBay auction — the reservation moved to ${swapTo.serial}.`
+        );
+      }
     }
 
     // Returns are NOT a separate flow. A returned machine re-enters normal

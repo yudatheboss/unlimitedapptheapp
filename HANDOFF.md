@@ -1858,3 +1858,40 @@ than an animation that could mean anything.
 range and adds them up in JavaScript. Counting in SQL would return about twenty
 rows instead of eight thousand. It is the bigger win and the riskier one, because
 those totals are what the dashboard, payroll and the leaderboard are built on.
+
+---
+
+## Serials, stock and reservations — settled 17 Aug 2026
+
+**`SERIALS_AND_STOCK.md` is the full rule.** The short version:
+
+**One serial is one machine, and the count can never move.** Six hundred serials
+means six hundred machines. Keeping serials and stock as separate numbers was
+considered and rejected — two numbers drift, and then neither can be trusted.
+
+**Which serial carries a commitment does not matter, and fixes itself.** Sell 200
+to a client and 200 serials are marked sold. The moment a worker scans one that
+did not actually leave, the sale moves to another identical machine and the scan
+carries on. Same for an eBay reservation when a packer ships that machine for
+something else.
+
+The worker is never told and never scans twice. The correction goes to the scan
+log for the office.
+
+### Built today
+
+The swap existed for client sales and **not** for auction reservations, so a
+packer could ship the machine an auction was selling and nothing would move. It
+now does, verified: reservation hopped machines, reserved count stayed at 1, the
+scanned machine shipped, and the log recorded it.
+
+The audit that followed found one more: the **client-sale swap could promote a
+machine that was on an auction** — promising one machine to a client and a bidder
+at once — and it ignored which building it was picking from. Both closed.
+
+### Still to come — Goflow
+
+Nothing pushes to Goflow yet, so nothing leaks today. When it is built it must
+publish **`available` (on hand − reserved), never on hand**, and it must **never
+change a machine's condition to hide it**. The machine really is cleaned and
+really is on the shelf; what changes is the quantity offered.
