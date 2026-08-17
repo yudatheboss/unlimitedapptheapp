@@ -47,15 +47,23 @@ This is the whole design. Get this table right and the rest is mechanical.
 | **Scans** | **inherited** | A scan belongs to its unit's building; no column needed |
 | **Expenses** | **per warehouse** | So each site has its own P&L, and the owner can add them up |
 | **Client sales** (`bulk_moves`) | **per warehouse** | The stock left *a building*. A client can buy from both — that is two orders, not one |
-| **Clients** (`buyers`) | **shared** | The same company buys from both sites. Their *deals* are scoped, so each warehouse's page shows its own |
-| **eBay auctions** | **decide — see §7** | |
+| **Clients** (`buyers`) | **per warehouse** | Owner's call, 17 Aug: kept separate for now, because a pallet leaves one building or the other. The column is **nullable**, so a client can be made shared later by clearing it — no migration, no second table |
+| **eBay auctions** | **Groveland only** | Settled 17 Aug — see §7 |
+| **Returns** | **Groveland only** | Settled 17 Aug — see §7 |
 | **Trash reasons, settings** | **shared** | |
 
-**Clients are the one I would push back on.** You asked for a second clients
-list, but a client is a company, not a location — VIPLiquidations buying from New
-York is the same VIPLiquidations. Sharing the record and scoping the *sales* gives
-you a separate list per warehouse **and** a true total per client. Two client
-tables would mean two balances for one company.
+**Clients: separate now, shareable later.** The decision is separate lists, and
+the reasoning holds — a pallet ships out of one building or the other, so a sale
+belongs to a building.
+
+It is built as a **nullable `warehouse_id` on the one `buyers` table**, not as two
+tables. Separate today because every client carries a building; shared the day you
+want it, by clearing that one field. Two client *tables* would be the thing that
+cannot be undone, and would give one company two balances.
+
+**The one thing to watch:** if the same company starts buying from both sites, it
+will exist twice and neither record will show its true total. That is fine while
+it is not happening, and the fix is already in the shape above.
 
 ---
 
@@ -71,8 +79,10 @@ That is not a new state machine — it is the existing one with fewer doors:
 | Tester | yes | **no** |
 | Cleaner | yes | **no** |
 | Fulfiller (packs and ships) | yes | **yes** |
-| Returns | yes | decide — §7 |
+| Returns | yes | **no** — settled 17 Aug |
 | Verify | yes | yes |
+
+New York therefore runs **two** stations: fulfiller and verify. Nothing else.
 
 So the rule is one line on the warehouse: **which stations may exist here.** The
 scanner already refuses a station a worker does not hold; this refuses a station
@@ -145,30 +155,34 @@ it for one now and retrofitting later is how the counts drift.
 
 ---
 
-## 7. What I need you to decide
+## 7. Decisions — settled 17 Aug 2026
 
-These change the shape of the work, so I would rather ask than guess.
+**1. eBay is Groveland only.** ✅ *Settled.*
 
-**1. Does New York run eBay auctions?** Today the relister draws from "the
-building" with no idea there is more than one. If New York also auctions, every
-slot needs a warehouse and the reservations need to know which shelf they hold.
-If eBay stays Florida-only, the relister just gets `warehouse = Groveland` and
-nothing else changes. **Florida-only is much simpler.**
+This removes a large piece of work. `auction_slots`, `auction_listings` and the
+relister need **no warehouse column at all** — they are Groveland's by definition.
+The single change is that the relister's stock query is pinned to Groveland, so a
+New York machine can never be drawn onto an auction. One clause, not a feature.
 
-**2. Do returns arrive in New York?** An Amazon or eBay return goes to whichever
-address is on the label. If New York receives returns, it needs a returns station
-and returned machines will arrive *unprocessed* — which contradicts §3. The clean
-answer is that **all returns go to Groveland**, because that is where anybody
-capable of judging a machine works.
+**2. All returns go to Groveland.** ✅ *Settled.*
 
-**3. Do clients belong to a warehouse, or are they shared?** My recommendation is
-§2: shared client, scoped deals.
+Also removes work, and removes a contradiction. A return arrives untested, and New
+York has nobody to judge a machine — so a returns bench there would have created
+exactly the unprocessed stock the site is meant never to hold. Returns, the
+returns track, the returns kiosk and the Amazon/eBay label lookups all stay
+Groveland-only and are untouched by any of this.
 
-**4. Is New York's stock New-in-box only, or genuinely both?** You said new and
-cleaned. If cleaned machines are transferred there, §4 applies. If New York only
-ever holds sealed stock bought new, it is simpler still.
+It also means New York's rule is absolute rather than a guideline: **there is no
+route by which a machine can be UNPROCESSED or REPAIRED in New York.** That is
+worth a database constraint, because an invariant with no exceptions is the kind
+worth enforcing.
 
----
+**3. Clients are separate per warehouse, for now.** ✅ *Settled* — see §2 for how
+that is built so it can be undone.
+
+**4. Is New York's stock transferred from Groveland, or bought in sealed?**
+❓ **Still open.** It decides whether §4 (transfers) is step five or never. It does
+not block steps 1 to 4, so building can start without it.
 
 ## 8. How I would build it, in order
 

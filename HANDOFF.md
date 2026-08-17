@@ -1661,7 +1661,19 @@ never a delete in Florida and a create in New York.
 Goflow has exactly one warehouse today (Groveland). New York needs creating there
 and mapping before anything can be pushed.
 
-**Four decisions are open** and they change the shape of the work — whether New
-York runs eBay auctions, whether returns land there, whether clients are shared
-or per-site, and whether New York holds transferred stock or only sealed stock.
-They are listed in `WAREHOUSES.md` §7.
+**Three of the four decisions are settled** (17 Aug):
+
+- **eBay is Groveland only.** The relister, `auction_slots` and `auction_listings`
+  need no warehouse column at all — just one clause pinning their stock to
+  Groveland so a New York machine can never be auctioned.
+- **All returns go to Groveland.** This removes a contradiction as well as work: a
+  return arrives untested, and a returns bench in New York would have created the
+  very unprocessed stock the site exists not to hold. New York runs exactly two
+  stations — fulfiller and verify.
+- **Clients are per warehouse for now**, built as a *nullable* column on the one
+  `buyers` table rather than two tables, so "shared" later is clearing a field
+  rather than a migration.
+
+**Still open:** whether New York's stock is transferred from Groveland or bought
+in sealed. It decides whether transfers are built at all, and blocks nothing in
+steps 1–4.
