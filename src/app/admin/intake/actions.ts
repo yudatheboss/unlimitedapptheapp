@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin, requireInventoryWrite } from "@/lib/auth";
+import { currentWarehouse } from "@/lib/warehouse";
 import { createUnits } from "@/lib/scan";
 import { previewRef, refUsage } from "@/lib/return-refs";
 import { reasonInfo } from "@/lib/return-reasons";
@@ -15,13 +16,13 @@ import type { Conn } from "@/lib/db";
  * needed, reused if it already exists); otherwise an existing pick; otherwise
  * none. Never throws on a duplicate name — it just reuses that shipment.
  */
-async function resolveShipmentId(conn: Conn, formData: FormData, creatorId: number): Promise<number | null> {
+async function resolveShipmentId(conn: Conn, formData: FormData, creatorId: number, warehouseId: number): Promise<number | null> {
   const newName = String(formData.get("new_shipment") ?? "").trim();
   if (newName) {
     try {
       const row = await conn.get<{ id: number }>(
-        "INSERT INTO shipments (name, created_by, created_at) VALUES (?, ?, ?) RETURNING id",
-        [newName, creatorId, nowIso()]
+        "INSERT INTO shipments (name, created_by, warehouse_id, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+        [newName, creatorId, warehouseId, nowIso()]
       );
       if (row) return Number(row.id);
     } catch {
@@ -141,6 +142,7 @@ async function describeBatch(
  */
 export async function createShipmentAction(formData: FormData) {
   const me = await requireInventoryWrite();
+  const here = await currentWarehouse(me);
   let name = String(formData.get("name") ?? "").trim();
   const kind = sourceKind(formData);
   /* Shipments are the owner's alone. The card is hidden from everyone else, but
@@ -175,7 +177,7 @@ export async function createShipmentAction(formData: FormData) {
   }
 
   const conn = await db();
-  const shipmentId = await resolveShipmentId(conn, formData, me.id);
+  const shipmentId = await resolveShipmentId(conn, formData, me.id, here.id);
   if (!name && kind !== "shipment") {
     name = await describeBatch(conn, kind, picked);
   }
@@ -200,8 +202,10 @@ export async function createShipmentAction(formData: FormData) {
     const tryName = attempt === 1 ? name : `${name} (${attempt})`;
     try {
       const row = await conn.get<{ id: number }>(
-        "INSERT INTO sources (name, track, kind, created_at, created_by, shipment_id) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-        [tryName, track, kind, nowIso(), me.id, shipmentId]
+        /* The batch — and therefore every machine on it — belongs to the
+           building whose inventory the admin is looking at. */
+        "INSERT INTO sources (name, track, kind, created_at, created_by, shipment_id, warehouse_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        [tryName, track, kind, nowIso(), me.id, shipmentId, here.id]
       );
       if (row) {
         id = Number(row.id);

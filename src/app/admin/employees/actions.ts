@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { currentWarehouse } from "@/lib/warehouse";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { hashPassword, requireAdmin, MIN_PASSWORD_LENGTH } from "@/lib/auth";
@@ -28,7 +29,7 @@ function parseStations(formData: FormData): { station: string | null; stations: 
 }
 
 export async function createEmployeeAction(formData: FormData) {
-  await requireAdmin();
+  const me = await requireAdmin();
   const name = String(formData.get("name") ?? "").trim();
   const username = String(formData.get("username") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
@@ -48,7 +49,7 @@ export async function createEmployeeAction(formData: FormData) {
   const conn = await db();
   try {
     await conn.run(
-      `INSERT INTO employees (name, email, phone, username, password_hash, role, station, stations, language, hourly_wage, per_machine, created_at)
+      `INSERT INTO employees (name, email, phone, username, password_hash, role, station, stations, language, hourly_wage, per_machine, warehouse_id, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name, email, phone, username, hashPassword(password),
@@ -60,6 +61,9 @@ export async function createEmployeeAction(formData: FormData) {
         language === "es" ? "es" : "en",
         role === "worker" && isFinite(wage) ? wage : 0,
         role === "worker" && isFinite(perMachine) ? perMachine : 0,
+        /* Hired into the building the admin is looking at. A New York account
+           cannot be created from the Florida view by accident. */
+        (await currentWarehouse(me)).id,
         nowIso(),
       ]
     );

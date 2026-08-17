@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { currentWarehouse } from "@/lib/warehouse";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { todayKey } from "@/lib/format";
@@ -24,7 +25,7 @@ import { STOCK_POOLS, type StockPool } from "@/lib/types";
  * save would, so a double-click is simply uneventful.
  */
 export async function createClientAction(formData: FormData) {
-  await requireAdmin();
+  const me = await requireAdmin();
   const name = String(formData.get("name") ?? "").trim();
   const notes = String(formData.get("notes") ?? "").trim() || null;
   if (!name) redirect("/admin/clients?error=name");
@@ -35,7 +36,7 @@ export async function createClientAction(formData: FormData) {
   );
   if (!existing) {
     try {
-      await conn.run("INSERT INTO buyers (name, notes, created_at) VALUES (?, ?, ?)", [name, notes, nowIso()]);
+      await conn.run("INSERT INTO buyers (name, notes, warehouse_id, created_at) VALUES (?, ?, ?, ?)", [name, notes, (await currentWarehouse(me)).id, nowIso()]);
     } catch {
       // The unique index caught a race the SELECT above could not see — two
       // requests in flight at once. The row exists either way, which is what

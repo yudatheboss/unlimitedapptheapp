@@ -176,6 +176,24 @@ export async function processScan(
     ]);
     const itemName = model?.item_name ?? unit.model_number;
 
+    /* The machine has to be in the same building as the person scanning it.
+       Without this a mis-typed or duplicated sticker in New York could move a
+       machine sitting on a shelf in Florida, and nothing would ever surface it —
+       the count would simply be wrong in two places at once.
+
+       **Fail-safe on purpose:** it refuses only when both buildings are known
+       and they differ. Anything unknown is allowed through, because every
+       existing machine and every existing account is Groveland's and the last
+       thing this should do is start refusing scans that worked yesterday. */
+    const mine = (employee as Employee & { warehouse_id?: number | null }).warehouse_id ?? null;
+    const its = (unit as Unit & { warehouse_id?: number | null }).warehouse_id ?? null;
+    if (mine != null && its != null && mine !== its) {
+      const where = await c.get<{ name: string }>("SELECT name FROM warehouses WHERE id = ?", [its]);
+      const msg = `${itemName} is in ${where?.name ?? "another warehouse"}, not this one.`;
+      await logScan(c, serial, unit.model_number, employee.id, unit.state, null, false, msg);
+      return { accepted: false, code: "WRONG_TRACK", serial, itemName, modelNumber: unit.model_number, state: unit.state, message: msg };
+    }
+
     /* A cancelled label. Refused by name rather than as an unknown code: if this
        sticker is on a real machine, the person holding it needs to know which
        one it claims to be and that it was cancelled — "unknown code" would send
@@ -1044,8 +1062,8 @@ export async function createUnits(
   } = {}
 ): Promise<string[]> {
   const conn = await db();
-  const source = await conn.get<{ id: number; track: string; kind: string }>(
-    "SELECT id, track, kind FROM sources WHERE id = ?",
+  const source = await conn.get<{ id: number; track: string; kind: string; warehouse_id: number | null }>(
+    "SELECT id, track, kind, warehouse_id FROM sources WHERE id = ?",
     [sourceId]
   );
   if (!source) throw new Error("Source not found");
@@ -1071,9 +1089,11 @@ export async function createUnits(
       // Units are in inventory the moment they're created — no separate
       // "add to inventory" step. untested_at anchors the time-to-ship clock.
       await c.run(
-        `INSERT INTO units (serial, model_number, source_id, track, state, condition, untested_at, returned_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [serial, modelNumber, sourceId, source.track, startStage, condition, nowIso(), returnedAt, nowIso()]
+        /* The machine is in the building its batch arrived at — inherited, never
+           asked for, so a unit cannot end up somewhere its own batch is not. */
+        `INSERT INTO units (serial, model_number, source_id, track, state, condition, untested_at, returned_at, warehouse_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [serial, modelNumber, sourceId, source.track, startStage, condition, nowIso(), returnedAt, source.warehouse_id ?? 1, nowIso()]
       );
       /* Every machine gets a first row saying where it came from.
          Before this a unit simply appeared in a state, and `scans` only knew
@@ -1197,9 +1217,12 @@ export async function bulkMoveToBuyer(
     }
     if (moved > 0) {
       await c.run(
-        `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, pool, performed_by, performed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, pool, admin.id, movedAt]
+        /* The sale belongs to the building the pallet left, taken from the
+           client rather than from whoever is signed in. */
+        `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, pool, performed_by, performed_at, warehouse_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, pool, admin.id, movedAt,
+         (await c.get<{ warehouse_id: number | null }>("SELECT warehouse_id FROM buyers WHERE id = ?", [buyerId]))?.warehouse_id ?? 1]
       );
     }
   });

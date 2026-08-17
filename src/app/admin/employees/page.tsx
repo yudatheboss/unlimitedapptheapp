@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { currentWarehouse } from "@/lib/warehouse";
 import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
@@ -26,8 +27,13 @@ export default async function EmployeesPage({
   // resolveRange already maps day/week/month onto today/7d/30d.
   const range = resolveRange({ ...sp, p: sp.p ?? span });
   const conn = await db();
+  /* The team of the building you are looking at. Everyone already carries a
+     warehouse — every existing account was Groveland's — so this changes nothing
+     for Florida and gives New York a roster of its own. */
+  const here = await currentWarehouse(me);
   const employees = await conn.all<Employee>(
-    "SELECT * FROM employees ORDER BY active DESC, role, name"
+    "SELECT * FROM employees WHERE warehouse_id = ? ORDER BY active DESC, role, name",
+    [here.id]
   );
   // The picker drives this column too — it used to be pinned to today while the
   // chart below moved, so the two halves of the page disagreed.

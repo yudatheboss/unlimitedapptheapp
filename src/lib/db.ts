@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 58;
+const SCHEMA_VERSION = 59;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1404,6 +1404,27 @@ async function migrate(c: Conn) {
         await c.run(`UPDATE ${table} SET warehouse_id = ? WHERE warehouse_id IS NULL`, [groveland.id]);
       } catch {
         // table may not exist in an older sandbox
+      }
+    }
+  }
+
+  /* v59 — Groveland is the default, in the database itself.
+
+     Fifteen places insert into these tables. Rather than trust every one of them
+     to be found and updated, the column defaults to Groveland, so anything
+     written by a path nobody remembered lands in the building that has existed
+     all along instead of nowhere at all. A row with no building is invisible on
+     every screen, which is the worst way for this to fail.
+
+     New York records say so explicitly; Florida carries on untouched. */
+  const gr = await c.get<{ id: number }>("SELECT id FROM warehouses WHERE code = 'GROVELAND'");
+  if (gr?.id) {
+    for (const table of ["units", "sources", "shipments", "employees", "kiosks", "expenses", "bulk_moves", "buyers"]) {
+      try {
+        await c.run(`ALTER TABLE ${table} ALTER COLUMN warehouse_id SET DEFAULT ${gr.id}`);
+      } catch {
+        /* SQLite cannot change a default after the fact. The sandbox does not
+           need it — every code path supplies one — and production is Postgres. */
       }
     }
   }

@@ -1,13 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { currentWarehouse } from "@/lib/warehouse";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { CAPABILITIES, hashKioskPassword, normaliseUsername } from "@/lib/kiosk";
 
 export async function createKioskAction(formData: FormData) {
-  await requireAdmin();
+  const me = await requireAdmin();
   const name = String(formData.get("name") ?? "").trim();
   const username = normaliseUsername(String(formData.get("username") ?? ""));
   const password = String(formData.get("password") ?? "");
@@ -21,9 +22,12 @@ export async function createKioskAction(formData: FormData) {
   const conn = await db();
   try {
     await conn.run(
-      `INSERT INTO kiosks (name, username, password_hash, capabilities, active, created_at)
-       VALUES (?, ?, ?, 'returns,existing', 1, ?)`,
-      [name, username, hashKioskPassword(password), nowIso()]
+      `INSERT INTO kiosks (name, username, password_hash, capabilities, active, warehouse_id, created_at)
+       VALUES (?, ?, ?, 'returns,existing', 1, ?, ?)`,
+      /* A station is a device bolted to a bench in one building. It takes the
+         warehouse from where it was created, and the scanner reads it from the
+         kiosk rather than from whoever signs in. */
+      [name, username, hashKioskPassword(password), (await currentWarehouse(me)).id, nowIso()]
     );
   } catch {
     redirect(back + encodeURIComponent(`"${name}" or "${username}" is already taken.`));

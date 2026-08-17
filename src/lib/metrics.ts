@@ -18,7 +18,7 @@ export interface ScanJoined extends Scan {
   trash_reason: string | null;
 }
 
-export async function scansInRange(start: string, end: string, acceptedOnly = true): Promise<ScanJoined[]> {
+export async function scansInRange(start: string, end: string, acceptedOnly = true, warehouseId?: number): Promise<ScanJoined[]> {
   const conn = await db();
   return conn.all<ScanJoined>(
     /* LEFT JOIN. An inner join here hid every scan a station made from the
@@ -39,8 +39,12 @@ export async function scansInRange(start: string, end: string, acceptedOnly = tr
      LEFT JOIN sources src ON src.id = u.source_id
      LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
      WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1" : ""}
+       ${warehouseId ? "AND u.warehouse_id = ?" : ""}
      ORDER BY s.scanned_at DESC`,
-    [start, end]
+    /* A scan has no building of its own — it belongs to the machine it moved,
+       which is why this filters the unit rather than carrying a column of its
+       own that could disagree with it. */
+    warehouseId ? [start, end, warehouseId] : [start, end]
   );
 }
 
@@ -355,9 +359,10 @@ export async function lossPerSource() {
  * (track + shipment) so the tiles always sum to that page's trash total.
  * A NULL disposition (scrapped before this existed) counts as plain trash.
  */
-export async function dispositionCounts(track?: string, shipmentId?: number) {
+export async function dispositionCounts(track?: string, shipmentId?: number, warehouseId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
+  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
   if (track) { where.push("u.track = ?"); params.push(track); }
   if (shipmentId) {
     where.push("u.source_id IN (SELECT id FROM sources WHERE shipment_id = ?)");
@@ -786,11 +791,13 @@ export async function employeeProfit(employee: Employee, start: string, end: str
  * Bulk moves to clients, bucketed by day. Priced at the per-client sale price
  * agreed on the move — never the catalog price a walk-up customer would pay.
  */
-async function clientMovesByDay(startIso: string, endIso: string) {
+async function clientMovesByDay(startIso: string, endIso: string, warehouseId?: number) {
   const conn = await db();
   const moves = await conn.all<{ performed_at: string; quantity: number; sale_price: number }>(
-    "SELECT performed_at, quantity, sale_price FROM bulk_moves WHERE performed_at >= ? AND performed_at < ?",
-    [startIso, endIso]
+    `SELECT performed_at, quantity, sale_price FROM bulk_moves
+      WHERE performed_at >= ? AND performed_at < ?
+        ${warehouseId ? "AND warehouse_id = ?" : ""}`,
+    warehouseId ? [startIso, endIso, warehouseId] : [startIso, endIso]
   );
   const byDay = new Map<string, { revenue: number; units: number }>();
   for (const m of moves) {
@@ -832,14 +839,14 @@ function tallyScan(row: SeriesPoint, s: ScanJoined) {
  */
 export async function seriesForRange(r: {
   from: string; to: string; start: string; end: string;
-}): Promise<SeriesPoint[]> {
-  return r.from === r.to ? hourlySeriesForDay(r) : dailySeriesBetween(r);
+}, warehouseId?: number): Promise<SeriesPoint[]> {
+  return r.from === r.to ? hourlySeriesForDay(r, warehouseId) : dailySeriesBetween(r, warehouseId);
 }
 
 /** One day, hour by hour. */
-async function hourlySeriesForDay(r: { from: string; start: string; end: string }): Promise<SeriesPoint[]> {
-  const scans = await scansInRange(r.start, r.end);
-  const client = await clientMovesByDay(r.start, r.end);
+async function hourlySeriesForDay(r: { from: string; start: string; end: string }, warehouseId?: number): Promise<SeriesPoint[]> {
+  const scans = await scansInRange(r.start, r.end, true, warehouseId);
+  const client = await clientMovesByDay(r.start, r.end, warehouseId);
   const etHour = (iso: string) =>
     Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }).format(new Date(iso))) % 24;
   const fmt = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h >= 12 ? "PM" : "AM"}`;
@@ -871,9 +878,9 @@ async function hourlySeriesForDay(r: { from: string; start: string; end: string 
 }
 
 /** Several days, one bucket each. */
-async function dailySeriesBetween(r: { from: string; to: string; start: string; end: string }): Promise<SeriesPoint[]> {
-  const scans = await scansInRange(r.start, r.end);
-  const client = await clientMovesByDay(r.start, r.end);
+async function dailySeriesBetween(r: { from: string; to: string; start: string; end: string }, warehouseId?: number): Promise<SeriesPoint[]> {
+  const scans = await scansInRange(r.start, r.end, true, warehouseId);
+  const client = await clientMovesByDay(r.start, r.end, warehouseId);
 
   // "All time" reaches back to 2000, which would draw thousands of empty bars.
   // Start at the first day that actually has something in it instead.
