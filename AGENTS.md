@@ -39,6 +39,19 @@ Related, and the reason that one happened: **do not nest `Promise.all` across th
 connection pool.** Concurrency inside a function is invisible to a caller who
 wraps it in more concurrency.
 
+# Read KNOWN_ISSUES.md before wondering why
+
+Everything currently wrong, unfinished, or waiting to bite — with what would set
+it off. **Including the things deliberately not fixed**, and why, so nobody
+"fixes" something that was left alone on purpose.
+
+Two of those are load-bearing: the scanner's "Already done" refusals are NOT lost
+work (investigated, the theory was wrong, the data did not support it), and
+`every_days` doing nothing is harmless on every current listing.
+
+When something is fixed, delete its row. A list of things that are no longer true
+is worse than no list.
+
 # Read LESSONS.md first
 
 `LESSONS.md` records every mistake that has shipped or nearly shipped on this

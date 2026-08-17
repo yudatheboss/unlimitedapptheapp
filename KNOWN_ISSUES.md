@@ -1,0 +1,173 @@
+# Known issues and traps
+
+Everything currently known to be wrong, unfinished, or waiting to bite — with
+**what would set it off**, so nobody has to rediscover it the expensive way.
+
+Rules for this file:
+
+- **A thing decided not to fix belongs here too**, with the reason. "We looked at
+  it and left it" is information; silence is not.
+- **When something is fixed, delete the row** and say so in `BUILD_LOG.md`. A
+  list of things that are no longer true is worse than no list.
+
+Last swept 17 Aug 2026.
+
+---
+
+## Waiting to bite
+
+### "Repeat every N days" is not enforced
+
+`auction_slots.every_days` is stored, shown and editable, and the runner never
+reads it.
+
+**Harmless today, on purpose.** All 17 listings have the auction length equal to
+the repeat — a 3-day auction repeating every 3 days — and a listing cannot relist
+while its own auction is still running. The auction itself creates the gap, so
+the setting has nothing left to do. Checked across all 17: **zero** where it would
+change anything.
+
+**What sets it off:** setting an auction SHORTER than the repeat — a 1-day auction
+you want up every 3 days. Then it would relist the next evening instead of waiting.
+
+**Decision:** not fixed. It is a no-op that agrees with reality everywhere, and
+code written to change nothing is code that can break something. Fix it the day a
+listing needs a gap.
+
+### Goflow is not connected, and must publish `available`
+
+Nothing pushes to Goflow, so nothing leaks today.
+
+**When it is built:** push `available` (on hand − reserved), **never on hand**, and
+**never change a machine's condition to hide it**. The machine really is cleaned
+and really is on the shelf; a condition that lies to hide a reservation corrupts
+the record and breaks the shelf count. `availabilityByModel()` already computes
+the right number.
+
+**What sets it off:** connecting Goflow without this, and having it sell a machine
+that is on an eBay auction.
+
+### The eBay refresh token expires around February 2028
+
+It lasts about 18 months from 13 Aug 2026. When it dies the relister stops, and
+the failure looks like nothing happening.
+
+**What sets it off:** the date. Nothing else.
+
+**Watch:** `ebay_relist_last_run` in `settings` stops moving.
+
+### The eBay Cert ID was exposed in a screenshot
+
+13 Aug 2026. Nothing used it at the time, so rotating costs nothing — but it has
+not been rotated because eBay's rotation page was broken that night.
+
+### New York has no staff and no station
+
+The building exists and is empty. Nobody can scan there until an employee and a
+kiosk are created **while switched to New York**.
+
+**What sets it off:** sending stock to New York before setting up its team.
+
+### The listings say Clermont, the warehouse says Groveland
+
+eBay listings carry their own address and it reads Clermont, Florida. Harmless —
+Trading API listings are not affected by the inventory location — but the two
+disagree.
+
+---
+
+## Deliberate, and not going to change
+
+### Ten queries are business-wide rather than per-building
+
+Whole-business finance totals, "the business always has an admin", and client
+names being unique across both sites. Each is marked `scope-ok:` in the source
+with the reason. They are about the business, not a site.
+
+**Check with:** `npm run scope`
+
+### Scrapped machines never appear on the leaderboard
+
+Throwing a machine out is a loss, not an accomplishment. It is also not one
+station's work — cleaners and returns workers scrap machines too, and mapping it
+to "tester" once made a cleaner's losses read as repair work.
+
+### The scanner's "Already done" refusals are NOT lost work
+
+Investigated 17 Aug after a count came up short. **The theory was wrong.** 110
+refusals across 58 distinct machines — workers scanning the *same* machine several
+times, four seconds apart, not the camera catching a neighbouring label. 48 of them
+are followed by another scan of the same machine.
+
+**Do not "fix" this without new evidence.** It was nearly changed on a theory the
+data did not support.
+
+---
+
+## Slower than it should be
+
+### The dashboard chart still reads every scan
+
+3.4s → ~1s so far. The tiles, pace figures and leaderboard are counted by the
+database now; the chart still pulls every scan in the range because it needs
+per-machine timing.
+
+**What sets it off:** growth. 8,000 scans today; at 50,000 the chart is the whole
+delay.
+
+### Amazon data is up to a day old
+
+`/api/amazon/sync` runs once daily. A machine sold on Amazon this morning is not
+known here until tomorrow, so the relister could auction a machine already
+committed. The per-slot minimum stock is what protects against this, and against
+demand of 0.2 machines a day it is comfortable.
+
+---
+
+## Traps for whoever works on this next
+
+### Two sessions in one repository
+
+On 17 Aug another session ran `git add -A` and committed this session's
+half-written file, breaking the deploy. **Commit by path when anyone else is
+working.** Schema changes especially — two agents claiming one `SCHEMA_VERSION`
+means the second migration silently never runs.
+
+### Never call a page done without opening it
+
+Verifying the numbers proves the numbers. A dashboard shipped 17 Aug with every
+figure checked and would not load at all: eleven queries wanting a connection pool
+of five, each holding what the others needed.
+
+**Do not nest `Promise.all` across the pool.** Concurrency inside a function is
+invisible to a caller who wraps it in more concurrency.
+
+### Laptop timings are for spotting deadlocks, not judging speed
+
+The same trivial query measured 121ms and 558ms twenty minutes apart from the
+office Mac. Vercel and Supabase are both in `us-east-1` and pay neither. One
+measurement read 17 seconds and was entirely home wifi.
+
+### Finance and Losses cannot be tested in the sandbox
+
+Both use Postgres-only SQL — `LEFT JOIN LATERAL`, and the `amazon` schema, which
+only exists on production. They 500 in the local sandbox and work fine live.
+**Test those two against production, not the sandbox.**
+
+### A rolling date window moves while the warehouse scans
+
+Comparing "last 30 days" before and after a change showed four extra machines and
+looked exactly like a bug. It was Domingo's two and Magaly's two, scanned during
+the test. **Compare over windows that are finished.**
+
+---
+
+## How to check the whole system
+
+```
+npm run audit    # 16 checks on the data itself — serials, counts, buildings
+npm run scope    # every query that could show one building another's data
+```
+
+Run the first after anything that touches stock. It is the difference between
+believing the count and knowing it.

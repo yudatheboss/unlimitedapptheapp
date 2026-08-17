@@ -1944,3 +1944,17 @@ every machine sits in its batch's building
 
 **Run `npm run audit` after anything that touches stock.** It is the difference
 between believing the count and knowing it.
+
+---
+
+## Where to look when something seems wrong
+
+- **`KNOWN_ISSUES.md`** — everything known to be wrong, unfinished, or waiting to
+  bite, with what would set it off. Includes what was deliberately left alone and
+  why, so nobody re-fixes a decision.
+- **`npm run audit`** — 16 checks on the data: one serial one machine, nothing
+  reserved twice, nothing promised to a client and a bidder, free stock never
+  negative, every row in a building.
+- **`npm run scope`** — every query that could show one building another's data.
+- **`SERIALS_AND_STOCK.md`** — the counting rules.
+- **`BUILDING_FEATURES.md`** — read before adding a feature.
