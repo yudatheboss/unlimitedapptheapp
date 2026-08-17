@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runRelister } from "@/lib/relist";
 import { getCurrentUser } from "@/lib/auth";
+import { db, nowIso } from "@/lib/db";
 
 /**
  * The relister's timer.
@@ -19,6 +20,19 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+/** Record what a run did, without inventing a table for it. */
+async function stamp(key: string, payload: unknown) {
+  try {
+    const conn = await db();
+    const value = JSON.stringify({ at: nowIso(), ...(payload as object) }).slice(0, 4000);
+    const hit = await conn.run("UPDATE settings SET value = ? WHERE key = ?", [value, key]);
+    if (!hit.changes) await conn.run("INSERT INTO settings (key, value) VALUES (?, ?)", [key, value]);
+  } catch {
+    /* Never let bookkeeping break the relist. A run that listed a machine and
+       failed to write its own diary entry is still a successful run. */
+  }
+}
+
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.get("authorization");
@@ -31,11 +45,17 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  /* `?live=1` is honoured only when the environment already allows writing, so a
-     stray link cannot start listing on a machine that was never meant to. */
+  /* `EBAY_RELIST_ENABLED` is the only real switch. `?live=1` is a second step for
+     a *human* opening this in a browser, so a stray link cannot start listing.
+
+     **The cron does not pass `?live=1`, and must not have to.** Requiring it of
+     the scheduler made the scheduled run — the only run that matters — a
+     permanent rehearsal: it reported "would list" every ten minutes for four days
+     and never listed a thing. Arriving with the shared secret IS the deliberate
+     act; there is no stray link that carries it. */
   const enabled = process.env.EBAY_RELIST_ENABLED === "true";
   const asked = req.nextUrl.searchParams.get("live") === "1";
-  const dryRun = !(enabled && asked);
+  const dryRun = !enabled || (!fromCron && !asked);
 
   try {
     /* A dry run ignores the clock on purpose: the point of looking is to see
@@ -44,6 +64,17 @@ export async function GET(req: NextRequest) {
     const results = await runRelister({ dryRun, ignoreClock: dryRun });
     const listed = results.filter((r) => r.action === "listed").length;
     const failed = results.filter((r) => r.action === "failed").length;
+
+    /* Every run leaves a mark. This whole failure was invisible because the cron
+       throws the response away: a relist could fail nightly and the only trace
+       would be a machine that never went up. Two lines in `settings` — the last
+       run, and the last run that actually did something — are enough to answer
+       "is it alive?" and "when did it last work?" without a schema change. */
+    await stamp("ebay_relist_last_run", { dryRun, listed, failed, results });
+    if (listed > 0 || failed > 0) {
+      await stamp("ebay_relist_last_action", { dryRun, listed, failed, results });
+    }
+
     return NextResponse.json({
       mode: dryRun ? "dry run — nothing was written" : "live",
       enabled_in_env: enabled,
