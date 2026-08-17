@@ -99,12 +99,37 @@ centre instead of quietly becoming a second workshop.
 
 ## 4. Moving stock between buildings — NOT BUILT
 
-**Settled 17 Aug: New York buys its own new stock. Nothing moves between the two
-buildings.** So there is no transfer feature, no cross-warehouse move, and no
-extra scan type. Each building receives its own trucks and ships its own orders.
+**Settled 17 Aug: New York buys its own new stock. We never move stock between
+the two buildings.** So there is no transfer feature, no cross-warehouse move, and
+no extra scan type. Each building receives its own trucks and ships its own orders,
+and the two sites never contend for the same machine.
 
-That also means the two sites never contend for the same machine, which removes a
-whole class of problem before it exists.
+### Except through the customer — returns flow New York → Florida
+
+**A machine New York ships, the customer returns to Groveland.** That is a real
+movement between the buildings, and it happens by itself:
+
+```
+New York ships it        -> leaves New York's count, for good
+customer sends it back   -> arrives at Groveland
+Groveland receives it    -> becomes GROVELAND's stock, untested, on the returns track
+```
+
+Nothing special is needed for this and nothing should be added. A return is a
+machine *arriving* at the building that received it; the returns bench already
+books it in as a returns-track machine of the right model with a fresh sticker,
+and it neither knows nor needs to know which building shipped it. That is the
+serial rule doing its job — serials matter inside a building, and this machine is
+starting a new life inside a different one.
+
+**Two consequences worth stating plainly:**
+
+- **New York's stock only ever goes down.** It buys new and it ships. Nothing
+  returns to it.
+- **Groveland slowly gains machines New York sold.** They arrive untested and go
+  through testing and cleaning like any other return, and they are Florida's
+  stock from that moment on. There is no "belongs to New York" to track, and
+  inventing one would be two counts of one machine.
 
 <details>
 <summary>If stock ever does need to move, here is the shape it should take</summary>

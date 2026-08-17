@@ -1674,9 +1674,13 @@ and mapping before anything can be pushed.
   `buyers` table rather than two tables, so "shared" later is clearing a field
   rather than a migration.
 
-- **New York buys its own new stock; nothing moves between buildings.** So
-  transfers are **not built** — no cross-warehouse move, no extra scan type, and
-  the two sites never contend for the same machine.
+- **New York buys its own new stock; we never move stock between buildings.** So
+  transfers are **not built**. But stock does flow one way through the customer:
+  **a machine New York ships is returned to Groveland**, arrives untested on the
+  returns track, and is Florida's stock from then on. Nothing special is needed —
+  the returns bench already books in a machine of the right model without caring
+  which building shipped it. New York's stock only ever goes down; Groveland
+  slowly gains the machines New York sold.
 
 **All four decisions are settled and the design is complete.** Six build steps
 remain, the first two of which touch the scanner and need an explicit go-ahead.
