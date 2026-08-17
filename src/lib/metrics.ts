@@ -669,15 +669,25 @@ export async function clientTotals() {
      it was never our cost, so subtracting it would understate the sale. */
   return conn.all<{
     id: number; name: string; units: number; revenue: number;
-    freight: number; net: number; last_move: string | null;
+    consigned_units: number; freight: number; net: number; last_move: string | null;
   }>(
     `SELECT b.id, b.name,
             COALESCE(SUM(m.quantity), 0) AS units,
-            COALESCE(SUM(m.quantity * m.sale_price), 0) AS revenue,
+            /* Consignment is NOT revenue. The machines have gone to the client
+               but nothing has been earned: they sell it first, and our share is
+               settled afterwards. Counting the list price as revenue books money
+               we have not been paid and might never be. The units still count —
+               they really did leave — and the consigned quantity is reported
+               separately so the page can say so instead of staying silent. */
+            COALESCE(SUM(CASE WHEN m.deal_kind = 'consignment' THEN 0
+                              ELSE m.quantity * m.sale_price END), 0) AS revenue,
+            COALESCE(SUM(CASE WHEN m.deal_kind = 'consignment' THEN m.quantity
+                              ELSE 0 END), 0) AS consigned_units,
             COALESCE((SELECT SUM(x.amount) FROM expenses x
                        JOIN bulk_moves m2 ON m2.id = x.bulk_move_id
                       WHERE m2.buyer_id = b.id), 0) AS freight,
-            COALESCE(SUM(m.quantity * m.sale_price), 0)
+            COALESCE(SUM(CASE WHEN m.deal_kind = 'consignment' THEN 0
+                              ELSE m.quantity * m.sale_price END), 0)
               - COALESCE((SELECT SUM(x.amount) FROM expenses x
                            JOIN bulk_moves m3 ON m3.id = x.bulk_move_id
                           WHERE m3.buyer_id = b.id), 0) AS net,

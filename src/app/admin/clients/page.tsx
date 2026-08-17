@@ -5,7 +5,7 @@ import { clientTotals } from "@/lib/metrics";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { STOCK_POOLS } from "@/lib/types";
 import { Card, inputCls, tdCls, thCls } from "@/components/ui";
-import { createClientAction, regenerateDocumentAction } from "./actions";
+import { createClientAction } from "./actions";
 import ClientMoveForm from "./ClientMoveForm";
 import { SubmitButton } from "@/components/SubmitButton";
 
@@ -86,6 +86,23 @@ export default async function ClientsPage({
      ORDER BY m.performed_at DESC LIMIT 50`
   );
 
+  /* A sale is several `bulk_moves` sharing a client and a moment — the composer
+     writes one line per model. The page used to render one row per line, so a
+     nine-model consignment read as nine separate orders and carried nine copies
+     of the same document link. They are grouped back into the one order they
+     always were: the lines are the order's contents, not orders of their own. */
+  type Move = (typeof moves)[number];
+  const orders: { key: string; head: Move; lines: Move[] }[] = [];
+  {
+    const seen = new Map<string, { key: string; head: Move; lines: Move[] }>();
+    for (const m of moves) {
+      const key = `${m.client_name}|${m.performed_at}`;
+      const hit = seen.get(key);
+      if (hit) hit.lines.push(m);
+      else { const o = { key, head: m, lines: [m] }; seen.set(key, o); orders.push(o); }
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-xl font-bold">Clients</h1>
@@ -139,6 +156,11 @@ export default async function ClientsPage({
                   {showMoney && (
                     <td className={`${tdCls} font-semibold text-slate-600`}>
                       {Number(b.revenue) > 0 ? money2(Number(b.revenue)) : "—"}
+                      {Number(b.consigned_units) > 0 && (
+                        <span className="ml-1 block text-[11px] font-medium text-amber-700">
+                          + {Number(b.consigned_units)} on consignment
+                        </span>
+                      )}
                     </td>
                   )}
                   {showMoney && (
@@ -201,131 +223,87 @@ export default async function ClientsPage({
             </tr>
           </thead>
           <tbody>
-            {moves.length === 0 && <tr><td colSpan={showMoney ? 8 : 5} className={tdCls}>No bulk moves yet.</td></tr>}
-            {moves.flatMap((m) => [
-              <tr key={m.id} className="border-b border-slate-100">
-                <td className={`${tdCls} text-xs`}>
-                  {fmtDateTime(m.performed_at)}
-                  {/* Money-blind roles do not see invoices anywhere else either,
-                      and the download route enforces the same rule again. */}
-                  {showMoney && m.invoice_id && (
-                    <a
-                      href={`/api/invoices/${m.invoice_id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-0.5 block text-[11px] font-semibold text-sky-700 hover:underline"
-                    >
-                      Invoice
-                    </a>
-                  )}
-                </td>
-                <td className={tdCls}>{m.client_name}</td>
-                <td className={tdCls}>
-                  {/* Catalog names run to 90 characters. Left to flow they
-                      wrapped mid-word and dragged the model number and the pool
-                      badge onto lines of their own, so one sale read as three.
-                      The name is clamped to two lines and the two labels are
-                      kept on one row that cannot break inside itself. */}
-                  <div className="max-w-[22rem]">
-                    <div className="line-clamp-2 leading-snug" title={m.item_name ?? m.model_number}>
-                      {m.item_name ?? m.model_number}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                      <span className="whitespace-nowrap font-mono text-[11px] text-slate-400">
-                        {m.model_number}
+            {orders.length === 0 && <tr><td colSpan={showMoney ? 8 : 5} className={tdCls}>No client sales yet.</td></tr>}
+            {orders.flatMap((o) => {
+              const consignment = o.head.deal_kind === "consignment";
+              const gross = o.lines.reduce((a, l) => a + Number(l.sale_price) * l.quantity, 0);
+              const freight = o.lines.reduce((a, l) => a + Number(l.our_freight ?? 0), 0);
+              const clientFreight = o.lines.reduce((a, l) => a + Number(l.client_freight ?? 0), 0);
+              const units = o.lines.reduce((a, l) => a + l.quantity, 0);
+              return [
+                /* One header per order: who, when, which paperwork, what it came to. */
+                <tr key={`${o.key}-head`} className="border-t-2 border-slate-200 bg-slate-50/60">
+                  <td className={`${tdCls} text-xs align-top`}>{fmtDateTime(o.head.performed_at)}</td>
+                  <td className={`${tdCls} font-semibold align-top`}>{o.head.client_name}</td>
+                  <td className={tdCls} colSpan={showMoney ? 4 : 1}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${consignment ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
+                        {consignment ? `CONSIGNMENT ${o.head.split_pct ?? 50}/${100 - (o.head.split_pct ?? 50)}` : "SALE"}
                       </span>
-                      {m.pool && m.pool !== "stock" && (
-                        <span className="whitespace-nowrap rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-800">
-                          {STOCK_POOLS.find((p) => p.value === m.pool)?.label ?? m.pool}
+                      {o.head.order_number && <span className="text-xs font-medium text-slate-600">{o.head.order_number}</span>}
+                      <span className="text-[11px] text-slate-400">{o.lines.length} model{o.lines.length === 1 ? "" : "s"} · {units} machines</span>
+                      {showMoney && (
+                        <a href={`/api/sale-document/${o.head.id}`} target="_blank" rel="noopener noreferrer"
+                           className="text-[11px] font-semibold text-sky-700 hover:underline">
+                          {consignment ? "Consignment agreement" : "Invoice"} →
+                        </a>
+                      )}
+                      {showMoney && (freight > 0 || clientFreight > 0) && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"
+                              title={freight > 0 ? "Shipping you paid — filed as an expense against this sale" : "Shipping the client paid — recorded, not counted as your cost"}>
+                          {freight > 0 ? `ship ${money2(freight)}` : `ship ${money2(clientFreight)} · client`}
                         </span>
                       )}
+                      {o.head.sale_note && <span className="text-[11px] italic text-slate-500">{o.head.sale_note}</span>}
                     </div>
-                  </div>
-                </td>
-                <td className={`${tdCls} font-bold`}>
-                  {m.quantity}
-                  {showMoney && (Number(m.our_freight) > 0 || Number(m.client_freight) > 0) && (
-                    <span
-                      className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"
-                      title={
-                        Number(m.our_freight) > 0
-                          ? "Shipping you paid — filed as an expense against this sale"
-                          : "Shipping the client paid — recorded, not counted as your cost"
-                      }
-                    >
-                      {Number(m.our_freight) > 0
-                        ? `ship ${money2(Number(m.our_freight))}`
-                        : `ship ${money2(Number(m.client_freight))} · client`}
-                    </span>
+                  </td>
+                  {showMoney && (
+                    /* A consignment has not earned anything yet. The client sells
+                       it first, and the split is settled after that — so a total
+                       here would be a number we have not been paid and may never
+                       be. It is filled in when the settlement is known. */
+                    <td className={`${tdCls} text-right font-bold align-top`}>
+                      {consignment
+                        ? <span className="text-[11px] font-medium text-amber-700">settles when sold</span>
+                        : <span className="text-emerald-700">{money2(gross - freight)}</span>}
+                    </td>
                   )}
-                </td>
-                {showMoney && <td className={tdCls}>{Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}</td>}
-                {showMoney && (
-                  <td className={`${tdCls} font-semibold`}>
-                    {Number(m.sale_price) > 0 ? money2(Number(m.sale_price) * m.quantity) : "—"}
-                  </td>
-                )}
-                {showMoney && (
-                  /* What the sale is actually worth: the gross less the freight
-                     we paid. Money the client paid for shipping is not ours and
-                     is not subtracted — it never was our cost. */
-                  <td className={`${tdCls} font-bold`}>
-                    {Number(m.sale_price) > 0 ? (
-                      <>
-                        <span className="text-emerald-700">
-                          {money2(Number(m.sale_price) * m.quantity - Number(m.our_freight ?? 0))}
-                        </span>
-                        {Number(m.our_freight) > 0 && (
-                          <span className="ml-1 text-[11px] font-normal text-slate-400">
-                            less {money2(Number(m.our_freight))} ship
-                          </span>
-                        )}
-                      </>
-                    ) : "—"}
-                  </td>
-                )}
-                <td className={tdCls}>{m.admin_name}</td>
-              </tr>,
-              /* The paperwork for this line's sale, generated on demand. */
-              showMoney && (
-                <tr key={`${m.id}-doc`} className="border-b border-slate-100">
-                  <td colSpan={8} className="px-3 pb-2 pt-0">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <a
-                        href={`/api/sale-document/${m.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11px] font-semibold text-sky-700 hover:underline"
-                      >
-                        {m.deal_kind === "consignment" ? "Consignment agreement" : "Invoice"} →
-                      </a>
-                      {m.order_number && (
-                        <span className="text-[11px] text-slate-400">{m.order_number}</span>
-                      )}
-                      {m.deal_kind === "consignment" && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          {m.split_pct ?? 50}/{100 - (m.split_pct ?? 50)} SPLIT
-                        </span>
-                      )}
-                      {m.sale_note && (
-                        <span className="text-[11px] italic text-slate-500">{m.sale_note}</span>
-                      )}
-                      {writable && (
-                        /* Replaces rather than adds. A typo spotted before
-                           sending is a correction, not a second document — the
-                           one it replaces is archived, never deleted. */
-                        <form action={regenerateDocumentAction} className="inline">
-                          <input type="hidden" name="bulk_move_id" value={m.id} />
-                          <button className="text-[11px] font-semibold text-slate-400 hover:text-slate-700 hover:underline">
-                            Regenerate
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ),
-            ])}
+                  <td className={`${tdCls} text-xs align-top`}>{o.head.admin_name}</td>
+                </tr>,
+                ...o.lines.map((m) => (
+                  <tr key={m.id} className="border-b border-slate-100">
+                    <td className={tdCls} />
+                    <td className={tdCls} />
+                    <td className={tdCls}>
+                      <div className="max-w-[22rem]">
+                        <div className="line-clamp-2 leading-snug" title={m.item_name ?? m.model_number}>
+                          {m.item_name ?? m.model_number}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span className="whitespace-nowrap font-mono text-[11px] text-slate-400">{m.model_number}</span>
+                          {m.pool && m.pool !== "stock" && (
+                            <span className="whitespace-nowrap rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-800">
+                              {STOCK_POOLS.find((p) => p.value === m.pool)?.label ?? m.pool}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className={`${tdCls} font-bold`}>{m.quantity}</td>
+                    {showMoney && <td className={tdCls}>{Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}</td>}
+                    {showMoney && (
+                      <td className={tdCls}>
+                        {consignment
+                          ? <span className="text-[11px] text-slate-400">—</span>
+                          : Number(m.sale_price) > 0 ? money2(Number(m.sale_price) * m.quantity) : "—"}
+                      </td>
+                    )}
+                    {showMoney && <td className={tdCls} />}
+                    <td className={tdCls} />
+                  </tr>
+                )),
+              ];
+            })}
           </tbody>
         </table>
       </Card>
