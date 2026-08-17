@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 57;
+const SCHEMA_VERSION = 58;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -60,6 +60,25 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     pg: `CREATE TABLE IF NOT EXISTS ${name} (${body.replace("__ID__", "id SERIAL PRIMARY KEY")})`,
   });
   return [
+    /* v58 — the buildings. Groveland refurbishes and sells everywhere; New York
+       receives new stock and ships it, nothing else.
+
+       `refurbishes` is the whole difference between them. A site that does not
+       refurbish has no tester, no cleaner and no scrapping, which is what keeps
+       New York a fulfilment centre rather than a second workshop that drifted
+       into existence. It is a property of the BUILDING, not of the people in it —
+       a Groveland cleaner who walks into New York still cannot clean there. */
+    t("warehouses", `
+      __ID__,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      refurbishes INTEGER NOT NULL DEFAULT 1,
+      /* Which Goflow warehouse this maps to, so stock can be published per site.
+         Null until the matching warehouse exists over there. */
+      goflow_warehouse_id TEXT,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    `),
     t("employees", `
       __ID__,
       name TEXT NOT NULL,
@@ -1327,6 +1346,78 @@ async function migrate(c: Conn) {
       await c.run(ddl);
     } catch {
       // column already exists
+    }
+  }
+
+  /* v58 — a second building.
+
+     Everything that belongs to a place gets a `warehouse_id`, and every existing
+     row is backfilled to Groveland, because that is where all of it is. Nothing
+     changes on screen: this step only gives every row an answer to "which
+     building?" so the queries can start asking.
+
+     Deliberately NOT given one: `catalog` (a model is a model), `trash_reasons`
+     and `settings` (business rules, not building rules), and the auction tables —
+     eBay is Groveland-only by decision, so a column there would be a lie that
+     someone would eventually try to use. See WAREHOUSES.md. */
+  for (const ddl of [
+    "ALTER TABLE units ADD COLUMN warehouse_id INTEGER",
+    "ALTER TABLE sources ADD COLUMN warehouse_id INTEGER",
+    "ALTER TABLE shipments ADD COLUMN warehouse_id INTEGER",
+    "ALTER TABLE employees ADD COLUMN warehouse_id INTEGER",
+    "ALTER TABLE kiosks ADD COLUMN warehouse_id INTEGER",
+    "ALTER TABLE expenses ADD COLUMN warehouse_id INTEGER",
+    "ALTER TABLE bulk_moves ADD COLUMN warehouse_id INTEGER",
+    /* Nullable on purpose: a client is separate per building today, and clearing
+       this one field is what "shared across both" would mean. A second buyers
+       table is the version that could not be undone. */
+    "ALTER TABLE buyers ADD COLUMN warehouse_id INTEGER",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // column already exists
+    }
+  }
+
+  /* The two buildings themselves. Groveland must be id 1: every backfill below
+     points at it, and it is the default for anything that arrives without one. */
+  const wh = await c.get<{ n: number }>("SELECT COUNT(*) AS n FROM warehouses");
+  if (Number(wh?.n ?? 0) === 0) {
+    await c.run(
+      "INSERT INTO warehouses (code, name, refurbishes, goflow_warehouse_id, active, created_at) VALUES (?,?,?,?,?,?)",
+      ["GROVELAND", "Groveland, FL", 1, "02050cb9-a0ae-4a15-a455-55e13d772f67", 1, nowIso()]
+    );
+    await c.run(
+      "INSERT INTO warehouses (code, name, refurbishes, goflow_warehouse_id, active, created_at) VALUES (?,?,?,?,?,?)",
+      ["NEWYORK", "New York, NY", 0, null, 1, nowIso()]
+    );
+  }
+
+  /* Backfill. Every one of these is in Groveland — there has only ever been one
+     building — so this is a statement of fact, not a guess. Scoped to rows with
+     no answer yet, so it is safe to run again. */
+  const groveland = await c.get<{ id: number }>("SELECT id FROM warehouses WHERE code = 'GROVELAND'");
+  if (groveland?.id) {
+    for (const table of ["units", "sources", "shipments", "employees", "kiosks", "expenses", "bulk_moves", "buyers"]) {
+      try {
+        await c.run(`UPDATE ${table} SET warehouse_id = ? WHERE warehouse_id IS NULL`, [groveland.id]);
+      } catch {
+        // table may not exist in an older sandbox
+      }
+    }
+  }
+
+  /* Stock questions are always asked per building, so the index that matters is
+     the one the inventory and the relister will both lean on. */
+  for (const ddl of [
+    "CREATE INDEX IF NOT EXISTS units_warehouse_state ON units (warehouse_id, state)",
+    "CREATE INDEX IF NOT EXISTS units_warehouse_model ON units (warehouse_id, model_number)",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // index already there
     }
   }
 }
