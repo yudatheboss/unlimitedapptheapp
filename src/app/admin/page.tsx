@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { stageCounts, paceByStage, scanGroups } from "@/lib/dashboard-sql";
 import { currentWarehouse } from "@/lib/warehouse";
 import { canSeeFinance, requireView } from "@/lib/auth";
 import { duration, etDayStartOf, resolveRange } from "@/lib/format";
 import {
-  clientTotals, dispositionCounts, itemsProcessed, leaderboardFromGroups,
+  clientTotals, dispositionCounts, itemsProcessed, leaderboard,
   scansInRange, seriesForRange, stageAverages, labellingRate,
 } from "@/lib/metrics";
 import { Card, KpiCard } from "@/components/ui";
@@ -50,27 +49,16 @@ export default async function DashboardPage({
      answers in three milliseconds; the wait was rows crossing the network, twice,
      in series. Now the two independent reads go together and the chart is handed
      the scans this page already holds. */
-  /* Counted by the database, not by this page.
-
-     Every one of these used to be worked out from eight thousand scan rows
-     pulled across the network for a thirty-day range. They now come back as
-     about forty rows in total and say exactly the same thing — verified figure
-     by figure against the old path over finished windows, including pace to the
-     millisecond and every worker's ranking.
-
-     `scans` is still fetched for the chart and the shipping average, which are
-     the two that genuinely need row-level timing. */
-  const [byStage, times, board, clients, pulled, scans] = await Promise.all([
-    stageCounts(here.id, range.start, range.end),
-    paceByStage(here.id, range.start, range.end),
-    scanGroups(here.id, range.start, range.end).then(leaderboardFromGroups),
+  const [scans, clients, pulled] = await Promise.all([
+    scansInRange(here.id, range.start, range.end, true),
     clientTotals(here.id, range.start, range.end),
     dispositionCounts(here.id, "main", undefined, range.start, range.end),
-    scansInRange(here.id, range.start, range.end, true),
   ]);
 
-  const processed = { byStage };
+  const processed = itemsProcessed(scans);
+  const times = stageAverages(scans);
   const labels = labellingRate(scans);
+  const board = leaderboard(scans);
   // One day is drawn hour by hour; a longer span, day by day.
   // Charts are client components, and Next serialises every prop they receive
   // into the HTML — so hiding a figure in the component is not hiding it from
