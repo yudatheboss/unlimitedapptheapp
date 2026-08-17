@@ -62,6 +62,10 @@ export default function SlotCard({
 }) {
   const [open, setOpen] = useState(false);
   const short = slot.free < slot.min_stock;
+  /* Nothing to sell. The switch is shown as unavailable rather than hidden, so
+     it is obvious WHY it cannot be turned on — the server refuses this too, and
+     a greyed switch that still worked would be the worse lie. */
+  const nothingToSell = slot.free === 0 && !slot.active;
 
   return (
     <div
@@ -74,10 +78,17 @@ export default function SlotCard({
         <form action={toggle} className="shrink-0 pt-0.5">
           <input type="hidden" name="id" value={slot.id} />
           <button
-            title={slot.active ? "Relisting automatically — click to stop" : "Not relisting — click to start"}
+            disabled={nothingToSell}
+            title={
+              nothingToSell
+                ? `No ${slot.model_number} free to sell — book some in before switching this on`
+                : slot.active
+                  ? "Relisting automatically — click to stop"
+                  : "Not relisting — click to start"
+            }
             className={`flex h-5 w-9 items-center rounded-full px-0.5 transition ${
               slot.active ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
-            }`}
+            } ${nothingToSell ? "cursor-not-allowed opacity-40" : ""}`}
           >
             <span className="h-4 w-4 rounded-full bg-white shadow" />
           </button>
@@ -126,8 +137,12 @@ export default function SlotCard({
           {slot.withBids > 0 && <span className="ml-1 font-semibold text-emerald-700">· {slot.withBids} bid on</span>}
         </span>
         <span>
-          <b className={`text-sm ${short ? "text-red-700" : "text-slate-800"}`}>{slot.free}</b>{" "}
-          <span className={short ? "text-red-600" : "text-slate-400"}>free{short ? ` · under ${slot.min_stock}` : ""}</span>
+          <b className={`text-sm ${slot.free === 0 ? "text-red-700" : short ? "text-amber-700" : "text-slate-800"}`}>
+            {slot.free}
+          </b>{" "}
+          <span className={slot.free === 0 ? "font-semibold text-red-700" : short ? "text-amber-700" : "text-slate-400"}>
+            {slot.free === 0 ? "free · none to sell" : short ? `free · under ${slot.min_stock}` : "free"}
+          </span>
         </span>
         {slot.reserved > 0 && <span className="text-slate-400">{slot.reserved} held</span>}
 

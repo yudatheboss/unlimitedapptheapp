@@ -168,6 +168,38 @@ export async function toggleSlotAction(formData: FormData) {
   const id = Number(formData.get("id"));
   if (!id) redirect("/admin/ebay");
   const conn = await db();
+
+  const slot = await conn.get<{ active: number; model_number: string }>(
+    "SELECT active, model_number FROM auction_slots WHERE id = ?",
+    [id]
+  );
+  if (!slot) redirect("/admin/ebay?error=No+such+listing.");
+
+  /* **Switching ON needs a machine to sell.** Turning a listing on with nothing
+     free is a switch that says "relisting" beside a listing that can never
+     relist — the runner would skip it every evening and the page would quietly
+     disagree with itself.
+     Switching OFF is always allowed; stopping something never needs stock. */
+  if (!slot.active) {
+    const free = await conn.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM units u
+        WHERE u.model_number = ? AND u.track = 'main' AND u.warehouse_id = 1
+          AND u.state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')
+          AND NOT EXISTS (
+            SELECT 1 FROM auction_listings a
+             WHERE a.serial = u.serial AND a.status IN ('live','sold'))`,
+      [slot.model_number]
+    );
+    if (!Number(free?.n ?? 0)) {
+      redirect(
+        "/admin/ebay?error=" +
+          encodeURIComponent(
+            `There are no ${slot.model_number} free to sell, so this cannot be switched on. Book some in first.`
+          )
+      );
+    }
+  }
+
   await conn.run("UPDATE auction_slots SET active = CASE WHEN active = 1 THEN 0 ELSE 1 END WHERE id = ?", [id]);
   revalidatePath("/admin/ebay");
   redirect("/admin/ebay");
