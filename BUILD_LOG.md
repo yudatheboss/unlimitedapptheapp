@@ -4740,4 +4740,16 @@ Same shape fixed in two more places: **Reserved for auction** (where "Reserved"
 was the other two columns added up in front of you) and the **batch page**
 per-model breakdown, which now uses the same row so both pages read alike.
 
-`InventoryChart.tsx` deleted — nothing referenced it.
+**Corrected the same day.** Replacing the chart was overreach — the owner liked
+it, hover and all; his complaint was the numbers under it. The chart is back
+exactly as it was, and only the table is gone.
+
+Which surfaced the thing that made the table worth having: the chart is sized by
+value, and **only 37 of 137 models have a price**. Deleting the table alone would
+have made **1,411 machines** vanish off the page. So there is now a **By value /
+By how many** toggle — counts draw all 137 — and a line under the chart saying how
+many machines the money scale cannot show, with the link to switch.
+
+The batch page went back to its badges too; it never had the problem. The only
+other change kept is **Reserved for auction**, where the "Reserved" column was the
+other two columns added together in front of you.

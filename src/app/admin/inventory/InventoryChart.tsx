@@ -1,0 +1,209 @@
+"use client";
+
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
+} from "recharts";
+
+export interface ModelRow {
+  itemName: string;
+  model: string;
+  /** Another model on this chart carries the same name — see NameTick. */
+  sharedName?: boolean;
+  counts: Record<string, number>;
+  avgPrice: number;
+}
+
+/**
+ * Pipeline order, left → right — in-building states only. A fulfilled, sold,
+ * or trashed machine is not inventory, so it has no bar here (it lives in the
+ * "Left the building" tiles). NEW is drawn like CLEANED: ready to sell —
+ * omitting it hid every new-in-box unit from the graph.
+ * Colors are validated categorical slots.
+ */
+const STATE_SERIES = [
+  { key: "UNPROCESSED", label: "Unprocessed", color: "#eda100" },
+  { key: "REPAIRED", label: "Repaired", color: "#2a78d6" },
+  { key: "CLEANED", label: "Cleaned", color: "#1baf7a" },
+  { key: "NEW", label: "New in box", color: "#4a3aa7" },
+] as const;
+
+const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+/** Invisible joiner: keeps the row key unique without showing up as text. */
+const SEP = "​";
+/** Roughly what fits in the axis gutter at 12px. */
+const WRAP_AT = 27;
+
+/**
+ * Break a long item name across at most two lines on word boundaries, so
+ * "DeLonghi La Specialista Arte Evo" reads in full instead of being chopped
+ * mid-word. Only the genuinely enormous get an ellipsis.
+ */
+function wrapName(text: string, max = WRAP_AT, maxLines = 2): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= max) {
+      cur = next;
+    } else {
+      if (cur) lines.push(cur);
+      cur = w;
+      if (lines.length === maxLines) break;
+    }
+  }
+  if (lines.length < maxLines && cur) lines.push(cur);
+  // Anything that still doesn't fit gets trimmed on the last line only.
+  const joined = lines.join(" ");
+  if (joined.length < text.length && lines.length) {
+    const last = lines[lines.length - 1];
+    lines[lines.length - 1] = last.length > max - 1 ? `${last.slice(0, max - 1)}…` : `${last}…`;
+  }
+  return lines;
+}
+
+/**
+ * Item name on its own line(s), then one quiet line carrying the model number
+ * and both measures — "ENV120C · $6,520 · 326". The bar length answers where
+ * the money is; this line answers everything else, so nothing needs a hover.
+ */
+function NameTick({
+  x, y, payload, meta, showMoney,
+}: {
+  x?: number; y?: number; payload?: { value?: string };
+  meta: Map<string, { itemName: string; model: string; value: number; units: number; sharedName?: boolean }>;
+  showMoney: boolean;
+}) {
+  const key = String(payload?.value ?? "");
+  const m = meta.get(key);
+  if (!m) return <text />;
+  const lines = wrapName(m.itemName);
+  const rest = showMoney ? ` · ${usd0(m.value)} · ${m.units}` : ` · ${m.units} units`;
+  // Centre the block on the row: shift up by half the stack of lines drawn.
+  const startDy = -((lines.length - 1) * 12) / 2 - 3;
+  return (
+    <text x={x} y={y} textAnchor="end" fill="#52514e" fontSize={12}>
+      {lines.map((ln, i) => (
+        <tspan key={i} x={x} dy={i === 0 ? startDy : 12}>{ln}</tspan>
+      ))}
+      {/* Four different machines are called "DeLonghi Magnifica Evo". Where the
+          name repeats, the model number is the only thing telling two bars
+          apart, so it stops being the faintest text on the row. */}
+      <tspan x={x} dy="13" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace">
+        <tspan
+          fill={m.sharedName ? "#92400e" : "#898781"}
+          fontWeight={m.sharedName ? 700 : 400}
+          fontSize={m.sharedName ? 10 : 9}
+        >
+          {m.model}
+        </tspan>
+        {rest}
+      </tspan>
+    </text>
+  );
+}
+
+/**
+ * Horizontal stacked bar per model — where every machine sits in the pipeline.
+ * `measure` sizes the bars by dollars or by unit count; the stack always shows
+ * the pipeline split either way.
+ */
+export default function InventoryChart({
+  rows,
+  states,
+  measure = "value",
+  showMoney = true,
+}: {
+  rows: ModelRow[];
+  states: readonly string[];
+  measure?: "value" | "qty";
+  showMoney?: boolean;
+}) {
+  // Managers never see money, so the value measure isn't available to them.
+  const m: "value" | "qty" = showMoney ? measure : "qty";
+  const series = STATE_SERIES.filter((s) => states.includes(s.key));
+  const meta = new Map<string, { itemName: string; model: string; value: number; units: number; sharedName?: boolean }>();
+  const data = rows.map((r) => {
+    const key = `${r.itemName}${SEP}${r.model}`;
+    const d: Record<string, string | number> = { name: key };
+    let units = 0;
+    let value = 0;
+    for (const s of series) {
+      const n = r.counts[s.key] ?? 0;
+      d[s.key] = m === "value" ? n * r.avgPrice : n;
+      units += n;
+      value += n * r.avgPrice;
+    }
+    meta.set(key, { itemName: r.itemName, model: r.model, value, units, sharedName: r.sharedName });
+    return d;
+  });
+  // Rows are taller than a single line of text: a long name takes two lines
+  // plus the model/measures line underneath.
+  const height = Math.max(160, rows.length * 54 + 40);
+  const fmt = (n: number) => (m === "value" ? usd0(n) : String(n));
+
+  return (
+    <div>
+      <div style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 8 }} barSize={18}>
+            <CartesianGrid horizontal={false} stroke="#e1e0d9" strokeWidth={1} />
+            <XAxis
+              type="number"
+              tick={{ fontSize: 10, fill: "#898781" }}
+              axisLine={false}
+              tickLine={false}
+              allowDecimals={false}
+              tickFormatter={(n) => fmt(Number(n))}
+            />
+            <YAxis
+              type="category"
+              dataKey="name"
+              width={210}
+              tick={<NameTick meta={meta} showMoney={showMoney} />}
+              interval={0}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip
+              cursor={{ fill: "rgba(15,23,42,0.04)" }}
+              labelFormatter={(l) => String(l).replace(SEP, " · ")}
+              formatter={(v, key) => [fmt(Number(v)), STATE_SERIES.find((s) => s.key === key)?.label ?? String(key)]}
+              contentStyle={{
+                background: "#ffffff",
+                border: "1px solid rgba(11,11,11,0.10)",
+                borderRadius: 8,
+                fontSize: 12,
+                boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+              }}
+            />
+            {series.map((s) => (
+              <Bar
+                key={s.key}
+                dataKey={s.key}
+                name={s.label}
+                stackId="a"
+                fill={s.color}
+                stroke="#ffffff"
+                strokeWidth={1}
+                // Draw at full size immediately. The grow-from-zero entry
+                // animation runs on animation frames, which throttled or
+                // backgrounded tabs may never grant — leaving invisible bars.
+                isAnimationActive={false}
+              />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
+        {series.map((s) => (
+          <span key={s.key} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+            <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
+            {s.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
