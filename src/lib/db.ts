@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 59;
+const SCHEMA_VERSION = 60;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1406,6 +1406,23 @@ async function migrate(c: Conn) {
         // table may not exist in an older sandbox
       }
     }
+  }
+
+  /* v60 — the listing's name comes from the catalog, not from a typed label.
+
+     Every slot carried a hand-typed `label` — "Opera (no box)", "Magnifica Evo
+     29084 (with box)" — which duplicated the catalog's own item name and then
+     drifted from it. Two listings of one model differ by ONE thing, and it was
+     buried in free text where nothing could read it.
+
+     `variant` makes that one thing a field: "With box", "No box", "Machine
+     only". The name is the catalog's, so it reads the same here as it does in
+     inventory, and the difference between two listings of a model is visible
+     rather than implied. */
+  try {
+    await c.run("ALTER TABLE auction_slots ADD COLUMN variant TEXT");
+  } catch {
+    // already there
   }
 
   /* v59 — Groveland is the default, in the database itself.

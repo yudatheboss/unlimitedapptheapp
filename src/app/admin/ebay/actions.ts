@@ -31,19 +31,28 @@ function num(v: FormDataEntryValue | null, fallback: number, min: number, max: n
   return Math.min(max, Math.max(min, n));
 }
 
+/** The variants a listing can be. Free text drifted into eleven spellings. */
+const VARIANTS = new Set(["With box", "No box", "Machine only", "For parts"]);
+
+/**
+ * Save one listing's settings.
+ *
+ * **The eBay item id cannot be changed here.** It is shown and nothing more: a
+ * typo in it points the listing at a stranger's auction, relists somebody else's
+ * item under our SKU, and there is no undo. Adding a listing sets it once; after
+ * that it is fixed, and pointing at a different item means adding a new one.
+ *
+ * The **name is not stored** either. It comes from the catalog, so a listing
+ * reads the same here as the machine does in inventory and cannot drift from it.
+ * What used to be typed into the name — "(no box)", "(with box)" — is now
+ * `variant`, a field with four choices, because it is the only thing separating
+ * two listings of one model and it belongs somewhere the software can read.
+ */
 export async function saveSlotAction(formData: FormData) {
   await requireAdmin();
   const conn = await db();
 
   const id = Number(formData.get("id") ?? 0);
-  const model = String(formData.get("model_number") ?? "").trim().toUpperCase();
-  const label = String(formData.get("label") ?? "").trim();
-  const item = String(formData.get("ebay_item_id") ?? "").trim();
-
-  if (!model || !label) redirect("/admin/ebay?error=The+listing+name+and+model+are+both+needed.");
-  if (!ITEM_ID.test(item)) {
-    redirect("/admin/ebay?error=That+is+not+an+eBay+item+id+%E2%80%94+it+should+be+9+to+15+digits.");
-  }
 
   const startTime = String(formData.get("start_time") ?? "").trim();
   if (!HHMM.test(startTime)) redirect("/admin/ebay?error=Start+time+must+look+like+19%3A15.");
@@ -59,44 +68,56 @@ export async function saveSlotAction(formData: FormData) {
   const every = num(formData.get("every_days"), 1, 1, 30);
   const minStock = num(formData.get("min_stock"), 5, 0, 500);
 
-  /* Promotion is optional and all-or-nothing: a campaign with no percentage
-     cannot be acted on, and a percentage with no campaign has nowhere to go, so
-     either both are set or neither is. */
-  const campaign = String(formData.get("promo_campaign_id") ?? "").trim() || null;
+  const rawVariant = String(formData.get("variant") ?? "").trim();
+  const variant = VARIANTS.has(rawVariant) ? rawVariant : null;
+
   const rawPct = Number(String(formData.get("promo_percent") ?? "").trim());
   const pct = Number.isFinite(rawPct) && rawPct > 0 ? Math.min(100, rawPct) : null;
-  if ((campaign && !pct) || (pct && !campaign)) {
-    redirect("/admin/ebay?error=Promotion+needs+both+a+campaign+id+and+a+percentage%2C+or+neither.");
+
+  if (id > 0) {
+    /* Note what is absent: model_number and ebay_item_id. Which listing this is
+       was decided when it was added and is not a setting. */
+    await conn.run(
+      `UPDATE auction_slots SET start_price=?, duration_days=?, running=?, start_time=?,
+         every_days=?, min_stock=?, promo_percent=?, variant=?
+       WHERE id=?`,
+      [price, duration, running, startTime, every, minStock, pct, variant, id]
+    );
+    revalidatePath("/admin/ebay");
+    redirect("/admin/ebay?msg=Saved.");
   }
-  const active = formData.get("active") === "on" ? 1 : 0;
+
+  /* Adding a listing is the one time the item id and model are set. */
+  const model = String(formData.get("model_number") ?? "").trim().toUpperCase();
+  const item = String(formData.get("ebay_item_id") ?? "").trim();
+  if (!model) redirect("/admin/ebay?error=Which+model+is+this+listing+for%3F");
+  if (!ITEM_ID.test(item)) {
+    redirect("/admin/ebay?error=That+is+not+an+eBay+item+id+%E2%80%94+it+should+be+9+to+15+digits.");
+  }
+  const known = await conn.get<{ n: number }>("SELECT COUNT(*) AS n FROM catalog WHERE model_number = ?", [model]);
+  if (!Number(known?.n ?? 0)) {
+    redirect("/admin/ebay?error=" + encodeURIComponent(`${model} is not in the catalogue — add it there first, so this listing takes its name.`));
+  }
 
   try {
-    if (id > 0) {
-      await conn.run(
-        `UPDATE auction_slots SET model_number=?, label=?, ebay_item_id=?, start_price=?,
-           duration_days=?, running=?, start_time=?, every_days=?, min_stock=?,
-           promo_campaign_id=?, promo_percent=?, active=?
-         WHERE id=?`,
-        [model, label, item, price, duration, running, startTime, every, minStock, campaign, pct, active, id]
-      );
-    } else {
-      await conn.run(
-        `INSERT INTO auction_slots
-           (model_number, label, ebay_item_id, start_price, duration_days, running,
-            start_time, every_days, min_stock, promo_campaign_id, promo_percent, active, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [model, label, item, price, duration, running, startTime, every, minStock, campaign, pct, active, nowIso()]
-      );
-    }
+    await conn.run(
+      `INSERT INTO auction_slots
+         (model_number, label, ebay_item_id, start_price, duration_days, running,
+          start_time, every_days, min_stock, promo_campaign_id, promo_percent, variant, active, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      /* `label` is legacy and no longer read; the model goes in so old rows and
+         new ones look the same to anything still touching it. */
+      [model, model, item, price, duration, running, startTime, every, minStock, "13886011018", pct, variant, 0, nowIso()]
+    );
   } catch {
     /* The unique index on ebay_item_id is the only thing that can fail here, and
-       it means this listing is already a slot. Two slots on one listing would
+       it means this listing is already set up. Two slots on one listing would
        relist it twice the same evening and bid against themselves. */
-    redirect("/admin/ebay?error=That+listing+is+already+a+slot.");
+    redirect("/admin/ebay?error=That+eBay+listing+is+already+here.");
   }
 
   revalidatePath("/admin/ebay");
-  redirect("/admin/ebay?msg=Saved.");
+  redirect("/admin/ebay?msg=Added+%E2%80%94+switch+it+on+when+you+are+ready.");
 }
 
 /**

@@ -1,0 +1,238 @@
+"use client";
+
+import { useState } from "react";
+import { inputCls } from "@/components/ui";
+
+/**
+ * One listing, readable at a glance and editable in place.
+ *
+ * The old card wrote everything as a sentence — "Every day at 7:15 PM · 1-day
+ * auction · 2 at a time · start $299" — which reads well once and is useless
+ * when you want to change the time. Nothing was editable without opening a
+ * separate form below the list, and the form let you retype the eBay item id,
+ * which is the one field that must never be retyped: a typo there points the
+ * listing at somebody else's auction.
+ *
+ * So: the numbers are boxes, the boxes are the actual settings, and Save is
+ * right there. The item id is shown and not editable.
+ *
+ * The **name comes from the catalog**, not from a label typed into this page, so
+ * a listing reads the same here as the machine does in inventory. The one thing
+ * that differs between two listings of the same model — with box, no box,
+ * machine only — is its own field and is shown as a badge, because that is the
+ * only thing distinguishing them and it used to be buried in free text.
+ */
+
+export type SlotView = {
+  id: number;
+  model_number: string;
+  itemName: string;
+  variant: string | null;
+  ebay_item_id: string;
+  start_price: number | null;
+  duration_days: number;
+  running: number;
+  start_time: string;
+  every_days: number;
+  min_stock: number;
+  promo_percent: number | null;
+  active: number;
+  liveNow: number;
+  withBids: number;
+  free: number;
+  reserved: number;
+};
+
+const VARIANTS = ["With box", "No box", "Machine only", "For parts"];
+
+export default function SlotCard({
+  slot,
+  save,
+  toggle,
+  relistToday,
+  cancelToday,
+  queuedForToday,
+}: {
+  slot: SlotView;
+  save: (fd: FormData) => void;
+  toggle: (fd: FormData) => void;
+  relistToday: (fd: FormData) => void;
+  cancelToday: (fd: FormData) => void;
+  queuedForToday: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const short = slot.free < slot.min_stock;
+
+  return (
+    <div
+      className={`flex flex-col rounded-lg border shadow-sm ${
+        slot.active ? "border-slate-200 bg-white" : "border-slate-200 bg-slate-50/70"
+      }`}
+    >
+      {/* ---- the line you read ---- */}
+      <div className="flex items-start gap-2 p-3">
+        <form action={toggle} className="shrink-0 pt-0.5">
+          <input type="hidden" name="id" value={slot.id} />
+          <button
+            title={slot.active ? "Relisting automatically — click to stop" : "Not relisting — click to start"}
+            className={`flex h-5 w-9 items-center rounded-full px-0.5 transition ${
+              slot.active ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
+            }`}
+          >
+            <span className="h-4 w-4 rounded-full bg-white shadow" />
+          </button>
+        </form>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className={`text-sm font-semibold leading-tight ${slot.active ? "text-slate-900" : "text-slate-500"}`}>
+              {slot.itemName}
+            </span>
+            {/* The only thing that separates two listings of one model. */}
+            {slot.variant && (
+              <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800">
+                {slot.variant}
+              </span>
+            )}
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400">
+            <span className="font-mono">{slot.model_number}</span>
+            <a
+              href={`https://www.ebay.com/itm/${slot.ebay_item_id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-sky-700 hover:underline"
+            >
+              {slot.ebay_item_id}
+            </a>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setOpen((v) => !v)}
+          className="shrink-0 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+        >
+          {open ? "Close" : "Settings"}
+        </button>
+      </div>
+
+      {/* ---- the numbers that matter, always visible ---- */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 px-3 py-2 text-[11px]">
+        <span>
+          <b className={`text-sm ${slot.liveNow >= slot.running ? "text-emerald-700" : "text-amber-700"}`}>
+            {slot.liveNow}/{slot.running}
+          </b>{" "}
+          <span className="text-slate-400">live</span>
+          {slot.withBids > 0 && <span className="ml-1 font-semibold text-emerald-700">· {slot.withBids} bid on</span>}
+        </span>
+        <span>
+          <b className={`text-sm ${short ? "text-red-700" : "text-slate-800"}`}>{slot.free}</b>{" "}
+          <span className={short ? "text-red-600" : "text-slate-400"}>free{short ? ` · under ${slot.min_stock}` : ""}</span>
+        </span>
+        {slot.reserved > 0 && <span className="text-slate-400">{slot.reserved} held</span>}
+
+        {/* Only where the stock minimum is holding it back — the one case worth
+            overruling. It queues for the listing's own hour; it never lists on
+            click, because an auction ends at the time it began. */}
+        {short && slot.active && (
+          queuedForToday ? (
+            <form action={cancelToday} className="inline">
+              <input type="hidden" name="id" value={slot.id} />
+              <button className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                QUEUED {hhmmTo12(slot.start_time)} ✕
+              </button>
+            </form>
+          ) : (
+            <form action={relistToday} className="inline">
+              <input type="hidden" name="id" value={slot.id} />
+              <button
+                title="Go up tonight at its normal time, despite being under the minimum"
+                className="rounded border border-sky-600 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 hover:bg-sky-50"
+              >
+                Relist today
+              </button>
+            </form>
+          )
+        )}
+        <span className="text-slate-400">
+          {slot.every_days === 1 ? "daily" : `every ${slot.every_days}d`} at <b className="text-slate-700">{hhmmTo12(slot.start_time)}</b>
+        </span>
+        <span className="text-slate-400">
+          {slot.duration_days}-day · <b className="text-slate-700">${slot.start_price ?? "—"}</b>
+        </span>
+        <span className={slot.promo_percent ? "font-medium text-emerald-700" : "text-slate-300"}>
+          {slot.promo_percent ? `promoted ${slot.promo_percent}%` : "not promoted"}
+        </span>
+      </div>
+
+      {/* ---- change anything, in place ---- */}
+      {open && (
+        <form action={save} className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/60 p-3">
+          <input type="hidden" name="id" value={slot.id} />
+          {/* Shown, never editable. A typo here points the listing at a stranger's
+              auction, and there is no undo for that. */}
+          <p className="text-[11px] text-slate-500">
+            eBay item <span className="font-mono text-slate-700">{slot.ebay_item_id}</span> — fixed. To list a
+            different item, add a new listing.
+          </p>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Field label="Which one">
+              <select name="variant" defaultValue={slot.variant ?? ""} className={inputCls}>
+                <option value="">— not specified —</option>
+                {VARIANTS.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Goes up at">
+              <input name="start_time" type="time" defaultValue={slot.start_time} className={inputCls} />
+            </Field>
+            <Field label="Start price">
+              <input name="start_price" type="number" step="0.01" min="0.01" defaultValue={slot.start_price ?? ""} className={inputCls} />
+            </Field>
+            <Field label="Auction length (days)">
+              <input name="duration_days" type="number" min="1" max="10" defaultValue={slot.duration_days} className={inputCls} />
+            </Field>
+            <Field label="How many at once">
+              <input name="running" type="number" min="1" max="20" defaultValue={slot.running} className={inputCls} />
+            </Field>
+            <Field label="Repeat every (days)">
+              <input name="every_days" type="number" min="1" max="30" defaultValue={slot.every_days} className={inputCls} />
+            </Field>
+            <Field label="Keep at least (stock)">
+              <input name="min_stock" type="number" min="0" max="500" defaultValue={slot.min_stock} className={inputCls} />
+            </Field>
+            <Field label="Promote %">
+              <input name="promo_percent" type="number" step="0.1" min="0" max="100" defaultValue={slot.promo_percent ?? ""} placeholder="7" className={inputCls} />
+            </Field>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">Save</button>
+            <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500 underline">
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** "19:15" -> "7:15 PM". The floor does not read 24-hour time. */
+function hhmmTo12(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  const period = h >= 12 ? "PM" : "AM";
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${hour}:${String(m).padStart(2, "0")} ${period}`;
+}
