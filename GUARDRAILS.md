@@ -496,3 +496,17 @@ checked again server-side, on purpose:
 | **An eBay item id is not a sale** | `matchFor()` requires the order to postdate the auction going up | reading a stranger's cancellation. A fixed-price listing sells repeatedly under one id — 71 orders covered only 62 listings, with 9 ids under two different orders — so matching on the id alone could free a machine that genuinely sold |
 | **The relister is armed only by an environment variable** | `EBAY_RELIST_ENABLED` in `/api/ebay/run` | no way to stop it in a hurry. Removing the variable reverts every run to a rehearsal that writes to neither eBay nor our records, without touching a single slot's settings |
 | **A client bulk sale cannot take a machine that is on an auction** | `bulkMoveToBuyer` filters with `notReserved("units")` | selling the same machine twice — the exact failure the reservations exist to stop. Every stock screen and the relister already subtracted reservations; this was the one path that did not, and it is the path that moves machines by the pallet. It also **reports** the shortfall (`heldByAuction`) rather than quietly moving fewer, because a pallet two machines light is otherwise discovered at the client's dock |
+
+## 12. Two buildings
+
+`src/lib/warehouse.ts`, `WAREHOUSES.md`. Groveland refurbishes; New York only ships.
+
+| Rule | Where | What it refuses |
+|---|---|---|
+| **A scan cannot touch a machine in another building** | `processScan` compares the scanner's warehouse to the unit's | a mis-typed sticker in New York moving a machine off a shelf in Florida — wrong in two places at once, and surfacing nowhere. **Fail-safe:** it refuses only when both are known and differ, so anything unknown passes and nothing that worked yesterday starts failing today |
+| **A building with no refurbishing has no tester, cleaner or scrapping** | `stationsAllowedAt` | New York quietly becoming a second workshop. It is a property of the *building*, so a Groveland cleaner standing in New York still cannot clean — there is no cleaning there to do |
+| **New York holds only CLEANED, NEW, BUYER, FULFILLED** | `statesAllowedAt` | unprocessed stock existing somewhere nobody can judge a machine. With returns going to Groveland there is no route to it at all, which makes this an invariant rather than a guideline |
+| **Only admins and partners can switch building** | `canSwitchWarehouse` | a New York manager reading Florida's floor. Everybody else has exactly one building and is pinned to it |
+| **A machine inherits its building from its batch** | `createUnits` | a unit sitting somewhere its own batch is not. It is never asked for, so the two cannot disagree |
+| **A sale inherits its building from the client** | `bulkMoveToBuyer` | a pallet recorded as leaving a building it never left |
+| **Nothing can be created with no building** | `warehouse_id DEFAULT 1` on all eight tables (v59) | an invisible row. A record with no building appears on no screen, which is worse than one filed in the wrong place |

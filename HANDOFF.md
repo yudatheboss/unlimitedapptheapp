@@ -1684,3 +1684,69 @@ and mapping before anything can be pushed.
 
 **All four decisions are settled and the design is complete.** Six build steps
 remain, the first two of which touch the scanner and need an explicit go-ahead.
+
+---
+
+## The second warehouse — BUILT, 17 Aug 2026
+
+`WAREHOUSES.md` is the design. This is what actually exists now.
+
+### What is live
+
+| | |
+|---|---|
+| Buildings | **Groveland, FL** (refurbishes) and **New York, NY** (ships only) |
+| Switch | a slider in the admin header — **admins and partners only** |
+| Scoped by building | inventory, dashboard, charts, clients, team, scrap piles |
+| Schema | v58 columns, v59 defaults |
+| Florida | **unchanged** — 5,775 units, 592 batches, 8 staff, 1 station, 11 sales, 2 clients, all tagged Groveland, nothing unassigned |
+| New York | empty, which is correct — it has no stock yet |
+
+### Nothing was moved, deleted or rewritten
+
+Every row got a **tag**. No data was altered beyond gaining a building, and the
+building it gained is the one it has always been in. Verified table by table:
+zero rows unassigned, zero rows in New York.
+
+### How a record learns its building
+
+It is **inherited, never asked for**, so two facts cannot disagree:
+
+- a **machine** takes it from the batch it arrived on
+- a **sale** takes it from the client, because the pallet left that client's building
+- **staff and stations** take it from the view the admin created them in
+- everything else **defaults to Groveland in the database itself** (v59)
+
+That last one matters. Fifteen places insert into these tables. Trusting every
+one of them to be found is how a row ends up with no building at all — and a row
+with no building shows up on no screen, which is worse than one filed in the
+wrong place.
+
+### The rules New York carries
+
+- **Two stations only: fulfiller and verify.** No tester, no cleaner, no
+  scrapping. It sits on the *building*, so a Groveland cleaner standing in New
+  York still cannot clean.
+- **Only CLEANED, NEW, BUYER, FULFILLED.** With returns going to Groveland there
+  is no route by which a machine can be UNPROCESSED there.
+- **A scan cannot cross buildings.** Deliberately fail-safe: it refuses only when
+  both buildings are known and differ, so anything unknown passes and nothing
+  that worked yesterday starts failing today. Verified — a Florida scan is still
+  accepted, a cross-building scan is refused by name, and a worker with no
+  building recorded is still let through.
+
+### Not done, on purpose
+
+- **Goflow** — untouched. The mapping column exists and Groveland's Goflow id is
+  filled in, but nothing pushes or pulls. That integration has not been done yet.
+- **eBay** — Groveland-only by decision, so the auction tables have no warehouse
+  column at all. A column there would be a lie somebody would eventually use.
+- **Transfers** — not built. New York buys its own stock. The only way a machine
+  crosses is a customer returning it to Groveland, which the returns bench
+  already handles without knowing where it shipped from.
+
+### Watch for
+
+The migration runs on the **first request that touches the database**. Redirects
+to the login page do not, so after a deploy the schema can read one version
+behind until something real hits it. It is not stuck — it just has not run yet.
