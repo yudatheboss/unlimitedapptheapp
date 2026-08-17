@@ -1750,3 +1750,111 @@ wrong place.
 The migration runs on the **first request that touches the database**. Redirects
 to the login page do not, so after a deploy the schema can read one version
 behind until something real hits it. It is not stuck — it just has not run yet.
+
+---
+
+## Two warehouses — finished, 17 Aug 2026
+
+**Same features in both buildings. Data never mixes.** That is the whole rule.
+
+### What was done to the existing data
+
+**Nothing was moved, deleted or rewritten.** Every row gained a label naming the
+building it was already in, and every one of them said Groveland:
+
+| | |
+|---|---|
+| units | 5,775 |
+| batches | 592 |
+| staff | 8 · stations 1 |
+| clients | 2 · sales 11 |
+| unassigned | **0** |
+
+New York was created empty. Adding stock to it was tested end to end: three
+machines onto a New York batch left Florida's count untouched at 14, and the two
+inventories read separately.
+
+### The mistake I made, and the fix that prevents it
+
+I added a "which building" argument to the metric functions, **made it optional**,
+updated some callers and missed the rest. A page that passed nothing got **both
+buildings**. Worse, the audit I wrote read the SQL, saw `warehouse_id` inside the
+function and reported it scoped — it was checking the query, not the caller.
+
+The owner found it by using the app: New York showed Florida's trucks, batches,
+deliveries, scrapped machines and raw scan log.
+
+**The argument is now REQUIRED and first.** The build fails until every caller
+names a building. Turning that on surfaced **21 call sites** silently showing both
+warehouses — Losses, Inventory's pulled-stock lens, labelling, pace, processed,
+finance payroll and costs, today's intake. All fixed.
+
+Two lists were not going through those functions at all and were fixed directly:
+**the intake page's batches/deliveries/trucks**, and **the raw scan log**.
+
+The scan log deliberately keeps rows whose unit is unknown. A refused scan of a
+code that is not ours has no building, and those are exactly the rows somebody
+opens that page to find.
+
+Verified per building rather than asserted: scan log Florida 13 / New York 3 (all
+three unknown-code refusals); intake Florida 1 batch / New York none.
+
+### The list, so this cannot happen quietly again
+
+- **`BUILDING_FEATURES.md`** — read before building anything: which tables belong
+  to a building, which are shared on purpose, who may see what, and what counts
+  as work.
+- **`npm run scope:check`** — reads the source, lists every query that touches a
+  building's data, and exits non-zero if any is unaccounted for. Three piles:
+  scoped, reviewed with a written reason (`scope-ok:`), or unaccounted for. The
+  third should be empty.
+
+The compiler is the real guard now; the audit is the second pair of eyes.
+
+### New York's rules
+
+Stations: **fulfiller, verify, returns**. No tester, no cleaner, no scrapping —
+enforced on the *building*, so a Groveland cleaner standing in New York still
+cannot clean.
+
+Its shelf is finished stock only. Its **returns bench is the exception**: a
+machine it sold can come back to it, and a return arrives untested by definition.
+
+A scan cannot cross buildings. Fail-safe: it refuses only when both buildings are
+known and differ, so nothing that worked yesterday starts failing today.
+
+### Left alone deliberately
+
+**Goflow** — untouched, no push or pull. **eBay** — Groveland-only, pinned in the
+relister's stock query, so the auction tables need no warehouse column.
+**Transfers** — not built; New York buys its own stock.
+
+---
+
+## The clunk — 3.4s to 0.9s
+
+Measured before changing anything, and it was not where it looked.
+
+**The database answers in 3 milliseconds.** The wait was eight thousand scan rows
+crossing the network — and the dashboard did it **twice, in series**: once for its
+tiles, then again inside the chart, which re-fetched the same rows.
+
+Two changes, neither of which alters a single figure on screen:
+
+- the chart is handed the scans the page already holds
+- reads that do not depend on each other run together instead of one after another
+
+**3,355ms → 948ms.**
+
+### The other half was silence, not speed
+
+Clicking a link left the browser sitting on the old page with nothing moving,
+which reads as a hang even when the wait is short. Every admin page now has a
+skeleton that appears the instant a link is clicked — grey shapes in the layout
+about to arrive, not a spinner, because the shape of the page is more reassuring
+than an animation that could mean anything.
+
+**Where to look next if it still drags:** `scansInRange` pulls every scan in the
+range and adds them up in JavaScript. Counting in SQL would return about twenty
+rows instead of eight thousand. It is the bigger win and the riskier one, because
+those totals are what the dashboard, payroll and the leaderboard are built on.
