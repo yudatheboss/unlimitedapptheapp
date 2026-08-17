@@ -4710,3 +4710,34 @@ The new details apply to the next one.
 **Verified by compile only.** The other session held the dev port, so these pages
 were not rendered in a browser — build and typecheck pass, and the page is a form
 over `settings` rows, but nobody has looked at it.
+
+## 17 Aug 2026 — the matrix is gone
+
+Inventory showed a stacked bar chart and, directly underneath it, a table of the
+same 137 models with eight number columns. Measured before touching it:
+
+- **On auction** was `0` on **137 of 137** rows
+- **Free to sell** was identical to **In stock** on **137 of 137** rows
+- **In stock** was the four stage columns added together, on every row
+- 62% of the remaining cells were a zero
+
+On the Cleaned filter, Cleaned / In stock / Free to sell were the same number
+three times on all 41 rows — `137 137 137`, then `57 57 57`. The owner's words:
+"it just makes no sense at all", and he was right about the column order too —
+**In stock** was a total wedged into the middle of the breakdown.
+
+Both are now one list. The row *is* the bar: its length is how big the pile is,
+its segments are where those machines sit. Counts are written in words and only
+where they are not zero. In stock became the big number on the right; free to
+sell appears only when it differs from it; on auction appears only when it is not
+zero, as a pill. 15 rows, then "show all".
+
+One subtlety worth keeping: the chart filtered out models with no price, which
+was harmless while a table below listed them anyway. It is now the only list, so
+it takes `stockRows` — a model with no price is still machines on a shelf.
+
+Same shape fixed in two more places: **Reserved for auction** (where "Reserved"
+was the other two columns added up in front of you) and the **batch page**
+per-model breakdown, which now uses the same row so both pages read alike.
+
+`InventoryChart.tsx` deleted — nothing referenced it.

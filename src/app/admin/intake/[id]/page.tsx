@@ -6,6 +6,7 @@ import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SOURCE_KINDS } from "@/lib/types";
 import type { Source } from "@/lib/types";
+import ModelList from "@/app/admin/inventory/ModelList";
 import { Card, StateBadge, btnSecondary, tdCls, thCls } from "@/components/ui";
 import { printRuns, reprintHref } from "@/lib/prints";
 import { fmtDateTime } from "@/lib/format";
@@ -13,6 +14,10 @@ import { VoidButton } from "./VoidButton";
 import { restoreUnitAction, voidUnitAction } from "../actions";
 
 export const dynamic = "force-dynamic";
+
+/* Every state a batch's machines can be in, in pipeline order — a batch keeps
+   showing its machines after they ship, sell or are scrapped. */
+const BATCH_STATES = ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW", "FULFILLED", "BUYER", "TRASH", "VOID"] as const;
 
 export default async function SourceDetailPage({
   params,
@@ -79,6 +84,10 @@ export default async function SourceDetailPage({
     m.counts[r.state] = Number(r.n);
     m.total += Number(r.n);
   }
+  /* Four machines are called "DeLonghi Magnifica Evo"; where a name repeats
+     inside one batch the model number is the only thing telling them apart. */
+  const nameCounts = new Map<string, number>();
+  for (const m of models.values()) nameCounts.set(m.itemName, (nameCounts.get(m.itemName) ?? 0) + 1);
 
   const runs = await printRuns(source!.id);
 
@@ -228,38 +237,27 @@ export default async function SourceDetailPage({
       )}
 
       <Card title="Machines in this batch">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-slate-200">
-              <th className={thCls}>Item</th>
-              <th className={thCls}>Model</th>
-              <th className={thCls}>Total</th>
-              <th className={thCls}>By state</th>
-            </tr>
-          </thead>
-          <tbody>
-            {models.size === 0 && (
-              <tr><td colSpan={4} className={tdCls}>No machines in this batch.</td></tr>
-            )}
-            {[...models.entries()].map(([model, m]) => (
-              <tr key={model} className="border-b border-slate-100">
-                <td className={`${tdCls} font-medium`}>{m.itemName}</td>
-                <td className={`${tdCls} font-mono text-xs`}>{model}</td>
-                <td className={tdCls}>{m.total}</td>
-                <td className={tdCls}>
-                  <div className="flex flex-wrap gap-1.5">
-                    {Object.entries(m.counts).map(([state, n]) => (
-                      <span key={state} className="inline-flex items-center gap-1">
-                        <StateBadge state={state} />
-                        <span className="text-xs font-semibold">{n}</span>
-                      </span>
-                    ))}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {/* Was Item | Model | Total | By state. The badges were already better
+            than a grid of zeros, but the question a batch page is opened to
+            answer is "how far through is this lot" — which is a shape, not four
+            numbers to hold in your head. Same row as Inventory, so the two pages
+            read the same way. */}
+        {models.size === 0 ? (
+          <p className="text-sm text-slate-500">No machines in this batch.</p>
+        ) : (
+          <ModelList
+            rows={[...models.entries()].map(([model, m]) => ({
+              itemName: m.itemName,
+              model,
+              sharedName: nameCounts.get(m.itemName) !== undefined && nameCounts.get(m.itemName)! > 1,
+              counts: m.counts,
+              inBuilding: m.total,
+            }))}
+            states={BATCH_STATES}
+            measure="qty"
+            showMoney={false}
+          />
+        )}
       </Card>
     </div>
   );

@@ -17,7 +17,7 @@ import { Card, StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
 import { fmtDateTime, money } from "@/lib/format";
-import InventoryChart from "./InventoryChart";
+import ModelList from "./ModelList";
 import ReturnsArrivals from "./ReturnsArrivals";
 import { reservedByModel, reservedUnits } from "@/lib/reserved";
 import { currentWarehouse } from "@/lib/warehouse";
@@ -350,11 +350,11 @@ export default async function InventoryPage({
           </div>
 
           {stockRows.length > 0 && (
-            <Card title={stageFilter ? `${stateLabel(stageFilter)}, by model` : "In the building, by model"}>
+            <Card title={`Every model${stageFilter ? ` · ${stateLabel(stageFilter)}` : " in the building"} (${stockRows.length})`}>
               <div className="-mt-1 mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-xs text-slate-500">
-                  {chartRows.length} model{chartRows.length === 1 ? "" : "s"}, biggest first
-                  {showMoney && " · bar length is value, unit count is on every row"}
+                  Biggest first{showMoney ? " · bar length is value" : " · bar length is how many"}
+                  {!stageFilter && " · colours are where they sit in the pipeline"}
                 </p>
                 {showMoney && concentration.length > 0 && (
                   <Link
@@ -417,80 +417,42 @@ export default async function InventoryPage({
                   </p>
                 </div>
               )}
-              <InventoryChart
-                rows={chartRows.map((r) => ({
+              {/* stockRows, not chartRows: the chart used to drop models with no
+                  price, which was fine when a table below listed them anyway.
+                  This is now the only list, and a model with no price is still
+                  machines on a shelf. */}
+              <ModelList
+                rows={stockRows.map((r) => ({
                   itemName: r.itemName,
                   model: r.model,
+                  sharedName: sharedName(r.itemName),
                   counts: r.counts,
+                  inBuilding: r.inBuilding,
+                  held: r.held,
+                  free: r.free,
                   // Stripped for managers rather than merely hidden: a client
                   // component's props are serialised into the HTML, so passing
-                  // the price and not drawing it still hands it over.
-                  avgPrice: showMoney ? r.avgPrice : 0,
+                  // the value and not drawing it still hands it over.
+                  value: showMoney ? r.value : 0,
                 }))}
                 states={activeStates}
                 measure={byValue ? "value" : "qty"}
                 showMoney={showMoney}
+                stageLabel={stageFilter ? stateLabel(stageFilter) : undefined}
               />
             </Card>
           )}
 
-          <Card title={`Every model${stageFilter ? ` · ${stateLabel(stageFilter)}` : " in the building"} (${stockRows.length})`}>
-            {stockRows.length === 0 ? (
+          {stockRows.length === 0 && (
+            <Card title="Every model in the building">
               <p className="text-sm text-slate-500">
                 Nothing in the building.{" "}
                 <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">Log a batch</Link>{" "}
                 to add machines.
               </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-slate-200">
-                      <th className={thCls}>Item</th>
-                      {activeStates.map((st) => (
-                        <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
-                      ))}
-                      <th className={`${thCls} text-center`}>In stock</th>
-                      <th className={`${thCls} text-center`}>On auction</th>
-                      <th className={`${thCls} text-center`}>Free to sell</th>
-                      {showMoney && <th className={`${thCls} text-right`}>Value</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {stockRows.map((r) => (
-                      <tr key={`${r.model}|${r.itemName}`} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className={tdCls}>
-                          <div className="flex flex-wrap items-baseline gap-x-2">
-                            <span className="font-medium">{r.itemName}</span>
-                            {/* Shared name — the model number is the only thing
-                                separating this row from the one above it. */}
-                            {sharedName(r.itemName) && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-900">
-                                {r.model}
-                              </span>
-                            )}
-                          </div>
-                          {r.upc && <div className="font-mono text-[10px] text-slate-400">UPC {r.upc}</div>}
-                          <div className="font-mono text-xs text-slate-400">{r.model}</div>
-                        </td>
-                        {activeStates.map((st) => (
-                          <td key={st} className={`${tdCls} text-center ${r.counts[st] ? "font-semibold" : "text-slate-300"}`}>
-                            {r.counts[st] ?? 0}
-                          </td>
-                        ))}
-                        <td className={`${tdCls} text-center font-bold`}>{r.inBuilding}</td>
-                        <td className={`${tdCls} text-center ${r.held ? "font-semibold text-amber-700" : "text-slate-300"}`}>
-                          {r.held || 0}
-                        </td>
-                        <td className={`${tdCls} text-center font-bold ${r.held ? "text-sky-800" : ""}`}>{r.free}</td>
-                        {showMoney && <td className={`${tdCls} text-right font-semibold text-emerald-700`}>{money(r.value)}</td>}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
+            </Card>
+          )}
+
         </>
       )}
 
@@ -512,44 +474,50 @@ export default async function InventoryPage({
               {/* Grouped by model and condition, because that is the question:
                   how many of what is spoken for. Which serial it is does not
                   matter to anybody — it is only there so the database can refuse
-                  to put one machine on two auctions. */}
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-slate-200">
-                      <th className={thCls}>Item</th>
-                      <th className={`${thCls} text-center`}>Condition</th>
-                      <th className={`${thCls} text-center`}>Reserved</th>
-                      <th className={`${thCls} text-center`}>On auction</th>
-                      <th className={`${thCls} text-center`}>Sold, awaiting packing</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...reservedList.reduce((acc, r) => {
-                      const key = `${r.model_number}|${r.state}`;
-                      const cur = acc.get(key) ?? { model: r.model_number, state: r.state, live: 0, sold: 0 };
-                      if (r.status === "sold") cur.sold += 1; else cur.live += 1;
-                      acc.set(key, cur);
-                      return acc;
-                    }, new Map<string, { model: string; state: string; live: number; sold: number }>()).values()]
-                      .sort((a, b) => (b.live + b.sold) - (a.live + a.sold))
-                      .map((g) => (
-                        <tr key={`${g.model}|${g.state}`} className="border-b border-slate-100">
-                          <td className={tdCls}>
-                            <div className="font-medium">{rows.find((r) => r.model === g.model)?.itemName ?? g.model}</div>
-                            <div className="font-mono text-xs text-slate-400">{g.model}</div>
-                          </td>
-                          <td className={`${tdCls} text-center`}><StateBadge state={g.state} /></td>
-                          <td className={`${tdCls} text-center font-bold`}>{g.live + g.sold}</td>
-                          <td className={`${tdCls} text-center`}>{g.live || "—"}</td>
-                          <td className={`${tdCls} text-center ${g.sold ? "font-semibold text-emerald-700" : "text-slate-300"}`}>
-                            {g.sold || "—"}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
+                  to put one machine on two auctions.
+
+                  This was five columns, of which "Reserved" was the other two
+                  added together in front of you. It is one line each now, and a
+                  count that is zero is left unsaid rather than drawn as a dash. */}
+              <ul className="flex flex-col">
+                {[...reservedList.reduce((acc, r) => {
+                  const key = `${r.model_number}|${r.state}`;
+                  const cur = acc.get(key) ?? { model: r.model_number, state: r.state, live: 0, sold: 0 };
+                  if (r.status === "sold") cur.sold += 1; else cur.live += 1;
+                  acc.set(key, cur);
+                  return acc;
+                }, new Map<string, { model: string; state: string; live: number; sold: number }>()).values()]
+                  .sort((a, b) => (b.live + b.sold) - (a.live + a.sold))
+                  .map((g) => (
+                    <li
+                      key={`${g.model}|${g.state}`}
+                      className="flex items-center gap-4 border-b border-slate-100 py-2.5 last:border-0"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="text-sm font-medium text-slate-900">
+                            {rows.find((r) => r.model === g.model)?.itemName ?? g.model}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-400">{g.model}</span>
+                          <StateBadge state={g.state} />
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px]">
+                          {g.live > 0 && (
+                            <span className="text-amber-800">
+                              <span className="font-semibold tabular-nums">{g.live}</span> on auction now
+                            </span>
+                          )}
+                          {g.sold > 0 && (
+                            <span className="font-semibold text-emerald-700">
+                              <span className="tabular-nums">{g.sold}</span> sold, waiting to be packed
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{g.live + g.sold}</div>
+                    </li>
+                  ))}
+              </ul>
               <p className="mt-3 text-xs text-slate-400">
                 Manage the listings themselves on the <a href="/admin/ebay" className="text-sky-700 underline">eBay relisting</a> tab.
               </p>
