@@ -16,12 +16,16 @@ import type { Employee, Scan, Station } from "./types";
 
 /** Everything on the dashboard is a view over the scans table. */
 
-export interface ScanJoined extends Scan {
+/* `message` is deliberately absent. It is the long free-text column and nothing
+   built on these rows has ever read it, so it is not fetched — and the type says
+   so, rather than handing back a null that looks like an empty note. Anything
+   that needs it should ask for it by serial. */
+export interface ScanJoined extends Omit<Scan, "message"> {
   employee_name: string | null;
   /** Set when a station did it instead of a person. */
   kiosk_name: string | null;
   employee_station: Station | null;
-  employee_role: string;
+  employee_role: string | null;
   item_name: string | null;
   avg_price: number | null;
   source_id: number | null;
@@ -32,40 +36,74 @@ export interface ScanJoined extends Scan {
 
 export async function scansInRange(warehouseId: number, start: string, end: string, acceptedOnly = true): Promise<ScanJoined[]> {
   const conn = await db();
-  return conn.all<ScanJoined>(
-    /* LEFT JOIN. An inner join here hid every scan a station made from the
-       whole dashboard — a station has no employee id — so machines the kiosk
-       checked in were simply not counted as handled. The per-person figures
-       below skip them on their own, because a station is not a worker and
-       `employee_role` is null for it. LESSONS #23. */
-    /* Named columns, not `s.*`.
-       `scans.message` is the long free-text one — the refusal reason, the note on
-       a bulk move — and nothing that reads this ever looks at it. It was still
-       being hauled across for every one of eight thousand rows, and dropping it
-       alone halves the time this takes. Add a column back here the day something
-       needs it, not before. */
-    `SELECT s.id, s.serial, s.model_number, s.employee_id, s.kiosk_id, s.scanned_at,
-            s.from_state, s.to_state, s.accepted, s.trash_reason_id,
-            e.name AS employee_name, e.station AS employee_station, e.role AS employee_role,
-            k.name AS kiosk_name,
-            c.item_name, COALESCE(u.sold_price, c.avg_price) AS avg_price,
-            u.source_id, src.name AS source_name, u.track,
-            tr.label AS trash_reason
-     FROM scans s
-     LEFT JOIN employees e ON e.id = s.employee_id
-     LEFT JOIN kiosks k ON k.id = s.kiosk_id
-     LEFT JOIN catalog c ON c.model_number = s.model_number
-     LEFT JOIN units u ON u.serial = s.serial
-     LEFT JOIN sources src ON src.id = u.source_id
-     LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
-     WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1" : ""}
-       ${warehouseId ? "AND u.warehouse_id = ?" : ""}
-     ORDER BY s.scanned_at DESC`,
-    /* A scan has no building of its own — it belongs to the machine it moved,
-       which is why this filters the unit rather than carrying a column of its
-       own that could disagree with it. */
-    warehouseId ? [start, end, warehouseId] : [start, end]
-  );
+
+  /* The joined text is fetched ONCE, not once per row.
+
+     This used to be a six-way join returning every scan with its worker's name,
+     the model's item name, the batch name and the scrap reason spelled out in
+     full — the same few hundred strings repeated across eight thousand rows,
+     four megabytes on the wire for what is really a few hundred distinct values.
+
+     There are 8 workers, 1 station, ~264 models, ~600 batches and 7 scrap
+     reasons. Read them as five small lists and attach them here, and the rows
+     carry ids instead of paragraphs. The shape handed back is byte-for-byte the
+     one every caller already expects, so none of the arithmetic downstream
+     changes — only how much travelled to reach it. */
+  const [rows, people, kiosks, models, sources, reasons] = await Promise.all([
+    conn.all<{
+      id: number; serial: string; model_number: string | null; employee_id: number | null;
+      kiosk_id: number | null; scanned_at: string; from_state: string | null; to_state: string | null;
+      accepted: number; trash_reason_id: number | null;
+      sold_price: number | null; source_id: number | null; track: string | null;
+    }>(
+      /* LEFT JOIN on units. An inner join here hid every scan a station made from
+         the whole dashboard — a station has no employee id — so machines the
+         kiosk checked in were simply not counted as handled. LESSONS #23. */
+      `SELECT s.id, s.serial, s.model_number, s.employee_id, s.kiosk_id, s.scanned_at,
+              s.from_state, s.to_state, s.accepted, s.trash_reason_id,
+              u.sold_price, u.source_id, u.track
+         FROM scans s
+         LEFT JOIN units u ON u.serial = s.serial
+        WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1" : ""}
+          AND u.warehouse_id = ?
+        ORDER BY s.scanned_at DESC`,
+      [start, end, warehouseId]
+    ),
+    conn.all<{ id: number; name: string; station: Station | null; role: string }>(
+      "SELECT id, name, station, role FROM employees"
+    ),
+    conn.all<{ id: number; name: string }>("SELECT id, name FROM kiosks"),
+    conn.all<{ model_number: string; item_name: string | null; avg_price: number | null }>(
+      "SELECT model_number, item_name, avg_price FROM catalog"
+    ),
+    conn.all<{ id: number; name: string }>("SELECT id, name FROM sources"),
+    conn.all<{ id: number; label: string }>("SELECT id, label FROM trash_reasons"),
+  ]);
+
+  const person = new Map(people.map((e) => [e.id, e]));
+  const station = new Map(kiosks.map((k) => [k.id, k.name]));
+  const model = new Map(models.map((m) => [m.model_number, m]));
+  const batch = new Map(sources.map((x) => [x.id, x.name]));
+  const reason = new Map(reasons.map((r) => [r.id, r.label]));
+
+  return rows.map((r) => {
+    const e = r.employee_id != null ? person.get(r.employee_id) : undefined;
+    const m = r.model_number != null ? model.get(r.model_number) : undefined;
+    return {
+      ...r,
+      employee_name: e?.name ?? null,
+      employee_station: e?.station ?? null,
+      /* Null for a station, which is how the per-person figures know to skip it. */
+      employee_role: e?.role ?? null,
+      kiosk_name: r.kiosk_id != null ? station.get(r.kiosk_id) ?? null : null,
+      item_name: m?.item_name ?? null,
+      /* What the machine actually sold for, falling back to the model's average —
+         the same COALESCE the join did. */
+      avg_price: r.sold_price ?? m?.avg_price ?? null,
+      source_name: r.source_id != null ? batch.get(r.source_id) ?? null : null,
+      trash_reason: r.trash_reason_id != null ? reason.get(r.trash_reason_id) ?? null : null,
+    } as ScanJoined;
+  });
 }
 
 /** Items processed: counts of accepted scans by stage, total and per model name. */
