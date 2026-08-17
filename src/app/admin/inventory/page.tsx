@@ -19,7 +19,7 @@ import { NavSelect } from "@/components/NavFilters";
 import { fmtDateTime, money } from "@/lib/format";
 import InventoryChart from "./InventoryChart";
 import ReturnsArrivals from "./ReturnsArrivals";
-import { reservedByModel } from "@/lib/reserved";
+import { reservedByModel, reservedUnits } from "@/lib/reserved";
 import { currentWarehouse } from "@/lib/warehouse";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ const BLURB: Record<string, string> = {
 /** The four piles a scrapped machine can land in, in display order. */
 const PILES: Disposition[] = ["parts", "salvage", "warranty", "trash"];
 /** The three views the page swaps between — one main area, never stacked. */
-const LENSES = ["building", "pulled", "returns"] as const;
+const LENSES = ["building", "reserved", "pulled", "returns"] as const;
 type Lens = (typeof LENSES)[number];
 
 export default async function InventoryPage({
@@ -106,6 +106,8 @@ export default async function InventoryPage({
      and still count as being in the building — what they are not is *sellable*,
      and a stock screen that cannot say so will happily send one to Amazon. */
   const heldByModel = await reservedByModel();
+  /* The machines themselves, for the Reserved view. */
+  const reservedList = lens === "reserved" ? await reservedUnits() : [];
   const heldTotal = [...heldByModel.values()].reduce((a, v) => a + v.live + v.sold, 0);
 
   // What's still in the building, by model — biggest pile first.
@@ -203,6 +205,9 @@ export default async function InventoryPage({
 
   const lensTabs: { key: Lens; label: string; count: number | null }[] = [
     { key: "building", label: "In the building", count: inBuildingTotal },
+    /* Machines an auction has spoken for. They are still on the shelf and still
+       counted in the building — what they are not is available. */
+    { key: "reserved", label: "Reserved", count: reservedList.length },
     { key: "pulled", label: "Pulled from stock", count: totals.TRASH },
     { key: "returns", label: "Returns", count: null },
   ];
@@ -460,6 +465,70 @@ export default async function InventoryPage({
             )}
           </Card>
         </>
+      )}
+
+      {/* ---------- LENS: reserved for auction ---------- */}
+      {lens === "reserved" && (
+        <Card title={`Reserved for auction (${reservedList.length})`}>
+          {reservedList.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Nothing is on an auction right now. Machines appear here the moment a listing goes up
+              and leave when it sells and ships, or when it ends unsold.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-sm text-slate-600">
+                These are <strong>still in the building</strong> and still counted in stock — they are simply
+                not available to anyone else while their auction runs. A machine that does not sell comes
+                straight back.
+              </p>
+              {/* Grouped by model and condition, because that is the question:
+                  how many of what is spoken for. Which serial it is does not
+                  matter to anybody — it is only there so the database can refuse
+                  to put one machine on two auctions. */}
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      <th className={thCls}>Item</th>
+                      <th className={`${thCls} text-center`}>Condition</th>
+                      <th className={`${thCls} text-center`}>Reserved</th>
+                      <th className={`${thCls} text-center`}>On auction</th>
+                      <th className={`${thCls} text-center`}>Sold, awaiting packing</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...reservedList.reduce((acc, r) => {
+                      const key = `${r.model_number}|${r.state}`;
+                      const cur = acc.get(key) ?? { model: r.model_number, state: r.state, live: 0, sold: 0 };
+                      if (r.status === "sold") cur.sold += 1; else cur.live += 1;
+                      acc.set(key, cur);
+                      return acc;
+                    }, new Map<string, { model: string; state: string; live: number; sold: number }>()).values()]
+                      .sort((a, b) => (b.live + b.sold) - (a.live + a.sold))
+                      .map((g) => (
+                        <tr key={`${g.model}|${g.state}`} className="border-b border-slate-100">
+                          <td className={tdCls}>
+                            <div className="font-medium">{rows.find((r) => r.model === g.model)?.itemName ?? g.model}</div>
+                            <div className="font-mono text-xs text-slate-400">{g.model}</div>
+                          </td>
+                          <td className={`${tdCls} text-center`}><StateBadge state={g.state} /></td>
+                          <td className={`${tdCls} text-center font-bold`}>{g.live + g.sold}</td>
+                          <td className={`${tdCls} text-center`}>{g.live || "—"}</td>
+                          <td className={`${tdCls} text-center ${g.sold ? "font-semibold text-emerald-700" : "text-slate-300"}`}>
+                            {g.sold || "—"}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-xs text-slate-400">
+                Manage the listings themselves on the <a href="/admin/ebay" className="text-sky-700 underline">eBay relisting</a> tab.
+              </p>
+            </>
+          )}
+        </Card>
       )}
 
       {/* ---------- LENS: pulled from stock ---------- */}
