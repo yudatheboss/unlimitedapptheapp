@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { inputCls, btnCls, stateLabel } from "@/components/ui";
-import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction, releaseAuctionAction } from "./actions";
+import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction, releaseAuctionAction, testSlotAction } from "./actions";
 import { availabilityByModel, reservedUnits } from "@/lib/reserved";
 
 export const dynamic = "force-dynamic";
@@ -156,6 +156,17 @@ export default async function EbayRelistingPage({
                 >
                   {s.label}
                 </a>
+                {/* Ask eBay if this would work, right now, without listing it.
+                    Waiting until 8:30 to find out is not a test. */}
+                <form action={testSlotAction} className="shrink-0">
+                  <input type="hidden" name="id" value={s.id} />
+                  <button
+                    title="Ask eBay whether this listing would go up — nothing is listed"
+                    className="text-xs font-medium text-slate-500 underline hover:text-slate-800"
+                  >
+                    Test
+                  </button>
+                </form>
                 <a className="shrink-0 text-xs font-medium text-sky-700 underline" href={`/admin/ebay?edit=${s.id}`}>
                   Edit
                 </a>

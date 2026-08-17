@@ -270,3 +270,56 @@ export async function getSellerOrders(days: number): Promise<EbayOrder[]> {
   }
   return orders;
 }
+
+export type VerifyResult =
+  | { ok: true; fees: { name: string; amount: number }[]; warning: string | null }
+  | { ok: false; error: string };
+
+/**
+ * Ask eBay whether a relist WOULD work, without listing anything.
+ *
+ * `VerifyRelistItem` runs the identical call `RelistItem` does — same duration,
+ * same price, same SKU, same account, same policies — and returns the errors and
+ * the fees it would charge, then throws the listing away. It is the only honest
+ * way to answer "does the relister work?" at four in the afternoon.
+ *
+ * The alternative was waiting until 8:30pm, watching one real auction, and
+ * finding out the next morning if it had failed. Nobody should have to run their
+ * business that way, and a system that can only be tested by using it is a system
+ * nobody tests.
+ */
+export async function verifyRelistItem(opts: {
+  itemId: string;
+  durationDays: number;
+  startPrice: number;
+  sku: string;
+}): Promise<VerifyResult> {
+  const inner =
+    `<Item>` +
+    `<ItemID>${opts.itemId}</ItemID>` +
+    `<ListingDuration>Days_${opts.durationDays}</ListingDuration>` +
+    `<StartPrice currencyID="USD">${opts.startPrice.toFixed(2)}</StartPrice>` +
+    `<Quantity>1</Quantity>` +
+    `<SKU>${opts.sku}</SKU>` +
+    `</Item>`;
+
+  let xml: string;
+  try {
+    xml = await trading("VerifyRelistItem", inner);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "network error" };
+  }
+
+  const ack = xmlTag(xml, "Ack") ?? "";
+  if (ack !== "Success" && ack !== "Warning") {
+    return { ok: false, error: xmlTag(xml, "LongMessage") ?? xmlTag(xml, "ShortMessage") ?? `eBay said ${ack || "nothing"}` };
+  }
+  /* The fees are the useful part: they are what this auction will actually cost,
+     quoted by eBay for these exact settings. */
+  const fees: { name: string; amount: number }[] = [];
+  for (const m of xml.matchAll(/<Fee>[\s\S]*?<Name>([^<]+)<\/Name>[\s\S]*?<Fee currencyID="[^"]*">([^<]+)<\/Fee>[\s\S]*?<\/Fee>/g)) {
+    const amount = Number(m[2]);
+    if (amount > 0) fees.push({ name: m[1], amount });
+  }
+  return { ok: true, fees, warning: ack === "Warning" ? xmlTag(xml, "LongMessage") : null };
+}

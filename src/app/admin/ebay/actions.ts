@@ -193,3 +193,51 @@ export async function releaseAuctionAction(formData: FormData) {
   revalidatePath("/admin/inventory");
   redirect(`/admin/ebay?msg=${encodeURIComponent(`${row.serial} is back in stock.`)}`);
 }
+
+/**
+ * Ask eBay whether this listing would go up — without listing it.
+ *
+ * `VerifyRelistItem` runs the identical call the runner makes at 8:30, with this
+ * slot's own duration, price and SKU, and reports what eBay says. Nothing is
+ * created and nothing is reserved.
+ *
+ * It exists because the alternative was finding out at 8:31pm, or the next
+ * morning. A system that can only be tested by using it is a system nobody
+ * tests — and this one sat broken for four nights without anybody knowing.
+ */
+export async function testSlotAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!id) redirect("/admin/ebay");
+
+  const conn = await db();
+  const slot = await conn.get<{
+    label: string; ebay_item_id: string; model_number: string;
+    start_price: number | null; duration_days: number;
+  }>(
+    "SELECT label, ebay_item_id, model_number, start_price, duration_days FROM auction_slots WHERE id = ?",
+    [id]
+  );
+  if (!slot) redirect("/admin/ebay?error=No+such+listing.");
+  if (!slot.start_price || slot.start_price <= 0) {
+    redirect("/admin/ebay?error=" + encodeURIComponent(`${slot.label}: no start price, so there is nothing to test.`));
+  }
+
+  const { verifyRelistItem } = await import("@/lib/ebay");
+  const res = await verifyRelistItem({
+    itemId: slot.ebay_item_id,
+    durationDays: slot.duration_days,
+    startPrice: slot.start_price,
+    sku: `UVG-${slot.model_number}`,
+  });
+
+  if (!res.ok) {
+    redirect("/admin/ebay?error=" + encodeURIComponent(`${slot.label} would FAIL: ${res.error}`));
+  }
+  const cost = res.fees.reduce((a, f) => a + f.amount, 0);
+  const detail = cost > 0 ? ` · eBay would charge $${cost.toFixed(2)}` : "";
+  redirect(
+    "/admin/ebay?msg=" +
+      encodeURIComponent(`${slot.label} would list fine — ${slot.duration_days}-day, $${slot.start_price}${detail}. Nothing was listed.`)
+  );
+}
