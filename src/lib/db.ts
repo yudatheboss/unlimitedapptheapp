@@ -1519,7 +1519,12 @@ function pgDb(url: string): Promise<DB> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const postgres = require("postgres") as typeof import("postgres");
   const sql = postgres(url, {
-    max: 5,
+    /* Headroom. At 5 a page that ran six queries at once could deadlock: the
+       outer ones held connections while waiting for inner ones that could never
+       get one, and the page hung rather than merely being slow. The queries are
+       now shaped not to nest like that, but a pool this shallow leaves no room
+       for the next person to make the same mistake. */
+    max: 12,
     prepare: false, // Supabase transaction-mode pooler (port 6543) requires this
     types: {
       // return bigint (COUNT(*)) and numeric as JS numbers, matching sqlite

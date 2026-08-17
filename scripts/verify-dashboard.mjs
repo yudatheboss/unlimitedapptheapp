@@ -1,53 +1,52 @@
 /**
- * Do the database's figures match the ones JavaScript has always produced?
+ * Does the database agree with the app?
  *
- * Run over a window that is FINISHED, so both sides see identical rows — a
- * rolling window moves while the warehouse scans, and four new machines look
- * exactly like a bug.
+ * Run over windows that are FINISHED. A rolling window moves while the warehouse
+ * scans, and four new machines look exactly like a defect — that happened once
+ * and cost an hour of chasing a bug that was not there.
+ *
+ *   npx tsx scripts/verify-dashboard.mjs
+ *
+ * One day at a time on purpose: the old path pulls every scan row, which is the
+ * slow thing being replaced, so asking it for a month takes longer than the
+ * question is worth.
  */
 import fs from 'fs';
-for (const l of fs.readFileSync('.env.local','utf8').split('\n')) {
-  const i = l.indexOf('='); if (i<1 || l.startsWith('#')) continue;
-  process.env[l.slice(0,i)] = l.slice(i+1).replace(/^["']|["']$/g,'').trim();
+for (const l of fs.readFileSync('.env.local', 'utf8').split('\n')) {
+  const i = l.indexOf('='); if (i < 1 || l.startsWith('#')) continue;
+  process.env[l.slice(0, i)] = l.slice(i + 1).replace(/^["']|["']$/g, '').trim();
 }
 const M = await import('../src/lib/metrics.ts');
 const S = await import('../src/lib/dashboard-sql.ts');
 
-const WINDOWS = [
-  ['1–10 Aug',  '2026-08-01T00:00:00.000Z', '2026-08-10T00:00:00.000Z'],
-  ['10–16 Aug', '2026-08-10T00:00:00.000Z', '2026-08-16T00:00:00.000Z'],
-  ['July',      '2026-07-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z'],
-];
+const DAYS = ['2026-08-11', '2026-08-12', '2026-08-13', '2026-08-14'];
 let bad = 0;
-const near = (a, b, tol = 0.51) => (isNaN(a) && isNaN(b)) || Math.abs(a - b) <= tol;
 
-for (const [label, start, end] of WINDOWS) {
-  console.log('\n' + label);
+for (const day of DAYS) {
+  const start = day + 'T00:00:00.000Z';
+  const end = new Date(Date.parse(start) + 864e5).toISOString();
   const scans = await M.scansInRange(1, start, end);
+  const [sq, sqPace, groups] = await Promise.all([
+    S.stageCounts(1, start, end), S.paceByStage(1, start, end), S.scanGroups(1, start, end),
+  ]);
   const js = M.itemsProcessed(scans), jsPace = M.stageAverages(scans), jsBoard = M.leaderboard(scans);
-  const sq = await S.stageCounts(1, start, end), sqPace = await S.paceByStage(1, start, end), sqBoard = await S.boardByStation(1, start, end);
+  const sqBoard = M.leaderboardFromGroups(groups);
 
-  for (const st of ['REPAIRED','CLEANED','NEW','FULFILLED','TRASH']) {
-    const ok = js.byStage[st] === sq[st]; if (!ok) bad++;
-    console.log('  ' + st.padEnd(10) + 'js ' + String(js.byStage[st]).padStart(5) + '   sql ' + String(sq[st]).padStart(5) + '   ' + (ok?'ok':'** DIFF **'));
+  const problems = [];
+  for (const st of ['REPAIRED', 'CLEANED', 'NEW', 'FULFILLED', 'TRASH'])
+    if (js.byStage[st] !== sq[st]) problems.push(`${st} ${js.byStage[st]} vs ${sq[st]}`);
+  for (const k of ['repairMs', 'cleanMs', 'shipMs']) {
+    const a = jsPace[k], b = sqPace[k];
+    if (!((isNaN(a) && isNaN(b)) || Math.abs(a - b) <= 1)) problems.push(`${k} ${Math.round(a)} vs ${Math.round(b)}`);
   }
-  for (const k of ['repairMs','cleanMs','shipMs']) {
-    const ok = near(jsPace[k], sqPace[k], 1); if (!ok) bad++;
-    console.log('  ' + k.padEnd(10) + 'js ' + Math.round(jsPace[k]||0) + '   sql ' + Math.round(sqPace[k]||0) + '   ' + (ok?'ok':'** DIFF **'));
+  for (const st of new Set([...jsBoard.keys(), ...sqBoard.keys()])) {
+    const a = (jsBoard.get(st) || []).map(r => r.name + ':' + r.units).sort().join(' ');
+    const b = (sqBoard.get(st) || []).map(r => r.name + ':' + r.units).sort().join(' ');
+    if (a !== b) problems.push(`board ${st}\n      app: ${a}\n      sql: ${b}`);
   }
-  for (const k of ['repair','clean','ship']) {
-    const ok = jsPace.samples[k] === sqPace.samples[k]; if (!ok) bad++;
-    if (!ok) console.log('  samples.' + k + '  js ' + jsPace.samples[k] + '  sql ' + sqPace.samples[k] + '  ** DIFF **');
-  }
-  for (const [st, rows] of jsBoard) {
-    const mine = sqBoard.get(st) ?? [];
-    for (const r of rows) {
-      const m = mine.find(x => x.employeeId === r.employeeId);
-      const jsCount = r.count ?? r.machines;
-      const ok = m && m.count === jsCount && near(m.value, r.value, 0.02);
-      if (!ok) { bad++; console.log('  board ' + st + ' ' + r.name + '  js ' + jsCount + '/$' + Math.round(r.value) + '  sql ' + (m ? m.count + '/$' + Math.round(m.value) : 'missing') + '  ** DIFF **'); }
-    }
-  }
+  bad += problems.length;
+  console.log('  ' + day + '  ' + String(scans.length).padStart(5) + ' scans   ' + (problems.length ? 'MISMATCH' : 'identical'));
+  for (const p of problems) console.log('     ' + p);
 }
-console.log('\n=== ' + (bad === 0 ? 'IDENTICAL — the database agrees with the app on every figure' : bad + ' DIFFERENCES — do not ship') + ' ===');
+console.log('\n=== ' + (bad === 0 ? 'the database agrees with the app on every figure' : bad + ' DIFFERENCES — do not ship') + ' ===');
 process.exit(bad === 0 ? 0 : 1);

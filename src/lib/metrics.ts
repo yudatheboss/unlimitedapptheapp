@@ -37,48 +37,51 @@ export interface ScanJoined extends Omit<Scan, "message"> {
 export async function scansInRange(warehouseId: number, start: string, end: string, acceptedOnly = true): Promise<ScanJoined[]> {
   const conn = await db();
 
-  /* The joined text is fetched ONCE, not once per row.
+  /* The joined text is fetched once, not once per row.
 
      This used to be a six-way join returning every scan with its worker's name,
-     the model's item name, the batch name and the scrap reason spelled out in
-     full — the same few hundred strings repeated across eight thousand rows,
-     four megabytes on the wire for what is really a few hundred distinct values.
-
+     the model's item name, the batch name and the scrap reason written out in
+     full — the same few hundred strings repeated across eight thousand rows.
      There are 8 workers, 1 station, ~264 models, ~600 batches and 7 scrap
-     reasons. Read them as five small lists and attach them here, and the rows
-     carry ids instead of paragraphs. The shape handed back is byte-for-byte the
-     one every caller already expects, so none of the arithmetic downstream
-     changes — only how much travelled to reach it. */
-  const [rows, people, kiosks, models, sources, reasons] = await Promise.all([
-    conn.all<{
-      id: number; serial: string; model_number: string | null; employee_id: number | null;
-      kiosk_id: number | null; scanned_at: string; from_state: string | null; to_state: string | null;
-      accepted: number; trash_reason_id: number | null;
-      sold_price: number | null; source_id: number | null; track: string | null;
-    }>(
-      /* LEFT JOIN on units. An inner join here hid every scan a station made from
-         the whole dashboard — a station has no employee id — so machines the
-         kiosk checked in were simply not counted as handled. LESSONS #23. */
-      `SELECT s.id, s.serial, s.model_number, s.employee_id, s.kiosk_id, s.scanned_at,
-              s.from_state, s.to_state, s.accepted, s.trash_reason_id,
-              u.sold_price, u.source_id, u.track
-         FROM scans s
-         LEFT JOIN units u ON u.serial = s.serial
-        WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1" : ""}
-          AND u.warehouse_id = ?
-        ORDER BY s.scanned_at DESC`,
-      [start, end, warehouseId]
-    ),
-    conn.all<{ id: number; name: string; station: Station | null; role: string }>(
-      "SELECT id, name, station, role FROM employees"
-    ),
-    conn.all<{ id: number; name: string }>("SELECT id, name FROM kiosks"),
-    conn.all<{ model_number: string; item_name: string | null; avg_price: number | null }>(
-      "SELECT model_number, item_name, avg_price FROM catalog"
-    ),
-    conn.all<{ id: number; name: string }>("SELECT id, name FROM sources"),
-    conn.all<{ id: number; label: string }>("SELECT id, label FROM trash_reasons"),
-  ]);
+     reasons, so they are read as five small lists and attached here. The shape
+     handed back is the one every caller already expects.
+
+     **These run one after another, deliberately.** Running them alongside the
+     scan query put six queries on a connection pool of five — and the dashboard
+     then wrapped the whole thing in a `Promise.all` of its own, so the outer
+     queries sat holding connections while waiting for inner ones that could
+     never get one. The page hung forever instead of being slow, which is what a
+     deadlock looks like from the outside. Sequential costs about eighty
+     milliseconds and cannot deadlock. */
+  const rows = await conn.all<{
+    id: number; serial: string; model_number: string | null; employee_id: number | null;
+    kiosk_id: number | null; scanned_at: string; from_state: string | null; to_state: string | null;
+    accepted: number; trash_reason_id: number | null;
+    sold_price: number | null; source_id: number | null; track: string | null;
+  }>(
+    /* LEFT JOIN on units. An inner join here hid every scan a station made from
+       the whole dashboard — a station has no employee id — so machines the kiosk
+       checked in were simply not counted as handled. LESSONS #23. */
+    `SELECT s.id, s.serial, s.model_number, s.employee_id, s.kiosk_id, s.scanned_at,
+            s.from_state, s.to_state, s.accepted, s.trash_reason_id,
+            u.sold_price, u.source_id, u.track
+       FROM scans s
+       LEFT JOIN units u ON u.serial = s.serial
+      WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1" : ""}
+        AND u.warehouse_id = ?
+      ORDER BY s.scanned_at DESC`,
+    [start, end, warehouseId]
+  );
+
+  const people = await conn.all<{ id: number; name: string; station: Station | null; role: string }>(
+    "SELECT id, name, station, role FROM employees"
+  );
+  const kiosks = await conn.all<{ id: number; name: string }>("SELECT id, name FROM kiosks");
+  const models = await conn.all<{ model_number: string; item_name: string | null; avg_price: number | null }>(
+    "SELECT model_number, item_name, avg_price FROM catalog"
+  );
+  const sources = await conn.all<{ id: number; name: string }>("SELECT id, name FROM sources");
+  const reasons = await conn.all<{ id: number; label: string }>("SELECT id, label FROM trash_reasons");
 
   const person = new Map(people.map((e) => [e.id, e]));
   const station = new Map(kiosks.map((k) => [k.id, k.name]));
