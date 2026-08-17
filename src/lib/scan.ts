@@ -1273,12 +1273,20 @@ export async function bulkMoveToBuyer(
        the one path that did not, and it is the path that hands machines to a
        client by the pallet. Selling one out from under a running auction means
        an auction that cannot be honoured. */
+    /* The client belongs to a building, and the pallet leaves that building. A
+       Florida sale loading New York machines would move stock between
+       warehouses on paper while the shelves stayed exactly as they were. */
+    const clientWarehouse = (await c.get<{ warehouse_id: number | null }>(
+      "SELECT warehouse_id FROM buyers WHERE id = ?", [buyerId]
+    ))?.warehouse_id ?? 1;
+
     const units = await c.all<{ serial: string; state: string }>(
       `SELECT serial, state FROM units
         WHERE ${where} AND model_number = ? AND track = 'main'
+          AND warehouse_id = ?
           AND ${notReserved("units")}
         ORDER BY created_at LIMIT ?`,
-      [...poolParams, modelNumber, quantity]
+      [...poolParams, modelNumber, clientWarehouse, quantity]
     );
 
     /* Only asked when the sale came up short, and only to explain why. Silently
@@ -1289,8 +1297,9 @@ export async function bulkMoveToBuyer(
       const held = await c.get<{ n: number }>(
         `SELECT COUNT(*) AS n FROM units
           WHERE ${where} AND model_number = ? AND track = 'main'
+            AND warehouse_id = ?
             AND NOT (${notReserved("units")})`,
-        [...poolParams, modelNumber]
+        [...poolParams, modelNumber, clientWarehouse]
       );
       heldByAuction = Number(held?.n ?? 0);
     }
@@ -1326,8 +1335,7 @@ export async function bulkMoveToBuyer(
            client rather than from whoever is signed in. */
         `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, pool, performed_by, performed_at, warehouse_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, pool, admin.id, movedAt,
-         (await c.get<{ warehouse_id: number | null }>("SELECT warehouse_id FROM buyers WHERE id = ?", [buyerId]))?.warehouse_id ?? 1]
+        [buyerId, modelNumber, moved, isFinite(salePrice) ? salePrice : 0, pool, admin.id, movedAt, clientWarehouse]
       );
     }
   });

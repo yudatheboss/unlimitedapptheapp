@@ -27,7 +27,7 @@ export default async function KioskPage() {
     "SELECT * FROM catalog ORDER BY item_name, model_number"
   );
   const trucks = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM shipments WHERE closed_at IS NULL ORDER BY id DESC"
+    "SELECT id, name FROM shipments WHERE closed_at IS NULL AND warehouse_id = ? ORDER BY id DESC", [kiosk.warehouse_id ?? 1]
   );
   const trashReasons = await kioskTrashReasons();
 

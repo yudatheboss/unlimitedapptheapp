@@ -89,11 +89,14 @@ export default async function InventoryPage({
   const byValue = showMoney;
 
   const conn = await db();
+  const here = await currentWarehouse(me);
+  /* This building's trucks only — a New York filter offering Florida's shipment
+     is how stock gets read against a building it never arrived at. */
   const shipments = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM shipments ORDER BY name"
+    "SELECT id, name FROM shipments WHERE warehouse_id = ? ORDER BY name",
+    [here.id]
   );
   const shipmentId = shipment ? Number(shipment) : undefined;
-  const here = await currentWarehouse(me);
   const rows = await inventoryCounts(here.id, track, undefined, shipmentId);
 
   const totals: Record<string, number> = {};

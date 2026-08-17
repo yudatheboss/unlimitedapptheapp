@@ -70,24 +70,28 @@ export type ReservedUnit = {
 };
 
 /** Every machine currently spoken for by an auction, newest first. */
-export async function reservedUnits(): Promise<ReservedUnit[]> {
+export async function reservedUnits(warehouseId = 1): Promise<ReservedUnit[]> {
   const conn = await db();
   return conn.all<ReservedUnit>(
     `SELECT a.id, a.serial, a.model_number, u.state, a.ebay_item_id, a.status,
             a.bid_count, a.current_price, a.started_at, a.ends_at
        FROM auction_listings a
        JOIN units u ON u.serial = a.serial
-      WHERE a.status IN ${RESERVED_STATUSES}
-      ORDER BY a.started_at DESC`
+      WHERE a.status IN ${RESERVED_STATUSES} AND u.warehouse_id = ?
+      ORDER BY a.started_at DESC`,
+    [warehouseId]
   );
 }
 
 /** How many of each model are reserved, keyed by UPPERCASE model number. */
-export async function reservedByModel(): Promise<Map<string, { live: number; sold: number }>> {
+export async function reservedByModel(warehouseId = 1): Promise<Map<string, { live: number; sold: number }>> {
   const conn = await db();
   const rows = await conn.all<{ model_number: string; status: string; n: number }>(
-    `SELECT model_number, status, COUNT(*) AS n FROM auction_listings
-      WHERE status IN ${RESERVED_STATUSES} GROUP BY model_number, status`
+    `SELECT a.model_number, a.status, COUNT(*) AS n
+       FROM auction_listings a JOIN units u ON u.serial = a.serial
+      WHERE a.status IN ${RESERVED_STATUSES} AND u.warehouse_id = ?
+      GROUP BY a.model_number, a.status`,
+    [warehouseId]
   );
   const out = new Map<string, { live: number; sold: number }>();
   for (const r of rows) {
@@ -106,18 +110,17 @@ export async function reservedByModel(): Promise<Map<string, { live: number; sol
  * `available = onHand − reserved`, computed rather than stored, which is the
  * only way the two cannot disagree.
  */
-export async function availabilityByModel(): Promise<
+export async function availabilityByModel(warehouseId = 1): Promise<
   Map<string, { onHand: number; reserved: number; available: number }>
 > {
   const conn = await db();
   const onHand = await conn.all<{ model_number: string; n: number }>(
-    /* scope-ok: availability here answers eBay, which is Groveland-only. The
-       Inventory screen asks its own scoped question rather than reusing this. */
     `SELECT model_number, COUNT(*) AS n FROM units
-      WHERE track = 'main' AND state IN ${IN_BUILDING} AND warehouse_id = 1
-      GROUP BY model_number`
+      WHERE track = 'main' AND state IN ${IN_BUILDING} AND warehouse_id = ?
+      GROUP BY model_number`,
+    [warehouseId]
   );
-  const reserved = await reservedByModel();
+  const reserved = await reservedByModel(warehouseId);
   const out = new Map<string, { onHand: number; reserved: number; available: number }>();
   for (const r of onHand) {
     const key = r.model_number.toUpperCase();

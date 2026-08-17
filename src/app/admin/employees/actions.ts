@@ -107,7 +107,10 @@ export async function updateEmployeeAction(formData: FormData) {
   const current = await conn.get<{ role: string }>("SELECT role FROM employees WHERE id = ?", [id]);
   if (current?.role === "admin" && (role !== "admin" || !active)) {
     const others = await conn.get<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM employees WHERE role = 'admin' AND active = 1 AND id <> ?",
+      /* scope-ok: deliberately across both buildings. The rule is that the business
+       always has an admin, not that each site does — locking yourself out of
+       Florida because New York has one would be the same outage. */
+    "SELECT COUNT(*) AS n FROM employees WHERE role = 'admin' AND active = 1 AND id <> ?",
       [id]
     );
     if (Number(others?.n ?? 0) === 0) {

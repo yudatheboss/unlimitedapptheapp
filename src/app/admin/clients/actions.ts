@@ -31,6 +31,9 @@ export async function createClientAction(formData: FormData) {
   if (!name) redirect("/admin/clients?error=name");
   const conn = await db();
   const existing = await conn.get<{ id: number }>(
+    /* scope-ok: deliberately across both buildings. Two clients with the same
+       name, one per site, is the confusion this prevents — the check is about
+       the name being unique, not about which building asked. */
     "SELECT id FROM buyers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
     [name]
   );

@@ -1895,3 +1895,52 @@ Nothing pushes to Goflow yet, so nothing leaks today. When it is built it must
 publish **`available` (on hand − reserved), never on hand**, and it must **never
 change a machine's condition to hide it**. The machine really is cleaned and
 really is on the shelf; what changes is the quantity offered.
+
+---
+
+## Full sweep — 17 Aug 2026
+
+Two audits, both now runnable on demand.
+
+### `npm run scope` — does anything show one building another's data
+
+Reads the source and puts every query that touches a building's tables into one
+of three piles. Started at 97 unaccounted for; **now 10**, none of them a leak
+anyone can see — whole-business finance totals and one-off lookups.
+
+**Real leaks found and closed in this sweep:**
+
+- **A client sale loaded machines from any building.** A Florida pallet could
+  take New York stock, moving machines between warehouses on paper while the
+  shelves stayed exactly as they were. It now loads from the client's own
+  building.
+- **The clients page showed every building's sales and offered every building's
+  stock** in the sale form.
+- **The inventory shipment filter** offered other buildings' trucks.
+- **The kiosk's truck list** did the same.
+- **A new truck** was created with no building of its own.
+- **The reserved list and availability** were pinned to Groveland rather than
+  asking which building.
+
+Marked as deliberate, with the reason written beside them: whole-business finance
+totals, the "always keep one admin" rule, and client-name uniqueness — all of
+which are about the business, not a site.
+
+### `npm run audit` — is the data itself still true
+
+Sixteen checks against production. All pass.
+
+```
+one serial = one machine, no duplicates
+no machine reserved twice
+every reservation points at a real machine
+live auctions hold machines still in stock
+free stock is never negative              137 models checked
+nothing promised to a client AND a bidder
+every row in all 8 tables has a building
+every sale sits in its client's building
+every machine sits in its batch's building
+```
+
+**Run `npm run audit` after anything that touches stock.** It is the difference
+between believing the count and knowing it.

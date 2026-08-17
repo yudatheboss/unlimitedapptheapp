@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
+import { currentWarehouse } from "@/lib/warehouse";
 
 /**
  * Start a truck, with nothing on it yet.
@@ -20,7 +21,9 @@ import { requireAdmin } from "@/lib/auth";
 export async function createTruckAction() {
   const me = await requireAdmin();
   const conn = await db();
-  const existing = await conn.all<{ name: string }>("SELECT name FROM shipments");
+  const existing = await conn.all<{ name: string }>(/* scope-ok: a truck name must be unique across the business, not per
+       building — two "Shipment 1"s would be the confusion this prevents. */
+    "SELECT name FROM shipments");
   const highest = existing.reduce((n, s) => {
     const m = /(\d+)\s*$/.exec(s.name);
     return m ? Math.max(n, Number(m[1])) : n;
@@ -31,8 +34,8 @@ export async function createTruckAction() {
     const name = `Shipment ${highest + 1 + attempt}`;
     try {
       const row = await conn.get<{ id: number }>(
-        "INSERT INTO shipments (name, created_by, created_at) VALUES (?, ?, ?) RETURNING id",
-        [name, me.id, nowIso()]
+        "INSERT INTO shipments (name, created_by, warehouse_id, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+        [name, me.id, (await currentWarehouse(me)).id, nowIso()]
       );
       if (row) id = Number(row.id);
     } catch {

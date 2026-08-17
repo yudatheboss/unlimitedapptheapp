@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "scope": "node scripts/scope-audit.js",
-    "scope:check": "node scripts/scope-audit.js --fail"
+    "scope:check": "node scripts/scope-audit.js --fail",
+    "audit": "node scripts/audit-invariants.mjs"
   },
   "dependencies": {
     "@e965/xlsx": "^0.20.3",

@@ -46,11 +46,12 @@ export default async function ClientsPage({
             SUM(CASE WHEN u.state = 'NEW' THEN 1 ELSE 0 END) AS new_in_box,
             SUM(CASE WHEN u.state = 'TRASH' AND u.disposition = 'salvage' THEN 1 ELSE 0 END) AS salvage
      FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-     WHERE u.track = 'main'
+     WHERE u.track = 'main' AND u.warehouse_id = ?
        AND (u.state IN ('CLEANED','NEW')
             OR (u.state = 'TRASH' AND u.disposition = 'salvage'))
      GROUP BY u.model_number, c.item_name, c.avg_price, c.price_new
-     ORDER BY c.item_name, u.model_number`
+     ORDER BY c.item_name, u.model_number`,
+    [here.id]
   );
   /* Notes are written with the deal now, on `bulk_moves.sale_note`, and are
      printed on the document. The after-the-fact note box that used to live under
@@ -82,10 +83,11 @@ export default async function ClientsPage({
               WHERE x.bulk_move_id = m.id) AS our_freight,
             m.client_freight AS client_freight
      FROM bulk_moves m
-     JOIN buyers b ON b.id = m.buyer_id
+     JOIN buyers b ON b.id = m.buyer_id AND b.warehouse_id = ?
      LEFT JOIN catalog c ON c.model_number = m.model_number
      JOIN employees e ON e.id = m.performed_by
-     ORDER BY m.performed_at DESC LIMIT 50`
+     ORDER BY m.performed_at DESC LIMIT 50`,
+    [here.id]
   );
 
   /* A sale is several `bulk_moves` sharing a client and a moment — the composer
