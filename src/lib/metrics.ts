@@ -863,15 +863,24 @@ function tallyScan(row: SeriesPoint, s: ScanJoined) {
  * rhythm of it. More than one day is drawn day by day. Either way the buckets
  * are East Coast days/hours, so they line up with the tiles beside them.
  */
+/**
+ * The chart under the dashboard.
+ *
+ * `scans` is the page's own copy, passed in. The dashboard already holds every
+ * scan in the range to build its tiles, and fetching them a second time here cost
+ * a second and a half of staring at an unchanged screen — the query itself runs
+ * in 3ms, but eight thousand rows have to cross the network to get here. Reading
+ * the same rows twice was the whole delay.
+ */
 export async function seriesForRange(r: {
   from: string; to: string; start: string; end: string;
-}, warehouseId: number): Promise<SeriesPoint[]> {
-  return r.from === r.to ? hourlySeriesForDay(r, warehouseId) : dailySeriesBetween(r, warehouseId);
+}, warehouseId: number, scans?: ScanJoined[]): Promise<SeriesPoint[]> {
+  return r.from === r.to ? hourlySeriesForDay(r, warehouseId, scans) : dailySeriesBetween(r, warehouseId, scans);
 }
 
 /** One day, hour by hour. */
-async function hourlySeriesForDay(r: { from: string; start: string; end: string }, warehouseId: number): Promise<SeriesPoint[]> {
-  const scans = await scansInRange(warehouseId, r.start, r.end, true);
+async function hourlySeriesForDay(r: { from: string; start: string; end: string }, warehouseId: number, given?: ScanJoined[]): Promise<SeriesPoint[]> {
+  const scans = given ?? await scansInRange(warehouseId, r.start, r.end, true);
   const client = await clientMovesByDay(r.start, r.end, warehouseId);
   const etHour = (iso: string) =>
     Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }).format(new Date(iso))) % 24;
@@ -904,8 +913,8 @@ async function hourlySeriesForDay(r: { from: string; start: string; end: string 
 }
 
 /** Several days, one bucket each. */
-async function dailySeriesBetween(r: { from: string; to: string; start: string; end: string }, warehouseId: number): Promise<SeriesPoint[]> {
-  const scans = await scansInRange(warehouseId, r.start, r.end, true);
+async function dailySeriesBetween(r: { from: string; to: string; start: string; end: string }, warehouseId: number, given?: ScanJoined[]): Promise<SeriesPoint[]> {
+  const scans = given ?? await scansInRange(warehouseId, r.start, r.end, true);
   const client = await clientMovesByDay(r.start, r.end, warehouseId);
 
   // "All time" reaches back to 2000, which would draw thousands of empty bars.

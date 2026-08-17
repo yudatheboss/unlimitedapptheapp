@@ -42,26 +42,35 @@ export default async function DashboardPage({
   const sp = await searchParams;
   const range = resolveRange(sp);
   const here = await currentWarehouse(me);
-  const scans = await scansInRange(here.id, range.start, range.end, true);
+  /* Fetched once, then everything is computed from it.
+
+     These used to run one after another, each waiting for the last, and the
+     chart fetched the same eight thousand scans a second time. The database
+     answers in three milliseconds; the wait was rows crossing the network, twice,
+     in series. Now the two independent reads go together and the chart is handed
+     the scans this page already holds. */
+  const [scans, clients, pulled] = await Promise.all([
+    scansInRange(here.id, range.start, range.end, true),
+    clientTotals(here.id),
+    dispositionCounts(here.id, "main"),
+  ]);
 
   const processed = itemsProcessed(scans);
   const times = stageAverages(scans);
   const labels = labellingRate(scans);
   const board = leaderboard(scans);
-  const clients = await clientTotals(here.id);
   // One day is drawn hour by hour; a longer span, day by day.
   // Charts are client components, and Next serialises every prop they receive
   // into the HTML — so hiding a figure in the component is not hiding it from
   // the reader. A manager must never see money, so the money is removed from
   // the data itself before it ever leaves the server.
-  const rawSeries = await seriesForRange(range, here.id);
+  const rawSeries = await seriesForRange(range, here.id, scans);
   const series = showMoney ? rawSeries : rawSeries.map(({ money: _money, ...rest }) => ({ ...rest, money: 0 }));
 
   // All-time machines pulled off the resale line (all four piles), vs the
   // subset actually thrown out (real write-offs) which live on the Losses page.
   // Same population the Inventory page counts, which defaults to the main
   // track — otherwise the tile and the page it opens disagree.
-  const pulled = await dispositionCounts(here.id, "main");
   const pulledTotal = Object.values(pulled).reduce((a, b) => a + b.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
   const handled =
