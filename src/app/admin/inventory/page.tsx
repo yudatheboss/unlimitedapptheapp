@@ -20,6 +20,7 @@ import { fmtDateTime, money } from "@/lib/format";
 import InventoryChart from "./InventoryChart";
 import ReturnsArrivals from "./ReturnsArrivals";
 import { reservedByModel } from "@/lib/reserved";
+import { currentWarehouse } from "@/lib/warehouse";
 
 export const dynamic = "force-dynamic";
 
@@ -92,7 +93,8 @@ export default async function InventoryPage({
     "SELECT id, name FROM shipments ORDER BY name"
   );
   const shipmentId = shipment ? Number(shipment) : undefined;
-  const rows = await inventoryCounts(track, undefined, shipmentId);
+  const here = await currentWarehouse(me);
+  const rows = await inventoryCounts(track, undefined, shipmentId, here.id);
 
   const totals: Record<string, number> = {};
   for (const st of [...IN_BUILDING, ...LEFT_BUILDING]) totals[st] = 0;

@@ -660,8 +660,12 @@ export async function moneySeries(nDays: number) {
 }
 
 /** Client totals: units + revenue moved to each client profile, running totals. */
-export async function clientTotals() {
+export async function clientTotals(warehouseId?: number) {
   const conn = await db();
+  /* A client belongs to a building — a pallet leaves one or the other. Passing
+     nothing shows every client, which is the owner's combined view. */
+  const scope = warehouseId ? "WHERE b.warehouse_id = ?" : "";
+  const scopeParams = warehouseId ? [warehouseId] : [];
   /* Revenue is what they paid; `freight` is what shipping to them cost us, and
      `net` is the difference — the only one of the three that is money kept.
      Showing revenue alone reads as profit and is not: the Heisler sale grossed
@@ -693,7 +697,9 @@ export async function clientTotals() {
                           WHERE m3.buyer_id = b.id), 0) AS net,
             MAX(m.performed_at) AS last_move
      FROM buyers b LEFT JOIN bulk_moves m ON m.buyer_id = b.id
-     GROUP BY b.id, b.name ORDER BY revenue DESC, units DESC`
+     ${scope}
+     GROUP BY b.id, b.name ORDER BY revenue DESC, units DESC`,
+    scopeParams
   );
 }
 
@@ -910,9 +916,12 @@ async function dailySeriesBetween(r: { from: string; to: string; start: string; 
 }
 
 /** Inventory counts: state x model, optionally filtered. */
-export async function inventoryCounts(track?: string, sourceId?: number, shipmentId?: number) {
+export async function inventoryCounts(track?: string, sourceId?: number, shipmentId?: number, warehouseId?: number) {
   const where: string[] = [];
   const params: (string | number)[] = [];
+  /* Stock is always a question about a building. Passing no warehouse means
+     "everywhere", which is only ever the owner's combined view. */
+  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
   if (track) { where.push("u.track = ?"); params.push(track); }
   if (sourceId) { where.push("u.source_id = ?"); params.push(sourceId); }
   // A shipment is a group of batches, so filtering by one means "every unit

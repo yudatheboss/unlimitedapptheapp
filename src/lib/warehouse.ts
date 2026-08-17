@@ -1,0 +1,99 @@
+import { cookies } from "next/headers";
+import { db } from "./db";
+import type { Employee } from "./types";
+
+/**
+ * Which building you are looking at.
+ *
+ * **Groveland refurbishes. New York only ships.** Same software, same state
+ * machine, fewer stations — a warehouse is a column and a filter, not a second
+ * system. `WAREHOUSES.md` has the reasoning.
+ *
+ * Admins and partners switch freely. Everybody else is pinned to the building
+ * their account belongs to: a New York manager has no business reading Florida's
+ * floor, and the switch is not a filter they can undo.
+ */
+
+export const WAREHOUSE_COOKIE = "inv_warehouse";
+
+export type Warehouse = {
+  id: number;
+  code: string;
+  name: string;
+  /** 0 = fulfilment only: no tester, no cleaner, no scrapping. */
+  refurbishes: number;
+  goflow_warehouse_id: string | null;
+  active: number;
+};
+
+export async function allWarehouses(): Promise<Warehouse[]> {
+  const conn = await db();
+  return conn.all<Warehouse>(
+    "SELECT id, code, name, refurbishes, goflow_warehouse_id, active FROM warehouses WHERE active = 1 ORDER BY id"
+  );
+}
+
+export async function warehouseById(id: number): Promise<Warehouse | null> {
+  const conn = await db();
+  const w = await conn.get<Warehouse>(
+    "SELECT id, code, name, refurbishes, goflow_warehouse_id, active FROM warehouses WHERE id = ?",
+    [id]
+  );
+  return w ?? null;
+}
+
+/** Whoever may look at more than their own building. */
+export function canSwitchWarehouse(me: Employee): boolean {
+  return me.role === "admin" || me.role === "partner";
+}
+
+/**
+ * The building this request is about.
+ *
+ * A worker or manager gets their own, always. An admin gets whatever they last
+ * switched to, defaulting to their own — and their choice is only honoured if it
+ * names a real, active building, so a stale or hand-edited cookie falls back
+ * rather than showing an empty warehouse nobody can explain.
+ */
+export async function currentWarehouse(me: Employee): Promise<Warehouse> {
+  const mine = (me as Employee & { warehouse_id?: number | null }).warehouse_id ?? null;
+  const list = await allWarehouses();
+  const fallback = list.find((w) => w.id === mine) ?? list[0];
+
+  if (!canSwitchWarehouse(me)) return fallback;
+
+  const store = await cookies();
+  const picked = Number(store.get(WAREHOUSE_COOKIE)?.value ?? "");
+  const hit = list.find((w) => w.id === picked);
+  return hit ?? fallback;
+}
+
+/**
+ * Stations a building can staff.
+ *
+ * A site that does not refurbish has nobody to test, clean or scrap — so those
+ * stations do not exist there, whatever an employee's account happens to say.
+ * This is a property of the **building**: a Groveland cleaner standing in New
+ * York still cannot clean, because there is no cleaning there to do.
+ */
+export const FULFILMENT_ONLY_STATIONS = ["fulfiller", "verify"] as const;
+
+export function stationsAllowedAt(w: Warehouse): readonly string[] {
+  return w.refurbishes
+    ? ["tester", "cleaner", "fulfiller", "returns", "verify"]
+    : FULFILMENT_ONLY_STATIONS;
+}
+
+/**
+ * States a machine may hold in a building.
+ *
+ * New York receives stock that is already finished and ships it. There is no
+ * route by which a machine becomes UNPROCESSED or REPAIRED there — it has no
+ * tester and no cleaner, and returns all go to Groveland. An invariant with no
+ * exceptions is worth stating rather than leaving implied.
+ */
+export function statesAllowedAt(w: Warehouse): readonly string[] {
+  return w.refurbishes
+    ? ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW", "TRASH", "BUYER", "FULFILLED", "VOID"]
+    : ["CLEANED", "NEW", "BUYER", "FULFILLED"];
+}

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { canSeeFinance, requireView } from "@/lib/auth";
 import { logoutAction } from "../login/actions";
 import AdminNav from "@/components/AdminNav";
+import WarehouseSwitch from "@/components/WarehouseSwitch";
+import { allWarehouses, currentWarehouse, canSwitchWarehouse } from "@/lib/warehouse";
 import AccountMenu from "@/components/AccountMenu";
 import { IconQr } from "@/components/icons";
 
@@ -16,6 +18,8 @@ const ROLE_BADGE: Record<string, { label: string; cls: string }> = {
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const me = await requireView();
+  const warehouses = await allWarehouses();
+  const here = await currentWarehouse(me);
   /* The returns bell is gone with the returns desk. It counted boxes Amazon
      said were coming, which nobody could act on: the box either arrives or it
      does not, and when it does somebody scans it in. */
@@ -35,6 +39,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {/* Only where there is a choice to make. Everybody else has one
+                building, and offering a switch would advertise something that is
+                not on the table. */}
+            {canSwitchWarehouse(me) && (
+              <WarehouseSwitch warehouses={warehouses} currentId={here.id} />
+            )}
             {ROLE_BADGE[me.role] && (
               <span className={`rounded-md px-2 py-1 text-[11px] font-semibold ${ROLE_BADGE[me.role].cls}`}>
                 {ROLE_BADGE[me.role].label}

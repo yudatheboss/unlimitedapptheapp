@@ -2,6 +2,7 @@ import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { clientTotals } from "@/lib/metrics";
+import { currentWarehouse } from "@/lib/warehouse";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { STOCK_POOLS } from "@/lib/types";
 import { Card, inputCls, tdCls, thCls } from "@/components/ui";
@@ -23,7 +24,8 @@ export default async function ClientsPage({
   const showMoney = canSeeFinance(me); // managers see units moved to clients, never revenue/price
   const { error, moved, requested, pool, models, onauction } = await searchParams;
   const conn = await db();
-  const totals = await clientTotals();
+  const here = await currentWarehouse(me);
+  const totals = await clientTotals(here.id);
   // Everything a client could be sold, per model, split by which shelf it sits
   // on: working stock, or the salvage pile set aside to be sold whole. One query
   // so the form can switch shelves without another round trip.
