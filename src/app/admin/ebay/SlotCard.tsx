@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { inputCls } from "@/components/ui";
 
 /**
@@ -56,7 +56,7 @@ export default function SlotCard({
 }: {
   slot: SlotView;
   save: (fd: FormData) => void;
-  toggle: (fd: FormData) => void;
+  toggle: (fd: FormData) => Promise<{ error?: string }>;
   relistToday: (fd: FormData) => void;
   cancelToday: (fd: FormData) => void;
   queuedForToday: boolean;
@@ -64,11 +64,30 @@ export default function SlotCard({
   writable: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [problem, setProblem] = useState<string | null>(null);
+  /* The switch moves the moment it is clicked, and only moves back if the server
+     disagrees. Waiting for a round trip to show a change the user has already
+     decided on is what made this feel slow — the work is 140ms, the wait was the
+     page reloading itself around it. */
+  const [on, setOn] = useOptimistic(slot.active === 1);
+
+  const flip = () => {
+    setProblem(null);
+    const fd = new FormData();
+    fd.set("id", String(slot.id));
+    startTransition(async () => {
+      setOn(!on);
+      const res = await toggle(fd);
+      if (res?.error) setProblem(res.error);
+    });
+  };
+
   const short = slot.free < slot.min_stock;
   /* Nothing to sell. The switch is shown as unavailable rather than hidden, so
      it is obvious WHY it cannot be turned on — the server refuses this too, and
      a greyed switch that still worked would be the worse lie. */
-  const nothingToSell = slot.free === 0 && !slot.active;
+  const nothingToSell = slot.free === 0 && !on;
   /* A partner sees the switch in its real position and cannot move it. Shown
      rather than hidden: what is switched on is exactly what they are here to
      read. */
@@ -77,35 +96,35 @@ export default function SlotCard({
   return (
     <div
       className={`flex flex-col rounded-lg border shadow-sm ${
-        slot.active ? "border-slate-200 bg-white" : "border-slate-200 bg-slate-50/70"
+        on ? "border-slate-200 bg-white" : "border-slate-200 bg-slate-50/70"
       }`}
     >
       {/* ---- the line you read ---- */}
       <div className="flex items-start gap-2 p-3">
-        <form action={toggle} className="shrink-0 pt-0.5">
-          <input type="hidden" name="id" value={slot.id} />
+        <div className="shrink-0 pt-0.5">
           <button
+            onClick={flip}
             disabled={nothingToSell || locked}
             title={
               locked
                 ? "Read only — ask an admin or manager to change this"
                 : nothingToSell
                 ? `No ${slot.model_number} free to sell — book some in before switching this on`
-                : slot.active
+                : on
                   ? "Relisting automatically — click to stop"
                   : "Not relisting — click to start"
             }
             className={`flex h-5 w-9 items-center rounded-full px-0.5 transition ${
-              slot.active ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
-            } ${nothingToSell || locked ? "cursor-not-allowed opacity-40" : ""}`}
+              on ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
+            } ${nothingToSell || locked ? "cursor-not-allowed opacity-40" : ""} ${pending ? "opacity-70" : ""}`}
           >
             <span className="h-4 w-4 rounded-full bg-white shadow" />
           </button>
-        </form>
+        </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className={`text-sm font-semibold leading-tight ${slot.active ? "text-slate-900" : "text-slate-500"}`}>
+            <span className={`text-sm font-semibold leading-tight ${on ? "text-slate-900" : "text-slate-500"}`}>
               {slot.itemName}
             </span>
             {/* The only thing that separates two listings of one model. */}
@@ -160,7 +179,7 @@ export default function SlotCard({
         {/* Only where the stock minimum is holding it back — the one case worth
             overruling. It queues for the listing's own hour; it never lists on
             click, because an auction ends at the time it began. */}
-        {writable && short && slot.active && (
+        {writable && short && on && (
           queuedForToday ? (
             <form action={cancelToday} className="inline">
               <input type="hidden" name="id" value={slot.id} />
@@ -190,6 +209,12 @@ export default function SlotCard({
           {slot.promo_percent ? `promoted ${slot.promo_percent}%` : "not promoted"}
         </span>
       </div>
+
+      {problem && (
+        <p className="border-t border-red-100 bg-red-50 px-3 py-1.5 text-[11px] font-medium text-red-700">
+          {problem}
+        </p>
+      )}
 
       {/* ---- change anything, in place ---- */}
       {open && (

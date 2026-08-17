@@ -163,17 +163,34 @@ export async function cancelTodayAction(formData: FormData) {
  * exists. Turning it off stops the runner touching it and leaves everything else
  * exactly where it was, so turning it back on needs no re-typing.
  */
-export async function toggleSlotAction(formData: FormData) {
+/**
+ * The on/off switch.
+ *
+ * **Returns instead of redirecting.** It used to end with `redirect()`, which
+ * turned flipping a switch into a full page navigation: post, three-oh-three,
+ * fetch the whole page again, re-render every card. About a fifth of a second of
+ * work wrapped in a round trip that felt like a stall, for a change that is one
+ * column on one row.
+ *
+ * Now it writes, revalidates, and hands back a message if there is one. The card
+ * moves the switch the instant it is clicked and only corrects itself if the
+ * server disagrees.
+ *
+ * **Nothing is sent to eBay here.** Switching a listing on marks it as due; the
+ * runner puts it up at its own hour. A switch that listed on click would create
+ * an auction ending at whatever time somebody happened to press it.
+ */
+export async function toggleSlotAction(formData: FormData): Promise<{ error?: string }> {
   await requireInventoryWrite();
   const id = Number(formData.get("id"));
-  if (!id) redirect("/admin/ebay");
+  if (!id) return { error: "No such listing." };
   const conn = await db();
 
   const slot = await conn.get<{ active: number; model_number: string }>(
     "SELECT active, model_number FROM auction_slots WHERE id = ?",
     [id]
   );
-  if (!slot) redirect("/admin/ebay?error=No+such+listing.");
+  if (!slot) return { error: "No such listing." };
 
   /* **Switching ON needs a machine to sell.** Turning a listing on with nothing
      free is a switch that says "relisting" beside a listing that can never
@@ -191,18 +208,13 @@ export async function toggleSlotAction(formData: FormData) {
       [slot.model_number]
     );
     if (!Number(free?.n ?? 0)) {
-      redirect(
-        "/admin/ebay?error=" +
-          encodeURIComponent(
-            `There are no ${slot.model_number} free to sell, so this cannot be switched on. Book some in first.`
-          )
-      );
+      return { error: `No ${slot.model_number} free to sell — book some in first.` };
     }
   }
 
   await conn.run("UPDATE auction_slots SET active = CASE WHEN active = 1 THEN 0 ELSE 1 END WHERE id = ?", [id]);
   revalidatePath("/admin/ebay");
-  redirect("/admin/ebay");
+  return {};
 }
 
 /**
