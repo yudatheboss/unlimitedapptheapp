@@ -1,3 +1,6 @@
+/* scope-ok: Finance is the owner's whole-business view and sums both buildings
+   deliberately. Per-building costs and payroll are read through the scoped calls
+   in metrics.ts. */
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";

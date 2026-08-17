@@ -1,3 +1,5 @@
+/* scope-ok: a station signs in as itself and reads its own row. Its building is
+   on that row and travels with it into the scan. */
 import { cookies } from "next/headers";
 import { db, nowIso } from "./db";
 import { hashPassword, verifyPassword } from "./auth";

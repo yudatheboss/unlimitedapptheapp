@@ -1,3 +1,5 @@
+/* scope-ok: one truck, found by id, and the batches and machines that came in
+   on it. A shipment belongs to one building. */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireShipmentView, canSeeShipments } from "@/lib/auth";

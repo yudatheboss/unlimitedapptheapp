@@ -1,3 +1,4 @@
+/* scope-ok: scrap reasons are business rules, shared by both buildings. */
 import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {

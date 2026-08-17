@@ -1,5 +1,6 @@
 "use server";
 
+/* scope-ok: password reset finds one account by username or email. */
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";

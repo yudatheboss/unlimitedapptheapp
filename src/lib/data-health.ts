@@ -1,3 +1,5 @@
+/* scope-ok: a whole-database health check. It is meant to look everywhere —
+   narrowing it to one building would hide exactly the rows it exists to find. */
 import { db } from "./db";
 
 /**

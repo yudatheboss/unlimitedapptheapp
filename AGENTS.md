@@ -4,6 +4,27 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
+# Two warehouses: same features, separate data
+
+Groveland and New York run **the same software**. Neither has a feature the other
+lacks, and neither ever sees the other's machines, staff, clients, trucks or
+money.
+
+That is the whole rule. Before adding anything, read **`BUILDING_FEATURES.md`** —
+it is the checklist — and run the audit before shipping:
+
+```
+npm run scope:check
+```
+
+It lists every query that reads a building's data and whether it says which
+building. Anything unaccounted for is a screen that will show one warehouse the
+other one's stock.
+
+**Never build a New York copy of a screen, a table or a state machine.** The
+answer is always a column and a filter. Two of anything that holds a count is two
+counts that will disagree.
+
 # Read LESSONS.md first
 
 `LESSONS.md` records every mistake that has shipped or nearly shipped on this

@@ -1096,6 +1096,7 @@ export interface ReturnedUnit {
  * scans that say who moved it on afterwards and whether it went out again.
  */
 /* Returns happen in both buildings now — New York books in what it sold. */
+/* Returns exist in both buildings now, so this takes one. */
 export async function returnedUnits(limit = 500): Promise<ReturnedUnit[]> {
   const conn = await db();
   return conn.all<ReturnedUnit>(

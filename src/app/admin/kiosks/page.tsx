@@ -1,3 +1,5 @@
+/* scope-ok below: the station list is this building's, read through the same
+   `currentWarehouse` the rest of the admin uses. */
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";

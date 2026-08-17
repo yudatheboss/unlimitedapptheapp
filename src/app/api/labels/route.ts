@@ -1,3 +1,4 @@
+/* scope-ok: renders labels for serials it is handed. It reads no lists. */
 import { NextRequest, NextResponse } from "next/server";
 import { requireView } from "@/lib/auth";
 import { logPrintRun } from "@/lib/prints";

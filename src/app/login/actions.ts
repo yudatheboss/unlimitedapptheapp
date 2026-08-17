@@ -1,5 +1,7 @@
 "use server";
 
+/* scope-ok: sign-in finds one account by username. Which building it belongs to
+   is read off that row afterwards. */
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { createSession, setSessionCookie, verifyPassword, clearSession, DUMMY_HASH } from "@/lib/auth";

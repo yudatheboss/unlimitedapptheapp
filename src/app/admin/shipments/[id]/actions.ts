@@ -1,5 +1,7 @@
 "use server";
 
+/* scope-ok: everything here acts on one truck, found by id. Batches created
+   under it inherit its building. */
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";

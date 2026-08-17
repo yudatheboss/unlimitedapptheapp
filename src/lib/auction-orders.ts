@@ -1,3 +1,5 @@
+/* scope-ok: eBay is Groveland-only (WAREHOUSES.md §7). Every machine reachable
+   from an auction row is Groveland's, so there is no second building here. */
 import { db, nowIso } from "./db";
 import { getSellerOrders, type EbayOrder } from "./ebay";
 

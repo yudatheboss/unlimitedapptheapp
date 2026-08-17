@@ -453,6 +453,8 @@ async function ourSticker(code: string): Promise<ScannedReturn | null> {
   /* `u.condition` is what it shipped as. Read here, before the bench grades it —
      receiving a return overwrites the condition, so this is the only moment the
      original is still on the row. */
+  /* scope-ok: reads what a sticker claims to be. Nothing moves here — the write
+     path books the machine in against this station's own building. */
   const SELECT = `SELECT u.serial, u.model_number, u.state, u.condition, c.item_name
        FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number`;
   type Row = {
@@ -529,6 +531,8 @@ export interface KioskBatch {
  * kiosk is signed in all day on a shared PC and must not be a key to the whole
  * warehouse.
  */
+/* scope-ok: a station only ever lists batches it created itself (`s.kiosk_id`),
+   and a station stands in one building. */
 export async function kioskBatchesAction(kind: string): Promise<KioskBatch[]> {
   const kiosk = await currentKiosk();
   if (!kiosk) return [];
@@ -582,10 +586,10 @@ export async function kioskReturnsAction(): Promise<KioskReturn[]> {
        FROM units u
        LEFT JOIN catalog c ON c.model_number = u.model_number
        LEFT JOIN sources src ON src.id = u.source_id
-      WHERE u.returned_at IS NOT NULL
+      WHERE u.returned_at IS NOT NULL AND u.warehouse_id = ?
       ORDER BY u.returned_at DESC
       LIMIT 200`,
-    [kiosk.id]
+    [kiosk.id, kiosk.warehouse_id ?? 1]
   );
 }
 
@@ -622,8 +626,9 @@ export async function kioskReceiveReturnAction(
   const unit = await conn.get<{ serial: string; model_number: string; item_name: string | null }>(
     `SELECT u.serial, u.model_number, c.item_name
        FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE UPPER(REPLACE(REPLACE(u.serial, '-', ''), ' ', '')) = ? AND u.state = 'FULFILLED'`,
-    [loose]
+      WHERE UPPER(REPLACE(REPLACE(u.serial, '-', ''), ' ', '')) = ? AND u.state = 'FULFILLED'
+        AND u.warehouse_id = ?`,
+    [loose, kiosk.warehouse_id ?? 1]
   );
   if (!unit) return { ok: false, message: "That machine is not out with a customer." };
   const name = unit.item_name ?? unit.model_number;

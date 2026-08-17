@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "scope": "node scripts/scope-audit.js",
+    "scope:check": "node scripts/scope-audit.js --fail"
   },
   "dependencies": {
     "@e965/xlsx": "^0.20.3",

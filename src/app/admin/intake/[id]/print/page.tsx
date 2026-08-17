@@ -1,3 +1,4 @@
+/* scope-ok: prints the labels for one batch, found by id. */
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import QRCode from "qrcode";

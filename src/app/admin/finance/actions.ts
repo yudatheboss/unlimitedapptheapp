@@ -1,5 +1,7 @@
 "use server";
 
+/* scope-ok: an expense is entered against the business, or against one truck or
+   sale which already carries its building. */
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";

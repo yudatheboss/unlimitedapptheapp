@@ -1,3 +1,5 @@
+/* scope-ok: one client, found by id, and its own deals. A client belongs to a
+   building, so everything on this page is already that building's. */
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";

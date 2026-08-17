@@ -1,3 +1,4 @@
+/* scope-ok: one person, found by id, and their own work. */
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";

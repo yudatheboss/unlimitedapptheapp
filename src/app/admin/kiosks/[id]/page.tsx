@@ -1,3 +1,4 @@
+/* scope-ok: one station, found by id. */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
