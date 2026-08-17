@@ -286,7 +286,9 @@ export interface LeaderboardRow {
 /**
  * Which station a scan was: the move itself says so, not the person's job title.
  *
- * Trash is deliberately absent. Throwing a machine out is a loss, not a
+ * **Trash is deliberately absent, and that is the rule, not an oversight.**
+ * Scrapping a machine is a loss, not an accomplishment — it does not belong on a
+ * leaderboard and must never be added to one. It is also not a
  * station's production — and cleaners and returns workers trash things too, not
  * only testers. Mapping TRASH to "tester" made a cleaner's trashed units show
  * up as repair work on the leaderboard. Unmapped states are skipped below, so
@@ -326,6 +328,38 @@ function stationOfScan(s: ScanJoined): Station | null {
  * who cleans in the morning and packs in the afternoon appears under both,
  * counted correctly in each.
  */
+/**
+ * The same ranking, from counts the database has already grouped.
+ *
+ * `stationOfScan` decides which station a move belongs to, and it is called here
+ * exactly as it is below — on one row per worker per move instead of on every
+ * scan. The rules live in one place and neither copy can drift from the other,
+ * because there is only one copy.
+ */
+export function leaderboardFromGroups(
+  groups: { employee_id: number; name: string; employee_station: Station | null; to_state: string; units: number }[]
+): Map<Station, LeaderboardRow[]> {
+  const per = new Map<string, LeaderboardRow>();
+  for (const g of groups) {
+    const station = stationOfScan({
+      employee_station: g.employee_station,
+      to_state: g.to_state,
+    } as ScanJoined);
+    if (!station) continue;
+    const key = `${station}|${g.employee_id}`;
+    const row = per.get(key) ?? { employeeId: g.employee_id, name: g.name, station, units: 0 };
+    row.units += Number(g.units);
+    per.set(key, row);
+  }
+  const out = new Map<Station, LeaderboardRow[]>();
+  for (const row of per.values()) {
+    if (!out.has(row.station)) out.set(row.station, []);
+    out.get(row.station)!.push(row);
+  }
+  for (const list of out.values()) list.sort((a, b) => b.units - a.units);
+  return out;
+}
+
 export function leaderboard(scans: ScanJoined[]): Map<Station, LeaderboardRow[]> {
   const per = new Map<string, LeaderboardRow>();
   for (const s of scans) {
