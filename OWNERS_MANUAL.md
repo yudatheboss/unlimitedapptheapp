@@ -205,6 +205,42 @@ local job is where real frequency comes from without paying for Pro.
 
 ---
 
+## 5b. Where your data actually is
+
+Four copies, three of them off this Mac. Checked 17 Aug 2026.
+
+| Copy | Where | Automatic? |
+|---|---|---|
+| **The live database** | Supabase, in the cloud | it *is* the data |
+| **Nightly full dump** | Supabase Storage, private `backups` bucket, 22:00 every night | **yes** — 30 nights on file |
+| **Snapshots with history** | GitHub, private repo `unlimitedapp-backups` | **yes**, every 4 hours from this Mac |
+| **The code** | GitHub, private repo `unlimitedapptheapp` | on every change |
+
+**If this Mac died tonight, nothing would be lost.** The database is not on it,
+and both GitHub repos are off it.
+
+### The gap that was here until 17 Aug
+
+The Mac took a snapshot every four hours and **never sent it anywhere**. The
+copies only reached GitHub when somebody remembered to run the script by hand, so
+the off-machine copy was always as old as the last time a person thought of it.
+A backup that depends on being remembered is not a backup. The schedule now takes
+the snapshot *and* pushes it, and that was verified running end to end.
+
+### The one thing still worth knowing
+
+The nightly dump lives in the **same Supabase account** as the database itself.
+It protects you from a bad write, a bad migration, or a table being emptied —
+which is what it is for. It does not protect you from losing the Supabase account.
+The GitHub backups repo is the copy that survives that, which is why it now runs
+on a schedule rather than on somebody's memory.
+
+**Supabase's own point-in-time backups** are a paid-plan feature and have not been
+verified from here — that needs the Supabase dashboard. Worth a look, but it is a
+fourth net under three that are already working.
+
+---
+
 ## 6. Hosting and deployment
 
 - **Vercel account:** judalapidus (team `judalapidus-gmailcoms-projects`),

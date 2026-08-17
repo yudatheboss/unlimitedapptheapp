@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Runs the local database backup every 4 hours, and once at login.
+  Takes a local database snapshot every 4 hours, and then PUSHES it to GitHub.
+
+  The push used to be missing. Snapshots piled up on this Mac and only reached
+  the private backups repo when somebody remembered to run the script by hand —
+  so the off-machine copy was always as old as the last time a person thought of
+  it. A backup that depends on being remembered is not a backup.
 
   Install (one command, then it looks after itself):
 
@@ -24,7 +29,7 @@
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd "$HOME/Desktop/unlimitedapptheapp" &amp;&amp; /usr/bin/env node scripts/backup-local.js</string>
+    <string>cd "$HOME/Desktop/unlimitedapptheapp" &amp;&amp; /usr/bin/env node scripts/backup-local.js &amp;&amp; "$HOME/UnlimitedAppBackups/push-backups.sh"</string>
   </array>
 
   <!-- every 4 hours -->
