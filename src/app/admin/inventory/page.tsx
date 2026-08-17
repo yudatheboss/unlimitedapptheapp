@@ -124,6 +124,21 @@ export default async function InventoryPage({
     .filter((r) => r.inBuilding > 0)
     .sort((a, b) => (byValue ? b.value - a.value : b.inBuilding - a.inBuilding));
 
+  /* Four different machines are all called "DeLonghi Magnifica Evo" in the
+     catalog, and eleven names in total are shared by more than one model. On a
+     stock table that shows the name in black and the model number in small grey
+     type, those rows are indistinguishable at a glance — two piles of 57 and 17
+     read as the same thing, and the only fact telling them apart is the faintest
+     thing in the row.
+
+     So: where a name is shared, the model number is promoted to a badge beside
+     it. Only where it is shared — badging all 41 rows would bury the four that
+     actually need it. This is a display fix; the catalog names are the real
+     problem and renaming them is the owner's call. */
+  const nameCounts = new Map<string, number>();
+  for (const r of stockRows) nameCounts.set(r.itemName, (nameCounts.get(r.itemName) ?? 0) + 1);
+  const sharedName = (n: string) => (nameCounts.get(n) ?? 0) > 1;
+
   const stockValue = stockRows.reduce((a, r) => a + r.value, 0);
   const stockUnits = stockRows.reduce((a, r) => a + r.inBuilding, 0);
   const valueByState: Record<string, number> = {};
@@ -445,7 +460,16 @@ export default async function InventoryPage({
                     {stockRows.map((r) => (
                       <tr key={`${r.model}|${r.itemName}`} className="border-b border-slate-100 hover:bg-slate-50">
                         <td className={tdCls}>
-                          <div className="font-medium">{r.itemName}</div>
+                          <div className="flex flex-wrap items-baseline gap-x-2">
+                            <span className="font-medium">{r.itemName}</span>
+                            {/* Shared name — the model number is the only thing
+                                separating this row from the one above it. */}
+                            {sharedName(r.itemName) && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-900">
+                                {r.model}
+                              </span>
+                            )}
+                          </div>
                           {r.upc && <div className="font-mono text-[10px] text-slate-400">UPC {r.upc}</div>}
                           <div className="font-mono text-xs text-slate-400">{r.model}</div>
                         </td>

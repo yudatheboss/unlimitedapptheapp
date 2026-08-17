@@ -16,6 +16,37 @@ Last swept 17 Aug 2026.
 
 ## Waiting to bite
 
+### Eleven catalog names are shared by more than one model
+
+Four genuinely different machines are all called **"DeLonghi Magnifica Evo"** —
+ECAM29034SB, ECAM29043SB, ECAM29063SB and ECAM29084SB. On the cleaned shelf that
+is four rows reading the same thing, and the only fact separating them was the
+model number in small grey type under the name.
+
+Reported 17 Aug: two rows looked like the same machine listed twice, and the
+question was whether one had been booked in under the wrong model. **It had not.**
+Every Magnifica Evo serial matches its model row, no model string is duplicated,
+and the four piles came in on separate batches. The data was right and the screen
+was unreadable.
+
+The others: `DeLonghi Pump espresso` (EC860, ECP3220), `DeLonghi Dinamica Plus`
+(ECAM37095TI, ECAM38085SB), `DeLonghi Magnifica S` (ECAM23120SB, ECAM25462S),
+`Braun Multiserve Plus` (KF9250, KF9270SI), `DeLonghi TrueBrew` (CAM51025MB,
+CAM51035MB), `Nespresso Gran Lattissima` (EN650, EN650S), `Delonghi Livenza oven`
+(four models), plus three more where the name is a truncated listing title.
+
+**Half-fixed.** Inventory now badges the model number in amber wherever a name is
+shared, so the ambiguous rows are the ones that stand out. **The names themselves
+are still wrong**, and every other screen that shows a name — eBay listings,
+client sales, the catalog — still shows four identical ones.
+
+**What sets it off:** someone picking a machine off a screen by its name. A
+LatteCrema 63SB shipped against an 84SB order is a return.
+
+**The real fix** is renaming the four in the catalog, which is a write to the
+source of truth for every selling channel — so it needs the owner's words for
+each model, and a backup first.
+
 ### "Repeat every N days" is not enforced
 
 `auction_slots.every_days` is stored, shown and editable, and the runner never
