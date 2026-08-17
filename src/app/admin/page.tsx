@@ -51,8 +51,8 @@ export default async function DashboardPage({
      the scans this page already holds. */
   const [scans, clients, pulled] = await Promise.all([
     scansInRange(here.id, range.start, range.end, true),
-    clientTotals(here.id),
-    dispositionCounts(here.id, "main"),
+    clientTotals(here.id, range.start, range.end),
+    dispositionCounts(here.id, "main", undefined, range.start, range.end),
   ]);
 
   const processed = itemsProcessed(scans);
@@ -255,7 +255,7 @@ export default async function DashboardPage({
         <KpiCard
           label="Pulled from stock"
           value={String(pulledTotal)}
-          sub="units, all-time · not for resale"
+          sub="units pulled · not for resale"
           href="/admin/inventory?lens=pulled"
           dot="#e34948"
         />

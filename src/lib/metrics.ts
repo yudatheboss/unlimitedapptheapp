@@ -38,7 +38,15 @@ export async function scansInRange(warehouseId: number, start: string, end: stri
        checked in were simply not counted as handled. The per-person figures
        below skip them on their own, because a station is not a worker and
        `employee_role` is null for it. LESSONS #23. */
-    `SELECT s.*, e.name AS employee_name, e.station AS employee_station, e.role AS employee_role,
+    /* Named columns, not `s.*`.
+       `scans.message` is the long free-text one — the refusal reason, the note on
+       a bulk move — and nothing that reads this ever looks at it. It was still
+       being hauled across for every one of eight thousand rows, and dropping it
+       alone halves the time this takes. Add a column back here the day something
+       needs it, not before. */
+    `SELECT s.id, s.serial, s.model_number, s.employee_id, s.kiosk_id, s.scanned_at,
+            s.from_state, s.to_state, s.accepted, s.trash_reason_id,
+            e.name AS employee_name, e.station AS employee_station, e.role AS employee_role,
             k.name AS kiosk_name,
             c.item_name, COALESCE(u.sold_price, c.avg_price) AS avg_price,
             u.source_id, src.name AS source_name, u.track,
@@ -373,7 +381,15 @@ export async function lossPerSource(warehouseId: number) {
  * (track + shipment) so the tiles always sum to that page's trash total.
  * A NULL disposition (scrapped before this existed) counts as plain trash.
  */
-export async function dispositionCounts(warehouseId: number, track?: string, shipmentId?: number) {
+/**
+ * Machines pulled off the resale line.
+ *
+ * `start`/`end` narrow it to when the machine was actually scrapped, read from
+ * its removal scan rather than from the unit — a unit only records that it IS
+ * scrapped, never when. Omitting them means all time, which is what the
+ * Inventory page shows.
+ */
+export async function dispositionCounts(warehouseId: number, track?: string, shipmentId?: number, start?: string, end?: string) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
   if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
@@ -381,6 +397,11 @@ export async function dispositionCounts(warehouseId: number, track?: string, shi
   if (shipmentId) {
     where.push("u.source_id IN (SELECT id FROM sources WHERE shipment_id = ?)");
     params.push(shipmentId);
+  }
+  if (start && end) {
+    where.push(`EXISTS (SELECT 1 FROM scans sc WHERE sc.serial = u.serial AND sc.accepted = 1
+                          AND sc.to_state = 'TRASH' AND sc.scanned_at >= ? AND sc.scanned_at < ?)`);
+    params.push(start, end);
   }
   const conn = await db();
   const rows = await conn.all<{ disposition: string | null; avg_price: number | null; n: number }>(
@@ -688,14 +709,26 @@ export async function moneySeries(nDays: number, warehouseId: number) {
 }
 
 /** Client totals: units + revenue moved to each client profile, running totals. */
-export async function clientTotals(warehouseId: number) {
+/**
+ * Clients, for a window.
+ *
+ * `start`/`end` are optional and omitting them means all time, which is what the
+ * Clients page wants. The dashboard always passes the range it is showing — a
+ * tile under a date picker reading "today" while quoting an all-time figure is
+ * simply a wrong number on the screen.
+ */
+export async function clientTotals(warehouseId: number, start?: string, end?: string) {
   const conn = await db();
   /* A client belongs to a building — a pallet leaves one or the other. Passing
      nothing shows every client, which is the owner's combined view. */
   /* scope-ok below: the freight subqueries hang off `b.id`, and `b` is already
      narrowed to this building by `scope`, so they cannot reach another one. */
   const scope = warehouseId ? "WHERE b.warehouse_id = ?" : "";
-  const scopeParams = warehouseId ? [warehouseId] : [];
+  const scopeParams: (string | number)[] = warehouseId ? [warehouseId] : [];
+  /* Applied to the JOIN, not the WHERE: a client with nothing in the window must
+     still appear with zeroes rather than vanish from their own list. */
+  const win = start && end ? "AND m.performed_at >= ? AND m.performed_at < ?" : "";
+  if (start && end) scopeParams.push(start, end);
   /* Revenue is what they paid; `freight` is what shipping to them cost us, and
      `net` is the difference — the only one of the three that is money kept.
      Showing revenue alone reads as profit and is not: the Heisler sale grossed
@@ -726,10 +759,10 @@ export async function clientTotals(warehouseId: number) {
                            JOIN bulk_moves m3 ON m3.id = x.bulk_move_id
                           WHERE m3.buyer_id = b.id), 0) AS net,
             MAX(m.performed_at) AS last_move
-     FROM buyers b LEFT JOIN bulk_moves m ON m.buyer_id = b.id
+     FROM buyers b LEFT JOIN bulk_moves m ON m.buyer_id = b.id ${win}
      ${scope}
      GROUP BY b.id, b.name ORDER BY revenue DESC, units DESC`,
-    scopeParams
+    start && end ? [start, end, ...(warehouseId ? [warehouseId] : [])] : scopeParams
   );
 }
 

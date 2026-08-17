@@ -272,38 +272,11 @@ export default async function ClientsPage({
                   )}
                   <td className={`${tdCls} text-xs align-top`}>{o.head.admin_name}</td>
                 </tr>,
-                ...o.lines.map((m) => (
-                  <tr key={m.id} className="border-b border-slate-100">
-                    <td className={tdCls} />
-                    <td className={tdCls} />
-                    <td className={tdCls}>
-                      <div className="max-w-[22rem]">
-                        <div className="line-clamp-2 leading-snug" title={m.item_name ?? m.model_number}>
-                          {m.item_name ?? m.model_number}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                          <span className="whitespace-nowrap font-mono text-[11px] text-slate-400">{m.model_number}</span>
-                          {m.pool && m.pool !== "stock" && (
-                            <span className="whitespace-nowrap rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-800">
-                              {STOCK_POOLS.find((p) => p.value === m.pool)?.label ?? m.pool}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className={`${tdCls} font-bold`}>{m.quantity}</td>
-                    {showMoney && <td className={tdCls}>{Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}</td>}
-                    {showMoney && (
-                      <td className={tdCls}>
-                        {consignment
-                          ? <span className="text-[11px] text-slate-400">—</span>
-                          : Number(m.sale_price) > 0 ? money2(Number(m.sale_price) * m.quantity) : "—"}
-                      </td>
-                    )}
-                    {showMoney && <td className={tdCls} />}
-                    <td className={tdCls} />
-                  </tr>
-                )),
+                /* The model lines used to be listed under each order. They are already
+                   summed in the header — "9 models · 535 machines" — and spelled out in
+                   full on the invoice or the consignment agreement, which is one click
+                   away. Repeating them here filled the page with rows nobody reads and
+                   made two orders look like eleven. */
               ];
             })}
           </tbody>

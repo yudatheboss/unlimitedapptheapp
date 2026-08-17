@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 
 import { useEffect, useRef, useState } from "react";
 import { RANGE_PRESETS, etToday, type ResolvedRange } from "@/lib/format";
@@ -15,6 +15,29 @@ import { RANGE_PRESETS, etToday, type ResolvedRange } from "@/lib/format";
  * — and worse, its open state lives in the DOM, so it survived navigation and
  * hung there after a preset was picked.
  */
+/**
+ * The clicked preset, saying so.
+ *
+ * Changing the range is a navigation to the same page with different dates, and
+ * Next treats that as an update rather than a fresh route — so `loading.tsx`
+ * never appears and the old numbers sit there unchanged while the server works.
+ * For a second or two the app looks like it ignored the click.
+ *
+ * `useLinkStatus` is the supported way to say otherwise: the chip goes busy the
+ * instant it is pressed and stays that way until the new figures land. It makes
+ * nothing faster; it stops the wait reading as a fault.
+ */
+function Pending() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span
+      aria-hidden
+      className="ml-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent align-[-1px] opacity-70"
+    />
+  );
+}
+
 export function DateRangePicker({
   range,
   basePath,
@@ -84,6 +107,7 @@ export function DateRangePicker({
                   }`}
                 >
                   {o.label}
+                  <Pending />
                 </Link>
               );
             })}
