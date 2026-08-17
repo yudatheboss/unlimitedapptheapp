@@ -353,7 +353,7 @@ export default async function InventoryPage({
             <Card title={`Every model${stageFilter ? ` · ${stateLabel(stageFilter)}` : " in the building"} (${stockRows.length})`}>
               <div className="-mt-1 mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-xs text-slate-500">
-                  Biggest first{showMoney ? " · bar length is value" : " · bar length is how many"}
+                  Biggest first{showMoney ? " · bar length is value, the number is how many" : " · bar length is how many"}
                   {!stageFilter && " · colours are where they sit in the pipeline"}
                 </p>
                 {showMoney && concentration.length > 0 && (

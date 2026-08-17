@@ -207,7 +207,13 @@ export default function ModelList({
       )}
       {single && stageLabel && (
         <p className="mt-3 text-center text-[11px] text-slate-400">
-          Bar length is how this model compares with the biggest pile of {stageLabel}.
+          {m === "value"
+            ? /* Say which number the bar encodes. It is value, while the number
+                 beside it is a count — so a pile of 211 cheap machines draws a
+                 shorter bar than 57 dear ones, which reads as a mistake unless
+                 the page says plainly that it isn't. */
+              `Bar length is what this model's ${stageLabel} stock is worth, against the most valuable. The number is how many.`
+            : `Bar length is how this model's pile of ${stageLabel} compares with the biggest.`}
         </p>
       )}
     </div>
