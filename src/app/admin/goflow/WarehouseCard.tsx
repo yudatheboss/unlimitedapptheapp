@@ -187,8 +187,12 @@ export default function WarehouseCard({
                 <span className="min-w-0 truncate">
                   <span className="font-mono text-slate-500">{l.sku}</span>
                   {l.itemName && <span className="ml-2 text-slate-400">{l.itemName}</span>}
+                  {/* "Not matched yet" and "not there" are different sentences,
+                      and only a real run can tell them apart. */}
                   {w.tokenSet && !l.resolved && (
-                    <span className="ml-2 font-semibold text-amber-700">not in Goflow</span>
+                    <span className="ml-2 font-semibold text-amber-700">
+                      {w.fromCache ? "not matched yet" : "not in Goflow"}
+                    </span>
                   )}
                 </span>
                 <b className="shrink-0 tabular-nums text-slate-800">{l.available}</b>
