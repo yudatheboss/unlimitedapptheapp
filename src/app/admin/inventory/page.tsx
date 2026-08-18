@@ -59,12 +59,12 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{
     track?: string; shipment?: string; msg?: string; error?: string;
-    state?: string; lens?: string; pile?: string; view?: string; conc?: string; by?: string;
+    state?: string; lens?: string; pile?: string; view?: string; conc?: string;
   }>;
 }) {
   const me = await requireView();
   const showMoney = canSeeFinance(me); // managers see counts, never dollar values
-  const { track = "main", shipment, msg, error, state, lens: lensParam, pile: pileParam, view, conc, by } =
+  const { track = "main", shipment, msg, error, state, lens: lensParam, pile: pileParam, view, conc } =
     await searchParams;
 
   // One page, three lenses, one main area that swaps between them — so opening
@@ -85,11 +85,12 @@ export default async function InventoryPage({
       ? (state as (typeof IN_BUILDING)[number])
       : null;
   const activeStates: readonly string[] = stageFilter ? [stageFilter] : IN_BUILDING;
-  /* A bar's length can only honestly encode one number. Value is the default
-     because it answers "where is the money", but only 37 of 137 models have a
-     price — so "by how many" is the view that shows everything, and it needs to
-     be one click away. Managers see no money, so they only ever get counts. */
-  const byValue = showMoney && by !== "qty";
+  /* **The bars count machines. They never measure money.**
+     There used to be a By value / By how many switch, and value was the default.
+     It hid most of the warehouse: only 37 of 137 models carry a price, so the
+     other 100 — 1,234 machines — could not be drawn on a money scale at all and
+     the chart quietly answered a different question than the page title.
+     Where the money is has its own panel, and that is where value belongs. */
 
   const conn = await db();
   const here = await currentWarehouse(me);
@@ -146,7 +147,7 @@ export default async function InventoryPage({
       return { ...r, inBuilding: units, held, sellable, free, value: units * r.avgPrice };
     })
     .filter((r) => r.inBuilding > 0)
-    .sort((a, b) => (byValue ? b.value - a.value : b.inBuilding - a.inBuilding));
+    .sort((a, b) => b.inBuilding - a.inBuilding);
 
   /* Four different machines are all called "DeLonghi Magnifica Evo" in the
      catalog, and eleven names in total are shared by more than one model. On a
@@ -186,7 +187,6 @@ export default async function InventoryPage({
       lens: lens === "building" ? null : lens,
       state: stageFilter,
       pile: pile,
-      by: by ?? null,
       ...over,
     };
     for (const [k, v] of Object.entries(base)) if (v) p.set(k, v);
@@ -199,7 +199,9 @@ export default async function InventoryPage({
      estimates: those prices were retired when Amazon's ledger arrived, the field
      it pointed at no longer exists, and the link went to a page that can no
      longer set it. It was asking for work that must not be done. Gone. */
-  const chartRows = showMoney ? stockRows.filter((r) => r.avgPrice > 0) : stockRows;
+  /* Ranking by value is still the right question for "where is the money", and
+     it is the only place that needs a price. */
+  const pricedRows = showMoney ? stockRows.filter((r) => r.avgPrice > 0) : [];
 
   /* Where the money actually sits.
 
@@ -216,7 +218,7 @@ export default async function InventoryPage({
      which is the sentence you can act on. Derived here from `stockRows`, not
      stored — the same units and the same catalog price the rest of the page
      reads, so it can never disagree with the chart above it. */
-  const concRows = showMoney ? chartRows.filter((r) => r.value > 0) : [];
+  const concRows = pricedRows.filter((r) => r.value > 0);
   const concTotal = concRows.reduce((a, r) => a + r.value, 0);
   let running = 0;
   const concentration = concRows.map((r) => {
@@ -418,34 +420,11 @@ export default async function InventoryPage({
             <Card title={`Every model${stageFilter ? ` · ${stateLabel(stageFilter)}` : " in the building"} (${stockRows.length})`}>
               <div className="-mt-1 mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-xs text-slate-500">
-                  {byValue ? `${chartRows.length} priced model` : `${stockRows.length} model`}
-                  {(byValue ? chartRows.length : stockRows.length) === 1 ? "" : "s"}, biggest first
-                  {byValue ? " · bar length is value" : " · bar length is how many"}
+                  {stockRows.length} model{stockRows.length === 1 ? "" : "s"}, biggest first · bar length is
+                  how many
                   {!stageFilter && " · colours are where they sit in the pipeline"}
                 </p>
                 <div className="flex shrink-0 items-center gap-2">
-                {showMoney && (
-                  <span className="inline-flex overflow-hidden rounded-full border border-slate-300">
-                    {[
-                      { k: null, label: "By value" },
-                      { k: "qty", label: "By how many" },
-                    ].map((o) => {
-                      const on = (o.k === "qty") === !byValue;
-                      return (
-                        <Link
-                          key={o.label}
-                          href={href({ by: o.k })}
-                          aria-pressed={on}
-                          className={`px-3 py-1 text-[11px] font-semibold transition ${
-                            on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"
-                          }`}
-                        >
-                          {o.label}
-                        </Link>
-                      );
-                    })}
-                  </span>
-                )}
                 {showMoney && concentration.length > 0 && (
                   <Link
                     href={href({ conc: showConc ? null : "1" })}
@@ -514,7 +493,7 @@ export default async function InventoryPage({
                   not, so "by how many" draws all of them and the line below says
                   so rather than letting stock quietly vanish off the page. */}
               <InventoryChart
-                rows={(byValue ? chartRows : stockRows).map((r) => ({
+                rows={stockRows.map((r) => ({
                   itemName: r.itemName,
                   model: r.model,
                   sharedName: sharedName(r.itemName),
@@ -525,20 +504,9 @@ export default async function InventoryPage({
                   avgPrice: showMoney ? r.avgPrice : 0,
                 }))}
                 states={activeStates}
-                measure={byValue ? "value" : "qty"}
+                measure="qty"
                 showMoney={showMoney}
               />
-              {byValue && unpricedRows.length > 0 && (
-                <p className="mt-3 text-center text-[11px] text-slate-500">
-                  {unpricedUnits.toLocaleString()} machine{unpricedUnits === 1 ? "" : "s"} across{" "}
-                  {unpricedRows.length} model{unpricedRows.length === 1 ? "" : "s"} have no price, so they cannot be
-                  drawn on a money scale.{" "}
-                  <Link href={href({ by: "qty" })} className="font-semibold text-sky-700 hover:underline">
-                    Show by how many
-                  </Link>{" "}
-                  to see them.
-                </p>
-              )}
             </Card>
           )}
 
