@@ -185,6 +185,29 @@ actually moved a machine and that nobody is credited at a station they do not
 hold. A worker's stations are `employees.stations` — the plural. `station` is only
 their default, and reading it instead called 466 legitimate scans a violation.
 
+# No em-dash asides in anything a user reads
+
+The habit: write a complete sentence, add a dash, then tack on a reassurance, a
+correction, or a "not this, but that".
+
+> The AI service is busy right now — that is on their side, not yours.
+> Stock is what is free — in the building and not already on an auction.
+> It reads only — never changes anything.
+
+The owner asked for this to stop and was right to. The clause after the dash is
+almost always either something he already knows, or a defence of the sentence
+before it. It reads as nervous, and on a warehouse screen it is noise between
+somebody and the number they came for.
+
+**In UI copy, error messages, button labels and empty states: one plain
+sentence.** If the extra clause matters, make it its own sentence. If it does
+not, delete it.
+
+> The AI service is busy. Try again in a few seconds.
+
+This is about what users read. Code comments explain reasoning to whoever edits
+the line next, and a dash there is fine.
+
 # Read GUARDRAILS.md before removing anything
 
 Every rule that refuses something — roles, station gating, protected models,

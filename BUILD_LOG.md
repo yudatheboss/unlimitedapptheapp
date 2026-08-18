@@ -4753,3 +4753,30 @@ many machines the money scale cannot show, with the link to switch.
 The batch page went back to its badges too; it never had the problem. The only
 other change kept is **Reserved for auction**, where the "Reserved" column was the
 other two columns added together in front of you.
+
+## 18 Aug 2026 — the assistant printed a query at the owner instead of an answer
+
+He asked which workers do the least, and got a screenful of SQL back. It was not
+an error message and nothing had failed: the model had replied inside a ```sql
+fence, and `parseReply` only ever stripped ```json. What was left over would not
+parse as JSON, so it fell through to the branch that treats the reply as prose
+and printed the query verbatim.
+
+Now any language tag is stripped, and a reply that begins `SELECT` or `WITH` is
+run as a query rather than shown. The query he pasted was tested against
+production first and returns 8,862 rows correctly, which is what pointed at the
+parser rather than at the SQL.
+
+Also in this pass:
+
+- **Ask history is per person and survives a refresh.** It was component state,
+  so it lived in one browser tab and died on reload, and two people on the same
+  laptop shared it. Keyed on the signed-in employee id in `localStorage` now,
+  last 20 turns, with a Clear button. Deliberately not a table: a scratchpad of
+  questions is not a business record.
+- **The panel is smaller and it moves.** Down to 23rem wide from 30, 30rem tall
+  from 38, and it scales up from the corner on open and back down on close
+  instead of appearing and vanishing. Answers slide in, and thinking is three
+  dots rather than the word.
+- **A rule against em-dash asides**, in `AGENTS.md`. The owner has asked twice
+  for the mid-sentence reassurance clause to stop.

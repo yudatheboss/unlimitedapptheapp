@@ -83,9 +83,9 @@ export async function POST(req: Request) {
        machines are clean. Say what happened and what to do about it. */
     const raw = String((e as Error).message);
     const friendly = /\b(503|overload|high demand|UNAVAILABLE)/i.test(raw)
-      ? "The AI service is busy right now — that is on their side, not yours. Try again in a few seconds."
+      ? "The AI service is busy. Try again in a few seconds."
       : /\b(429|quota|rate limit)/i.test(raw)
-        ? "Too many questions in one minute on the free plan. Wait about a minute and ask again."
+        ? "Too many questions in one minute on the free plan. Wait a minute and ask again."
         : /\b(401|403|API key|API_KEY)/i.test(raw)
           ? "The AI key was refused. It may need to be replaced in the settings."
           : `Something went wrong: ${raw.slice(0, 200)}`;

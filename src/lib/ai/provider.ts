@@ -212,9 +212,17 @@ async function openAiCompatible(
   return { raw: j?.choices?.[0]?.message?.content ?? "" };
 }
 
-/** Models wrap JSON in fences however they like. Take the first object. */
+/**
+ * Models wrap their reply however they like. Get the intent out anyway.
+ *
+ * The first version stripped ```json and nothing else, so a model that answered
+ * in a ```sql fence had its query printed straight at the owner as if it were
+ * the answer. Any language tag is stripped now, and a reply that is plainly a
+ * bare SELECT is treated as a query rather than as prose.
+ */
 export function parseReply(raw: string): { sql?: string; answer?: string } {
-  const cleaned = raw.replace(/```(?:json)?/gi, "").trim();
+  const cleaned = raw.replace(/```[a-z]*/gi, "").trim();
+
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start !== -1 && end > start) {
@@ -223,8 +231,14 @@ export function parseReply(raw: string): { sql?: string; answer?: string } {
       if (typeof o.sql === "string") return { sql: o.sql };
       if (typeof o.answer === "string") return { answer: o.answer };
     } catch {
-      /* fall through — a model that cannot produce JSON still said something */
+      /* Not JSON after all. Fall through and read it as what it looks like. */
     }
   }
+
+  /* A bare query, fenced or not. Showing this to somebody who asked how many
+     machines are clean is the worst of both: not an answer, and not obviously
+     a failure either. */
+  if (/^\s*(select|with)\b/i.test(cleaned)) return { sql: cleaned };
+
   return { answer: cleaned || "I could not work that one out." };
 }

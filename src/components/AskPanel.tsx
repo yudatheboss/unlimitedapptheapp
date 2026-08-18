@@ -41,8 +41,11 @@ const EXAMPLES = [
   "How many returns came back this month, and why?",
 ];
 
-export default function AskPanel() {
+export default function AskPanel({ userKey }: { userKey: string }) {
   const [open, setOpen] = useState(false);
+  /* Closing runs the exit animation first, so the panel leaves the way it
+     arrived instead of blinking out of existence. */
+  const [leaving, setLeaving] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,6 +55,44 @@ export default function AskPanel() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [turns, busy]);
+
+  /* **History belongs to the person, not the browser.** Two people sharing a
+     laptop are two different conversations, and a refresh should not throw the
+     last answer away. Kept on this device rather than in the database: it is a
+     scratchpad, not a record, and nothing here is worth a table. */
+  const storeKey = `ask:${userKey}`;
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storeKey);
+      if (saved) setTurns(JSON.parse(saved).slice(-20));
+    } catch {
+      /* A corrupt or full store is not worth breaking the panel over. */
+    }
+  }, [storeKey]);
+  useEffect(() => {
+    try {
+      if (turns.length) localStorage.setItem(storeKey, JSON.stringify(turns.slice(-20)));
+    } catch {
+      /* ditto */
+    }
+  }, [turns, storeKey]);
+
+  function close() {
+    setLeaving(true);
+    setTimeout(() => {
+      setOpen(false);
+      setLeaving(false);
+    }, 180);
+  }
+
+  function clear() {
+    setTurns([]);
+    try {
+      localStorage.removeItem(storeKey);
+    } catch {
+      /* nothing to clean up */
+    }
+  }
 
   async function send(question: string) {
     const q = question.trim();
@@ -94,36 +135,52 @@ export default function AskPanel() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-40 flex h-[min(38rem,80vh)] w-[min(30rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_24px_70px_-15px_rgba(15,23,42,0.35)] ring-1 ring-black/5">
-      <div className="relative flex items-center justify-between overflow-hidden bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 px-4 py-3 text-white">
+    <div
+      className={`fixed bottom-5 right-5 z-40 flex h-[min(30rem,72vh)] w-[min(23rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.4)] ring-1 ring-black/5 backdrop-blur-xl transition-all duration-200 ease-out ${
+        leaving ? "translate-y-3 scale-95 opacity-0" : "animate-[askIn_.22s_cubic-bezier(.16,1,.3,1)]"
+      }`}
+      style={{ transformOrigin: "bottom right" }}
+    >
+      <style>{`@keyframes askIn{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:none}}@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@keyframes dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}`}</style>
+      <div className="relative flex items-center justify-between overflow-hidden bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 px-3.5 py-2.5 text-white">
         {/* A soft light in the corner, so the bar reads as a surface rather
             than a flat block of colour. */}
         <div aria-hidden className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full bg-white/20 blur-2xl" />
         <div className="relative flex min-w-0 items-center gap-2">
           <span aria-hidden className="text-base">✦</span>
-          <div className="text-sm font-bold tracking-tight">Ask the warehouse</div>
+          <div className="text-[13px] font-bold tracking-tight">Ask the warehouse</div>
         </div>
-        <button
-          onClick={() => setOpen(false)}
-          className="relative shrink-0 rounded-lg px-2 py-0.5 text-xl leading-none text-white/70 transition hover:bg-white/15 hover:text-white"
-        >
-          ×
-        </button>
+        <div className="relative flex shrink-0 items-center gap-0.5">
+          {turns.length > 0 && (
+            <button
+              onClick={clear}
+              title="Start over"
+              className="rounded-lg px-2 py-1 text-[11px] font-medium text-white/70 transition hover:bg-white/15 hover:text-white"
+            >
+              Clear
+            </button>
+          )}
+          <button
+            onClick={close}
+            className="rounded-lg px-2 py-0.5 text-xl leading-none text-white/70 transition hover:bg-white/15 hover:text-white"
+          >
+            ×
+          </button>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
+      <div className="flex-1 overflow-y-auto px-3.5 py-3">
         {turns.length === 0 && (
           <div className="mt-1">
-            <p className="text-xs text-slate-500">
-              Ask anything about your stock, your team, or your returns. It writes a query, reads the
-              answer off your live data, and shows you the query it used.
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Ask about stock, your team, or returns. Every answer shows the query behind it.
             </p>
-            <div className="mt-3 flex flex-col gap-1.5">
+            <div className="mt-2.5 flex flex-col gap-1.5">
               {EXAMPLES.map((e) => (
                 <button
                   key={e}
                   onClick={() => send(e)}
-                  className="group rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 px-3 py-2.5 text-left text-[12px] text-slate-700 transition-all duration-150 hover:-translate-y-px hover:border-indigo-300 hover:from-indigo-50/70 hover:to-white hover:text-indigo-900 hover:shadow-sm"
+                  className="group rounded-lg border border-slate-200 bg-gradient-to-br from-white to-slate-50 px-2.5 py-2 text-left text-[11.5px] leading-snug text-slate-700 transition-all duration-150 hover:-translate-y-px hover:border-indigo-300 hover:from-indigo-50/70 hover:to-white hover:text-indigo-900 hover:shadow-sm"
                 >
                   {e}
                 </button>
@@ -133,9 +190,12 @@ export default function AskPanel() {
         )}
 
         {turns.map((t, i) => (
-          <div key={i} className={`mb-3 ${t.role === "user" ? "text-right" : ""}`}>
+          <div
+            key={i}
+            className={`mb-2.5 animate-[msgIn_.2s_ease-out] ${t.role === "user" ? "text-right" : ""}`}
+          >
             <div
-              className={`inline-block max-w-[92%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm ${
+              className={`inline-block max-w-[92%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[12.5px] leading-relaxed shadow-sm ${
                 t.role === "user"
                   ? "bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-indigo-500/20"
                   : t.failed
@@ -173,9 +233,14 @@ export default function AskPanel() {
         ))}
 
         {busy && (
-          <div className="flex items-center gap-1.5 text-[12px] text-slate-400">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-500" />
-            thinking…
+          <div className="flex items-center gap-1 px-1">
+            {[0, 1, 2].map((n) => (
+              <span
+                key={n}
+                className="h-1.5 w-1.5 rounded-full bg-indigo-500"
+                style={{ animation: `dot 1.1s ${n * 0.15}s infinite ease-in-out` }}
+              />
+            ))}
           </div>
         )}
         <div ref={endRef} />
@@ -186,18 +251,18 @@ export default function AskPanel() {
           e.preventDefault();
           send(input);
         }}
-        className="flex items-center gap-2 border-t border-slate-100 bg-slate-50/60 p-2.5"
+        className="flex items-center gap-1.5 border-t border-slate-100 bg-slate-50/60 p-2"
       >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about stock, people, returns…"
           disabled={busy}
-          className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12.5px] outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
         />
         <button
           disabled={busy || !input.trim()}
-          className="shrink-0 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 disabled:opacity-30 disabled:hover:brightness-100"
+          className="shrink-0 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 px-3 py-2 text-[12.5px] font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 disabled:opacity-30 disabled:hover:brightness-100"
         >
           Ask
         </button>

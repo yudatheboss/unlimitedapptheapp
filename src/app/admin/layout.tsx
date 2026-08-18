@@ -62,7 +62,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
-      {canAsk && <AskPanel />}
+      {canAsk && <AskPanel userKey={String(me.id)} />}
     </div>
   );
 }

@@ -14,6 +14,13 @@ Last swept 17 Aug 2026.
 
 ---
 
+## Ask history is device-local
+
+Answers stay in that browser's storage under the signed-in employee's id. A
+different laptop starts empty, and clearing browser data clears it. This is on
+purpose: a question is not a record. If the questions asked ever need auditing,
+that is a table and a decision, not a side effect of this.
+
 ## Waiting to bite
 
 ### Every timestamp in the database is TEXT, not a date
