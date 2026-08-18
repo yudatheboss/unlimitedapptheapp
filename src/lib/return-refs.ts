@@ -467,6 +467,8 @@ export interface LedgerReturn {
   condition: string | null;
   returnedAt: string | null;
   processedBy: string | null;
+  /** When someone actually did the work — not when the box turned up. */
+  processedAt: string | null;
   shippedAt: string | null;
   /** Amazon's raw reason code, for `reasonInfo()` to turn into words. */
   reasonCode: string | null;
@@ -528,6 +530,10 @@ export async function ledgerReturns(limit = 500): Promise<LedgerReturn[]> {
                   AND s.scanned_at > u.returned_at
                   AND s.to_state IN ('REPAIRED','CLEANED','NEW')
                 ORDER BY s.scanned_at LIMIT 1) AS "processedBy",
+              (SELECT MIN(s.scanned_at) FROM scans s
+                WHERE s.serial = u.serial AND s.accepted = 1
+                  AND s.scanned_at > u.returned_at
+                  AND s.to_state IN ('REPAIRED','CLEANED','NEW')) AS "processedAt",
               (SELECT MAX(s.scanned_at) FROM scans s
                 WHERE s.serial = u.serial AND s.accepted = 1
                   AND s.scanned_at > u.returned_at AND s.to_state = 'FULFILLED') AS "shippedAt",

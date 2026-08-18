@@ -832,7 +832,7 @@ export default async function InventoryPage({
               we getting the money back. "Resold, all time" went: it never
               changed what anybody did today. */}
           <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <div>
                 {/* Was "came in today", which answered the wrong question: a
                     machine can arrive on Friday and be dealt with on Monday, and
@@ -859,32 +859,12 @@ export default async function InventoryPage({
                 <div className="mt-1 text-3xl font-bold text-slate-900">{rmoney?.outToday ?? rsum.soldToday}</div>
                 <div className="text-[11px] text-slate-400">went back out</div>
               </div>
-              {showMoney && rmoney && (
-                <div>
-                  {/* "Recovered vs refunded" meant nothing to anybody. It is
-                      two facts and a subtraction: what returned machines have
-                      since sold for, less what was handed back to customers. */}
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    {rmoney.recovered - rmoney.refunded < 0 ? "Down on returns" : "Ahead on returns"}
-                  </div>
-                  <div
-                    className={`mt-1 text-3xl font-bold ${
-                      rmoney.recovered - rmoney.refunded < 0 ? "text-red-600" : "text-emerald-700"
-                    }`}
-                  >
-                    {money(rmoney.recovered - rmoney.refunded)}
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    {money(rmoney.recovered)} resold · {money(rmoney.refunded)} refunded out
-                  </div>
-                </div>
-              )}
             </div>
             {showMoney && rmoney && (
               <p className="mt-3 text-[11px] text-slate-400">
-                <strong>Sitting in returns</strong> values every returned machine at what its
-                own model has fetched on Amazon in the last 90 days — no return ID needed.
-                Refunded and recovered are Amazon&rsquo;s exact figures and cover the{" "}
+                <strong>Sitting in returns</strong> values every returned machine at what its own model
+                has fetched on Amazon in the last 90 days. Refund figures in the ledger below are
+                Amazon&rsquo;s own and cover the{" "}
                 <span className="font-semibold text-slate-500">
                   {rmoney.linked} of {rmoney.total}
                 </span>{" "}
@@ -921,10 +901,10 @@ export default async function InventoryPage({
                       <tr className="border-b border-slate-200">
                         <th className={thCls}>Machine</th>
                         <th className={thCls}>Sold as</th>
-                        <th className={thCls}>Why it came back</th>
-                        <th className={thCls}>Condition now</th>
+                        <th className={thCls}>Return reason</th>
+                        <th className={thCls}>Assessed condition</th>
                         <th className={`${thCls} text-right`}>Refunded</th>
-                        <th className={thCls}>Came back</th>
+                        <th className={thCls}>Processed at</th>
                         <th className={thCls}>Shipped again</th>
                       </tr>
                     </thead>
@@ -936,7 +916,6 @@ export default async function InventoryPage({
                            them, and it cannot go back out at the price it left
                            at. */
                         const wasNew = (r.soldAs ?? "").toLowerCase().includes("new");
-                        const stillNew = r.state === "NEW";
                         return (
                           <tr key={r.serial} className="border-b border-slate-100 align-top hover:bg-slate-50">
                             <td className={tdCls}>
@@ -954,11 +933,6 @@ export default async function InventoryPage({
                                   >
                                     {r.soldAs}
                                   </span>
-                                  {wasNew && !stillNew && (
-                                    <div className="mt-0.5 text-[10px] font-medium text-amber-700">
-                                      went out sealed
-                                    </div>
-                                  )}
                                 </>
                               ) : (
                                 <span className="text-slate-300">—</span>
@@ -1011,7 +985,19 @@ export default async function InventoryPage({
                               )}
                             </td>
                             <td className={`${tdCls} whitespace-nowrap text-xs`}>
-                              {r.returnedAt ? fmtDateTime(r.returnedAt) : <span className="text-slate-300">—</span>}
+                              {/* When it was worked on. A box can turn up on
+                                  Friday and be dealt with on Monday, so the
+                                  arrival sits underneath rather than instead. */}
+                              {r.processedAt ? (
+                                fmtDateTime(r.processedAt)
+                              ) : (
+                                <span className="text-amber-700">not yet</span>
+                              )}
+                              {r.returnedAt && (
+                                <div className="text-[10px] text-slate-400">
+                                  back {fmtDateTime(r.returnedAt)}
+                                </div>
+                              )}
                             </td>
                             <td className={`${tdCls} whitespace-nowrap text-xs`}>
                               {r.shippedAt ? fmtDateTime(r.shippedAt) : <span className="text-slate-300">—</span>}
