@@ -118,14 +118,22 @@ export default function WarehouseCard({
         <b className="text-slate-800">
           {w.lastRun ? new Date(w.lastRun).toLocaleString("en-US") : "never"}
         </b>
-        {!w.tokenSet && <span className="ml-2 font-semibold text-red-700">· no API token set</span>}
+        {!w.tokenSet && (
+          <span className="ml-2 font-semibold text-red-700">
+            · no API token, so nothing here has been checked against Goflow yet
+          </span>
+        )}
       </div>
 
       {problem && (
         <p className="border-t border-red-100 bg-red-50 px-4 py-2 text-[11px] font-medium text-red-700">{problem}</p>
       )}
 
-      {w.unresolved.length > 0 && (
+      {/* Only when there is a token to check with. Without one nothing resolves,
+          and reporting "79 SKUs have no product in Goflow" when the truth is
+          "we could not ask" is the kind of false alarm that makes a page not
+          worth reading. */}
+      {w.tokenSet && w.unresolved.length > 0 && (
         <p className="border-t border-amber-100 bg-amber-50 px-4 py-2 text-[11px] text-amber-900">
           <b>{w.unresolved.length}</b> SKU{w.unresolved.length === 1 ? " has" : "s have"} no product in Goflow and
           would be skipped, never guessed at: <span className="font-mono">{w.unresolved.join(", ")}</span>
@@ -165,7 +173,9 @@ export default function WarehouseCard({
                 <span className="min-w-0 truncate">
                   <span className="font-mono text-slate-500">{l.sku}</span>
                   {l.itemName && <span className="ml-2 text-slate-400">{l.itemName}</span>}
-                  {!l.resolved && <span className="ml-2 font-semibold text-amber-700">not in Goflow</span>}
+                  {w.tokenSet && !l.resolved && (
+                    <span className="ml-2 font-semibold text-amber-700">not in Goflow</span>
+                  )}
                 </span>
                 <b className="shrink-0 tabular-nums text-slate-800">{l.available}</b>
               </li>
