@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { currentWarehouse } from "@/lib/warehouse";
 import { fmtDateTime, etDayStart } from "@/lib/format";
 import { CAPABILITIES, capabilitiesOf, type Kiosk } from "@/lib/kiosk";
 import { Card, Stat, thCls, tdCls } from "@/components/ui";
@@ -27,14 +28,20 @@ export default async function KioskPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ saved?: string; pw?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireAdmin();
   const { id } = await params;
   const { saved, pw } = await searchParams;
   const kioskId = Number(id);
   if (!Number.isFinite(kioskId)) notFound();
 
   const conn = await db();
-  const k = await conn.get<Kiosk>("SELECT * FROM kiosks WHERE id = ?", [kioskId]);
+  /* Scoped as well as the list. A hidden row is not a rule if typing its id in
+     the address bar still opens it. */
+  const here = await currentWarehouse(me);
+  const k = await conn.get<Kiosk>(
+    "SELECT * FROM kiosks WHERE id = ? AND warehouse_id = ?",
+    [kioskId, here.id]
+  );
   if (!k) notFound();
   const caps = capabilitiesOf(k);
 

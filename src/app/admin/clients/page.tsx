@@ -39,6 +39,7 @@ export default async function ClientsPage({
     model_number: string; item_name: string | null; avg_price: number; price_new: number;
     refurb: number; new_in_box: number; salvage: number;
   }>(
+    // scope-ok: filters on u.warehouse_id = ? a few lines down.
     `SELECT u.model_number, c.item_name,
             COALESCE(c.avg_price, 0) AS avg_price,
             COALESCE(c.price_new, c.avg_price, 0) AS price_new,

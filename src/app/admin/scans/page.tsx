@@ -109,6 +109,9 @@ export default async function ScanLogPage({
        scan a station made — 129 of them, the entire kiosk's work — because a
        station has no employee id. A log that drops the rows it cannot name is
        worse than one that names them plainly. */
+    // scope-ok: `where` already carries
+    // "(u.warehouse_id = ? OR u.warehouse_id IS NULL)" — built above, so the
+    // audit cannot see it in the string.
     `SELECT s.id, s.serial, s.model_number, s.employee_id, s.kiosk_id, s.scanned_at,
             s.from_state, s.to_state, s.accepted, s.message,
             e.name AS employee_name, k.name AS kiosk_name,

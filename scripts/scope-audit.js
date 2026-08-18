@@ -71,15 +71,39 @@ for (const file of files) {
        just the SQL. Anything else reports scoped queries as leaks and buries the
        real ones. */
     const fnStart = Math.max(src.lastIndexOf("\nexport async function", at), src.lastIndexOf("\nasync function", at), src.lastIndexOf("\nfunction", at), at - 900);
-    const near = src.slice(Math.max(0, fnStart), at);
+    /* Reach back past the `function` keyword as well. The doc comment above a
+       function is where somebody writes WHY it is whole-business rather than
+       per-building — and anchoring exactly at the keyword excluded it, so three
+       correctly-reasoned Finance queries stayed on the list with their reason
+       sitting two lines above the window. */
+    const near = src.slice(Math.max(0, fnStart - 500), at);
     const scoped = /warehouse_id|warehouseId/i.test(stmt) || /warehouse_id|warehouseId/i.test(near);
     /* A query can also be reviewed and found not to need a filter — a page that
        already reads one batch, a scan already pinned to one machine, or a thing
        that is Groveland's by decision. Writing `scope-ok: <reason>` within the
        few lines above it records that judgement, so the list ends with no
        unknowns rather than with 97 shrugs. */
+    /* Two different windows on purpose. Detecting a filter wants a tight one —
+       a `warehouse_id` from an unrelated function above would read as scoped
+       when it is not. Detecting a written-down REASON wants the whole enclosing
+       function plus its doc comment, because that is where somebody explains
+       once that Finance is company-wide. Sharing one window made the strict
+       need govern both, and three correctly-reasoned queries stayed on the list. */
+    const fnHead = Math.max(
+      src.lastIndexOf("\nexport async function", at),
+      src.lastIndexOf("\nasync function", at),
+      src.lastIndexOf("\nfunction", at)
+    );
+    const reviewedWindow = src.slice(Math.max(0, (fnHead === -1 ? at - 400 : fnHead) - 600), at);
     const before = src.slice(Math.max(0, src.indexOf(stmt) - 400), src.indexOf(stmt));
-    const reviewed = fileReviewed || /scope-ok:/.test(before);
+    /* A marker inside the statement counts too. A long query is exactly where
+       the reason belongs — beside the join it is explaining — and demanding it
+       sit above a 30-line literal sent people to the top of the file, where a
+       note drifts away from the line it was written about. Two of those had
+       already gone stale: the kiosk list carried a comment claiming it read
+       only this building's stations while the query had no filter at all. */
+    const reviewed =
+      fileReviewed || /scope-ok:/.test(before) || /scope-ok:/.test(stmt) || /scope-ok:/.test(reviewedWindow);
     /* A statement that only ever reads one row by primary key cannot leak a
        list across buildings, so it is not interesting here. */
     const byId = /WHERE\s+\w*\.?id\s*=\s*\?/i.test(stmt) || /WHERE\s+serial\s*=\s*\?/i.test(stmt);

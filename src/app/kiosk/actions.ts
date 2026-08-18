@@ -23,6 +23,11 @@ export async function kioskSignOutAction() {
  * Every one checks the kiosk's own capability. Hiding a mode on screen is not a
  * rule — an admin who takes Returns away from a station means it from that
  * moment, not from whenever the station is next restarted.
+ *
+ * scope-ok: every action in this file goes through `processScan` or
+ * `createUnits`, which refuse a machine belonging to another building before
+ * anything is read or written. A station is bolted to one bench and takes its
+ * warehouse from the kiosk row, not from whoever signed in.
  */
 async function batchFor(kind: string, label: string, kioskId: number) {
   const conn = await db();
@@ -485,6 +490,8 @@ async function ourSticker(code: string): Promise<ScannedReturn | null> {
 
   /* The order is already known: it was linked the day the machine sold. This
      reads it, it does not create it. */
+  // scope-ok: one machine, found by its exact serial, on a scan the cross-
+  // building guard in scan.ts has already accepted.
   const link = await conn.get<{ order_id: string; sold_on: string | null }>(
     `SELECT l.order_id,
             (SELECT MAX(s.scanned_at) FROM scans s

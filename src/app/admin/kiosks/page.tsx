@@ -1,8 +1,14 @@
-/* scope-ok below: the station list is this building's, read through the same
-   `currentWarehouse` the rest of the admin uses. */
+/* The station list is this building's, read through the same `currentWarehouse`
+   the rest of the admin uses.
+
+   This comment used to sit above a query with no warehouse filter at all — it
+   described the intention, not the code, and the scope audit went on flagging
+   the file while the note above it said everything was fine. Florida's scanner
+   showed up on New York's page for as long as that was true. */
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { currentWarehouse } from "@/lib/warehouse";
 import { etDayStart } from "@/lib/format";
 import { CAPABILITIES, capabilitiesOf, type Kiosk } from "@/lib/kiosk";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
@@ -32,9 +38,15 @@ export default async function KiosksPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  await requireAdmin();
+  const me = await requireAdmin();
   const { error } = await searchParams;
   const conn = await db();
+  /* **A station is bolted to a bench in one building.** This listed every
+     kiosk in the company whichever building you were looking at, so Florida's
+     scanner appeared on New York's page — the one screen where a station's
+     location is the whole point. Creation already stamps the building
+     correctly; only the reading was wrong. */
+  const here = await currentWarehouse(me);
 
   /* Counted the same way the dashboard counts labelling: an **origin scan** is
      one sticker, so this is machines labelled, not batches made. Today is the
@@ -52,8 +64,8 @@ export default async function KiosksPage({
               WHERE sc.kiosk_id = k.id AND sc.accepted = 1
                 AND sc.from_state IN ('SHIPMENT','DELIVERY','EXISTING','RETURNS')) AS total,
             (SELECT COUNT(*) FROM sources s WHERE s.kiosk_id = k.id) AS batches
-       FROM kiosks k ORDER BY k.name`,
-    [etDayStart(new Date(), 0).toISOString()]
+       FROM kiosks k WHERE k.warehouse_id = ? ORDER BY k.name`,
+    [etDayStart(new Date(), 0).toISOString(), here.id]
   );
 
   return (

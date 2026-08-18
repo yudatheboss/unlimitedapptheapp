@@ -828,6 +828,8 @@ export async function clientTotals(warehouseId: number, start?: string, end?: st
                               ELSE m.quantity * m.sale_price END), 0) AS revenue,
             COALESCE(SUM(CASE WHEN m.deal_kind = 'consignment' THEN m.quantity
                               ELSE 0 END), 0) AS consigned_units,
+            -- scope-ok: b.id is already a buyer in this building, and a sale
+            -- always sits in its client building — asserted by npm run audit.
             COALESCE((SELECT SUM(x.amount) FROM expenses x
                        JOIN bulk_moves m2 ON m2.id = x.bulk_move_id
                       WHERE m2.buyer_id = b.id), 0) AS freight,
@@ -1390,6 +1392,9 @@ export interface PlatformCosts {
  */
 /* scope-ok: platform fees are charged to the business, not to a building, and
    the finance page sums both sites on purpose. */
+/* scope-ok: a selling fee is charged to the business, not to a building. eBay
+   and Amazon bill one account; splitting their fees per warehouse would invent a
+   number nobody is invoiced for. Same reasoning as the rest of Finance. */
 export async function platformCostsInRange(start: string, end: string): Promise<PlatformCosts> {
   const { amazonPct, ebayPct } = await getPlatformFees();
   const conn = await db();
@@ -1398,6 +1403,8 @@ export async function platformCostsInRange(start: string, end: string): Promise<
   // agrees with "Shipped to customers" above it.
   const row = await conn.get<{ gross: number; fees: number; shipping: number; units: number }>(
     `SELECT COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0)), 0) AS gross,
+     -- scope-ok: Finance is the whole business. One eBay account and one
+     -- Amazon account are billed; there is no per-building invoice to split.
             COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0) *
               /* CAST both fee params: with bare placeholders Postgres locks the
                  CASE's type to the first value's — an integer Amazon 0 made a
@@ -1452,6 +1459,9 @@ export interface FinanceDayRow {
  * the ledger above it.
  */
 /* scope-ok: the owner's daily money line, deliberately whole-business. */
+/* scope-ok: Finance is the whole business. Revenue, fees, wages and expenses
+   are what the company took and spent, and the owner reads them as one set of
+   books — a per-building P&L is a different feature, not a missing filter. */
 export async function financeDailySeries(r: {
   from: string; to: string; start: string; end: string;
 }): Promise<FinanceDayRow[]> {
@@ -1495,7 +1505,11 @@ export async function financeDailySeries(r: {
   // Shipped gross, fees and shipping — one query, grouped by ET sale day. The
   // day is a plain column in the inner query (see salesByDay for why).
   const shipped = await conn.all<{ day: string; gross: number; fees: number; shipping: number }>(
+    // scope-ok: Finance is the whole business — one set of books, not a
+    // per-building P&L. Fees are billed to one eBay and one Amazon account.
     `SELECT f.day AS day,
+     -- scope-ok: Finance is the whole business. One eBay account and one
+     -- Amazon account are billed; there is no per-building invoice to split.
             COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0)), 0) AS gross,
             COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0) *
               CASE c.price_channel
@@ -1581,6 +1595,8 @@ export async function financeDailySeries(r: {
   // Expenses land on their entered date (already a YYYY-MM-DD business day).
   const startDay = dayKey(startIso);
   const exp = await conn.all<{ date: string; total: number }>(
+    // scope-ok: Finance is the whole business — one set of books, not a
+    // per-building P&L. Fees are billed to one eBay and one Amazon account.
     "SELECT date, COALESCE(SUM(amount), 0) AS total FROM expenses WHERE date >= ? GROUP BY date",
     [startDay]
   );
