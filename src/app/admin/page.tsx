@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { stageCounts, paceByStage, scanGroups } from "@/lib/dashboard-sql";
+import { Delta } from "./Delta";
 import { currentWarehouse } from "@/lib/warehouse";
 import { canSeeFinance, requireView } from "@/lib/auth";
-import { duration, etDayStartOf, resolveRange } from "@/lib/format";
+import { duration, etDayStartOf, previousRange, resolveRange } from "@/lib/format";
 import {
   clientTotals, dispositionCounts, itemsProcessed, leaderboardFromGroups,
   scansInRange, seriesForRange, stageAverages, labellingRate,
@@ -60,8 +61,12 @@ export default async function DashboardPage({
 
      `scans` is still fetched for the chart and the shipping average, which are
      the two that genuinely need row-level timing. */
-  const [byStage, times, board, clients, pulled, scans] = await Promise.all([
+  /* The same window, immediately before this one. One extra grouped query of
+     about five rows — flat in this list, never nested inside it. */
+  const prev = previousRange(range);
+  const [byStage, prevByStage, times, board, clients, pulled, scans] = await Promise.all([
     stageCounts(here.id, range.start, range.end),
+    stageCounts(here.id, prev.start, prev.end),
     paceByStage(here.id, range.start, range.end),
     scanGroups(here.id, range.start, range.end).then(leaderboardFromGroups),
     clientTotals(here.id, range.start, range.end),
@@ -88,6 +93,9 @@ export default async function DashboardPage({
   const handled =
     processed.byStage.REPAIRED + processed.byStage.CLEANED + processed.byStage.NEW +
     processed.byStage.FULFILLED + processed.byStage.TRASH;
+  const prevHandled =
+    prevByStage.REPAIRED + prevByStage.CLEANED + prevByStage.NEW +
+    prevByStage.FULFILLED + prevByStage.TRASH;
 
   // The raw scan log still takes a day count, so hand it the span we're showing.
   const days = Math.max(
@@ -105,11 +113,12 @@ export default async function DashboardPage({
     `/admin/processed?stage=${stage}&from=${range.from}&to=${range.to}`;
 
   const stageStats = [
-    { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested },
-    { label: "New checked in", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8" },
-    { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned },
-    { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed },
-    { label: "Pulled from stock", value: String(processed.byStage.TRASH), href: drill("TRASH"), dot: DARK_DOTS.trashed },
+    { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested, now: processed.byStage.REPAIRED, before: prevByStage.REPAIRED },
+    { label: "New checked in", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8", now: processed.byStage.NEW, before: prevByStage.NEW },
+    { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned, now: processed.byStage.CLEANED, before: prevByStage.CLEANED },
+    { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed, now: processed.byStage.FULFILLED, before: prevByStage.FULFILLED },
+    /* Inverted: a record day for scrapping is not a good day. */
+    { label: "Pulled from stock", value: String(processed.byStage.TRASH), href: drill("TRASH"), dot: DARK_DOTS.trashed, now: processed.byStage.TRASH, before: prevByStage.TRASH, lowerIsBetter: true },
   ];
 
   // The three averages, plainly named: how long each step takes on average.
@@ -145,6 +154,7 @@ export default async function DashboardPage({
               Machines handled · {range.label}
             </div>
             <div className="mt-2 text-5xl font-bold tracking-tight">{handled}</div>
+            <Delta now={handled} before={prevHandled} label={prev.label} dark />
             <div className="mt-2 text-sm text-slate-400">
               {processed.byStage.FULFILLED} fulfilled
               <span className="ml-1 inline-block transition group-hover:translate-x-0.5">→</span>
@@ -167,6 +177,7 @@ export default async function DashboardPage({
                 {s.label}
               </div>
               <div className="mt-1 text-2xl font-bold">{s.value}</div>
+              <Delta now={s.now} before={s.before} lowerIsBetter={s.lowerIsBetter} label={prev.label} dark />
             </Link>
           ))}
         </div>

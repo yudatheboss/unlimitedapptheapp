@@ -248,3 +248,52 @@ export function periodRange(p: Period, ref = new Date()): { start: string; end: 
     label: p === "day" ? "Today" : p === "week" ? "Last 7 days" : "Last 30 days",
   };
 }
+
+/**
+ * The same length of time, immediately before this range.
+ *
+ * A number on its own says nothing — 62 machines is a good day or a bad one
+ * depending on what yesterday was. Every preset gets the honest comparison by
+ * the same rule: count the days in the window and step back exactly that far.
+ * Today compares with yesterday, last 7 days with the 7 before them, and a
+ * hand-picked fortnight with the fortnight before it.
+ *
+ * **`label` says what it is being compared with**, because "−12" is only useful
+ * if you know what it is twelve fewer than.
+ */
+export function previousRange(
+  r: ResolvedRange,
+  now: Date = new Date()
+): ResolvedRange & { label: string } {
+  const days =
+    Math.round((etDayStartOf(r.to).getTime() - etDayStartOf(r.from).getTime()) / 86_400_000) + 1;
+  const to = shiftYmd(r.from, -1);
+  const from = shiftYmd(to, -(days - 1));
+  const start = etDayStartOf(from).toISOString();
+  const fullEnd = etDayStartOf(shiftYmd(to, 1)).toISOString();
+
+  /* **A window still running is only compared with the same amount of time.**
+     At eleven in the morning "today" holds three hours of work and yesterday
+     holds a whole day, so a full-day comparison prints a collapse every single
+     morning and recovers by evening — the number would say more about the clock
+     than about the warehouse. When the range runs up to now, the previous window
+     is cut to the same elapsed length. */
+  const elapsed = now.getTime() - new Date(r.start).getTime();
+  const inProgress = elapsed > 0 && now.getTime() < new Date(r.end).getTime();
+  const end = inProgress
+    ? new Date(new Date(start).getTime() + elapsed).toISOString()
+    : fullEnd;
+
+  /* "yesterday" is only the right word when the window being compared *is*
+     today. Ask for Yesterday and the previous window is the day before that —
+     calling it "yesterday" would name the range against itself. */
+  const isToday = r.to === etToday(now);
+  const base =
+    days === 1
+      ? isToday ? "yesterday" : "the day before"
+      : days === 7 ? "the 7 days before"
+      : `the ${days} days before`;
+  const label = inProgress ? `${base}, same time` : base;
+
+  return { from, to, start, end, label, preset: "previous" };
+}
