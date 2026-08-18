@@ -86,10 +86,15 @@ export default function SlotCard({
   };
 
   const short = slot.free < slot.min_stock;
-  /* Nothing to sell. The switch is shown as unavailable rather than hidden, so
-     it is obvious WHY it cannot be turned on — the server refuses this too, and
-     a greyed switch that still worked would be the worse lie. */
-  const nothingToSell = slot.free === 0 && !on;
+  /* **Nothing finished to sell, so the switch will not move — on or off.**
+     It used to only lock when the slot was already off, which meant a listing
+     could be left running against a shelf that had emptied. And "free" counted
+     every machine in the building, so a slot with 92 untested and nothing
+     cleaned read 92 and switched on happily.
+
+     A listing already up is not touched: an auction that is running has a
+     machine behind it and finishes normally. This is about starting new ones. */
+  const nothingToSell = slot.free === 0;
   /* A partner sees the switch in its real position and cannot move it. Shown
      rather than hidden: what is switched on is exactly what they are here to
      read. */
@@ -111,7 +116,7 @@ export default function SlotCard({
               locked
                 ? "Read only — ask an admin or manager to change this"
                 : nothingToSell
-                ? `No ${slot.model_number} free to sell — book some in before switching this on`
+                ? `Nothing ${slot.conditionCode === "NEW" ? "new in box" : "cleaned"} — no ${slot.model_number} is ready to ship, so this cannot be switched on. Auctions already running are unaffected.`
                 : on
                   ? "Relisting automatically — click to stop"
                   : "Not relisting — click to start"
@@ -212,6 +217,14 @@ export default function SlotCard({
           {slot.promo_percent ? `promoted ${slot.promo_percent}%` : "not promoted"}
         </span>
       </div>
+
+      {nothingToSell && (
+        <p className="border-t border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+          Nothing {slot.conditionCode === "NEW" ? "new in box" : "cleaned"} — this cannot go up until a{" "}
+          {slot.model_number} is finished.
+          {on && " Anything already on auction runs to its end."}
+        </p>
+      )}
 
       {problem && (
         <p className="border-t border-red-100 bg-red-50 px-3 py-1.5 text-[11px] font-medium text-red-700">

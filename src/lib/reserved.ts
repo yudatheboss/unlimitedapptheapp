@@ -161,3 +161,41 @@ export async function sellableHeldByModel(warehouseId = 1): Promise<Map<string, 
   for (const r of rows) out.set(r.model_number.toUpperCase(), Number(r.n));
   return out;
 }
+
+/**
+ * On hand, reserved and free — counting **only machines that can actually ship**.
+ *
+ * `availabilityByModel` counts everything in the building, which is the right
+ * answer to "how many do I own" and the wrong one to "how many can I sell". The
+ * eBay page asked the second question and got the first, so a listing with 92
+ * untested machines and nothing cleaned read "92 free" and could be switched on
+ * — putting a machine up for sale that nobody had finished.
+ *
+ * `state` is the shelf the listing sells from: a used listing draws from
+ * CLEANED, a new-in-box listing from NEW. The same rule the relister picks by,
+ * so the number on the screen and the machine it would choose agree.
+ */
+export async function sellableByModel(
+  state: "CLEANED" | "NEW",
+  warehouseId = 1
+): Promise<Map<string, { onHand: number; reserved: number; available: number }>> {
+  const conn = await db();
+  const rows = await conn.all<{ model_number: string; on_hand: number; held: number }>(
+    `SELECT u.model_number,
+            COUNT(*) AS on_hand,
+            SUM(CASE WHEN a.serial IS NULL THEN 0 ELSE 1 END) AS held
+       FROM units u
+       LEFT JOIN auction_listings a
+              ON a.serial = u.serial AND a.status IN ${RESERVED_STATUSES}
+      WHERE u.track = 'main' AND u.warehouse_id = ? AND u.state = ?
+      GROUP BY u.model_number`,
+    [warehouseId, state]
+  );
+  const out = new Map<string, { onHand: number; reserved: number; available: number }>();
+  for (const r of rows) {
+    const onHand = Number(r.on_hand);
+    const reserved = Number(r.held);
+    out.set(r.model_number.toUpperCase(), { onHand, reserved, available: Math.max(0, onHand - reserved) });
+  }
+  return out;
+}

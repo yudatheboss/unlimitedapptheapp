@@ -4,7 +4,7 @@ import { InventoryTabs } from "@/components/InventoryTabs";
 import { inputCls, btnCls, stateLabel } from "@/components/ui";
 import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction, endAuctionAction } from "./actions";
 import SlotCard from "./SlotCard";
-import { availabilityByModel, reservedUnits } from "@/lib/reserved";
+import { reservedUnits, sellableByModel } from "@/lib/reserved";
 
 export const dynamic = "force-dynamic";
 
@@ -87,8 +87,13 @@ export default async function EbayRelistingPage({
       ORDER BY c.item_name, s.variant`
   );
 
-  /* On hand, reserved and free, from the one definition every screen reads. */
-  const stock = await availabilityByModel();
+  /* **Free means free to ship, not free in the building.** This read every
+     machine on site, so a listing with 92 untested Dedicas and nothing cleaned
+     said "92 free" and could be switched on — offering a machine nobody had
+     finished. Two shelves, because a used listing sells from cleaned stock and a
+     new-in-box listing from sealed, which is exactly how the runner picks. */
+  const cleanedStock = await sellableByModel("CLEANED");
+  const newStock = await sellableByModel("NEW");
   const reserved = await reservedUnits();
 
   /* Bids alongside the count, because "two live" and "two live, neither bid on"
@@ -129,13 +134,15 @@ export default async function EbayRelistingPage({
           <strong className="text-slate-800">{liveTotal}</strong> on auction now
         </p>
         <p className="text-slate-500">
-          Stock is what is <strong>free</strong> — in the building and not already on an auction
+          Stock is what is <strong>ready to ship</strong> — cleaned (or new in box), and not already on an
+          auction. A listing with nothing finished cannot be switched on.
         </p>
       </div>
 
       <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
         {slots.map((s) => {
-          const st = stock.get(s.model_number.toUpperCase()) ?? { onHand: 0, reserved: 0, available: 0 };
+          const shelf = s.condition_code === "NEW" ? newStock : cleanedStock;
+          const st = shelf.get(s.model_number.toUpperCase()) ?? { onHand: 0, reserved: 0, available: 0 };
           const l = live.get(s.model_number.toUpperCase()) ?? { n: 0, bid: 0 };
           return (
             <SlotCard

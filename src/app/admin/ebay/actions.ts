@@ -189,29 +189,34 @@ export async function toggleSlotAction(formData: FormData): Promise<{ error?: st
   if (!id) return { error: "No such listing." };
   const conn = await db();
 
-  const slot = await conn.get<{ active: number; model_number: string }>(
-    "SELECT active, model_number FROM auction_slots WHERE id = ?",
+  const slot = await conn.get<{ active: number; model_number: string; condition_code: string | null }>(
+    "SELECT active, model_number, condition_code FROM auction_slots WHERE id = ?",
     [id]
   );
   if (!slot) return { error: "No such listing." };
 
-  /* **Switching ON needs a machine to sell.** Turning a listing on with nothing
-     free is a switch that says "relisting" beside a listing that can never
-     relist — the runner would skip it every evening and the page would quietly
-     disagree with itself.
+  /* **Switching ON needs a FINISHED machine to sell.** This used to accept
+     anything in the building, so a listing with ninety untested machines and
+     nothing cleaned switched on happily and then offered a machine nobody had
+     tested. The shelf is the one the listing sells from — cleaned for a used
+     listing, new-in-box for a sealed one — which is exactly how the runner picks.
+
      Switching OFF is always allowed; stopping something never needs stock. */
   if (!slot.active) {
+    const shelf = slot.condition_code === "NEW" ? "NEW" : "CLEANED";
     const free = await conn.get<{ n: number }>(
       `SELECT COUNT(*) AS n FROM units u
         WHERE u.model_number = ? AND u.track = 'main' AND u.warehouse_id = 1
-          AND u.state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')
+          AND u.state = ?
           AND NOT EXISTS (
             SELECT 1 FROM auction_listings a
              WHERE a.serial = u.serial AND a.status IN ('live','sold'))`,
-      [slot.model_number]
+      [slot.model_number, shelf]
     );
     if (!Number(free?.n ?? 0)) {
-      return { error: `No ${slot.model_number} free to sell — book some in first.` };
+      return {
+        error: `Nothing ${shelf === "NEW" ? "new in box" : "cleaned"} — no ${slot.model_number} is ready to ship, so this cannot be switched on.`,
+      };
     }
   }
 
