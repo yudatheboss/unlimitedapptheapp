@@ -27,6 +27,41 @@ check('free stock is never negative', neg.length === 0, neg.length ? neg.map(r=>
 const [both] = await sql`SELECT COUNT(*)::int n FROM units u JOIN auction_listings a ON a.serial = u.serial AND a.status IN ('live','sold') WHERE u.state = 'BUYER'`;
 check('nothing promised to a client AND a bidder', both.n === 0, both.n ? both.n + ' double-promised' : '');
 
+/* The check that would have caught a cleaner on the technicians board within the
+   hour, instead of it being spotted on a dashboard days later. */
+console.log('\nWORK vs BOOKKEEPING\n');
+
+/* A disposition change is real work that does not move the state: TRASH ->
+   TRASH is a machine going from "thrown out" to "kept for parts", and it carries
+   a trash reason to say so. Only a row that moved nothing AND decided nothing is
+   suspect. */
+const [still] = await sql`SELECT COUNT(*)::int n FROM scans
+  WHERE accepted = 1 AND bookkeeping = 0 AND from_state IS NOT NULL
+    AND from_state = to_state AND trash_reason_id IS NULL`;
+check('an accepted scan actually moved the machine', still.n === 0,
+  still.n ? still.n + ' went nowhere and are still counted as work' : '');
+
+/* `stations` is the list a worker actually covers; `station` is only their
+   default. Magaly is a cleaner who also packs and jancinto a tester who also
+   packs, both entirely legitimately — reading the singular column called 466 of
+   their scans a violation. The plural is the permission. */
+const [wrongStation] = await sql`SELECT COUNT(*)::int n
+  FROM scans s JOIN employees e ON e.id = s.employee_id AND e.role = 'worker'
+ WHERE s.accepted = 1 AND s.bookkeeping = 0
+   AND ((s.to_state = 'REPAIRED'  AND COALESCE(e.stations, e.station) NOT LIKE '%tester%')
+     OR (s.to_state = 'CLEANED'   AND COALESCE(e.stations, e.station) NOT LIKE '%cleaner%'
+                                  AND COALESCE(e.stations, e.station) NOT LIKE '%returns%')
+     OR (s.to_state = 'FULFILLED' AND COALESCE(e.stations, e.station) NOT LIKE '%fulfiller%'
+                                  AND COALESCE(e.stations, e.station) NOT LIKE '%returns%'))`;
+check('nobody is credited at a station they do not hold', wrongStation.n === 0,
+  wrongStation.n ? wrongStation.n + ' credited to the wrong station' : '');
+
+const [unfinished] = await sql`SELECT COUNT(*)::int n
+  FROM auction_listings a JOIN units u ON u.serial = a.serial
+ WHERE a.status IN ('live','sold') AND u.state NOT IN ('CLEANED','NEW')`;
+check('every auction holds a finished machine', unfinished.n === 0,
+  unfinished.n ? unfinished.n + ' on machines nobody has cleaned yet' : '');
+
 console.log('\nWAREHOUSE SEPARATION\n');
 for (const t of ['units','sources','shipments','employees','kiosks','expenses','bulk_moves','buyers']) {
   const [x] = await sql.unsafe(`SELECT COUNT(*)::int n FROM ${t} WHERE warehouse_id IS NULL`);

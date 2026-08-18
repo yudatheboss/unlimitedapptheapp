@@ -16,6 +16,27 @@ Last swept 17 Aug 2026.
 
 ## Waiting to bite
 
+### Seven live auctions are on machines nobody has cleaned
+
+Found 18 Aug by the new `every auction holds a finished machine` check. The
+relister used to take the oldest machine of a model whatever state it was in, so
+seven auctions are running on machines that are still untested or uncleaned:
+`D677UX`, `EC890M`, `ECAM37095TI`, `ECAM32070SB`, `ECAM22022B`, `EC890W`,
+`EM450M`.
+
+**They cannot be moved** — there is no cleaned machine of any of those models
+free to stand in. Moving is what the swap does automatically, and it has nothing
+to move to.
+
+**What sets it off:** one of them selling before the machine is finished. The
+auction is honoured by cleaning that machine before it ships, which is fine but
+unplanned work with a clock on it.
+
+**It drains by itself.** No new one can be created — the relister now draws only
+from cleaned stock — so these seven end with their auctions and the check goes
+green.
+
+
 ### Eleven catalog names are shared by more than one model
 
 Four genuinely different machines are all called **"DeLonghi Magnifica Evo"** —
