@@ -289,6 +289,7 @@ more than it looks.
 | But we **do** subtract our **own** eBay holds | Goflow does not run those auctions and cannot see them — §2a |
 | One Goflow warehouse per building | Goflow counts per warehouse; it is how the two stocks stay apart — §4 |
 | A building with no Goflow warehouse never pushes | makes New York off by construction rather than by a flag — §4 |
+| A big swing is **reported, not blocked** | blocking would fire on an ordinary pallet sale — 200 machines off a building holding 916 is a 22% move. And the disaster it guarded against cannot happen: an absolute push only touches the products named in the payload, an empty query sends nothing, and a bad push is undone by the next good one 15 minutes later |
 | No picking screen | the manager buys labels and fulfils in Goflow |
 | Products for **everything in the building** (164), not just what is sellable (48) | 140 Dedica Duos, 49 Linea Classics and 48 CitiZ Platinums are mid-process. Without a product waiting, they would not list the moment they are cleaned |
 | Not the whole catalog (568) | those are speculative names for products that may never return, and Item Numbers are permanent |

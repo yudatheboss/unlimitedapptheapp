@@ -41,6 +41,7 @@ export default async function GoflowPage() {
     held: p.lines.reduce((a, l) => a + l.held, 0),
     available: p.totalAvailable,
     lastRun: p.lastRun,
+    notice: p.notice,
     unresolved: p.unresolved,
     tokenSet,
     heldLines: p.lines
@@ -111,9 +112,10 @@ export default async function GoflowPage() {
             its switch says.
           </li>
           <li>
-            <b className="text-slate-800">A big jump stops the run.</b> Sending a quantity of zero delists a product
-            everywhere it is listed, so a swing of more than 20% in a building{"’"}s total waits for a person
-            instead of going out.
+            <b className="text-slate-800">A big jump is reported, not blocked.</b> A swing of more than 20% in a
+            building{"’"}s total shows up here so it can be looked at — it does not hold the push back. Blocking would
+            have fired on an ordinary pallet sale, and a bad push is undone by the next good one fifteen minutes
+            later.
           </li>
           <li>
             <b className="text-slate-800">Nothing here touches the scanner.</b> The floor scans exactly as it does

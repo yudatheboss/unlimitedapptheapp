@@ -21,6 +21,8 @@ export type WarehouseView = {
   held: number;
   available: number;
   lastRun: string | null;
+  /** A big move since the last push. Reported, never blocking. */
+  notice: string | null;
   unresolved: string[];
   tokenSet: boolean;
   /** Only the SKUs where an auction changes the number — the interesting ones. */
@@ -124,6 +126,12 @@ export default function WarehouseCard({
           </span>
         )}
       </div>
+
+      {w.notice && (
+        <p className="border-t border-sky-100 bg-sky-50 px-4 py-2 text-[11px] font-medium text-sky-900">
+          {w.notice}
+        </p>
+      )}
 
       {problem && (
         <p className="border-t border-red-100 bg-red-50 px-4 py-2 text-[11px] font-medium text-red-700">{problem}</p>

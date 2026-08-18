@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * by hand. `planAll(true)` asks each building to send and each one refuses for a
  * stated reason — no token, no Goflow warehouse, switched off, or a swing too
  * big to trust. The reason comes back in the response and is what the status
- * page would show.
+ * page would show. A big swing is reported alongside, never a reason to stop.
  *
  * `absolute` adjustments are idempotent: a line matching what Goflow already
  * holds is ignored. That is what makes a timer safe here — a run that changes
@@ -40,6 +40,7 @@ export async function GET(req: Request) {
         sent: p.blocked ? 0 : p.totalAvailable,
         unresolved: p.unresolved,
         blocked: p.blocked,
+        notice: p.notice,
         lastRun: p.lastRun,
       })),
     });

@@ -19,12 +19,20 @@ import { findProductId, goflowConfigured, pushInventory, GoflowError } from "./g
 const SELLABLE = "('CLEANED','NEW')";
 
 /**
- * An absolute push saying 0 delists a product everywhere it is listed. A bad
- * query, a half-migrated database or an empty result must not be able to do
- * that quietly, so a run that would move the building's total by more than this
- * stops and asks for a human.
+ * A run that moves the building's total by more than this is *reported*, not
+ * refused.
+ *
+ * It used to refuse, and that was wrong twice over. It would have fired on
+ * ordinary business — a 200-machine pallet sale to a client is a 22% swing on a
+ * building holding 916 — and blocked a perfectly correct push. And the disaster
+ * it was guarding against cannot happen anyway: an absolute adjustment only
+ * touches the products named in the payload, and a query returning nothing sends
+ * nothing. A bad push is also undone by the next good one fifteen minutes later.
+ * Nothing here is destroyed, only delayed.
+ *
+ * So it is a notice on the status page. Loud, and out of the way.
  */
-const SWING_LIMIT = 0.2;
+const SWING_NOTICE = 0.2;
 
 export type SkuLine = {
   sku: string;
@@ -50,8 +58,10 @@ export type WarehousePlan = {
   totalAvailable: number;
   lastRun: string | null;
   lastTotal: number | null;
-  /** Set when the run refused to send. */
+  /** Set when the run refused to send — the three gates, never a swing. */
   blocked: string | null;
+  /** A big move worth a person's eye. Reported; it never stops the push. */
+  notice: string | null;
 };
 
 /** settings is a plain key/value table; these are the only keys we own. */
@@ -188,7 +198,19 @@ export async function planWarehouse(
     lastRun,
     lastTotal,
     blocked: null,
+    notice: null,
   };
+
+  /* Worked out whether or not this run sends, so the page can show it even while
+     the switches are off. */
+  if (lastTotal !== null && lastTotal > 0) {
+    const swing = (totalAvailable - lastTotal) / lastTotal;
+    if (Math.abs(swing) > SWING_NOTICE) {
+      plan.notice =
+        `Big move since the last push: ${lastTotal} → ${totalAvailable} ` +
+        `(${swing > 0 ? "+" : ""}${Math.round(swing * 100)}%). Sent anyway — worth a look if you were not expecting it.`;
+    }
+  }
 
   if (!commit) return plan;
 
@@ -206,17 +228,6 @@ export async function planWarehouse(
     plan.blocked = `Pushing is switched off for ${w.name}.`;
     return plan;
   }
-  if (lastTotal !== null && lastTotal > 0) {
-    const swing = Math.abs(totalAvailable - lastTotal) / lastTotal;
-    if (swing > SWING_LIMIT) {
-      plan.blocked =
-        `Stopped: the count moved from ${lastTotal} to ${totalAvailable}, ` +
-        `a ${Math.round(swing * 100)}% swing. An absolute push saying 0 delists everything, ` +
-        `so a jump this size waits for a person.`;
-      return plan;
-    }
-  }
-
   const sendable = lines.filter((l) => l.productId !== null);
   try {
     await pushInventory(
