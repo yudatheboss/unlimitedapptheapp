@@ -207,16 +207,35 @@ export async function runRelister(opts: {
       continue;
     }
 
-    /* Oldest first. FIFO matters here for the same reason it does on a client
-       pallet: the machine that has sat longest is the one to move.
+    /* **Only finished machines go on an auction.**
+       This used to take any machine in the building, oldest first — including
+       ones nobody had tested or cleaned yet. Two things went wrong with that.
+       Machines were listed for sale that physically could not ship, and because
+       the auction sat on the oldest machine of its model, it sat on exactly the
+       one the floor was about to work: on 18 Aug every one of the thirteen
+       reserved machines was the oldest of its kind and seven had never been
+       touched. Each time a worker picked one up the reservation had to hop to
+       another machine, and each hop wrote a row that got counted as work.
+
+       A cleaned machine is finished. Nobody but the packer touches it, and the
+       packer shipping it is the correct end of the story rather than a
+       collision. The listing's own condition decides which shelf it draws from —
+       a used listing takes a cleaned machine, a new-in-box listing takes a
+       sealed one — so a sealed machine can never be sold as used, or the
+       reverse.
+
+       Oldest first within that shelf. FIFO matters here for the same reason it
+       does on a client pallet: the machine that has sat longest is the one to
+       move.
 
        `notReserved` covers sold-but-not-yet-shipped as well as live. Excluding
        only live auctions would let a machine that has already been WON be put
        straight back up for sale while it sits waiting to be packed. */
+    const sellableState = slot.condition_code === "NEW" ? "NEW" : "CLEANED";
     const taken = [...claimed];
     const machine = await conn.get<{ serial: string; state: string }>(
       `SELECT u.serial, u.state FROM units u
-        WHERE u.model_number = ? AND u.track = 'main' AND u.state IN ${IN_BUILDING}
+        WHERE u.model_number = ? AND u.track = 'main' AND u.state = '${sellableState}'
           AND u.warehouse_id = ${GROVELAND}
           AND ${notReserved("u")}
           ${taken.length ? `AND u.serial NOT IN (${taken.map(() => "?").join(",")})` : ""}
@@ -224,7 +243,11 @@ export async function runRelister(opts: {
       [slot.model_number, ...taken]
     );
     if (!machine) {
-      out.push({ slot: slot.label, action: "blocked: no machine", detail: "every one of these is already on an auction" });
+      out.push({
+        slot: slot.label,
+        action: "blocked: no machine",
+        detail: `no ${sellableState === "NEW" ? "new-in-box" : "cleaned"} ${slot.model_number} is free — either they are all on auctions, or none has been cleaned yet`,
+      });
       continue;
     }
     claimed.add(machine.serial);

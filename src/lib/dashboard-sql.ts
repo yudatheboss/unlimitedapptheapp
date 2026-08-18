@@ -23,7 +23,7 @@ export async function stageCounts(warehouseId: number, start: string, end: strin
   const rows = await conn.all<{ to_state: string; n: number }>(
     `SELECT s.to_state, COUNT(*) AS n
        FROM scans s JOIN units u ON u.serial = s.serial
-      WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1
+      WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1 AND s.bookkeeping = 0
         AND u.warehouse_id = ?
         AND s.to_state IN ('REPAIRED','CLEANED','NEW','FULFILLED','TRASH')
       GROUP BY s.to_state`,
@@ -53,7 +53,7 @@ export async function paceByStage(warehouseId: number, start: string, end: strin
                 ORDER BY s.scanned_at
               ) AS prev
          FROM scans s JOIN units u ON u.serial = s.serial
-        WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1
+        WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1 AND s.bookkeeping = 0
           AND u.warehouse_id = ?
           AND s.to_state IN ('REPAIRED','CLEANED','NEW','FULFILLED')
      )
@@ -111,7 +111,7 @@ export async function scanGroups(warehouseId: number, start: string, end: string
        FROM scans s
        JOIN units u ON u.serial = s.serial
        JOIN employees e ON e.id = s.employee_id AND e.role = 'worker'
-      WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1
+      WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1 AND s.bookkeeping = 0
         AND u.warehouse_id = ?
         AND s.to_state IS NOT NULL AND s.to_state <> 'BUYER'
       GROUP BY s.employee_id, e.name, e.station, s.to_state`,

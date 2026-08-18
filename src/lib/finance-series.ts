@@ -56,7 +56,7 @@ export async function financeSeries(start: string, end: string): Promise<Finance
               ) * COALESCE(e.per_machine, 0) AS piece
          FROM scans s
          JOIN employees e ON e.id = s.employee_id
-        WHERE s.accepted = 1 AND e.role = 'worker'
+        WHERE s.accepted = 1 AND s.bookkeeping = 0 AND e.role = 'worker'
           AND s.scanned_at >= ? AND s.scanned_at < ?
         GROUP BY 1, s.employee_id, e.hourly_wage, e.per_machine
      ) x GROUP BY d`,

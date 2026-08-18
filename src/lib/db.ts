@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 61;
+const SCHEMA_VERSION = 62;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1406,6 +1406,44 @@ async function migrate(c: Conn) {
         // table may not exist in an older sandbox
       }
     }
+  }
+
+  /* v62 — the scan log can finally say "this row is not work".
+
+     Every screen that counts what a person did reads two fields: `accepted` and
+     `to_state`. Bookkeeping wrote rows with both — the client-sale swap since 13
+     Aug, the reservation swap since 17 Aug — so a note saying "the eBay flag
+     moved to another machine" was read as "this cleaner repaired a machine", and
+     a cleaner appeared on the technicians leaderboard having repaired nothing.
+
+     The row itself is right and stays exactly where it is: it belongs in that
+     machine's history. What was missing was any way to tell a note from a job.
+     `bookkeeping = 1` is that way, and `REAL_WORK` in `src/lib/work.ts` is the
+     single clause every counting query uses so no future screen can forget. */
+  try {
+    await c.run("ALTER TABLE scans ADD COLUMN bookkeeping INTEGER NOT NULL DEFAULT 0");
+  } catch {
+    // already there
+  }
+  /* Backfill, identified the only way they can be: by the exact sentences the
+     three swap paths write. Narrow on purpose — a LIKE that matched more would
+     erase real work from someone's day. */
+  try {
+    await c.run(
+      `UPDATE scans SET bookkeeping = 1
+        WHERE bookkeeping = 0
+          AND (message LIKE 'Was reserved for an eBay auction%'
+            OR message LIKE 'Still in stock — the client sale moved to%'
+            OR message LIKE 'Sold to client #% in place of %')`
+    );
+  } catch {
+    // nothing to backfill
+  }
+  /* Counting queries all filter on it, and it is the hot path on every page. */
+  try {
+    await c.run("CREATE INDEX IF NOT EXISTS scans_bookkeeping ON scans (bookkeeping)");
+  } catch {
+    // sqlite sandbox may already have it
   }
 
   /* v61 — the SKU follows the LISTING, not whichever machine is picked.

@@ -67,7 +67,7 @@ export async function scansInRange(warehouseId: number, start: string, end: stri
             u.sold_price, u.source_id, u.track
        FROM scans s
        LEFT JOIN units u ON u.serial = s.serial
-      WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1" : ""}
+      WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1 AND s.bookkeeping = 0" : ""}
         AND u.warehouse_id = ?
       ORDER BY s.scanned_at DESC`,
     [start, end, warehouseId]
@@ -640,7 +640,7 @@ export async function returnRateByPerson(start: string, end: string, warehouseId
   for (const b of blame) {
     const h = await conn.get<{ n: number }>(
       `SELECT COUNT(*) AS n FROM scans
-        WHERE employee_id = ? AND accepted = 1 AND to_state = ?
+        WHERE employee_id = ? AND accepted = 1 AND bookkeeping = 0 AND to_state = ?
           AND scanned_at >= ? AND scanned_at < ?`,
       [b.employee_id, stateFor[b.station], start, end]
     );
@@ -845,7 +845,7 @@ export async function clientTotals(warehouseId: number, start?: string, end?: st
 export async function hoursWorkedByDay(employeeId: number, start: string, end: string) {
   const conn = await db();
   const rows = await conn.all<{ scanned_at: string }>(
-    `SELECT scanned_at FROM scans WHERE employee_id = ? AND accepted = 1
+    `SELECT scanned_at FROM scans WHERE employee_id = ? AND accepted = 1 AND bookkeeping = 0
      AND scanned_at >= ? AND scanned_at < ? ORDER BY scanned_at`,
     [employeeId, start, end]
   );
@@ -886,7 +886,7 @@ export async function employeeProfit(employee: Employee, start: string, end: str
      FROM scans s
      LEFT JOIN catalog c ON c.model_number = s.model_number
      LEFT JOIN units u ON u.serial = s.serial
-     WHERE s.employee_id = ? AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
+     WHERE s.employee_id = ? AND s.accepted = 1 AND s.bookkeeping = 0 AND s.scanned_at >= ? AND s.scanned_at < ?
        ${warehouseId ? "AND u.warehouse_id = ?" : ""}
      ORDER BY s.scanned_at`,
     warehouseId ? [employee.id, start, end, warehouseId] : [employee.id, start, end]
@@ -1136,7 +1136,7 @@ export interface ValueProducedRow {
 
 export async function valueProducedByPerson(warehouseId: number, start?: string, end?: string): Promise<ValueProducedRow[]> {
   const conn = await db();
-  const where = ["s.accepted = 1", "s.to_state IN ('REPAIRED', 'CLEANED')"];
+  const where = ["s.accepted = 1", "s.bookkeeping = 0", "s.to_state IN ('REPAIRED', 'CLEANED')"];
   const params: (string | number)[] = [];
   /* Work is done to a machine, so it counts for that machine's building. */
   if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
@@ -1232,12 +1232,12 @@ export async function returnedUnits(limit = 500, warehouseId?: number): Promise<
     `SELECT u.serial, u.model_number, c.item_name, u.state, u.condition,
             u.returned_at, c.avg_price, u.sold_price,
             (SELECT e.name FROM scans s JOIN employees e ON e.id = s.employee_id
-              WHERE s.serial = u.serial AND s.accepted = 1
+              WHERE s.serial = u.serial AND s.accepted = 1 AND s.bookkeeping = 0
                 AND s.scanned_at > u.returned_at
                 AND s.to_state IN ('REPAIRED','CLEANED','NEW')
               ORDER BY s.scanned_at LIMIT 1) AS processed_by,
             (SELECT MIN(s.scanned_at) FROM scans s
-              WHERE s.serial = u.serial AND s.accepted = 1
+              WHERE s.serial = u.serial AND s.accepted = 1 AND s.bookkeeping = 0
                 AND s.scanned_at > u.returned_at
                 AND s.to_state IN ('REPAIRED','CLEANED','NEW')) AS processed_at,
             (SELECT MAX(s.scanned_at) FROM scans s
@@ -1546,7 +1546,7 @@ export async function financeDailySeries(r: {
   }>(
     `SELECT s.employee_id, s.scanned_at, s.to_state, e.hourly_wage, e.per_machine
        FROM scans s JOIN employees e ON e.id = s.employee_id
-      WHERE e.role = 'worker' AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
+      WHERE e.role = 'worker' AND s.accepted = 1 AND s.bookkeeping = 0 AND s.scanned_at >= ? AND s.scanned_at < ?
       ORDER BY s.scanned_at`,
     [startIso, endIso]
   );
@@ -1794,7 +1794,7 @@ export async function stageFlowToday(warehouseId: number): Promise<Record<string
   const rows = await conn.all<{ from_state: string | null; to_state: string; n: number }>(
     `SELECT s.from_state, s.to_state, COUNT(*) AS n
        FROM scans s JOIN units u ON u.serial = s.serial
-      WHERE s.accepted = 1
+      WHERE s.accepted = 1 AND s.bookkeeping = 0
         AND u.warehouse_id = ?
         AND s.scanned_at >= ?
       GROUP BY s.from_state, s.to_state`,

@@ -139,12 +139,16 @@ async function logScan(
   accepted: boolean,
   message: string,
   trashReasonId: number | null = null,
-  at: string = nowIso()
+  at: string = nowIso(),
+  /* **A note the system wrote about itself, not a job somebody did.**
+     Defaulted off, so every existing call keeps its meaning and only the swap
+     paths have to opt in. See `src/lib/work.ts`. */
+  bookkeeping = false
 ) {
   await c.run(
-    `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state, trash_reason_id, accepted, message)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [serial, model, employeeId, at, from, to, trashReasonId, accepted ? 1 : 0, message]
+    `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state, trash_reason_id, accepted, message, bookkeeping)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [serial, model, employeeId, at, from, to, trashReasonId, accepted ? 1 : 0, message, bookkeeping ? 1 : 0]
   );
 }
 
@@ -374,13 +378,14 @@ export async function processScan(
 
       await logScan(
         c, serial, unit.model_number, employee.id, "BUYER", wasState, true,
-        `Still in stock — the client sale moved to ${replacement.serial}.`
+        `Still in stock — the client sale moved to ${replacement.serial}.`,
+        null, nowIso(), true
       );
       // Stamped with the ORIGINAL sale date, not today, so a later return
       // prices against the deal this machine is standing in for.
       await logScan(
         c, replacement.serial, unit.model_number, employee.id, wasState, "BUYER", true,
-        `Sold to client #${buyerId} in place of ${serial}.`, null, soldAt
+        `Sold to client #${buyerId} in place of ${serial}.`, null, soldAt, true
       );
 
       /* **The worker is told nothing, and does not scan twice.** Which serial
@@ -423,6 +428,15 @@ export async function processScan(
          the machine ships against the auction it was won on. Leave it alone. */
       const packingItsOwnSale = heldBy.status === "sold" && station === "fulfiller";
       if (!packingItsOwnSale) {
+        /* **A finished machine first, every time.** Moving the reservation onto
+           something nobody has tested is how this went wrong: the auction ends
+           up on a machine the floor is about to pick up, and the hop happens all
+           over again. Cleaned and new-in-box sort ahead of everything else, so
+           the reservation lands somewhere it can sit still.
+
+           It falls back to any machine rather than refusing, because refusing
+           stops a worker mid-job over bookkeeping — and a reservation on an
+           unfinished machine is untidy, not dangerous. */
         const swapTo = await c.get<{ serial: string }>(
           `SELECT u.serial FROM units u
             WHERE u.model_number = ? AND u.track = 'main' AND u.serial <> ?
@@ -431,7 +445,8 @@ export async function processScan(
               AND NOT EXISTS (
                 SELECT 1 FROM auction_listings a
                  WHERE a.serial = u.serial AND a.status IN ('live','sold'))
-            ORDER BY u.created_at LIMIT 1`,
+            ORDER BY (CASE WHEN u.state IN ('CLEANED','NEW') THEN 0 ELSE 1 END),
+                     u.created_at LIMIT 1`,
           [unit.model_number, serial, (unit as Unit & { warehouse_id?: number | null }).warehouse_id ?? 1]
         );
 
@@ -483,7 +498,8 @@ export async function processScan(
 
         await logScan(
           c, serial, unit.model_number, employee.id, unit.state, unit.state, true,
-          `Was reserved for an eBay auction — the reservation moved to ${swapTo.serial}.`
+          `Was reserved for an eBay auction — the reservation moved to ${swapTo.serial}.`,
+          null, nowIso(), true
         );
       }
     }

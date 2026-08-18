@@ -526,12 +526,12 @@ export async function ledgerReturns(limit = 500): Promise<LedgerReturn[]> {
       `SELECT u.serial, u.model_number AS model, c.item_name AS "itemName",
               u.state, u.condition, u.returned_at AS "returnedAt",
               (SELECT e.name FROM scans s JOIN employees e ON e.id = s.employee_id
-                WHERE s.serial = u.serial AND s.accepted = 1
+                WHERE s.serial = u.serial AND s.accepted = 1 AND s.bookkeeping = 0
                   AND s.scanned_at > u.returned_at
                   AND s.to_state IN ('REPAIRED','CLEANED','NEW')
                 ORDER BY s.scanned_at LIMIT 1) AS "processedBy",
               (SELECT MIN(s.scanned_at) FROM scans s
-                WHERE s.serial = u.serial AND s.accepted = 1
+                WHERE s.serial = u.serial AND s.accepted = 1 AND s.bookkeeping = 0
                   AND s.scanned_at > u.returned_at
                   AND s.to_state IN ('REPAIRED','CLEANED','NEW')) AS "processedAt",
               (SELECT MAX(s.scanned_at) FROM scans s
