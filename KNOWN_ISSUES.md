@@ -30,6 +30,17 @@ or hour. Never compare a bare column to `NOW()`.
 **What sets it off:** writing a date filter from memory. It is rule 5 in the Ask
 panel's schema brief for exactly this reason.
 
+### Gemini model ids: listed is not the same as callable
+
+Two attempts at the Ask panel's model chain failed on this. `gemini-2.0-flash`
+had been retired outright — every question came back 404. `gemini-2.5-flash`
+still appears in `GET /v1/models` and answers *"no longer available to new
+users"* when actually called.
+
+**Use the aliases** — `gemini-flash-latest`, `gemini-flash-lite-latest` — never a
+pinned version. The chain now also moves on from a 404, because a model this key
+cannot call looks identical to one that is merely busy until you try it.
+
 ### The Ask panel runs on a free tier with a per-minute ceiling
 
 Google's free Gemini tier throttles by the minute. Twelve questions fired back to
@@ -39,7 +50,12 @@ so it is a rate window, not a daily cap, and normal use never touches it.
 Retries wait **6 seconds** on a 429 rather than milliseconds, because a
 per-minute window does not clear in milliseconds.
 
-**What sets it off:** several people asking at once, or a script looping.
+**What sets it off:** several people asking at once, or a script looping — a
+testing sweep of a dozen questions exhausted it twice while the panel was being
+built. Normal use, one question at a time, never comes near it.
+
+On a 503 the chain drops to `gemini-flash-lite-latest`, a different pool, rather
+than retrying the busy model harder.
 
 **The escape hatch:** `AI_PROVIDER` is one environment variable — `gemini`,
 `groq`, or `anthropic`. Free tiers tighten without notice (Google cut theirs by

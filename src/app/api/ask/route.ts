@@ -79,9 +79,16 @@ export async function POST(req: Request) {
       capped: MAX_ROWS,
     });
   } catch (e) {
-    return NextResponse.json(
-      { error: String((e as Error).message).slice(0, 300), queries },
-      { status: 502 }
-    );
+    /* Raw provider JSON is not an answer to a person who asked how many
+       machines are clean. Say what happened and what to do about it. */
+    const raw = String((e as Error).message);
+    const friendly = /\b(503|overload|high demand|UNAVAILABLE)/i.test(raw)
+      ? "The AI service is busy right now — that is on their side, not yours. Try again in a few seconds."
+      : /\b(429|quota|rate limit)/i.test(raw)
+        ? "Too many questions in one minute on the free plan. Wait about a minute and ask again."
+        : /\b(401|403|API key|API_KEY)/i.test(raw)
+          ? "The AI key was refused. It may need to be replaced in the settings."
+          : `Something went wrong: ${raw.slice(0, 200)}`;
+    return NextResponse.json({ error: friendly, queries }, { status: 502 });
   }
 }

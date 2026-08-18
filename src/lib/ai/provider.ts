@@ -38,6 +38,22 @@ const PROVIDERS: Record<Provider, ProviderConfig> = {
   anthropic: { label: "Claude Haiku 4.5", model: "claude-haiku-4-5", keyVar: "ANTHROPIC_API_KEY", free: false },
 };
 
+/**
+ * When the first choice is busy, drop to the lighter one.
+ *
+ * `gemini-flash-latest` points at whatever Google shipped most recently, which
+ * is also the most contended — a free-tier request joins the same queue as
+ * everybody else's and comes back 503 "high demand". Retrying the same model
+ * harder does not help when the model *is* the queue; the lite tier is a
+ * different pool and is plenty for reading a warehouse count.
+ *
+ * **Aliases only, never a pinned version.** Two attempts at this chain used
+ * pinned ids and both failed: `gemini-2.0-flash` had been retired outright, and
+ * `gemini-2.5-flash` still appears in the model list but answers "no longer
+ * available to new users" — listed is not the same as callable.
+ */
+const GEMINI_CHAIN = ["gemini-flash-latest", "gemini-flash-lite-latest"];
+
 export function currentProvider(): Provider {
   const p = (process.env.AI_PROVIDER ?? "gemini") as Provider;
   return p in PROVIDERS ? p : "gemini";
@@ -116,7 +132,28 @@ export async function ask(
     });
   }
 
-  if (p === "gemini") return withRetry(() => geminiCall(key, cfg.model, system, turns));
+  if (p === "gemini") {
+    /* Walk the chain rather than hammering one model. Only an overload moves us
+       along it — a bad key or a malformed request fails on the first and stops,
+       because trying three models with the same broken request is just three
+       times the wait before the same error. */
+    const chain = process.env.AI_MODEL ? [process.env.AI_MODEL] : GEMINI_CHAIN;
+    let last: unknown;
+    for (const model of chain) {
+      try {
+        return await withRetry(() => geminiCall(key, model, system, turns), 2);
+      } catch (e) {
+        last = e;
+        /* Move on for a busy model OR a missing one — 404 here means this key
+           cannot call it, which the model list does not tell you. Anything else
+           (a bad key, a malformed request) fails on the first and stops, because
+           three models with the same broken request is three times the wait for
+           the same error. */
+        if (!/\b(404|429|503|500|overload|high demand|quota|not available|no longer)/i.test(String((e as Error).message))) throw e;
+      }
+    }
+    throw last;
+  }
   return withRetry(() => openAiCompatible(key, cfg, system, turns));
 }
 
