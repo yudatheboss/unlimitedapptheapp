@@ -10,7 +10,7 @@ import {
   returnsSummary,
   unitsByDisposition,
 } from "@/lib/metrics";
-import { returnsMoney, scrappedReturns } from "@/lib/return-refs";
+import { ledgerReturns, returnsMoney, scrappedReturns } from "@/lib/return-refs";
 import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { DISPOSITION_LABELS, type Disposition } from "@/lib/types";
 import { Card, StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
@@ -211,7 +211,12 @@ export default async function InventoryPage({
   const rsum = isReturns ? await returnsSummary() : null;
   const rmoney = isReturns ? await returnsMoney() : null;
   const scrapped = isReturns ? await scrappedReturns() : [];
-  const ledger = isReturns ? await returnedUnits(300, here.id) : [];
+  const ledger = isReturns ? await ledgerReturns(300) : [];
+  /* Every return the customer sent back simply because they changed their mind.
+     Amazon does not let a seller deduct the fee through the API, so this can
+     only ever tell the desk to charge it in Seller Central — but it is money the
+     business is entitled to and has never once collected. */
+  const feeCases = ledger.filter((r) => r.reasonCode && reasonInfo(r.reasonCode).restock).length;
   const disp = lens === "pulled" ? await dispositionCounts(here.id, track, shipmentId) : null;
   const PILE_LIST_CAP = 300;
   const pileRows = pile ? await unitsByDisposition(here.id, pile, PILE_LIST_CAP, track, shipmentId) : [];
@@ -878,39 +883,128 @@ export default async function InventoryPage({
                 <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">Intake</Link>.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-slate-200">
-                      <th className={thCls}>Serial</th>
-                      <th className={thCls}>Item</th>
-                      <th className={thCls}>Came back</th>
-                      <th className={thCls}>Processed by</th>
-                      <th className={thCls}>Now</th>
-                      <th className={thCls}>Shipped again</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ledger.map((r) => (
-                      <tr key={r.serial} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className={`${tdCls} font-mono text-[11px]`}>{r.serial}</td>
-                        <td className={tdCls}>
-                          <div className="font-medium">{r.item_name ?? r.model_number}</div>
-                          <div className="font-mono text-[10px] text-slate-400">{r.model_number}</div>
-                        </td>
-                        <td className={`${tdCls} whitespace-nowrap text-xs`}>{fmtDateTime(r.returned_at)}</td>
-                        <td className={`${tdCls} text-xs`}>
-                          {r.processed_by ?? <span className="text-amber-700">not yet</span>}
-                        </td>
-                        <td className={tdCls}><StateBadge state={r.state} /></td>
-                        <td className={`${tdCls} whitespace-nowrap text-xs`}>
-                          {r.shipped_at ? fmtDateTime(r.shipped_at) : <span className="text-slate-300">—</span>}
-                        </td>
+              <>
+                {/* The one number on this page that is money left on the table. */}
+                {feeCases > 0 && (
+                  <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <b>{feeCases}</b> of these came back because the customer changed their mind, which entitles
+                    you to a <b>restocking fee</b>. Amazon gives no way to deduct one through the API, so it has to
+                    be charged in Seller Central — they are marked below.
+                  </p>
+                )}
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-slate-200">
+                        <th className={thCls}>Machine</th>
+                        <th className={thCls}>Sold as</th>
+                        <th className={thCls}>Why it came back</th>
+                        <th className={thCls}>Condition now</th>
+                        <th className={`${thCls} text-right`}>Refunded</th>
+                        <th className={thCls}>Came back</th>
+                        <th className={thCls}>Shipped again</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {ledger.map((r) => {
+                        const info = r.reasonCode ? reasonInfo(r.reasonCode) : null;
+                        /* Sold new and it is not new any more. Worth its own
+                           mark: the bench should expect seals and will not find
+                           them, and it cannot go back out at the price it left
+                           at. */
+                        const wasNew = (r.soldAs ?? "").toLowerCase().includes("new");
+                        const stillNew = r.state === "NEW";
+                        return (
+                          <tr key={r.serial} className="border-b border-slate-100 align-top hover:bg-slate-50">
+                            <td className={tdCls}>
+                              <div className="font-medium">{r.itemName ?? r.model}</div>
+                              <div className="font-mono text-[10px] text-slate-400">{r.model}</div>
+                              <div className="font-mono text-[10px] text-slate-400">{r.serial}</div>
+                            </td>
+                            <td className={tdCls}>
+                              {r.soldAs ? (
+                                <>
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                                      wasNew ? "bg-violet-100 text-violet-800" : "bg-slate-100 text-slate-600"
+                                    }`}
+                                  >
+                                    {r.soldAs}
+                                  </span>
+                                  {wasNew && !stillNew && (
+                                    <div className="mt-0.5 text-[10px] font-medium text-amber-700">
+                                      went out sealed
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="text-slate-300">—</span>
+                              )}
+                            </td>
+                            <td className={tdCls}>
+                              {info ? (
+                                <>
+                                  <div className="text-xs font-medium text-slate-800">{info.label}</div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                                      {FAULT_LABEL[info.fault]}
+                                    </span>
+                                    {info.restock && (
+                                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
+                                        charge a fee
+                                      </span>
+                                    )}
+                                    {info.claimable && (
+                                      <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-800">
+                                        claimable
+                                      </span>
+                                    )}
+                                  </div>
+                                </>
+                              ) : (
+                                /* No reference was scanned, so Amazon has nothing
+                                   to say about this one. Better said plainly than
+                                   guessed at from the model. */
+                                <span className="text-[11px] text-slate-400">no return ID scanned</span>
+                              )}
+                            </td>
+                            <td className={tdCls}>
+                              <StateBadge state={r.state} />
+                              <div className="mt-0.5 text-[10px] text-slate-400">
+                                {r.processedBy ? `by ${r.processedBy}` : "not processed yet"}
+                              </div>
+                            </td>
+                            <td className={`${tdCls} whitespace-nowrap text-right`}>
+                              {Number(r.refunded) > 0 ? (
+                                <span className="text-sm font-semibold text-red-700">{money(Number(r.refunded))}</span>
+                              ) : (
+                                <span className="text-slate-300">—</span>
+                              )}
+                              {Number(r.labelCost) > 0 && (
+                                <div className="text-[10px] text-slate-400">
+                                  label {money(Number(r.labelCost))}
+                                  {r.labelPaidBy ? ` · ${r.labelPaidBy}` : ""}
+                                </div>
+                              )}
+                            </td>
+                            <td className={`${tdCls} whitespace-nowrap text-xs`}>
+                              {r.returnedAt ? fmtDateTime(r.returnedAt) : <span className="text-slate-300">—</span>}
+                            </td>
+                            <td className={`${tdCls} whitespace-nowrap text-xs`}>
+                              {r.shippedAt ? fmtDateTime(r.shippedAt) : <span className="text-slate-300">—</span>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-3 text-[11px] text-slate-400">
+                  What the customer said and what we found are separate facts — a machine can arrive marked
+                  &ldquo;doesn&rsquo;t work&rdquo; and work perfectly. The reason is theirs; the condition is our
+                  verdict at the bench. &ldquo;Sold as&rdquo; is what left here, not what came back.
+                </p>
+              </>
             )}
           </Card>
         </>

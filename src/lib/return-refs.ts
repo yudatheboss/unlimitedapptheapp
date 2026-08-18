@@ -457,3 +457,108 @@ export async function scrappedReturns(limit = 100): Promise<ScrappedReturn[]> {
     return [];
   }
 }
+
+export interface LedgerReturn {
+  serial: string;
+  model: string;
+  itemName: string | null;
+  /** Where the machine is now, and what condition it is in. */
+  state: string;
+  condition: string | null;
+  returnedAt: string | null;
+  processedBy: string | null;
+  shippedAt: string | null;
+  /** Amazon's raw reason code, for `reasonInfo()` to turn into words. */
+  reasonCode: string | null;
+  /** What the customer was sold — Amazon's condition on the order line. */
+  soldAs: string | null;
+  refunded: number;
+  labelCost: number;
+  labelPaidBy: string | null;
+  orderId: string | null;
+  rmaId: string | null;
+}
+
+/**
+ * The returns ledger, with the facts a manager actually needs on it.
+ *
+ * The ledger used to list serial, item, date, who processed it and where it is
+ * now — six columns, none of which answer the questions the returns desk is
+ * actually holding the machine to decide: **why did it come back, what was it
+ * sold as, what condition is it in, and what has been refunded.**
+ *
+ * All of that already existed. `factsForRef` had been reading it since the
+ * bench scanner was built, and the scrapped-on-arrival table has shown the
+ * customer's reason and the refund for months. It simply was never joined onto
+ * the ledger, so the one screen a manager opens to work through returns was the
+ * one screen without the answers.
+ *
+ * Two things stay deliberately separate, as they are on the scrapped table:
+ *
+ * - **What the customer said is not what we found.** A box marked "defective"
+ *   can work perfectly. The reason is theirs; the state is our verdict.
+ * - **What it was sold as is not what it is now.** A sealed machine that comes
+ *   back opened is not new any more — but knowing it went out sealed tells the
+ *   bench whether the seals should still be on before they open the box.
+ *
+ * A machine with no reference simply has no reason and no refund. That is
+ * honest; 99 of 105 carry one, and the six that do not are not a gap to fill in
+ * with a guess.
+ *
+ * Postgres only — it reads the Amazon schema, which the local sandbox has no
+ * copy of. Falls back to an empty list rather than taking the page down.
+ */
+export async function ledgerReturns(limit = 500): Promise<LedgerReturn[]> {
+  const conn = await db();
+  /* One correlated subquery per fact, matched the same way `scrappedReturns`
+     matches: whichever column the saved reference is a reference *to*. */
+  const g = (expr: string) => `
+    (SELECT ${expr}
+       FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" g
+      WHERE UPPER(TRIM(CASE r.ref_type
+              WHEN 'order' THEN g."Order_ID"
+              WHEN 'rma'   THEN g."Amazon_RMA_ID"
+              ELSE g."Tracking_ID" END)) = r.ref_norm)`;
+  try {
+    return await conn.all<LedgerReturn>(
+      `SELECT u.serial, u.model_number AS model, c.item_name AS "itemName",
+              u.state, u.condition, u.returned_at AS "returnedAt",
+              (SELECT e.name FROM scans s JOIN employees e ON e.id = s.employee_id
+                WHERE s.serial = u.serial AND s.accepted = 1
+                  AND s.scanned_at > u.returned_at
+                  AND s.to_state IN ('REPAIRED','CLEANED','NEW')
+                ORDER BY s.scanned_at LIMIT 1) AS "processedBy",
+              (SELECT MAX(s.scanned_at) FROM scans s
+                WHERE s.serial = u.serial AND s.accepted = 1
+                  AND s.scanned_at > u.returned_at AND s.to_state = 'FULFILLED') AS "shippedAt",
+              ${g(`MIN(NULLIF(TRIM(g."Return_Reason"), ''))`)} AS "reasonCode",
+              ${g(`MIN(NULLIF(TRIM(g."Order_ID"), ''))`)} AS "orderId",
+              ${g(`MIN(NULLIF(TRIM(g."Amazon_RMA_ID"), ''))`)} AS "rmaId",
+              ${g(`MIN(NULLIF(TRIM(g."Label_to_be_paid_by"), ''))`)} AS "labelPaidBy",
+              COALESCE(${g(`SUM(CASE WHEN g."Refunded_Amount" ~ '^[0-9]'
+                            THEN g."Refunded_Amount"::numeric ELSE 0 END)`)}, 0) AS refunded,
+              COALESCE(${g(`SUM(CASE WHEN g."Label_cost" ~ '^[0-9]'
+                            THEN g."Label_cost"::numeric ELSE 0 END)`)}, 0) AS "labelCost",
+              /* What it went out as. Reached through the return's own ASIN, so
+                 it is the line the customer actually bought rather than a guess
+                 from the model. */
+              (SELECT MIN(oi."ConditionId")
+                 FROM amazon."GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE" g2
+                 JOIN amazon."OrderItems" oi
+                   ON oi."AmazonOrderId" = TRIM(g2."Order_ID")
+                  AND TRIM(oi."ASIN") = TRIM(g2."ASIN")
+                WHERE UPPER(TRIM(CASE r.ref_type
+                        WHEN 'order' THEN g2."Order_ID"
+                        WHEN 'rma'   THEN g2."Amazon_RMA_ID"
+                        ELSE g2."Tracking_ID" END)) = r.ref_norm) AS "soldAs"
+         FROM units u
+         LEFT JOIN catalog c ON c.model_number = u.model_number
+         LEFT JOIN unit_return_ref r ON r.serial = u.serial AND r.superseded_at IS NULL
+        WHERE u.returned_at IS NOT NULL
+        ORDER BY u.returned_at DESC
+        LIMIT ${Math.max(1, Math.floor(limit))}`
+    );
+  } catch {
+    return [];
+  }
+}
