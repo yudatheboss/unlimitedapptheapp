@@ -49,7 +49,7 @@ export default async function SourceDetailPage({
         `SELECT u.serial, u.model_number, c.item_name
            FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
           WHERE u.source_id = ? AND u.state = 'UNPROCESSED'
-            AND (SELECT COUNT(*) FROM scans s WHERE s.serial = u.serial AND s.accepted = 1) <= 1
+            AND (SELECT COUNT(*) FROM scans s WHERE s.serial = u.serial AND s.accepted = 1 AND s.bookkeeping = 0) <= 1
           ORDER BY u.serial`,
         [source!.id]
       )

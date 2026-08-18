@@ -72,7 +72,8 @@ export default async function EmployeePage({
      LEFT JOIN catalog c ON c.model_number = s.model_number
      LEFT JOIN units u ON u.serial = s.serial
      LEFT JOIN sources src ON src.id = u.source_id
-     WHERE s.employee_id = ? AND s.accepted = 1 AND s.scanned_at >= ? AND s.scanned_at < ?
+     WHERE s.employee_id = ? AND s.accepted = 1 AND s.bookkeeping = 0
+       AND s.scanned_at >= ? AND s.scanned_at < ?
      ORDER BY s.scanned_at`,
     [emp!.id, chartStart.toISOString(), chartEnd.toISOString()]
   );

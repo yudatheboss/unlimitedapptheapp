@@ -42,6 +42,7 @@ export default async function KioskPage({
   /* An origin scan is one sticker, so these are machines labelled — not
      batches. The same thing the dashboard's QR-codes-per-hour counts. */
   const LABELLED = `SELECT COUNT(*) AS n FROM scans
+     -- work-ok: counts one kiosk's own labelling; a swap note carries no kiosk
      WHERE kiosk_id = ? AND accepted = 1
        AND from_state IN ('SHIPMENT','DELIVERY','EXISTING','RETURNS')`;
   const count = async (extra = "", args: (string | number)[] = []) =>
@@ -55,6 +56,7 @@ export default async function KioskPage({
     `SELECT src.kind, COUNT(*) AS n
        FROM scans sc JOIN units u ON u.serial = sc.serial
        JOIN sources src ON src.id = u.source_id
+      -- work-ok: counts one kiosk's own labelling; a swap note carries no kiosk
       WHERE sc.kiosk_id = ? AND sc.accepted = 1
         AND sc.from_state IN ('SHIPMENT','DELIVERY','EXISTING','RETURNS')
       GROUP BY src.kind ORDER BY n DESC`,

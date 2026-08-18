@@ -43,10 +43,12 @@ export default async function KiosksPage({
   const kiosks = await conn.all<Kiosk & { today: number; total: number; batches: number }>(
     `SELECT k.*,
             (SELECT COUNT(*) FROM scans sc
+              -- work-ok: per kiosk, and a swap note carries no kiosk
               WHERE sc.kiosk_id = k.id AND sc.accepted = 1
                 AND sc.from_state IN ('SHIPMENT','DELIVERY','EXISTING','RETURNS')
                 AND sc.scanned_at >= ?) AS today,
             (SELECT COUNT(*) FROM scans sc
+              -- work-ok: per kiosk, and a swap note carries no kiosk
               WHERE sc.kiosk_id = k.id AND sc.accepted = 1
                 AND sc.from_state IN ('SHIPMENT','DELIVERY','EXISTING','RETURNS')) AS total,
             (SELECT COUNT(*) FROM sources s WHERE s.kiosk_id = k.id) AS batches

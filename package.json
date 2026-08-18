@@ -9,7 +9,9 @@
     "lint": "eslint",
     "scope": "node scripts/scope-audit.js",
     "scope:check": "node scripts/scope-audit.js --fail",
-    "audit": "node scripts/audit-invariants.mjs"
+    "audit": "node scripts/audit-invariants.mjs",
+    "check:work": "node scripts/check-work-queries.mjs",
+    "prebuild": "node scripts/check-work-queries.mjs"
   },
   "dependencies": {
     "@e965/xlsx": "^0.20.3",

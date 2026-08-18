@@ -113,6 +113,7 @@ export default async function TrashReasonsPage() {
   );
   const usage = await conn.all<{ trash_reason_id: number; n: number }>(
     `SELECT trash_reason_id, COUNT(*) AS n FROM scans
+     -- work-ok: needs a trash reason, which a note never has
      WHERE accepted = 1 AND to_state = 'TRASH' AND trash_reason_id IS NOT NULL
      GROUP BY trash_reason_id`
   );

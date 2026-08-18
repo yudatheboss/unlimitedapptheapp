@@ -334,6 +334,7 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
        COUNT(*) FILTER (
          WHERE u.state = 'FULFILLED' AND EXISTS (
            SELECT 1 FROM scans s
+            -- work-ok: FULFILLED only; no swap writes that state
             WHERE s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'FULFILLED'
               AND (s.scanned_at::timestamptz AT TIME ZONE 'America/New_York')::date
                 = (now() AT TIME ZONE 'America/New_York')::date)) AS "outToday"
@@ -423,14 +424,17 @@ export async function scrappedReturns(limit = 100): Promise<ScrappedReturn[]> {
                  verdict is the one that stands. */
               (SELECT tr.label FROM scans sc
                  LEFT JOIN trash_reasons tr ON tr.id = sc.trash_reason_id
+                -- work-ok: TRASH only; no swap writes that state
                 WHERE sc.serial = u.serial AND sc.to_state = 'TRASH' AND sc.accepted = 1
                 ORDER BY sc.scanned_at DESC LIMIT 1) AS "ourReason",
               (SELECT COALESCE(e.name, k.name) FROM scans sc
                  LEFT JOIN employees e ON e.id = sc.employee_id
                  LEFT JOIN kiosks k ON k.id = sc.kiosk_id
+                -- work-ok: TRASH only; no swap writes that state
                 WHERE sc.serial = u.serial AND sc.to_state = 'TRASH' AND sc.accepted = 1
                 ORDER BY sc.scanned_at DESC LIMIT 1) AS "scrappedBy",
               (SELECT sc.kiosk_id IS NOT NULL FROM scans sc
+                -- work-ok: TRASH only; no swap writes that state
                 WHERE sc.serial = u.serial AND sc.to_state = 'TRASH' AND sc.accepted = 1
                 ORDER BY sc.scanned_at DESC LIMIT 1) AS "scrappedByStation",
               (SELECT MIN(NULLIF(TRIM(g."Return_Reason"), ''))

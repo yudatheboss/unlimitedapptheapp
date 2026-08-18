@@ -158,6 +158,33 @@ What it asks for instead: a nullable foreign key, or a `WHERE` clause. If the
 new thing needs a whole table of its own, that is the moment to stop and ask
 whether it is really new — say what you think it is a lens on, and wait.
 
+# A scan row is either work or a note. Never let a note count as work.
+
+Every screen that credits a person, counts a stage, times a step or pays anyone
+reads two fields: `accepted` and `to_state`. The swap paths — a client sale
+moving to another machine, an eBay reservation moving — write rows with both,
+because a note about bookkeeping and a job somebody did were the same shape.
+
+On 18 Aug that put a cleaner on the technicians leaderboard having repaired
+nothing, and credited $2,601 of value to people for work they never did. **It was
+then fixed on one page and left broken on another**, because the fix was applied
+query by query from memory.
+
+So it is not a matter of remembering:
+
+- `scans.bookkeeping = 1` marks a note. `logScan(..., bookkeeping = true)` sets it.
+- **Every query counting work must say `bookkeeping = 0`.**
+- **`npm run check:work` fails the build if one does not.** It runs in `prebuild`,
+  so a query that counts a note cannot reach production.
+- Reading one machine's own history is the honest exception — there the notes are
+  the point. Mark it `work-ok: <reason>`, the same way cross-building queries are
+  marked `scope-ok:`.
+
+`npm run audit` also asserts, against production, that every accepted scan
+actually moved a machine and that nobody is credited at a station they do not
+hold. A worker's stations are `employees.stations` — the plural. `station` is only
+their default, and reading it instead called 466 legitimate scans a violation.
+
 # Read GUARDRAILS.md before removing anything
 
 Every rule that refuses something — roles, station gating, protected models,

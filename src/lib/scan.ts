@@ -121,7 +121,7 @@ const RETURN_MIN_MS = 2 * 24 * 60 * 60 * 1000;
 async function cleanedThisRecently(c: Conn, serial: string, employeeId: number): Promise<boolean> {
   const row = await c.get<{ scanned_at: string }>(
     `SELECT scanned_at FROM scans
-      WHERE serial = ? AND employee_id = ? AND accepted = 1 AND to_state = 'CLEANED'
+      WHERE serial = ? AND employee_id = ? AND accepted = 1 AND bookkeeping = 0 AND to_state = 'CLEANED'
       ORDER BY scanned_at DESC LIMIT 1`,
     [serial, employeeId]
   );
@@ -290,6 +290,7 @@ export async function processScan(
          deal's price. That exact bug is documented in `intakeReturn`. */
       const sold = await c.get<{ from_state: string | null; scanned_at: string }>(
         `SELECT from_state, scanned_at FROM scans
+          -- work-ok: the client-sale note IS this machine's sale record and must be found
           WHERE serial = ? AND accepted = 1 AND to_state = 'BUYER'
           ORDER BY scanned_at DESC LIMIT 1`,
         [serial]
@@ -518,6 +519,7 @@ export async function processScan(
     if (unit.state === "FULFILLED" && station === "returns" && !opts.trashMode) {
       const shipped = await c.get<{ at: string }>(
         `SELECT MAX(scanned_at) AS at FROM scans
+          -- work-ok: FULFILLED only; no swap writes that state
           WHERE serial = ? AND accepted = 1 AND to_state = 'FULFILLED'`,
         [serial]
       );
@@ -852,7 +854,7 @@ export async function processScan(
         ? null
         : await c.get<{ id: number; employee_id: number | null; to_state: string | null }>(
         `SELECT id, employee_id, to_state FROM scans
-          WHERE serial = ? AND accepted = 1 AND to_state IS NOT NULL
+          WHERE serial = ? AND accepted = 1 AND bookkeeping = 0 AND to_state IS NOT NULL
           ORDER BY scanned_at DESC, id DESC LIMIT 1`,
         [serial]
       );
@@ -1408,6 +1410,7 @@ export async function intakeReturn(
     // revenue than the machine ever earned.
     const soldAt = await conn.get<{ scanned_at: string }>(
       `SELECT scanned_at FROM scans
+        -- work-ok: the client-sale note IS this machine's sale record and must be found
         WHERE serial = ? AND accepted = 1 AND to_state = 'BUYER'
         ORDER BY scanned_at DESC LIMIT 1`,
       [serial]
@@ -1439,6 +1442,7 @@ export async function intakeReturn(
     (
       await conn.get<{ employee_id: number }>(
         `SELECT employee_id FROM scans
+          -- work-ok: one machine's own history, where the note belongs
           WHERE serial = ? AND accepted = 1 AND to_state = ?
           ORDER BY scanned_at DESC LIMIT 1`,
         [serial, state]

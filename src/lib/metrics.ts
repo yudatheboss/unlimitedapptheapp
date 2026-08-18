@@ -427,6 +427,7 @@ export async function lossPerSource(warehouseId: number) {
         supplier-negotiation number, so it has to be exact. */
      LEFT JOIN LATERAL (
        SELECT sc.trash_reason_id FROM scans sc
+        -- work-ok: TRASH only; no swap writes that state
         WHERE sc.serial = u.serial AND sc.accepted = 1 AND sc.to_state = 'TRASH'
         ORDER BY sc.scanned_at DESC, sc.id DESC LIMIT 1
      ) s ON TRUE
@@ -474,6 +475,7 @@ export async function dispositionCounts(warehouseId: number, track?: string, shi
     params.push(shipmentId);
   }
   if (start && end) {
+    // work-ok: TRASH only; no swap writes that state
     where.push(`EXISTS (SELECT 1 FROM scans sc WHERE sc.serial = u.serial AND sc.accepted = 1
                           AND sc.to_state = 'TRASH' AND sc.scanned_at >= ? AND sc.scanned_at < ?)`);
     params.push(start, end);
@@ -562,6 +564,7 @@ export async function unitsByDisposition(warehouseId: number, disp: string, limi
         listing it once per row would show the same serial twice. */
      LEFT JOIN LATERAL (
        SELECT sc.trash_reason_id, sc.scanned_at FROM scans sc
+        -- work-ok: TRASH only; no swap writes that state
         WHERE sc.serial = u.serial AND sc.accepted = 1 AND sc.to_state = 'TRASH'
         ORDER BY sc.scanned_at DESC, sc.id DESC LIMIT 1
      ) s ON TRUE
@@ -1408,6 +1411,7 @@ export async function platformCostsInRange(start: string, end: string): Promise<
             COUNT(*) AS units
        FROM units u
        JOIN (SELECT serial, MAX(scanned_at) AS at FROM scans
+              -- work-ok: FULFILLED only; no swap writes that state
               WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
          ON f.serial = u.serial
        LEFT JOIN catalog c ON c.model_number = u.model_number
@@ -1501,6 +1505,7 @@ export async function financeDailySeries(r: {
             COALESCE(SUM(COALESCE(c.ship_avg, 0)), 0) AS shipping
        FROM units u
        JOIN (SELECT serial, MAX(scanned_at) AS at, ${localDay("MAX(scanned_at)")} AS day
+               -- work-ok: FULFILLED only; no swap writes that state
                FROM scans WHERE accepted = 1 AND to_state = 'FULFILLED' GROUP BY serial) f
          ON f.serial = u.serial
        LEFT JOIN catalog c ON c.model_number = u.model_number

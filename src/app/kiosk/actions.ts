@@ -488,6 +488,7 @@ async function ourSticker(code: string): Promise<ScannedReturn | null> {
   const link = await conn.get<{ order_id: string; sold_on: string | null }>(
     `SELECT l.order_id,
             (SELECT MAX(s.scanned_at) FROM scans s
+              -- work-ok: FULFILLED only; no swap writes that state
               WHERE s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'FULFILLED') AS sold_on
        FROM units u LEFT JOIN unit_order_link l
          ON l.serial = u.serial AND l.superseded_at IS NULL

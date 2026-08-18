@@ -348,7 +348,7 @@ export async function voidUnitAction(formData: FormData) {
       `${serial} is ${unit!.state}, not unprocessed — it has been worked on and cannot be cancelled.`)}`);
   }
   const scans = await conn.get<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM scans WHERE serial = ? AND accepted = 1",
+    "SELECT COUNT(*) AS n FROM scans WHERE serial = ? AND accepted = 1 AND bookkeeping = 0",
     [serial]
   );
   if (Number(scans?.n ?? 0) > 1) {

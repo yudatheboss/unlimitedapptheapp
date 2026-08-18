@@ -61,6 +61,7 @@ export async function linkFulfilments(): Promise<LinkOutcome> {
             u.condition AS cond, MIN(s.scanned_at)::text AS shipped_on
        FROM scans s
        JOIN units u ON u.serial = s.serial
+      -- work-ok: FULFILLED only; no swap writes that state
       WHERE s.to_state = 'FULFILLED' AND s.accepted = 1
       GROUP BY u.serial, u.model_number, u.condition
       ORDER BY MIN(s.scanned_at)`

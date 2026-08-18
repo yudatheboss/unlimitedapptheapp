@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
   const last = await conn.get<{ scanned_at: string; to_state: string | null; name: string }>(
     `SELECT s.scanned_at, s.to_state, e.name
      FROM scans s JOIN employees e ON e.id = s.employee_id
+     -- work-ok: who touched this machine last — the note is part of that story
      WHERE s.serial = ? AND s.accepted = 1
      ORDER BY s.scanned_at DESC LIMIT 1`,
     [serial]
