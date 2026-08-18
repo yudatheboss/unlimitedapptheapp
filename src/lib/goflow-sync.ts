@@ -53,8 +53,10 @@ export type WarehousePlan = {
   goflowWarehouseId: string | null;
   enabled: boolean;
   lines: SkuLine[];
-  /** SKUs with no product in Goflow — skipped, never guessed at. */
+  /** SKUs not yet matched to a Goflow product — skipped, never guessed at. */
   unresolved: string[];
+  /** True when this was a page render, which never calls Goflow. */
+  fromCache: boolean;
   totalAvailable: number;
   lastRun: string | null;
   lastTotal: number | null;
@@ -111,20 +113,47 @@ async function loadProductMap(): Promise<Record<string, number>> {
   }
 }
 
-/** Resolves anything missing, one call each, and remembers what it learned. */
-export async function resolveProductIds(skus: string[]): Promise<Record<string, number>> {
+/**
+ * How many unknown SKUs one run is willing to look up.
+ *
+ * Goflow allows 60 requests a minute. The first version asked about all 79 at
+ * once, from a page render, and the 79th answered 429 and took the whole page
+ * down with it. The map is permanent once built, so filling it over two runs
+ * costs nothing and staying under the limit costs nothing either.
+ */
+const LOOKUPS_PER_RUN = 40;
+
+/**
+ * SKU → product id, from the cache; looks up what it has never seen.
+ *
+ * `allowLookup` is false when a page is rendering. **A screen must never make 79
+ * API calls to draw itself** — it reads what is already known and says so where
+ * it does not know. Filling the map is the scheduled job's work.
+ */
+export async function resolveProductIds(
+  skus: string[],
+  allowLookup = true
+): Promise<Record<string, number>> {
   const map = await loadProductMap();
   /* With no token there is nothing to ask. The page still has to render — its
      whole job today is to show what we *would* send, and "we cannot reach
      Goflow" is one of the things it is there to say. */
-  if (!goflowConfigured()) return map;
-  const unknown = skus.filter((s) => !(s in map));
+  if (!allowLookup || !goflowConfigured()) return map;
+
+  const unknown = skus.filter((s) => !(s in map)).slice(0, LOOKUPS_PER_RUN);
   let learned = false;
   for (const sku of unknown) {
-    const id = await findProductId(sku);
-    if (id !== null) {
-      map[sku] = id;
-      learned = true;
+    try {
+      const id = await findProductId(sku);
+      if (id !== null) {
+        map[sku] = id;
+        learned = true;
+      }
+    } catch {
+      /* One SKU that cannot be looked up is not a reason to lose the 40 that
+         could. It stays unknown, is reported as unchecked, and the next run
+         tries again. */
+      break;
     }
   }
   if (learned) await putSetting(KEY.productMap, JSON.stringify(map));
@@ -170,7 +199,8 @@ export async function planWarehouse(
 ): Promise<WarehousePlan> {
   const enabled = await isPushEnabled(w.id);
   const rows = await shelfByWarehouse(w.id);
-  const map = rows.length ? await resolveProductIds(rows.map((r) => r.sku)) : {};
+  /* Only a real run looks anything up. A page render reads the cache. */
+  const map = rows.length ? await resolveProductIds(rows.map((r) => r.sku), commit) : {};
 
   const lines: SkuLine[] = rows.map((r) => ({
     ...r,
@@ -199,6 +229,7 @@ export async function planWarehouse(
     lastTotal,
     blocked: null,
     notice: null,
+    fromCache: !commit,
   };
 
   /* Worked out whether or not this run sends, so the page can show it even while

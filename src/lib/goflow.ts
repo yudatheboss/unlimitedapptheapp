@@ -15,6 +15,8 @@
 const BASE = () => `https://${process.env.GOFLOW_SUBDOMAIN ?? "unlimitedappliance"}.api.goflow.com/v1`;
 
 export class GoflowError extends Error {
+  /** Set on a 429, straight from Goflow's own answer. */
+  retryAfterSeconds?: number;
   constructor(message: string, readonly status?: number, readonly body?: string) {
     super(message);
   }
@@ -53,7 +55,19 @@ async function call<T>(
   if (res.status === 204) return undefined as T;
 
   const text = await res.text();
-  if (!res.ok) throw new GoflowError(`Goflow ${method} ${path} → ${res.status}`, res.status, text.slice(0, 500));
+  if (!res.ok) {
+    const err = new GoflowError(`Goflow ${method} ${path} → ${res.status}`, res.status, text.slice(0, 500));
+    /* Goflow says how long to wait rather than making us guess. Carrying it on
+       the error lets the caller honour it instead of hammering. */
+    if (res.status === 429) {
+      try {
+        err.retryAfterSeconds = Number(JSON.parse(text)?.retry_after_seconds) || 2;
+      } catch {
+        err.retryAfterSeconds = 2;
+      }
+    }
+    throw err;
+  }
   return text ? (JSON.parse(text) as T) : (undefined as T);
 }
 
@@ -73,11 +87,25 @@ export async function listWarehouses(): Promise<GoflowWarehouse[]> {
  * longer than a page and always will be.
  */
 export async function findProductId(itemNumber: string): Promise<number | null> {
-  const r = await call<{ data: { id: number | string }[] }>("GET", "/products", {
-    query: { "filters[item_number]": itemNumber, limit: 2 },
-  });
-  const hit = r?.data?.[0];
-  return hit ? Number(hit.id) : null;
+  /* 60 requests a minute, and a 429 comes back with the wait attached. One
+     retry is enough — anything needing more means the caller is going too fast
+     and should slow down rather than queue harder. */
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await call<{ data: { id: number | string }[] }>("GET", "/products", {
+        query: { "filters[item_number]": itemNumber, limit: 2 },
+      });
+      const hit = r?.data?.[0];
+      return hit ? Number(hit.id) : null;
+    } catch (e) {
+      if (e instanceof GoflowError && e.status === 429 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, ((e.retryAfterSeconds ?? 2) + 0.2) * 1000));
+        continue;
+      }
+      throw e;
+    }
+  }
+  return null;
 }
 
 export type AdjustmentLine = { product_id: number; quantity: number };

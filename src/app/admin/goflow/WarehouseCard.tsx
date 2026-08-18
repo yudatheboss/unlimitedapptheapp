@@ -25,6 +25,8 @@ export type WarehouseView = {
   notice: string | null;
   unresolved: string[];
   tokenSet: boolean;
+  /** Drawn from the cached map — this page never calls Goflow to render. */
+  fromCache: boolean;
   /** Only the SKUs where an auction changes the number — the interesting ones. */
   heldLines: { sku: string; onHand: number; available: number }[];
   topLines: { sku: string; itemName: string | null; available: number; resolved: boolean }[];
@@ -143,8 +145,12 @@ export default function WarehouseCard({
           worth reading. */}
       {w.tokenSet && w.unresolved.length > 0 && (
         <p className="border-t border-amber-100 bg-amber-50 px-4 py-2 text-[11px] text-amber-900">
-          <b>{w.unresolved.length}</b> SKU{w.unresolved.length === 1 ? " has" : "s have"} no product in Goflow and
-          would be skipped, never guessed at: <span className="font-mono">{w.unresolved.join(", ")}</span>
+          <b>{w.unresolved.length}</b> SKU{w.unresolved.length === 1 ? "" : "s"}{" "}
+          {w.fromCache
+            ? "have not been matched to a Goflow product yet. The scheduled run matches up to 40 each time and remembers them, so this clears itself within an hour."
+            : "have no product in Goflow and would be skipped, never guessed at."}{" "}
+          <span className="font-mono">{w.unresolved.slice(0, 12).join(", ")}</span>
+          {w.unresolved.length > 12 && <span> and {w.unresolved.length - 12} more</span>}
         </p>
       )}
 

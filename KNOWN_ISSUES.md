@@ -174,6 +174,16 @@ half-written file, breaking the deploy. **Commit by path when anyone else is
 working.** Schema changes especially — two agents claiming one `SCHEMA_VERSION`
 means the second migration silently never runs.
 
+### A screen must never call somebody else's API to draw itself
+
+The Goflow status page resolved 79 SKUs to product ids while rendering. Goflow
+allows 60 requests a minute; the 79th answered **429** and took the whole page
+down — a white error screen, seconds after the token was added.
+
+Looking things up is the scheduled job's work. A page reads what is already known
+and says plainly where it does not know. The map is permanent once built, so
+filling it 40 at a time over two runs costs nothing.
+
 ### Never call a page done without opening it
 
 Verifying the numbers proves the numbers. A dashboard shipped 17 Aug with every

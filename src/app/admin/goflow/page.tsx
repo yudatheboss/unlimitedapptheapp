@@ -44,6 +44,7 @@ export default async function GoflowPage() {
     notice: p.notice,
     unresolved: p.unresolved,
     tokenSet,
+    fromCache: p.fromCache,
     heldLines: p.lines
       .filter((l) => l.held > 0)
       .map((l) => ({ sku: l.sku, onHand: l.onHand, available: l.available })),
