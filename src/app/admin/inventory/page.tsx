@@ -894,27 +894,9 @@ export default async function InventoryPage({
           </section>
 
 
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Card title="Coming back today, by hour" className="lg:col-span-2">
-              <ReturnsArrivals data={rsum.byHourToday} />
-            </Card>
-            <Card title="Who moved returned machines forward">
-              {rsum.perPerson.length === 0 ? (
-                <p className="text-sm text-slate-500">Nobody has processed a return yet.</p>
-              ) : (
-                <table className="w-full">
-                  <tbody>
-                    {rsum.perPerson.map((p) => (
-                      <tr key={p.name} className="border-b border-slate-100 last:border-0">
-                        <td className={tdCls}>{p.name}</td>
-                        <td className={`${tdCls} text-right font-bold`}>{p.units}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </Card>
-          </div>
+          <Card title="Coming back today, by hour">
+            <ReturnsArrivals data={rsum.byHourToday} />
+          </Card>
 
           <Card title={`Returns ledger (${ledger.length})`}>
             {ledger.length === 0 ? (

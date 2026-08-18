@@ -1268,8 +1268,6 @@ export interface ReturnsSummary {
   totalReturned: number;
   /** Units received per hour today, for the arrival graph. */
   byHourToday: { label: string; units: number }[];
-  /** Who processed returned machines, and how many. */
-  perPerson: { name: string; units: number }[];
 }
 
 /** The numbers behind the returns view — all derived from `returned_at`. */
@@ -1301,7 +1299,6 @@ export async function returnsSummary(): Promise<ReturnsSummary> {
     resoldValue: resold.reduce((a, r) => a + fetched(r), 0),
     totalReturned: rows.length,
     byHourToday: [],
-    perPerson: [],
   };
 
   // Arrivals by hour, East Coast — "ten came in over three hours".
@@ -1320,15 +1317,6 @@ export async function returnsSummary(): Promise<ReturnsSummary> {
       summary.byHourToday.push({ label: `${h12}${ampm}`, units: hours.get(h) ?? 0 });
     }
   }
-
-  const per = new Map<string, number>();
-  for (const r of rows) {
-    if (!r.processed_by) continue;
-    per.set(r.processed_by, (per.get(r.processed_by) ?? 0) + 1);
-  }
-  summary.perPerson = [...per.entries()]
-    .map(([name, units]) => ({ name, units }))
-    .sort((a, b) => b.units - a.units);
 
   return summary;
 }

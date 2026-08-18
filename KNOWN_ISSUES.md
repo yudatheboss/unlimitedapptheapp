@@ -174,6 +174,21 @@ half-written file, breaking the deploy. **Commit by path when anyone else is
 working.** Schema changes especially — two agents claiming one `SCHEMA_VERSION`
 means the second migration silently never runs.
 
+### A panel accused a tester of processing returns, and is now deleted
+
+"Returns processed, by person" listed jancinto Beza, a tester with no right to
+book a return in. He never did: the returns station booked that machine on 5 Aug
+and he tested it on the 17th. Across all 105 returns every one was booked in by
+the returns station (99) or by a manager (10) — **no worker has ever done it.**
+
+The panel counted whoever *first moved a returned machine onward*, which is a
+tester or a cleaner doing their own job, and called them the returns desk.
+Renaming it did not help — nobody could say what it was for. Removed.
+
+**The lesson, not the panel:** a count built from "whoever touched it next" will
+name people who did nothing wrong, and on a screen about permissions that reads
+as an accusation.
+
 ### "Free to sell" counted every untested machine
 
 Inventory printed free-to-sell as *everything in the building minus what an
