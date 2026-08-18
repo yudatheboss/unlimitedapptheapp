@@ -65,18 +65,28 @@ you want up every 3 days. Then it would relist the next evening instead of waiti
 code written to change nothing is code that can break something. Fix it the day a
 listing needs a gap.
 
-### Goflow is not connected, and must publish `available`
+### Goflow is wired but deliberately switched off
 
-Nothing pushes to Goflow, so nothing leaks today.
+Built 17 Aug. It reads Goflow and works out what it would send; **it sends
+nothing.** Both warehouse switches are off, by the owner's instruction — the
+channel listing mappings are being reviewed by hand first.
 
-**When it is built:** push `available` (on hand − reserved), **never on hand**, and
-**never change a machine's condition to hide it**. The machine really is cleaned
-and really is on the shelf; a condition that lies to hide a reservation corrupts
-the record and breaks the shelf count. `availabilityByModel()` already computes
-the right number.
+It **does** subtract our own eBay holds, which is the trap the design nearly walked
+into: Goflow subtracts what *its* orders reserve, but it does not run our auctions
+and cannot see them. On the day it was caught, 5 cleaned machines were mid-auction
+and inside the sellable count.
 
-**What sets it off:** connecting Goflow without this, and having it sell a machine
-that is on an eBay auction.
+**Never change a machine's condition to hide it from Goflow.** The machine really
+is cleaned and really is on the shelf; a condition that lies to hide a reservation
+corrupts the record and breaks the shelf count. The quantity offered is what
+changes.
+
+**What sets it off:** switching a warehouse on before the mappings are clean —
+in particular the three *"MACHINE ONLY!"* listings mapped to the complete-machine
+product `UVG-ECAM32070SB`.
+
+**Watch:** `goflow_last_run_<warehouse>` in `settings`, and the status page at
+`/admin/goflow`.
 
 ### The eBay refresh token expires around February 2028
 

@@ -254,3 +254,27 @@ ahead, a backup taken first, and ideally a quiet day.
   rules, not building rules.
 - **Silent cross-building writes.** A scan that reaches into the wrong warehouse
   must be refused loudly, not merely improbable.
+
+---
+
+## Goflow: one warehouse there per building here
+
+Goflow counts inventory **per warehouse**, and a product's id is global — so one
+`UVG-EC685M` product holds a Groveland number and a New York number at once,
+neither touching the other. `warehouses.goflow_warehouse_id` is the link.
+
+| Building | Goflow warehouse |
+|---|---|
+| Groveland, FL | `02050cb9-a0ae-4a15-a455-55e13d772f67` ("Default") |
+| New York, NY | **none yet** — needs its own, with its real address, because that address sets the shipping rates |
+
+**A building with no `goflow_warehouse_id` cannot push, whatever its switch says.**
+That is deliberate: it makes New York off *by construction* rather than by a flag
+somebody has to remember to leave alone.
+
+**One listing is supplied by exactly one warehouse.** If both fed one listing,
+Goflow could hold Groveland stock against an order New York ships, the reservation
+would never release, and the listing would quietly shrink toward zero — the silent
+failure, so the boundary matters more than it looks.
+
+Full detail in `GOFLOW.md`.

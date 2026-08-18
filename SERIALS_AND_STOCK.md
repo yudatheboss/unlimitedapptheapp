@@ -116,7 +116,7 @@ the record and breaks the shelf count. The *quantity offered* is what changes.
 | Inventory | shows on hand, on auction, and free to sell |
 | Inventory → Reserved | lists what is held, by model and condition |
 | The scanner | moves the reservation aside rather than blocking the worker |
-| **Goflow (not built)** | **must publish `available`, never on hand** |
+| **Goflow** | publishes `available`, never on hand — built 17 Aug, switched off |
 
 ### When a reservation ends
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-type Tab = "stock" | "intake" | "shipments" | "ebay";
+type Tab = "stock" | "intake" | "shipments" | "ebay" | "goflow";
 
 /**
  * Returns deliberately have no tab. A returned machine is ordinary stock that
@@ -25,6 +25,12 @@ const TABS: { key: Tab; href: string; label: string; adminOnly?: boolean; apart?
      entitled to see what is being sold — the difference between them is whether
      the controls do anything, not whether the page exists. */
   { key: "ebay", href: "/admin/ebay", label: "eBay relisting", apart: true },
+  /* Beside relisting, not apart from it again: both answer "what is being sold
+     and what is spoken for", one auction at a time and one channel feed at a
+     time. Same permissions as relisting for the same reason — a partner is
+     entitled to see what is being sold; whether the switches move is the
+     difference between roles, not whether the page exists. */
+  { key: "goflow", href: "/admin/goflow", label: "Goflow" },
 ];
 
 /** Everything physical in the warehouse lives under one tab. */

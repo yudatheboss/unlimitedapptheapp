@@ -15,6 +15,10 @@
     {
       "path": "/api/ebay/poll",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/goflow/push",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

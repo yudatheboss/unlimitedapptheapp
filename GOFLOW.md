@@ -1,7 +1,13 @@
 # Goflow — the plan, the findings, and where we stopped
 
-Paused 6 Aug 2026. **Picked back up 12 Aug 2026 — several steps below had been
-done in the meantime and the status table was wrong. Corrected.**
+Paused 6 Aug 2026. Picked back up 12 Aug 2026. **Revised 17 Aug 2026 — three
+things had changed underneath this document and one of them would have oversold
+machines. Corrected below.**
+
+> **The single most important line in this file:** we send **available**, which is
+> what is cleaned or new-in-box **minus anything our own eBay auctions are holding**.
+> Not on hand. See §2a — it is the correction that the 12 Aug version got wrong,
+> because on 12 Aug nothing in this app held a machine back and now it does.
 
 **Why we are doing this:** Goflow lists and delists on twenty channels. Our app
 knows what is physically on the shelf. Neither can do the other's job, and the
@@ -21,10 +27,15 @@ commerce.*
 | Goflow warehouse created | **done** — `Default`, `02050cb9-a0ae-4a15-a455-55e13d772f67`, Groveland FL |
 | API access | **done** — reachable, read and write |
 | Push job — dry run | **done 12 Aug** — 61 of 61 SKUs resolve to a `product_id` |
-| Push job — writing on a timer | **not started** ← *this is the next build* |
+| Push job — writing on a timer | **built, and deliberately switched OFF** — see §8 |
+| Status page | **done** — `/admin/goflow`, a tab beside eBay relisting |
 | Stale-order report | **not started** |
 
-### State of the account, 12 Aug 2026
+**Nothing is being pushed to Goflow.** The wiring is finished and the switches are
+off, by the owner's instruction: the channel listing mappings are being reviewed
+by hand first. Turning a warehouse on is one switch on the status page.
+
+### State of the account, 12 Aug 2026 (channels unchanged as of 17 Aug)
 
 | Store | Channel | Status | Imports |
 |---|---|---|---|
@@ -53,12 +64,47 @@ prefix(state)  =  'NEW'      → "NEW"
                   otherwise  → no SKU, it is not for sale
 
 sku(unit)      =  prefix(unit.state) + "-" + unit.model_number
-on_hand(sku)   =  count of units carrying that sku
+available(sku, warehouse)
+               =  count of units carrying that sku, in that building,
+                  MINUS any of them held by one of our own eBay auctions
 ```
 
 That count is all we ever send. **We do no commercial arithmetic** — no
-reservations, no subtracting open orders, no availability maths. Goflow does all
-of it, and it is already built and tested there.
+subtracting Goflow's open orders, no availability maths against channels. Goflow
+does all of that, and it is already built and tested there.
+
+---
+
+## 2a. Why it is `available` and not `on_hand` — the 17 Aug correction
+
+The 12 Aug version of this file said to send `on_hand`, full stop, and leaned on
+fact 2 below: *Goflow subtracts what its own orders reserve.* That is true, and it
+is still true. **It is also not enough any more.**
+
+When that was written, nothing in this app held a machine back. Since then the
+eBay relister went live. On 17 Aug: **14 slots switched on, 12 machines reserved,
+5 of them CLEANED** — that is, five machines sitting in the sellable count that
+are mid-auction on eBay this minute.
+
+**Goflow cannot know about them.** It does not run those auctions and never sees
+them. Send it `on_hand` and it will happily sell a machine that is about to be
+won by a bidder.
+
+What that looked like on the day it was caught:
+
+| SKU | `on_hand` would say | truth |
+|---|---|---|
+| `UVG-EC9255M` | 137 | **136** |
+| `UVG-ECAM29084SB` | 57 | **55** |
+| `UVG-EC9555M` | 34 | **33** |
+| `UVG-EC9455M` | 11 | **10** |
+
+Four machines today. Up to **21** once every slot is running its full count.
+
+The reservation itself is a row beside the unit, never a change to it — the
+machine is still cleaned, still on the shelf, still in the stock count. See
+`SERIALS_AND_STOCK.md`. **Never change a machine's condition to hide it from
+Goflow**; the quantity offered is what changes, and that is what this rule does.
 
 ### One machine, end to end
 
@@ -179,33 +225,59 @@ reinvent it.
 
 ---
 
-## 4. New York, and why it is not a problem
+## 4. New York
 
-New York does not use our system and does not need to.
+**Rewritten 17 Aug 2026.** The old version of this section opened *"New York does
+not use our system and does not need to."* That stopped being true on 16 Aug: New
+York is warehouse 2 in this app, switched on, and empty.
 
-**Amazon allows several SKUs on one ASIN, and the account already works this
-way** — 84 ASINs carry both a `UVG-` SKU and another one:
+### How the two buildings stay separate
+
+Goflow counts inventory **per warehouse**, and a product's id is global. So one
+`UVG-EC685M` product can hold a Groveland number and a New York number at the same
+time, without either touching the other. That is exactly the shape we want, and it
+is Goflow's own design rather than anything we invent.
+
+The app already carries the link: `warehouses.goflow_warehouse_id`.
+
+| Building | Goflow warehouse | Pushes |
+|---|---|---|
+| Groveland, FL | `02050cb9-a0ae-4a15-a455-55e13d772f67` ("Default") | when switched on |
+| New York, NY | **none yet** | never, until one exists |
+
+### New York is off by construction, not by a flag somebody has to remember
+
+The sync **skips any building with no `goflow_warehouse_id`**. New York has none,
+so it cannot push even if its switch were on. Nothing has to be disabled and
+nobody has to remember anything — the connection is the switch.
+
+When New York is ready, it needs a **Goflow warehouse of its own**, created in
+Goflow with its real address, because that address is what sets the shipping rates
+the owner still has to work out. It does **not** need new products: the products
+are already there and are shared.
+
+### The Amazon multi-SKU arrangement still holds
+
+Amazon allows several SKUs on one ASIN, and the account already works this way —
+84 ASINs carry both a `UVG-` SKU and another one:
 
 ```
 ASIN B06XHWQJKN — Nespresso Aeroccino 3
-  ├─ FF-AVBT-CNO4   ← New York's offer, their quantity, managed in Seller Central
+  ├─ FF-AVBT-CNO4   ← a New York offer, managed in Seller Central
   └─ UVG-AERO3      ← ours, managed by Goflow
 ```
 
-Two offers, one product page, **separate quantity fields**. They have never
-shared a number.
+Two offers, one product page, **separate quantity fields**. They have never shared
+a number.
 
 **The rule: one SKU, one owner.** Goflow owns the `UVG-`/`NEW-` SKUs and will
-overwrite anything typed into Seller Central for them within 15 minutes. New
-York's SKUs are simply never added to Goflow, so Goflow never touches them.
+overwrite anything typed into Seller Central for them within 15 minutes.
 
-Nothing needs disabling and New York changes nothing. For a product both
-warehouses stock, a **listing is supplied by exactly one warehouse** — otherwise
-Goflow could hold stock against an order New York ships, the reservation would
-never release, and our listings would quietly shrink toward zero. That failure is
-*under-selling*, which is the silent kind, so the boundary matters.
-
----
+**And one listing is supplied by exactly one warehouse.** If both buildings fed one
+listing, Goflow could hold Groveland stock against an order New York ships, the
+reservation would never release, and the listing would quietly shrink toward zero.
+That failure is *under-selling*, which is the silent kind, so the boundary matters
+more than it looks.
 
 ## 5. Decisions made, and why
 
@@ -213,7 +285,10 @@ never release, and our listings would quietly shrink toward zero. That failure i
 |---|---|
 | Two grades only: `UVG` (=CLEANED) and `NEW` (=NEW) | `ULN` — Used Like New — is being retired. 98 such SKUs exist on Amazon today |
 | SKU derived, never stored | a stored SKU is wrong the first time someone re-grades; derived cannot be |
-| No reservation table | Goflow already reserves against open orders — fact 2 above |
+| No reservation table **for Goflow's orders** | Goflow already reserves against its own open orders — fact 2 above |
+| But we **do** subtract our **own** eBay holds | Goflow does not run those auctions and cannot see them — §2a |
+| One Goflow warehouse per building | Goflow counts per warehouse; it is how the two stocks stay apart — §4 |
+| A building with no Goflow warehouse never pushes | makes New York off by construction rather than by a flag — §4 |
 | No picking screen | the manager buys labels and fulfils in Goflow |
 | Products for **everything in the building** (164), not just what is sellable (48) | 140 Dedica Duos, 49 Linea Classics and 48 CitiZ Platinums are mid-process. Without a product waiting, they would not list the moment they are cleaned |
 | Not the whole catalog (568) | those are speculative names for products that may never return, and Item Numbers are permanent |
@@ -233,48 +308,71 @@ never release, and our listings would quietly shrink toward zero. That failure i
 
 ---
 
-## 7. When we come back
+## 7. What was left, and what got built
 
 ~~1. Upload the 164.~~ **Done.**
 ~~2. Create the warehouse.~~ **Done** — `Default`, Groveland FL.
 ~~3. Credentials.~~ **Done** — the API is reachable.
-
-**4. Build the push job, read-only first — the dry run is DONE (12 Aug 2026).**
-
-Derived straight from the shelf with the rule in §2, resolved against Goflow's
-live product list:
+~~4. Push job dry run.~~ **Done 12 Aug**, and re-checked 17 Aug against the live
+account with the §2a correction applied:
 
 ```
-sellable SKUs on the shelf        61
-machines behind them           1,002
-resolved to a Goflow product_id   61   ← every one
-would silently fail to list        0
+sellable SKUs in Groveland        79   (was 61 on 12 Aug)
+machines behind them             921
+held back by a live eBay auction   5
+would be sent                    916
+resolved to a Goflow product_id   79   ← every one
 ```
 
-Top lines it would send: `UVG-ENV120C` 211, `UVG-EC9255M` 162, `UVG-EC685M` 131,
-`UVG-ECAM29084SB` 46, `UVG-EN220M` 44. Nothing was sent.
+Three of those had never been listed in this file before and were confirmed by
+item number on 17 Aug: `UVG-AM06` → 1011, `NEW-AM06` → 1012, `UVG-CGH1020D` → 1065.
 
-*A first pass reported 6 SKUs missing from Goflow. That was an artefact of
-fetching only the first 500 products — each was then found by item number
-(`UVG-CAM51025MB` → 1061, `NEW-AERO3` → 1006, `UVG-CKS1660D` → 1071,
-`UVG-CKM1641D` → 1069, `NEW-CAM51025MB` → 1062, `UVG-AERO3` → 1005). **Resolve
-by item number, never by paging the product list** — the list is far longer than
-the 164 originally planned.*
+**Resolve by item number, never by paging the product list.** The first pass on
+12 Aug reported 6 SKUs missing; every one existed, and the report was an artefact
+of reading only the first 500 products. The catalog is longer than 500 and the
+same trap caught the 17 Aug pass — 9 of 79 were absent from the first page and all
+9 resolved by item number.
 
-**5. What is actually left to build:**
+---
 
-- **The scheduled push.** `POST /v1/inventory/adjustments`, `type: absolute`,
-  every 15 minutes. Absolute means idempotent — an unchanged line is ignored and
-  returns 204, so it is safe on a timer forever (§3 fact 3).
+## 8. Where it stands, 17 Aug 2026
+
+**Everything is wired. Nothing is pushing.**
+
+The owner's instruction, and the reason: the channel listing mappings are being
+reviewed by hand before any of this is allowed to move a live listing.
+
+> *"I want to create the API. I want to connect everything. I want to wire it all
+> up, but I don't want to push yet... I have to first go through those listings.
+> I want to delete all the map listings. I want to do it one by one."*
+
+So:
+
+| | |
+|---|---|
+| Reading Goflow — warehouses, products, orders | **on** |
+| Working out what we would send | **on**, and shown on the status page |
+| Actually sending it | **off**, per warehouse, until switched on |
+
+`/admin/goflow` — a tab beside eBay relisting — shows, for each building: whether
+it is connected, whether its switch is on, when it last pushed, what it would send
+right now, and anything that failed to resolve.
+
+### Still to build
+
 - **The stale-order report** — anything shipped in Goflow but never scanned out
   here. Still the one way this drifts, and it should appear on a screen rather
   than quietly shrinking a listing.
 
-### Reconnect before the push goes live
+### Before the switch is turned on
 
-**Amazon and JC Penney are disconnected stores.** Pushing stock is harmless while
-they are down, but nothing will list there. Amazon is the account that matters —
-reconnect it before expecting the sync to do anything visible on Amazon.
+- **The listing mappings**, by hand. Including the three known-bad ones: listings
+  reading *"MACHINE ONLY!"* mapped to `UVG-ECAM32070SB`, the complete-machine
+  product. An incomplete machine sharing a complete machine's pool will eventually
+  ship a complete one against a machine-only sale. The fix is a separate product,
+  not a re-map to something that already exists.
+- **Amazon and JC Penney are disconnected stores.** Pushing is harmless while they
+  are down, but nothing will list there.
 
 ### Still open
 
@@ -285,4 +383,3 @@ reconnect it before expecting the sync to do anything visible on Amazon.
 - **The Braun hand mixer** — held out of the catalog rather than given an
   invented model code.
 - **`ULN` on Amazon** — 98 Used-Like-New listings to retire. Seller Central work.
-- **Ask Goflow:** will they take our CSV as-is, or do they want their own template?
