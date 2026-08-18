@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { planAll } from "@/lib/goflow-sync";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,19 @@ export const dynamic = "force-dynamic";
  * holds is ignored. That is what makes a timer safe here — a run that changes
  * nothing costs nothing and writes no document.
  */
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
+  /* Every other scheduled route here checks this and this one did not, which
+     left an open URL that could push stock to twenty channels. The scheduler
+     arrives with the shared secret; a person has to be an admin. */
+  const secret = process.env.CRON_SECRET;
+  const fromCron = Boolean(secret) && req.headers.get("authorization") === `Bearer ${secret}`;
+  if (!fromCron) {
+    const user = await getCurrentUser();
+    if (!user || user.role !== "admin") {
+      return NextResponse.json({ error: "admins only" }, { status: 403 });
+    }
+  }
+
   const url = new URL(req.url);
   /* A cron cannot pass a body and discards the response, so a run stamp is
      written per building inside planAll. `?dry=1` is for looking without any
