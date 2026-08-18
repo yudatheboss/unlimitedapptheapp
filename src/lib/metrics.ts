@@ -1253,6 +1253,8 @@ export async function returnedUnits(limit = 500, warehouseId?: number): Promise<
 
 export interface ReturnsSummary {
   receivedToday: number;
+  /** Returned machines a person moved forward today — not what arrived today. */
+  processedToday: number;
   /** Retail worth of what came back today — the value now sitting on the bench. */
   receivedTodayValue: number;
   inStock: number;
@@ -1286,8 +1288,10 @@ export async function returnsSummary(): Promise<ReturnsSummary> {
   const onHand = rows.filter((r) => inBuilding(r.state));
   const soldToday = rows.filter((r) => isToday(r.shipped_at));
   const resold = rows.filter((r) => r.shipped_at);
+  const processedToday = rows.filter((r) => isToday(r.processed_at));
   const summary: ReturnsSummary = {
     receivedToday: cameInToday.length,
+    processedToday: processedToday.length,
     receivedTodayValue: cameInToday.reduce((a, r) => a + worth(r), 0),
     inStock: onHand.length,
     inStockValue: onHand.reduce((a, r) => a + worth(r), 0),
@@ -1772,4 +1776,48 @@ export function labellingDetail(scans: ScanJoined[]): LabellingDetail {
       }))
       .sort((a, b) => a.day.localeCompare(b.day)),
   };
+}
+
+export interface StageFlow {
+  /** Machines that arrived in this stage today. */
+  in: number;
+  /** Machines that left it today. */
+  out: number;
+}
+
+/**
+ * Today's movement through each stage — what came in, what went out.
+ *
+ * The stage tiles show a standing count, which answers "how much is there" and
+ * says nothing about whether the floor is moving. Ten machines going from
+ * unprocessed to tested is the same tile reading 3,641 before and after unless
+ * you happen to remember yesterday's number.
+ *
+ * A scan carries both ends of the move, so this is one pass over today's
+ * accepted scans: every `to_state` is an arrival, every `from_state` a
+ * departure. A machine tested and then cleaned on the same day counts in both
+ * places, which is correct — it really did pass through.
+ *
+ * Origins (`RETURNS`, `SHIPMENT`, `EXISTING`) appear only as a `from_state`, so
+ * intake shows as arrivals into UNPROCESSED with nothing leaving anywhere.
+ */
+export async function stageFlowToday(warehouseId: number): Promise<Record<string, StageFlow>> {
+  const conn = await db();
+  const rows = await conn.all<{ from_state: string | null; to_state: string; n: number }>(
+    `SELECT s.from_state, s.to_state, COUNT(*) AS n
+       FROM scans s JOIN units u ON u.serial = s.serial
+      WHERE s.accepted = 1
+        AND u.warehouse_id = ?
+        AND s.scanned_at >= ?
+      GROUP BY s.from_state, s.to_state`,
+    [warehouseId, etDayStart(new Date(), 0).toISOString()]
+  );
+  const flow: Record<string, StageFlow> = {};
+  const touch = (k: string) => (flow[k] ??= { in: 0, out: 0 });
+  for (const r of rows) {
+    const n = Number(r.n);
+    touch(r.to_state).in += n;
+    if (r.from_state) touch(r.from_state).out += n;
+  }
+  return flow;
 }

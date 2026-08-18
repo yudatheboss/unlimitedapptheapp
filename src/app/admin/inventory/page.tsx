@@ -8,6 +8,7 @@ import {
   inventoryCounts,
   returnedUnits,
   returnsSummary,
+  stageFlowToday,
   unitsByDisposition,
 } from "@/lib/metrics";
 import { ledgerReturns, returnsMoney, scrappedReturns } from "@/lib/return-refs";
@@ -114,6 +115,18 @@ export default async function InventoryPage({
   /* The machines themselves, for the Reserved view. */
   const reservedList = lens === "reserved" ? await reservedUnits() : [];
   const heldTotal = [...heldByModel.values()].reduce((a, v) => a + v.live + v.sold, 0);
+  /* How many returns are sitting in the building right now — cheap enough to
+     count on every view, because the tab shows it on every view. */
+  const returnsOnHand = Number(
+    (
+      await conn.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM units
+          WHERE returned_at IS NOT NULL AND warehouse_id = ?
+            AND state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')`,
+        [here.id]
+      )
+    )?.n ?? 0
+  );
 
   // What's still in the building, by model — biggest pile first.
   const stockRows = rows
@@ -208,6 +221,9 @@ export default async function InventoryPage({
   const showConc = showMoney && conc === "1";
 
   // Load only what the active lens needs.
+  /* Today's movement per stage, for the tiles. A standing count says how much
+     is there; it cannot say whether the floor moved. */
+  const flow = await stageFlowToday(here.id);
   const rsum = isReturns ? await returnsSummary() : null;
   const rmoney = isReturns ? await returnsMoney() : null;
   const scrapped = isReturns ? await scrappedReturns() : [];
@@ -235,7 +251,9 @@ export default async function InventoryPage({
        counted in the building — what they are not is available. */
     { key: "reserved", label: "Reserved", count: reservedList.length },
     { key: "pulled", label: "Pulled from stock", count: totals.TRASH },
-    { key: "returns", label: "Returns", count: null },
+    /* Returned machines still on the bench — the ones actually sitting there.
+       It read `null` and was the only tab without a number. */
+    { key: "returns", label: "Returns", count: returnsOnHand },
   ];
 
   return (
@@ -350,6 +368,30 @@ export default async function InventoryPage({
                 >
                   <StateBadge state={st} />
                   <div className="mt-1 text-2xl font-bold">{totals[st]}</div>
+                  {/* What moved today. The count above is a level; this is the
+                      flow that produced it — ten machines going from untested to
+                      tested leaves both tiles looking untouched otherwise. */}
+                  {(() => {
+                    const f = flow[st] ?? { in: 0, out: 0 };
+                    const net = f.in - f.out;
+                    if (f.in === 0 && f.out === 0) {
+                      return <div className="mt-0.5 text-[11px] text-slate-300">no movement today</div>;
+                    }
+                    return (
+                      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-[11px]">
+                        <span
+                          className={`font-bold ${
+                            net > 0 ? "text-emerald-700" : net < 0 ? "text-amber-700" : "text-slate-400"
+                          }`}
+                        >
+                          {net > 0 ? "+" : ""}{net}
+                        </span>
+                        <span className="text-slate-400">
+                          today · {f.in} in, {f.out} out
+                        </span>
+                      </div>
+                    );
+                  })()}
                   <div className="text-[11px] text-slate-400">{BLURB[st]}</div>
                   {showMoney && <div className="mt-1 text-xs font-semibold text-emerald-700">{money(valueByState[st])}</div>}
                 </Link>
@@ -482,6 +524,94 @@ export default async function InventoryPage({
                   to see them.
                 </p>
               )}
+            </Card>
+          )}
+
+          {/* The numbers, back by request — somebody reads them every day.
+              What was wrong with the old one was never the table, it was three
+              columns that repeated each other: "In stock" was the four stage
+              columns added up, "Free to sell" was identical to it on 137 of 137
+              rows, and "On auction" was zero on every row.
+              So: the stages, the total, and the value. On auction and free to
+              sell appear only if a machine is actually held, and then only as
+              one column instead of two. */}
+          {stockRows.length > 0 && (
+            <Card title={`Every model, in numbers (${stockRows.length})`}>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      <th className={thCls}>Item</th>
+                      {activeStates.map((st) => (
+                        <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
+                      ))}
+                      <th className={`${thCls} text-center`}>{stageFilter ? "Total" : "In stock"}</th>
+                      {heldTotal > 0 && <th className={`${thCls} text-center`}>Free to sell</th>}
+                      {showMoney && <th className={`${thCls} text-right`}>Value</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stockRows.map((r) => (
+                      <tr key={`${r.model}|${r.itemName}`} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className={tdCls}>
+                          <div className="flex flex-wrap items-baseline gap-x-2">
+                            <span className="font-medium">{r.itemName}</span>
+                            {sharedName(r.itemName) && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-900">
+                                {r.model}
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-mono text-[11px] text-slate-400">{r.model}</div>
+                        </td>
+                        {activeStates.map((st) => (
+                          <td
+                            key={st}
+                            className={`${tdCls} text-center tabular-nums ${
+                              r.counts[st] ? "font-semibold" : "text-slate-300"
+                            }`}
+                          >
+                            {r.counts[st] ?? 0}
+                          </td>
+                        ))}
+                        <td className={`${tdCls} text-center font-bold tabular-nums`}>{r.inBuilding}</td>
+                        {heldTotal > 0 && (
+                          <td className={`${tdCls} text-center tabular-nums`}>
+                            {r.held > 0 ? (
+                              <>
+                                <span className="font-bold text-sky-800">{r.free}</span>
+                                <span className="ml-1 text-[11px] text-amber-700">({r.held} on auction)</span>
+                              </>
+                            ) : (
+                              <span className="text-slate-300">{r.free}</span>
+                            )}
+                          </td>
+                        )}
+                        {showMoney && (
+                          <td className={`${tdCls} text-right font-semibold tabular-nums text-emerald-700`}>
+                            {r.value > 0 ? money(r.value) : <span className="text-slate-300">—</span>}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-slate-300 font-bold">
+                      <td className={tdCls}>All {stockRows.length} models</td>
+                      {activeStates.map((st) => (
+                        <td key={st} className={`${tdCls} text-center tabular-nums`}>{totals[st]}</td>
+                      ))}
+                      <td className={`${tdCls} text-center tabular-nums`}>{stockUnits}</td>
+                      {heldTotal > 0 && (
+                        <td className={`${tdCls} text-center tabular-nums text-sky-800`}>{stockUnits - heldTotal}</td>
+                      )}
+                      {showMoney && (
+                        <td className={`${tdCls} text-right tabular-nums text-emerald-700`}>{money(stockValue)}</td>
+                      )}
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </Card>
           )}
 
@@ -712,9 +842,14 @@ export default async function InventoryPage({
           <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Came in today</div>
-                <div className="mt-1 text-3xl font-bold text-slate-900">{rmoney?.inToday ?? rsum.receivedToday}</div>
-                <div className="text-[11px] text-slate-400">machines back</div>
+                {/* Was "came in today", which answered the wrong question: a
+                    machine can arrive on Friday and be dealt with on Monday, and
+                    what the floor is asked about is what got *done*. */}
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Processed today</div>
+                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.processedToday}</div>
+                <div className="text-[11px] text-slate-400">
+                  {rmoney?.inToday ?? rsum.receivedToday} came in today
+                </div>
               </div>
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -734,8 +869,11 @@ export default async function InventoryPage({
               </div>
               {showMoney && rmoney && (
                 <div>
+                  {/* "Recovered vs refunded" meant nothing to anybody. It is
+                      two facts and a subtraction: what returned machines have
+                      since sold for, less what was handed back to customers. */}
                   <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Recovered vs refunded
+                    {rmoney.recovered - rmoney.refunded < 0 ? "Down on returns" : "Ahead on returns"}
                   </div>
                   <div
                     className={`mt-1 text-3xl font-bold ${
@@ -745,7 +883,7 @@ export default async function InventoryPage({
                     {money(rmoney.recovered - rmoney.refunded)}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    {money(rmoney.recovered)} back on {money(rmoney.refunded)} out
+                    {money(rmoney.recovered)} resold · {money(rmoney.refunded)} refunded out
                   </div>
                 </div>
               )}
@@ -763,101 +901,12 @@ export default async function InventoryPage({
             )}
           </section>
 
-          {/* Scrapped returns, with the two facts kept apart.
-              What the customer said is theirs and comes from Amazon; the
-              scrapping is the processor's verdict at the bench. A box can arrive
-              marked "defective" and work perfectly, or marked "didn't want it"
-              and be dead — so neither column explains the other, and showing one
-              as though it did would turn a claim into a finding. */}
-          {scrapped.length > 0 && (
-            <Card title={`Scrapped on arrival · ${scrapped.length}`}>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-slate-200">
-                      <th className={thCls}>Machine</th>
-                      <th className={thCls}>What the customer said</th>
-                      <th className={thCls}>What we found</th>
-                      <th className={thCls}>What we did with it</th>
-                      {showMoney && <th className={`${thCls} text-right`}>Refunded</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {scrapped.map((r) => (
-                      <tr key={r.serial} className="border-b border-slate-100">
-                        <td className={tdCls}>
-                          <div className="font-medium">{r.itemName ?? r.model}</div>
-                          <div className="font-mono text-[11px] text-slate-400">{r.serial}</div>
-                        </td>
-                        <td className={`${tdCls} text-xs`}>
-                          {r.customerReason ? (
-                            <>
-                              <span className="font-medium">{reasonInfo(r.customerReason).label}</span>
-                              <span className="block text-[11px] text-slate-400">
-                                {FAULT_LABEL[reasonInfo(r.customerReason).fault]}
-                              </span>
-                            </>
-                          ) : (
-                            <span className="text-slate-400">no return ID — nothing on file</span>
-                          )}
-                        </td>
-                        <td className={`${tdCls} text-xs`}>
-                          {r.ourReason ? (
-                            <>
-                              <span className="font-medium">{r.ourReason}</span>
-                              {r.scrappedBy && (
-                                <span className="block text-[11px] text-slate-400">
-                                  by {r.scrappedBy}
-                                  {r.scrappedByStation && " (station)"}
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            <span className="text-slate-400">no reason logged</span>
-                          )}
-                        </td>
-                        <td className={tdCls}>
-                          <span
-                            className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
-                              r.disposition === "salvage"
-                                ? "bg-amber-100 text-amber-900"
-                                : r.disposition === "warranty"
-                                  ? "bg-sky-100 text-sky-900"
-                                  : "bg-slate-200 text-slate-700"
-                            }`}
-                          >
-                            {r.disposition === "salvage"
-                              ? "Sell for parts"
-                              : r.disposition === "warranty"
-                                ? "Warranty claim"
-                                : "Thrown out"}
-                          </span>
-                        </td>
-                        {showMoney && (
-                          <td className={`${tdCls} text-right tabular-nums text-red-600`}>
-                            {Number(r.refunded) > 0 ? money(Number(r.refunded)) : "—"}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-3 text-xs text-slate-400">
-                The customer&rsquo;s reason and the scrapping are separate facts. A machine can
-                arrive marked defective and work, or arrive marked unwanted and be dead — the
-                second column is what they claimed, the third is what the bench found, and the
-                last is where it went. Where a machine goes is decided by its model, not by
-                whoever scrapped it.
-              </p>
-            </Card>
-          )}
 
           <div className="grid gap-6 lg:grid-cols-3">
             <Card title="Coming back today, by hour" className="lg:col-span-2">
               <ReturnsArrivals data={rsum.byHourToday} />
             </Card>
-            <Card title="Returns processed, by person">
+            <Card title="Who moved returned machines forward">
               {rsum.perPerson.length === 0 ? (
                 <p className="text-sm text-slate-500">Nobody has processed a return yet.</p>
               ) : (
@@ -1007,6 +1056,97 @@ export default async function InventoryPage({
               </>
             )}
           </Card>
+          {/* Last, not first. Four scrapped machines are the rarest thing on this
+              page and were sitting above the 105-row ledger everybody opens it for. */}
+          {/* Scrapped returns, with the two facts kept apart.
+              What the customer said is theirs and comes from Amazon; the
+              scrapping is the processor's verdict at the bench. A box can arrive
+              marked "defective" and work perfectly, or marked "didn't want it"
+              and be dead — so neither column explains the other, and showing one
+              as though it did would turn a claim into a finding. */}
+          {scrapped.length > 0 && (
+            <Card title={`Scrapped on arrival · ${scrapped.length}`}>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-slate-200">
+                      <th className={thCls}>Machine</th>
+                      <th className={thCls}>What the customer said</th>
+                      <th className={thCls}>What we found</th>
+                      <th className={thCls}>What we did with it</th>
+                      {showMoney && <th className={`${thCls} text-right`}>Refunded</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scrapped.map((r) => (
+                      <tr key={r.serial} className="border-b border-slate-100">
+                        <td className={tdCls}>
+                          <div className="font-medium">{r.itemName ?? r.model}</div>
+                          <div className="font-mono text-[11px] text-slate-400">{r.serial}</div>
+                        </td>
+                        <td className={`${tdCls} text-xs`}>
+                          {r.customerReason ? (
+                            <>
+                              <span className="font-medium">{reasonInfo(r.customerReason).label}</span>
+                              <span className="block text-[11px] text-slate-400">
+                                {FAULT_LABEL[reasonInfo(r.customerReason).fault]}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-slate-400">no return ID — nothing on file</span>
+                          )}
+                        </td>
+                        <td className={`${tdCls} text-xs`}>
+                          {r.ourReason ? (
+                            <>
+                              <span className="font-medium">{r.ourReason}</span>
+                              {r.scrappedBy && (
+                                <span className="block text-[11px] text-slate-400">
+                                  by {r.scrappedBy}
+                                  {r.scrappedByStation && " (station)"}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-slate-400">no reason logged</span>
+                          )}
+                        </td>
+                        <td className={tdCls}>
+                          <span
+                            className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                              r.disposition === "salvage"
+                                ? "bg-amber-100 text-amber-900"
+                                : r.disposition === "warranty"
+                                  ? "bg-sky-100 text-sky-900"
+                                  : "bg-slate-200 text-slate-700"
+                            }`}
+                          >
+                            {r.disposition === "salvage"
+                              ? "Sell for parts"
+                              : r.disposition === "warranty"
+                                ? "Warranty claim"
+                                : "Thrown out"}
+                          </span>
+                        </td>
+                        {showMoney && (
+                          <td className={`${tdCls} text-right tabular-nums text-red-600`}>
+                            {Number(r.refunded) > 0 ? money(Number(r.refunded)) : "—"}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-xs text-slate-400">
+                The customer&rsquo;s reason and the scrapping are separate facts. A machine can
+                arrive marked defective and work, or arrive marked unwanted and be dead — the
+                second column is what they claimed, the third is what the bench found, and the
+                last is where it went. Where a machine goes is decided by its model, not by
+                whoever scrapped it.
+              </p>
+            </Card>
+          )}
         </>
       )}
 
