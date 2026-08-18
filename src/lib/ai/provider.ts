@@ -164,6 +164,16 @@ async function geminiCall(
   system: string,
   turns: ChatMessage[]
 ): Promise<{ raw: string }> {
+  /* **Google refuses any request whose last message came from the model** —
+     "Requests ending with a model turn are not supported", a 400, not a retry.
+     The self-correction loop hit this the first time it ever ran. The caller is
+     careful about it now; this is the backstop, because the failure is a hard
+     error on a live question and the fix is one line. */
+  const safe =
+    turns.length && turns[turns.length - 1].role === "assistant"
+      ? [...turns, { role: "user" as const, content: "Go on." }]
+      : turns;
+
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     {
@@ -171,7 +181,7 @@ async function geminiCall(
       headers: { "content-type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: turns.map((t) => ({
+        contents: safe.map((t) => ({
           role: t.role === "assistant" ? "model" : "user",
           parts: [{ text: t.content }],
         })),

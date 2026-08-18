@@ -46,11 +46,18 @@ export async function POST(req: Request) {
   const question = (body.question ?? "").trim().slice(0, 2000);
   if (!question) return NextResponse.json({ error: "Ask something." }, { status: 400 });
 
-  const history = [...(body.history ?? []).slice(-6), { role: "user" as const, content: question }];
+  /* The conversation grows as the loop runs: every failed query and every set of
+     rows is appended, so a second attempt can see what the first one did. It
+     must always end on the person's turn — Gemini rejects a request whose last
+     message came from the model. */
+  const convo: { role: "user" | "assistant"; content: string }[] = [
+    ...(body.history ?? []).slice(-6),
+    { role: "user", content: question },
+  ];
   const queries: { sql: string; rows: number; ms: number; error?: string }[] = [];
 
   try {
-    let reply = parseReply((await ask(history)).raw);
+    let reply = parseReply((await ask(convo)).raw);
 
     for (let i = 0; i < MAX_QUERIES && reply.sql; i++) {
       const sql = reply.sql;
@@ -58,18 +65,34 @@ export async function POST(req: Request) {
         const result = await readOnlyQuery(sql);
         queries.push({ sql, rows: result.rows.length, ms: result.ms });
         reply = parseReply(
-          (await ask(history, { sql, rows: result.rows, truncated: result.truncated })).raw
+          (await ask(convo, { sql, rows: result.rows, truncated: result.truncated })).raw
         );
       } catch (e) {
         /* Hand the error back so it can correct itself — a missing cast or a
-           wrong column name is usually fixed on the second attempt. */
+           wrong column name is usually fixed on the second attempt. The failed
+           attempt goes in as the model's turn and the error as the person's, so
+           the request still ends on a user turn. */
         const msg = e instanceof ReadOnlyError ? e.message : String((e as Error).message).slice(0, 300);
         queries.push({ sql, rows: 0, ms: 0, error: msg });
         if (i === MAX_QUERIES - 1) break;
-        reply = parseReply(
-          (await ask([...history, { role: "assistant", content: `I tried \`${sql}\` and it failed: ${msg}. Let me fix it.` }])).raw
+        convo.push(
+          { role: "assistant", content: JSON.stringify({ sql }) },
+          { role: "user", content: `That query failed: ${msg}\n\nFix it and try again.` }
         );
+        reply = parseReply((await ask(convo)).raw);
       }
+    }
+
+    /* Every attempt failed. Saying "I could not work that one out" over three
+       broken queries reads like the question was the problem. */
+    const allFailed = queries.length > 0 && queries.every((q) => q.error);
+    if (!reply.answer && allFailed) {
+      return NextResponse.json({
+        answer: `I could not get that one to run. The last attempt failed with: ${queries[queries.length - 1].error}`,
+        queries,
+        model: info.label,
+        capped: MAX_ROWS,
+      });
     }
 
     return NextResponse.json({

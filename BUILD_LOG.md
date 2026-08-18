@@ -4780,3 +4780,18 @@ Also in this pass:
   dots rather than the word.
 - **A rule against em-dash asides**, in `AGENTS.md`. The owner has asked twice
   for the mid-sentence reassurance clause to stop.
+
+### Same day, the next one in the same loop
+
+Fixing the parser made the self-correction path reachable for the first time,
+and it had never worked. When a query failed, the retry appended the failed
+attempt as the model's turn and sent it — and Google refuses any request whose
+last message came from the model. A flat 400.
+
+The loop now appends the failed query as the model's turn *and* the error as the
+person's, so the request ends where Google requires. `geminiCall` also checks the
+last turn itself and appends a nudge if it has to: the caller is careful now, but
+this failure is a hard error on a live question and the guard is one line.
+
+When every attempt fails, the panel says which error rather than "I could not
+work that one out", which reads like the question was at fault.
