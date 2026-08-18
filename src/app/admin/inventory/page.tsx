@@ -1142,12 +1142,6 @@ export default async function InventoryPage({
         </>
       )}
 
-      {/* Sold and gone — a quiet reference strip, always at the foot. */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-slate-100 pt-3 text-xs text-slate-400">
-        <span className="font-semibold uppercase tracking-wider">Left the building</span>
-        <span>Shipped to customers <span className="font-semibold text-slate-600">{totals.FULFILLED}</span></span>
-        <span>Sold to clients <span className="font-semibold text-slate-600">{totals.BUYER}</span></span>
-      </div>
     </div>
   );
 }
