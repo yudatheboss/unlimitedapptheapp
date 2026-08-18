@@ -35,14 +35,52 @@ commerce.*
 off, by the owner's instruction: the channel listing mappings are being reviewed
 by hand first. Turning a warehouse on is one switch on the status page.
 
-### State of the account, 12 Aug 2026 (channels unchanged as of 17 Aug)
+### State of the account, re-read from the API 17 Aug 2026
 
 | Store | Channel | Status | Imports |
 |---|---|---|---|
 | coffee-export | eBay | **active** | listings + orders |
 | unlimited appliances | Temu | **active** | listings + orders |
-| coffee appliances | Amazon USA | **disconnected** | — |
+| **premium.expresso** | eBay | **active** since 13 Aug | **off** — imports nothing |
+| coffee appliances | Amazon USA | **disconnected** since 8 Aug | listings + orders (while it was up) |
 | jcpens | JC Penney | **disconnected** | — |
+
+`premium.expresso` is new since the last time this file was written, and it imports
+neither listings nor orders — so Goflow holds nothing for it and it maps to nothing.
+
+**Amazon is still down**, and its 436 listings still read `active` in the listings
+API. Those are the records from when the store was connected, not a live channel.
+A listing being active and its store being connected are different questions, and
+the listing endpoint answers only the first.
+
+Every store fulfils from the Groveland warehouse. When New York gets one, each
+store has to be told which warehouse supplies which listing — see §4.
+
+### The mappings, 17 Aug 2026
+
+Saved to `goflow/LISTING-MAPPINGS.csv` as a worklist, because the owner is
+removing and rebuilding them by hand before any of this is switched on.
+
+| Store | Listings | Mapped to a product |
+|---|---|---|
+| coffee-export (eBay) | 196 | **100** |
+| coffee appliances (Amazon) | 436+ | 284+ *(still paging when this was written)* |
+| unlimited appliances (Temu) | 1 | 1 |
+
+**Titles come back empty on 196 of 633 listings**, so an incomplete machine cannot
+be spotted by title. The store page URL carries it, and searching that found **7**:
+
+| Mapped to | Channel | Reads |
+|---|---|---|
+| `UVG-ECAM32070SB` | eBay | MACHINE ONLY |
+| `UVG-ECAM32070SB` | eBay | MACHINE ONLY |
+| *(unmapped)* | eBay | MACHINE ONLY ×2, FOR PARTS ×3 |
+
+`UVG-ECAM32070SB` has **3 listings on one pool, 2 of them machine-only.** That is
+the fault the earlier version of this file described, confirmed and located: an
+incomplete machine sharing a complete machine's inventory will eventually ship a
+complete one against a machine-only sale. The other five are unmapped, which is
+the safe state — they must not be mapped to a complete-machine product either.
 
 **112 eBay listings are mapped to products**, and they are good: the model number
 in the eBay description matches the model in the mapped item number on 112 of 112.
