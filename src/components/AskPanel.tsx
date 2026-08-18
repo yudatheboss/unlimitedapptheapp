@@ -41,7 +41,7 @@ const EXAMPLES = [
   "How many returns came back this month, and why?",
 ];
 
-export default function AskPanel({ model }: { model: string }) {
+export default function AskPanel() {
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
@@ -84,24 +84,29 @@ export default function AskPanel({ model }: { model: string }) {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:bg-slate-800"
         title="Ask a question about the warehouse"
+        className="group fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_8px_30px_-6px_rgba(99,102,241,0.6)] ring-1 ring-white/20 transition-all duration-200 hover:shadow-[0_10px_36px_-4px_rgba(99,102,241,0.75)] hover:brightness-110 active:scale-95"
       >
-        <span aria-hidden>✦</span> Ask
+        <span aria-hidden className="text-base transition-transform duration-300 group-hover:rotate-90">✦</span>
+        Ask
       </button>
     );
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-40 flex h-[min(38rem,80vh)] w-[min(30rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-2xl">
-      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-2.5 text-white">
-        <div className="min-w-0">
-          <div className="text-sm font-bold">Ask the warehouse</div>
-          <div className="truncate text-[10px] text-slate-400">
-            {model} · reads only, never changes anything
-          </div>
+    <div className="fixed bottom-5 right-5 z-40 flex h-[min(38rem,80vh)] w-[min(30rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_24px_70px_-15px_rgba(15,23,42,0.35)] ring-1 ring-black/5">
+      <div className="relative flex items-center justify-between overflow-hidden bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 px-4 py-3 text-white">
+        {/* A soft light in the corner, so the bar reads as a surface rather
+            than a flat block of colour. */}
+        <div aria-hidden className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full bg-white/20 blur-2xl" />
+        <div className="relative flex min-w-0 items-center gap-2">
+          <span aria-hidden className="text-base">✦</span>
+          <div className="text-sm font-bold tracking-tight">Ask the warehouse</div>
         </div>
-        <button onClick={() => setOpen(false)} className="shrink-0 rounded px-2 py-1 text-lg leading-none text-slate-400 hover:bg-white/10">
+        <button
+          onClick={() => setOpen(false)}
+          className="relative shrink-0 rounded-lg px-2 py-0.5 text-xl leading-none text-white/70 transition hover:bg-white/15 hover:text-white"
+        >
           ×
         </button>
       </div>
@@ -118,7 +123,7 @@ export default function AskPanel({ model }: { model: string }) {
                 <button
                   key={e}
                   onClick={() => send(e)}
-                  className="rounded-lg border border-slate-200 px-3 py-2 text-left text-[12px] text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
+                  className="group rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 px-3 py-2.5 text-left text-[12px] text-slate-700 transition-all duration-150 hover:-translate-y-px hover:border-indigo-300 hover:from-indigo-50/70 hover:to-white hover:text-indigo-900 hover:shadow-sm"
                 >
                   {e}
                 </button>
@@ -130,12 +135,12 @@ export default function AskPanel({ model }: { model: string }) {
         {turns.map((t, i) => (
           <div key={i} className={`mb-3 ${t.role === "user" ? "text-right" : ""}`}>
             <div
-              className={`inline-block max-w-[92%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[13px] ${
+              className={`inline-block max-w-[92%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-sm ${
                 t.role === "user"
-                  ? "bg-slate-900 text-white"
+                  ? "bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-indigo-500/20"
                   : t.failed
-                    ? "bg-red-50 text-red-800"
-                    : "bg-slate-100 text-slate-800"
+                    ? "border border-red-100 bg-red-50 text-red-800"
+                    : "border border-slate-100 bg-slate-50 text-slate-800"
               }`}
             >
               {t.content}
@@ -167,7 +172,12 @@ export default function AskPanel({ model }: { model: string }) {
           </div>
         ))}
 
-        {busy && <div className="text-[12px] text-slate-400">thinking…</div>}
+        {busy && (
+          <div className="flex items-center gap-1.5 text-[12px] text-slate-400">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-500" />
+            thinking…
+          </div>
+        )}
         <div ref={endRef} />
       </div>
 
@@ -176,18 +186,18 @@ export default function AskPanel({ model }: { model: string }) {
           e.preventDefault();
           send(input);
         }}
-        className="flex items-center gap-2 border-t border-slate-200 p-2"
+        className="flex items-center gap-2 border-t border-slate-100 bg-slate-50/60 p-2.5"
       >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about stock, people, returns…"
           disabled={busy}
-          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-[13px] outline-none focus:border-slate-500"
+          className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
         />
         <button
           disabled={busy || !input.trim()}
-          className="shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-[13px] font-semibold text-white disabled:opacity-40"
+          className="shrink-0 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 disabled:opacity-30 disabled:hover:brightness-100"
         >
           Ask
         </button>
