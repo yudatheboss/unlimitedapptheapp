@@ -174,6 +174,20 @@ half-written file, breaking the deploy. **Commit by path when anyone else is
 working.** Schema changes especially — two agents claiming one `SCHEMA_VERSION`
 means the second migration silently never runs.
 
+### "Free to sell" counted every untested machine
+
+Inventory printed free-to-sell as *everything in the building minus what an
+auction holds* — **4,683** when the true figure was **929**. An untested machine
+is not for sale, and 3,637 of them were being counted as sellable stock.
+
+It is cleaned + new-in-box, minus the held machines **that were themselves
+sellable** — subtracting a reserved unit still sitting untested removes the same
+machine twice. That is now the same definition Goflow is sent, and the two agree
+to the unit: 929 on both sides.
+
+**What sets it off:** any new screen that reaches for "how much can I sell"
+without going through the cleaned + new rule.
+
 ### A screen must never call somebody else's API to draw itself
 
 The Goflow status page resolved 79 SKUs to product ids while rendering. Goflow

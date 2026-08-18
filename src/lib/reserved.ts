@@ -136,3 +136,28 @@ export async function availabilityByModel(warehouseId = 1): Promise<
   }
   return out;
 }
+
+/**
+ * Machines an auction is holding **that could otherwise be sold** — reserved
+ * *and* cleaned or new-in-box.
+ *
+ * `reservedByModel` counts every held machine whatever state it is in, which is
+ * the right answer to "what is spoken for" and the wrong one to "what can I
+ * sell". A reserved machine still sitting untested was never sellable, so
+ * subtracting it from the sellable pile takes the same machine away twice.
+ */
+export async function sellableHeldByModel(warehouseId = 1): Promise<Map<string, number>> {
+  const conn = await db();
+  const rows = await conn.all<{ model_number: string; n: number }>(
+    `SELECT a.model_number, COUNT(*) AS n
+       FROM auction_listings a JOIN units u ON u.serial = a.serial
+      WHERE a.status IN ${RESERVED_STATUSES}
+        AND u.warehouse_id = ?
+        AND u.state IN ('CLEANED','NEW')
+      GROUP BY a.model_number`,
+    [warehouseId]
+  );
+  const out = new Map<string, number>();
+  for (const r of rows) out.set(r.model_number.toUpperCase(), Number(r.n));
+  return out;
+}

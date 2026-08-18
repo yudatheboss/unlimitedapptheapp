@@ -20,7 +20,7 @@ import { NavSelect } from "@/components/NavFilters";
 import { fmtDateTime, money } from "@/lib/format";
 import InventoryChart from "./InventoryChart";
 import ReturnsArrivals from "./ReturnsArrivals";
-import { reservedByModel, reservedUnits } from "@/lib/reserved";
+import { reservedByModel, reservedUnits, sellableHeldByModel } from "@/lib/reserved";
 import { currentWarehouse } from "@/lib/warehouse";
 
 export const dynamic = "force-dynamic";
@@ -112,6 +112,9 @@ export default async function InventoryPage({
      and still count as being in the building — what they are not is *sellable*,
      and a stock screen that cannot say so will happily send one to Amazon. */
   const heldByModel = await reservedByModel();
+  /* Held AND actually sellable. See sellableHeldByModel — subtracting a reserved
+     machine that was never sellable removes the same machine twice. */
+  const sellableHeld = await sellableHeldByModel(here.id);
   /* The machines themselves, for the Reserved view. */
   const reservedList = lens === "reserved" ? await reservedUnits() : [];
   const heldTotal = [...heldByModel.values()].reduce((a, v) => a + v.live + v.sold, 0);
@@ -134,7 +137,13 @@ export default async function InventoryPage({
       const units = activeStates.reduce((a, st) => a + (r.counts[st] ?? 0), 0);
       const h = heldByModel.get(r.model.toUpperCase());
       const held = (h?.live ?? 0) + (h?.sold ?? 0);
-      return { ...r, inBuilding: units, held, free: Math.max(0, units - held), value: units * r.avgPrice };
+      /* **Free to sell is not "everything here minus holds".** An untested
+         machine is not for sale, so the only thing that can be sold is what is
+         cleaned or new in the box — which is exactly the number Goflow is sent.
+         The old sum counted 3,637 unprocessed machines as sellable stock. */
+      const sellable = (r.counts["CLEANED"] ?? 0) + (r.counts["NEW"] ?? 0);
+      const free = Math.max(0, sellable - (sellableHeld.get(r.model.toUpperCase()) ?? 0));
+      return { ...r, inBuilding: units, held, sellable, free, value: units * r.avgPrice };
     })
     .filter((r) => r.inBuilding > 0)
     .sort((a, b) => (byValue ? b.value - a.value : b.inBuilding - a.inBuilding));
@@ -153,6 +162,12 @@ export default async function InventoryPage({
   const nameCounts = new Map<string, number>();
   for (const r of stockRows) nameCounts.set(r.itemName, (nameCounts.get(r.itemName) ?? 0) + 1);
   const sharedName = (n: string) => (nameCounts.get(n) ?? 0) > 1;
+
+  /* Free to sell only exists where cleaned or new-in-box machines are on the
+     screen. On an Unprocessed or Repaired view it would be a column of zeros
+     describing machines that were never for sale. */
+  const showFree = activeStates.includes("CLEANED") || activeStates.includes("NEW");
+  const freeTotal = stockRows.reduce((a, r) => a + r.free, 0);
 
   const stockValue = stockRows.reduce((a, r) => a + r.value, 0);
   const stockUnits = stockRows.reduce((a, r) => a + r.inBuilding, 0);
@@ -545,8 +560,13 @@ export default async function InventoryPage({
                       {activeStates.map((st) => (
                         <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
                       ))}
-                      <th className={`${thCls} text-center`}>{stageFilter ? "Total" : "In stock"}</th>
-                      {heldTotal > 0 && <th className={`${thCls} text-center`}>Free to sell</th>}
+                      {/* No total on a single-stage view — it would be the
+                          stage column reprinted under a different name. */}
+                      {!stageFilter && <th className={`${thCls} text-center`}>In stock</th>}
+                      {/* Only where it means something. "Free to sell" is
+                          cleaned + new in box, so on an Unprocessed or Repaired
+                          view there is nothing for it to describe. */}
+                      {showFree && <th className={`${thCls} text-center`}>Free to sell</th>}
                       {showMoney && <th className={`${thCls} text-right`}>Value</th>}
                     </tr>
                   </thead>
@@ -574,16 +594,18 @@ export default async function InventoryPage({
                             {r.counts[st] ?? 0}
                           </td>
                         ))}
-                        <td className={`${tdCls} text-center font-bold tabular-nums`}>{r.inBuilding}</td>
-                        {heldTotal > 0 && (
+                        {!stageFilter && (
+                          <td className={`${tdCls} text-center font-bold tabular-nums`}>{r.inBuilding}</td>
+                        )}
+                        {showFree && (
                           <td className={`${tdCls} text-center tabular-nums`}>
-                            {r.held > 0 ? (
-                              <>
-                                <span className="font-bold text-sky-800">{r.free}</span>
-                                <span className="ml-1 text-[11px] text-amber-700">({r.held} on auction)</span>
-                              </>
-                            ) : (
-                              <span className="text-slate-300">{r.free}</span>
+                            {/* A real number, printed like one. It was greyed
+                                out whenever nothing was on auction, which is
+                                almost every row — so the column people came for
+                                was the faintest thing in it. */}
+                            <span className={r.free > 0 ? "font-bold text-sky-800" : "text-slate-400"}>{r.free}</span>
+                            {r.held > 0 && (
+                              <span className="ml-1 text-[11px] text-amber-700">({r.held} on auction)</span>
                             )}
                           </td>
                         )}
@@ -601,9 +623,11 @@ export default async function InventoryPage({
                       {activeStates.map((st) => (
                         <td key={st} className={`${tdCls} text-center tabular-nums`}>{totals[st]}</td>
                       ))}
-                      <td className={`${tdCls} text-center tabular-nums`}>{stockUnits}</td>
-                      {heldTotal > 0 && (
-                        <td className={`${tdCls} text-center tabular-nums text-sky-800`}>{stockUnits - heldTotal}</td>
+                      {!stageFilter && (
+                        <td className={`${tdCls} text-center tabular-nums`}>{stockUnits}</td>
+                      )}
+                      {showFree && (
+                        <td className={`${tdCls} text-center tabular-nums text-sky-800`}>{freeTotal}</td>
                       )}
                       {showMoney && (
                         <td className={`${tdCls} text-right tabular-nums text-emerald-700`}>{money(stockValue)}</td>
