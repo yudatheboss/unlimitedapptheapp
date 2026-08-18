@@ -16,6 +16,35 @@ Last swept 17 Aug 2026.
 
 ## Waiting to bite
 
+### Every timestamp in the database is TEXT, not a date
+
+`scanned_at`, `created_at`, `returned_at`, `performed_at` — all of them are ISO
+strings. Date arithmetic on them fails outright with *"operator does not exist:
+text >= timestamp with time zone"*, which has now cost time three separate times
+in one day: twice in throwaway scripts and once in the Ask panel's first run.
+
+**Always cast first:** `scanned_at::timestamptz >= NOW() - INTERVAL '7 days'`,
+and `(scanned_at::timestamptz AT TIME ZONE 'America/New_York')` for a local day
+or hour. Never compare a bare column to `NOW()`.
+
+**What sets it off:** writing a date filter from memory. It is rule 5 in the Ask
+panel's schema brief for exactly this reason.
+
+### The Ask panel runs on a free tier with a per-minute ceiling
+
+Google's free Gemini tier throttles by the minute. Twelve questions fired back to
+back returned `429 quota exceeded`, and recovered on its own within a minute —
+so it is a rate window, not a daily cap, and normal use never touches it.
+
+Retries wait **6 seconds** on a 429 rather than milliseconds, because a
+per-minute window does not clear in milliseconds.
+
+**What sets it off:** several people asking at once, or a script looping.
+
+**The escape hatch:** `AI_PROVIDER` is one environment variable — `gemini`,
+`groq`, or `anthropic`. Free tiers tighten without notice (Google cut theirs by
+most of its value in one go), so switching must never need a developer.
+
 ### Seven live auctions are on machines nobody has cleaned
 
 Found 18 Aug by the new `every auction holds a finished machine` check. The

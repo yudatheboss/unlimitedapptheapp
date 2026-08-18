@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { canSeeFinance, requireView } from "@/lib/auth";
+import AskPanel from "@/components/AskPanel";
+import { providerInfo } from "@/lib/ai/provider";
 import { logoutAction } from "../login/actions";
 import AdminNav from "@/components/AdminNav";
 import WarehouseSwitch from "@/components/WarehouseSwitch";
@@ -20,6 +22,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const me = await requireView();
   const warehouses = await allWarehouses();
   const here = await currentWarehouse(me);
+  /* Only where money is already visible. A manager sees no dollar figure
+     anywhere in this app, and a question box that answers "what did we make last
+     month" would be a door around that rather than a new feature. */
+  const ai = providerInfo();
+  const canAsk = (me.role === "admin" || me.role === "partner") && ai.configured;
   /* The returns bell is gone with the returns desk. It counted boxes Amazon
      said were coming, which nobody could act on: the box either arrives or it
      does not, and when it does somebody scans it in. */
@@ -55,6 +62,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      {canAsk && <AskPanel model={ai.label} />}
     </div>
   );
 }
