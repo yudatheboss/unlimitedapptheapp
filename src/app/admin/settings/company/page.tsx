@@ -32,11 +32,14 @@ export default async function CompanySettingsPage({
   await db();
   const c = await companyDetails();
 
+  /* Open editable, like the client details page. A read-only input that looks
+     exactly like an editable one is worse than no input: you type into it and
+     nothing happens. Non-admins get a line saying why instead. */
   const f = (name: string, label: string, value: string, placeholder = "") => (
     <label className="flex flex-col gap-1">
       <span className="text-xs font-semibold text-slate-500">{label}</span>
       <input name={name} defaultValue={value} placeholder={placeholder}
-             className={inputCls} readOnly={!isAdmin} />
+             className={inputCls} readOnly={!isAdmin} disabled={!isAdmin} />
     </label>
   );
 
@@ -65,7 +68,11 @@ export default async function CompanySettingsPage({
             {f("company_region", "State", c.region, "FL")}
             {f("company_postal", "ZIP", c.postal, "34736")}
           </div>
-          {isAdmin && <div><SubmitButton pendingLabel="Saving…">Save company details</SubmitButton></div>}
+          {isAdmin ? (
+            <div><SubmitButton pendingLabel="Saving…">Save company details</SubmitButton></div>
+          ) : (
+            <p className="text-xs text-slate-500">Only an admin can change these.</p>
+          )}
         </form>
       </Card>
     </div>

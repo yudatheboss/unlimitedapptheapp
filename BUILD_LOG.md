@@ -4927,3 +4927,25 @@ the company address to disguise that is what produced this.
 `/admin/settings` now redirects to the catalog. Company details keep their own
 tab, last, because that is how often they are wanted. "Settings" in the tab bar
 is a heading rather than a link, since a link to a redirect is not a link.
+
+### Same day — and the company save landed you on the catalog
+
+Moving Settings to a redirect broke the save it used to hold.
+`updateCompanyAction` finished by sending you to `/admin/settings?msg=...`, and
+`/admin/settings` now redirects to the catalog — so the write succeeded, the
+confirmation was swallowed by the second redirect, and you arrived on a page you
+had not asked for. It looked exactly like a form that does not save.
+
+It does save: all six `company_*` keys are in `settings` with real values. The
+action now returns to `/admin/settings/company` with its message, the same way
+saving a client returns to that client.
+
+Two smaller things while there: the fields carry `disabled` as well as
+`readOnly` for non-admins, because an input that looks editable and silently
+refuses typing is worse than one that plainly cannot be used; and a non-admin now
+gets "Only an admin can change these" instead of a form with no button and no
+explanation.
+
+**Clients needed nothing.** That page is admin-only, its fields are always
+editable, and its action returns to the client with "Saved." It is the pattern
+the company page now follows.

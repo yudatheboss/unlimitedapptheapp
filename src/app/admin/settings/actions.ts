@@ -29,6 +29,10 @@ export async function updateCompanyAction(formData: FormData) {
       [k, String(formData.get(k) ?? "").trim()]
     );
   }
-  revalidatePath("/admin/settings");
-  redirect(`/admin/settings?msg=${encodeURIComponent("Company details saved.")}`);
+  /* Back to the page that was edited, exactly as saving a client does.
+     This used to send you to `/admin/settings`, which now redirects to the
+     catalog — so the save worked and then threw you onto another page with the
+     confirmation swallowed, which reads as nothing having happened. */
+  revalidatePath("/admin/settings/company");
+  redirect(`/admin/settings/company?msg=${encodeURIComponent("Company details saved.")}`);
 }
