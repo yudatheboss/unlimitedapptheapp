@@ -41,10 +41,29 @@ export async function createEmployeeAction(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim() || null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
 
-  if (!name || !username || !password) redirect("/admin/employees?error=missing");
+  /* **Say which field, and give back what was typed.** This used to redirect to
+     a bare `?error=missing`, so a form with ten fields filled in came back empty
+     with one sentence naming all three required fields — leaving the reader to
+     work out which one they had actually missed, and to type the rest again. */
+  const keep = new URLSearchParams();
+  for (const k of ["name", "username", "email", "phone", "wage", "per_machine", "role", "stations", "language"]) {
+    const v = String(formData.get(k) ?? "").trim();
+    if (v) keep.set(k, v);
+  }
+  const back = (error: string) => {
+    keep.set("error", error);
+    redirect(`/admin/employees?${keep.toString()}`);
+  };
+
+  const blank = [
+    !name && "a name",
+    !username && "a username",
+    !password && "a password",
+  ].filter(Boolean) as string[];
+  if (blank.length) back(`missing:${blank.join(", ")}`);
   // The reset flow has always enforced a minimum; creating an account did not,
   // so a one-character warehouse password was accepted.
-  if (password.length < MIN_PASSWORD_LENGTH) redirect("/admin/employees?error=weakpw");
+  if (password.length < MIN_PASSWORD_LENGTH) back("weakpw");
 
   const conn = await db();
   try {
@@ -73,10 +92,7 @@ export async function createEmployeeAction(formData: FormData) {
     const msg = String((e as Error)?.message ?? "");
     const taken = /unique|duplicate/i.test(msg);
     console.error("createEmployee failed:", msg);
-    redirect(
-      "/admin/employees?error=" +
-        (taken ? "duplicate" : encodeURIComponent("Could not create: " + msg.slice(0, 120)))
-    );
+    back(taken ? "duplicate" : `real:${msg.slice(0, 160)}`);
   }
   revalidatePath("/admin/employees");
   redirect("/admin/employees");

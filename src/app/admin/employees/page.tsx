@@ -2,7 +2,7 @@ import Link from "next/link";
 import { currentWarehouse } from "@/lib/warehouse";
 import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { db } from "@/lib/db";
-import type { Employee } from "@/lib/types";
+import type { Employee, Role, Station } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
 import { employeeProfit, valueProducedByPerson } from "@/lib/metrics";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
@@ -16,12 +16,20 @@ export const dynamic = "force-dynamic";
 export default async function EmployeesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; p?: string; from?: string; to?: string; span?: string }>;
+  searchParams: Promise<{
+    error?: string; p?: string; from?: string; to?: string; span?: string;
+    name?: string; username?: string; email?: string; phone?: string;
+    wage?: string; per_machine?: string; role?: string; stations?: string; language?: string;
+  }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers never see wages, pay, or produced value
   const { error, span, ...sp } = await searchParams;
+  /* What was typed before the error, handed back so the form is not emptied.
+     Losing nine good fields because the tenth was wrong was most of the
+     annoyance; the message was only the rest of it. */
+  const was = (k: string) => (typeof sp[k as keyof typeof sp] === "string" ? String(sp[k as keyof typeof sp]) : "");
   // The same picker every other page uses. `span` was this page's own parameter
   // before that existed; it is still honoured so old links keep working, and
   // resolveRange already maps day/week/month onto today/7d/30d.
@@ -69,13 +77,23 @@ export default async function EmployeesPage({
         </div>
         {showMoney && <DateRangePicker range={range} basePath="/admin/employees" />}
       </div>
+      {/* **The last branch used to be a fallback that lied.** Anything that was
+          not a duplicate or a weak password — including a real database error
+          the action had gone to the trouble of passing along — was announced as
+          "Name, username and password are required", which sent the reader to
+          check three fields that were already filled in. Unknown errors now say
+          what actually happened. */}
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error === "duplicate"
-            ? "That username is already taken."
+            ? "That username is already taken. Pick a different one."
             : error === "weakpw"
               ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
-              : "Name, username and password are required."}
+              : error.startsWith("missing:")
+                ? `Still needs ${error.slice(8)}.`
+                : error.startsWith("real:")
+                  ? `Could not create that account: ${error.slice(5)}`
+                  : error}
         </div>
       )}
 
@@ -165,14 +183,20 @@ export default async function EmployeesPage({
             + Add employee
           </summary>
           <form action={createEmployeeAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
-            <input name="name" placeholder="Full name" required className={inputCls} />
-            <input name="email" placeholder="Email" type="email" className={inputCls} />
-            <input name="phone" placeholder="Phone" className={inputCls} />
-            <input name="username" placeholder="Username" required className={inputCls} />
-            <input name="password" placeholder="Password" type="text" required className={inputCls} />
-            <input name="wage" placeholder="Hourly wage ($)" type="number" step="0.25" min="0" className={inputCls} />
-            <input name="per_machine" placeholder="Bonus per machine ($, optional)" type="number" step="0.01" min="0" className={inputCls} />
-            <RoleStationFields />
+            <input name="name" placeholder="Full name" required defaultValue={was("name")} className={inputCls} />
+            <input name="email" placeholder="Email" type="email" defaultValue={was("email")} className={inputCls} />
+            <input name="phone" placeholder="Phone" defaultValue={was("phone")} className={inputCls} />
+            <input name="username" placeholder="Username" required defaultValue={was("username")} className={inputCls} />
+            {/* minLength so the browser says so before a round trip does. */}
+            <input name="password" placeholder={`Password (${MIN_PASSWORD_LENGTH}+ characters)`} type="text" required minLength={MIN_PASSWORD_LENGTH} className={inputCls} />
+            <input name="wage" placeholder="Hourly wage ($)" type="number" step="0.25" min="0" defaultValue={was("wage")} className={inputCls} />
+            <input name="per_machine" placeholder="Bonus per machine ($, optional)" type="number" step="0.01" min="0" defaultValue={was("per_machine")} className={inputCls} />
+            {/* Role and stations survive an error too, so nothing has to be
+                re-picked because a username was taken. */}
+            <RoleStationFields
+              defaultRole={(was("role") || "worker") as Role}
+              defaultStations={was("stations") ? (was("stations").split(",") as Station[]) : undefined}
+            />
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Language</span>
               <select name="language" className={inputCls} defaultValue="en">

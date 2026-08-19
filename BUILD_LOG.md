@@ -4949,3 +4949,32 @@ explanation.
 **Clients needed nothing.** That page is admin-only, its fields are always
 editable, and its action returns to the client with "Saved." It is the pattern
 the company page now follows.
+
+## 19 Aug 2026 — "name, username and password are required" was the fallback for everything
+
+The owner, adding a team member: "it says name, username, and password are
+required... it's just really fucking wrong."
+
+It was. The banner had three branches — duplicate username, weak password, and
+an `else`. Everything else landed in the `else`, which said "Name, username and
+password are required." The action already took care to pass a real reason
+along when the INSERT failed; the page threw it away and printed that sentence
+instead, sending the reader to check three fields that were already filled in.
+
+The schema is fine and the write path is sound: every column the INSERT names
+exists, nothing NOT NULL is omitted, and the only unique constraint is on
+`username`. The bug was entirely in the reporting.
+
+Now:
+
+- **The message names the field.** "Still needs a password", not all three.
+- **A real failure says what failed**, prefixed `real:` by the action.
+- **Nothing typed is lost.** The error redirect used to drop every value, so ten
+  filled fields came back empty because the eleventh was wrong. Name, username,
+  email, phone, wage, bonus, role, stations and language all come back.
+- **The password field states the 8-character minimum** and carries `minLength`,
+  so the browser objects before a round trip does.
+
+Checked by running the banner's branches over every error the action can now
+produce; all six read as the truth, where all six previously read as the same
+wrong sentence.
