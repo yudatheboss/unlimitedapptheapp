@@ -4906,3 +4906,24 @@ which changed two:
 
 `qrCoded` amber is unchanged and is now also the QR tile's dot. Nothing else
 moved.
+
+## 19 Aug 2026 — Settings opened on the one thing nobody opens Settings for
+
+The owner: "when I go onto the settings, I immediately get the company details.
+I don't know why the fuck that matters... And then when I click on catalog or
+trash reasons, all of a sudden that page disappears."
+
+Both halves were the same mistake. Settings *was* the company address form, with
+Catalog and Trash reasons as tabs above it — so opening Settings showed the item
+opened about twice a year, and clicking either tab made that form vanish, which
+reads as the page breaking rather than as navigation.
+
+A note in the old file explained that Settings had previously been a menu of
+cards pointing at its own tabs, and that the duplication was removed so the page
+would not "look like it had no content of its own". That was the wrong
+conclusion: the page genuinely has no content of its own, and dressing it with
+the company address to disguise that is what produced this.
+
+`/admin/settings` now redirects to the catalog. Company details keep their own
+tab, last, because that is how often they are wanted. "Settings" in the tab bar
+is a heading rather than a link, since a link to a redirect is not a link.

@@ -1381,7 +1381,7 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/admin/losses` | Loss per shipment + reasons | admin, partner |
 | `/admin/processed` | Stage drill-down per model / per person | admin, partner |
 | `/admin/catalog` · `/trash-reasons` · `/test` | Settings tabs | admin, partner |
-| `/admin/settings` | Redirects to catalog | admin, partner |
+| `/admin/settings (redirects to /admin/catalog); /admin/settings/company` | Redirects to catalog | admin, partner |
 | `/admin/returns` | Redirects to inventory?track=returns | admin, partner |
 | `/api/scan` | POST — the move endpoint phones call | **worker only** (admin/manager 403) |
 | `/api/verify` | POST — **read-only** lookup: state + last mover, writes nothing | admin, manager |
