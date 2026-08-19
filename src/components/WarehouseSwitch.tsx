@@ -93,7 +93,14 @@ export default function WarehouseSwitch({
               className="h-1.5 w-1.5 rounded-full"
               style={{ background: on ? "rgba(255,255,255,0.9)" : warehouseColor(w.code).dot }}
             />
-            {w.code === "GROVELAND" ? "Florida" : w.code === "NEWYORK" ? "New York" : w.name}
+            {/* Abbreviated on a phone so three pills, a role badge and the
+                account menu still fit on one line. */}
+            <span className="sm:hidden">
+              {w.code === "GROVELAND" ? "FL" : w.code === "NEWYORK" ? "NY" : w.name.slice(0, 2)}
+            </span>
+            <span className="hidden sm:inline">
+              {w.code === "GROVELAND" ? "Florida" : w.code === "NEWYORK" ? "New York" : w.name}
+            </span>
           </button>
         );
       })}

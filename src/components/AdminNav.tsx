@@ -51,6 +51,9 @@ export default function AdminNav({
     (n) => (showFinance || n.href !== "/admin/finance") && (isAdmin || !n.adminOnly)
   );
   return (
+    /* `whitespace-nowrap` on each item and horizontal scroll on the container:
+       on a phone this row scrolls sideways rather than wrapping into a stack
+       that pushes the page down. */
     <nav className="flex items-center gap-1">
       {items.map(({ href, label, Icon, match }) => {
         const active = match(pathname);

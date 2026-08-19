@@ -243,6 +243,31 @@ The rule is not "filter by warehouse where it matters". It is:
 The failure is always the same shape and it is never loud: nothing is stored
 wrong, a screen simply answers a question about the wrong building.
 
+# The phone must never scroll sideways
+
+The floor uses this on a phone. A page that is wider than the screen slides
+right, and because the header is stuck to the top rather than to the left, the
+navigation goes off the edge with it. The tabs are then unreachable — not
+because of anything on that screen, but because of a wide table further down.
+
+So the rule is about the document, not about any one page:
+
+- **Nothing may be wider than the viewport.** `html, body { overflow-x: hidden }`
+  under `767px` enforces it. If a component needs more width, it scrolls
+  *itself*.
+- **Tables scroll themselves on mobile.** `main table` becomes its own scrolling
+  box under `767px`. Do not wrap tables by hand for this — the global rule
+  already covers every table, including ones not written yet.
+- **The header's only job on a phone is navigation.** The tab row wraps onto its
+  own full-width line below `sm:`; the warehouse switch, role badge and account
+  menu share the line above it. Anything new added to the header goes in the top
+  row, never alongside the tabs.
+- **Labels shorten, controls do not disappear.** The warehouse switch reads
+  "FL"/"NY" on a phone and "Florida"/"New York" from `sm:` up. Hiding a control
+  on mobile means the floor cannot do the thing at all.
+
+Check a change at 375px before calling it done.
+
 # Read GUARDRAILS.md before removing anything
 
 Every rule that refuses something — roles, station gating, protected models,

@@ -5025,3 +5025,36 @@ reads across buildings.
 machines and New York 7. Averaging the two averages gives 443s per shipment; the
 truth is 480s. `paceByStage` already returns sample counts, so the combined
 figure is the real weighted mean.
+
+## 19 Aug 2026 — the phone could not reach the navigation
+
+"When I go on mobile, the New York and Florida and the admin thing just blocks
+up the top tabs, so it's impossible to scroll Inventory, Dashboard, Clients."
+
+Two separate causes, and only one of them was the header.
+
+**The header put everything on one line.** Logo, then the tabs, then the
+warehouse switch, the role badge and the account menu. At 375px the right-hand
+cluster took most of the width and the tabs were squeezed into a strip too
+narrow to read. `flex-wrap` plus `order-last w-full` on the nav is the fix: on a
+phone it drops to a full-width row of its own and shares the line again from
+`sm:` up. The warehouse switch reads "FL"/"NY" on a phone and the full names on
+a desktop — shortened, not hidden, because hiding a control means the floor
+cannot do the thing at all.
+
+**Eighteen tables had no horizontal scroll container**, so they pushed the whole
+document sideways. The header is stuck to the top, not to the left, so a page
+sliding right carried the navigation off the edge with it — the tabs were
+unreachable because of a wide table further down the page, which is why fixing
+one screen would not have held.
+
+One global rule instead of eighteen wrappers: under 767px a table becomes its
+own scrolling box, and `html, body` refuse to be wider than the screen. It
+covers every table in the application including ones not yet written. Confirmed
+in the compiled CSS:
+
+    @media (max-width:767px){main table{max-width:100%;display:block;overflow-x:auto}html,body{overflow-x:hidden}}
+
+Written up in `AGENTS.md` as "The phone must never scroll sideways", with the
+rule that anything added to the header goes in the top row and never alongside
+the tabs.

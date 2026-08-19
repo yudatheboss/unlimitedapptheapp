@@ -115,3 +115,32 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-\[fadeIn_180ms_ease-out\] { animation: none; }
 }
+
+/* ------------------------------------------------------------ mobile ----- */
+
+/**
+ * On a phone, a table scrolls itself instead of scrolling the page.
+ *
+ * Eighteen tables had no horizontal scroll container, so on a 375px screen they
+ * pushed the whole document sideways. The header is sticky to the top, not to
+ * the left, so the page sliding right carried the navigation off the edge with
+ * it — the tabs were unreachable because of a table three screens further down.
+ *
+ * Making the table itself the scrolling box is one rule that covers every table
+ * in the application, including ones nobody has written yet. Wrapping each one
+ * by hand would fix today's eighteen and none of tomorrow's.
+ */
+@media (max-width: 767px) {
+  main table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* Nothing may make the document wider than the screen. If something does, it
+     is a bug in that component, not something to scroll past. */
+  html,
+  body {
+    overflow-x: hidden;
+  }
+}
