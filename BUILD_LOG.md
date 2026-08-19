@@ -4795,3 +4795,21 @@ this failure is a hard error on a live question and the guard is one line.
 
 When every attempt fails, the panel says which error rather than "I could not
 work that one out", which reads like the question was at fault.
+
+## 18 Aug 2026 — the Ask button was printing itself onto the first sticker
+
+Every sticker sheet came off the printer with the first QR code covered by the
+purple Ask button. The panel is fixed to the bottom-right of every admin page,
+and the sticker sheets render inside that layout, so it sat on top of the sheet
+exactly where the first label goes.
+
+`.no-print` already existed in `globals.css` and the admin header already used
+it, which is why the black header never printed. The Ask panel simply never got
+the class. Both its roots carry it now, with a comment saying why, because a
+covered code is a sticker nobody can scan and therefore a machine that cannot be
+booked in.
+
+Audited every other pinned element while there: the admin header is covered, and
+the only other hit is a sticky table head inside a scrolling box on Finance,
+which sits in the flow rather than over the page and does not print over
+anything. Nothing else is pinned.

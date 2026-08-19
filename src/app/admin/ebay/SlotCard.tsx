@@ -239,8 +239,8 @@ export default function SlotCard({
           {/* Shown, never editable. A typo here points the listing at a stranger's
               auction, and there is no undo for that. */}
           <p className="text-[11px] text-slate-500">
-            eBay item <span className="font-mono text-slate-700">{slot.ebay_item_id}</span> — fixed. To list a
-            different item, add a new listing.
+            eBay item <span className="font-mono text-slate-700">{slot.ebay_item_id}</span> cannot be changed.
+            To list a different item, add a new listing.
           </p>
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

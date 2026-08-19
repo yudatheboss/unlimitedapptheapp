@@ -41,6 +41,13 @@ const EXAMPLES = [
   "How many returns came back this month, and why?",
 ];
 
+/**
+ * **Both roots carry `no-print`.** This panel is fixed to the bottom-right of
+ * every admin page, and the sticker sheets print from inside that layout — so
+ * it sat on top of the first QR code on every sheet that came off the printer.
+ * A covered code is a sticker nobody can scan, which is a machine that cannot
+ * be booked in. Anything else pinned over the page needs the same class.
+ */
 export default function AskPanel({ userKey }: { userKey: string }) {
   const [open, setOpen] = useState(false);
   /* Closing runs the exit animation first, so the panel leaves the way it
@@ -126,7 +133,7 @@ export default function AskPanel({ userKey }: { userKey: string }) {
       <button
         onClick={() => setOpen(true)}
         title="Ask a question about the warehouse"
-        className="group fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_8px_30px_-6px_rgba(99,102,241,0.6)] ring-1 ring-white/20 transition-all duration-200 hover:shadow-[0_10px_36px_-4px_rgba(99,102,241,0.75)] hover:brightness-110 active:scale-95"
+        className="group no-print fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_8px_30px_-6px_rgba(99,102,241,0.6)] ring-1 ring-white/20 transition-all duration-200 hover:shadow-[0_10px_36px_-4px_rgba(99,102,241,0.75)] hover:brightness-110 active:scale-95"
       >
         <span aria-hidden className="text-base transition-transform duration-300 group-hover:rotate-90">✦</span>
         Ask
@@ -136,7 +143,7 @@ export default function AskPanel({ userKey }: { userKey: string }) {
 
   return (
     <div
-      className={`fixed bottom-5 right-5 z-40 flex h-[min(30rem,72vh)] w-[min(23rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.4)] ring-1 ring-black/5 backdrop-blur-xl transition-all duration-200 ease-out ${
+      className={`no-print fixed bottom-5 right-5 z-40 flex h-[min(30rem,72vh)] w-[min(23rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.4)] ring-1 ring-black/5 backdrop-blur-xl transition-all duration-200 ease-out ${
         leaving ? "translate-y-3 scale-95 opacity-0" : "animate-[askIn_.22s_cubic-bezier(.16,1,.3,1)]"
       }`}
       style={{ transformOrigin: "bottom right" }}
