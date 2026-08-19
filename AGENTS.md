@@ -230,6 +230,13 @@ The rule is not "filter by warehouse where it matters". It is:
 - **Hiding a page is not a guard.** If the page refuses, its server actions
   refuse too. A stale tab, a form post or a back button reaches the action with
   no page involved.
+- **The combined view is read-only.** `currentView(me)` may return every
+  building at once; `currentWarehouse(me)` never does. Anything that creates or
+  moves stock uses `currentWarehouse`, because "which building did this arrive
+  at" has no answer across two of them. Combined figures are produced by running
+  the ordinary per-building queries once each and adding the results in memory —
+  no query ever reads across buildings, and counts add while averages are
+  weighted by their own sample counts.
 - **`scripts/scope-audit.js` must stay at zero unreviewed.** Anything it cannot
   prove is scoped needs a `scope-ok:` note saying why.
 

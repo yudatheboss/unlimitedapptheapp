@@ -23,9 +23,12 @@ import { warehouseColor } from "@/lib/colors";
 export default function WarehouseSwitch({
   warehouses,
   currentId,
+  allowAll = false,
 }: {
   warehouses: { id: number; code: string; name: string; refurbishes: number }[];
+  /** 0 means the combined view. */
   currentId: number;
+  allowAll?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -46,6 +49,30 @@ export default function WarehouseSwitch({
       className={`flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 ${pending ? "opacity-60" : ""}`}
       title="Which warehouse you are looking at"
     >
+      {allowAll && (
+        <button
+          onClick={() => pick(0)}
+          className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+            currentId === 0
+              ? "bg-slate-800 text-white shadow-sm"
+              : "text-slate-500 hover:bg-white hover:text-slate-700"
+          }`}
+          title="Both buildings added together. Nothing can be changed from here."
+        >
+          {/* Both building colours in one dot, so the combined view reads as
+              the two of them rather than as a third place. */}
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{
+              background:
+                currentId === 0
+                  ? "rgba(255,255,255,0.9)"
+                  : `linear-gradient(90deg, ${warehouseColor("GROVELAND").dot} 50%, ${warehouseColor("NEWYORK").dot} 50%)`,
+            }}
+          />
+          All
+        </button>
+      )}
       {warehouses.map((w) => {
         const on = w.id === currentId;
         return (

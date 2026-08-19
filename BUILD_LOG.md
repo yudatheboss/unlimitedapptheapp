@@ -4995,3 +4995,33 @@ is often the literal `1`. Counting value expressions instead gives zero.
 `scripts/check-inserts.mjs` runs in `prebuild` and fails the build on any
 mismatch. Verified by putting the original bug back and watching the build
 refuse, then restoring.
+
+## 19 Aug 2026 — an All view, and the default that showed New York someone else's reservations
+
+Two things, and the second explains why the first had to be built carefully.
+
+**The stock screen showed New York a Groveland reservation.** An Arte Evo in New
+York read as reserved because a Groveland Arte Evo was on an auction. The data
+was perfect: no New York unit has ever been attached to a listing. Three calls on
+the inventory page — `reservedByModel()`, `reservedUnits()` and the held counts —
+took the default warehouse rather than the one being viewed. Same failure as the
+eBay page a few hours earlier, in a different file.
+
+The defaults are now gone from `reserved.ts` entirely. The parameter is required,
+so forgetting it fails the build. Verified by removing one and watching tsc
+refuse.
+
+**The All view.** Stored as warehouse id `0` in the existing cookie, which is
+what makes it safe: `currentWarehouse` looks the cookie up among real buildings
+and falls back when it finds none, so every page that has not been taught about
+the combined view keeps showing one building rather than an empty one. Nothing
+had to change for that to hold.
+
+It reads and never writes. Combined figures come from running the ordinary,
+warehouse-scoped queries once per building and merging in memory, so no query
+reads across buildings.
+
+**Counts add; averages do not.** Over 1 Jul – 20 Aug, Florida shipped 427
+machines and New York 7. Averaging the two averages gives 443s per shipment; the
+truth is 480s. `paceByStage` already returns sample counts, so the combined
+figure is the real weighted mean.

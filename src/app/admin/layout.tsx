@@ -5,7 +5,7 @@ import { providerInfo } from "@/lib/ai/provider";
 import { logoutAction } from "../login/actions";
 import AdminNav from "@/components/AdminNav";
 import WarehouseSwitch from "@/components/WarehouseSwitch";
-import { allWarehouses, currentWarehouse, canSwitchWarehouse } from "@/lib/warehouse";
+import { allWarehouses, currentWarehouse, currentView, canSwitchWarehouse } from "@/lib/warehouse";
 import AccountMenu from "@/components/AccountMenu";
 import { IconQr } from "@/components/icons";
 
@@ -21,6 +21,7 @@ const ROLE_BADGE: Record<string, { label: string; cls: string }> = {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const me = await requireView();
   const warehouses = await allWarehouses();
+  const view = await currentView(me);
   const here = await currentWarehouse(me);
   /* Only where money is already visible. A manager sees no dollar figure
      anywhere in this app, and a question box that answers "what did we make last
@@ -50,7 +51,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 building, and offering a switch would advertise something that is
                 not on the table. */}
             {canSwitchWarehouse(me) && (
-              <WarehouseSwitch warehouses={warehouses} currentId={here.id} />
+              <WarehouseSwitch
+                warehouses={warehouses}
+                currentId={view.all ? 0 : here.id}
+                allowAll
+              />
             )}
             {ROLE_BADGE[me.role] && (
               <span className={`rounded-md px-2 py-1 text-[11px] font-semibold ${ROLE_BADGE[me.role].cls}`}>
