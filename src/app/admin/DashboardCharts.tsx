@@ -11,6 +11,8 @@ export interface DayPoint {
   day?: string;
   label: string;
   money: number;
+  /** Machines booked in and labelled. Its own bar, never inside "tested". */
+  checkedIn: number;
   tested: number;
   cleaned: number;
   packed: number;
@@ -19,6 +21,10 @@ export interface DayPoint {
 
 /** Series colors — validated categorical slots (see dataviz palette). */
 export const STAGE_COLORS = {
+  /* Amber, and deliberately not a blue: check-in sits next to Tested on every
+     chart, and two blues would put the exact confusion this fixes back into
+     the picture. */
+  checkedIn: "#eda100",
   tested: "#2a78d6",
   cleaned: "#1baf7a",
   packed: "#4a3aa7",
@@ -34,7 +40,7 @@ const UNITS_DARK = "#38bdf8"; // single throughput series on the dark hero surfa
 export function UnitsAreaDark({ data }: { data: DayPoint[] }) {
   const points = data.map((d) => ({
     ...d,
-    units: d.tested + d.cleaned + d.packed + d.trashed,
+    units: d.checkedIn + d.tested + d.cleaned + d.packed + d.trashed,
   }));
   const last = points.length ? points[points.length - 1] : null;
   return (
@@ -102,6 +108,8 @@ export function UnitsAreaDark({ data }: { data: DayPoint[] }) {
 }
 
 const PROCESSED_SERIES = [
+  /* First, because it is the first thing that happens to a machine. */
+  { key: "checkedIn", name: "Checked in", color: STAGE_COLORS.checkedIn },
   { key: "tested", name: "Tested", color: STAGE_COLORS.tested },
   { key: "cleaned", name: "Cleaned", color: STAGE_COLORS.cleaned },
   { key: "packed", name: "Fulfilled", color: STAGE_COLORS.packed },

@@ -1,6 +1,7 @@
 import { db, localDay } from "./db";
 import { dayKey, etDayStart, etDayStartOf, etMinutesOfDay, etToday, shiftYmd, etHourOfDay } from "./format";
 import type { Employee, Scan, Station } from "./types";
+import { isCheckIn } from "./work";
 
 /* Every function here that reads a building's data takes `warehouseId` as its
    FIRST argument, and it is required, not optional.
@@ -112,9 +113,12 @@ export async function scansInRange(warehouseId: number, start: string, end: stri
 /** Items processed: counts of accepted scans by stage, total and per model name. */
 export function itemsProcessed(scans: ScanJoined[]) {
   const stages = ["REPAIRED", "CLEANED", "NEW", "FULFILLED", "TRASH"] as const;
-  const byStage: Record<string, number> = { REPAIRED: 0, CLEANED: 0, NEW: 0, FULFILLED: 0, TRASH: 0 };
+  const byStage: Record<string, number> = { REPAIRED: 0, CLEANED: 0, NEW: 0, FULFILLED: 0, TRASH: 0, CHECKED_IN: 0 };
   const perModel = new Map<string, { itemName: string; model: string; REPAIRED: number; CLEANED: number; NEW: number; FULFILLED: number; TRASH: number }>();
   for (const s of scans) {
+    /* Mirrors `stageCounts`. Both sides must agree or `verify-dashboard` fails,
+       which is the point of having two implementations. */
+    if (isCheckIn(s.from_state)) { byStage.CHECKED_IN += 1; continue; }
     if (!s.to_state || !stages.includes(s.to_state as (typeof stages)[number])) continue;
     byStage[s.to_state] += 1;
     const key = s.model_number ?? "?";
@@ -230,6 +234,9 @@ export function stageAverages(scans: ScanJoined[]) {
   // stage → employee → day → the times they scanned
   const runs = new Map<string, number[]>();
   for (const s of scans) {
+    /* Booking machines in is fast and rhythmic; leaving it in made the tester
+       bench look twice as quick as it is. Mirrors `paceByStage`. */
+    if (isCheckIn(s.from_state)) continue;
     if (!s.to_state || !stages.includes(s.to_state as Stage)) continue;
     const key = `${s.to_state}|${s.employee_id}|${dayKey(s.scanned_at)}`;
     if (!runs.has(key)) runs.set(key, []);
@@ -319,6 +326,10 @@ const STATION_OF_MOVE: Record<string, Station> = {
  * packer's units — out of their columns and into Returns, months after the fact.
  */
 function stationOfScan(s: ScanJoined): Station | null {
+  /* **Booking a machine in ranks nobody.** It is real work, but it is not the
+     tester's bench, and crediting it there is how somebody who spent the morning
+     printing labels ended up on the technicians board. */
+  if (isCheckIn(s.from_state)) return null;
   if (s.employee_station === "returns") return "returns";
   if (s.to_state === "NEW") return s.employee_station === "cleaner" ? "cleaner" : "tester";
   return STATION_OF_MOVE[s.to_state ?? ""] ?? null;
@@ -340,12 +351,13 @@ function stationOfScan(s: ScanJoined): Station | null {
  * because there is only one copy.
  */
 export function leaderboardFromGroups(
-  groups: { employee_id: number; name: string; employee_station: Station | null; to_state: string; units: number }[]
+  groups: { employee_id: number; name: string; employee_station: Station | null; from_state?: string | null; to_state: string; units: number }[]
 ): Map<Station, LeaderboardRow[]> {
   const per = new Map<string, LeaderboardRow>();
   for (const g of groups) {
     const station = stationOfScan({
       employee_station: g.employee_station,
+      from_state: g.from_state ?? null,
       to_state: g.to_state,
     } as ScanJoined);
     if (!station) continue;
@@ -370,6 +382,9 @@ export function leaderboard(scans: ScanJoined[]): Map<Station, LeaderboardRow[]>
        station is not competing with them. */
     if (s.employee_role !== "worker" || !s.employee_name || !s.employee_id) continue;
     if (!s.to_state || s.to_state === "BUYER") continue;
+    /* `stationOfScan` refuses these too; skipping here keeps this path and the
+       grouped one returning the same board. */
+    if (isCheckIn(s.from_state)) continue;
     const station = stationOfScan(s);
     if (!station) continue;
     const key = `${s.employee_id}|${station}`;
@@ -953,6 +968,8 @@ export interface SeriesPoint {
   day?: string;
   label: string;
   money: number;
+  /** Machines booked in and labelled. Never folded into `tested`. */
+  checkedIn: number;
   tested: number;
   cleaned: number;
   packed: number;
@@ -961,7 +978,12 @@ export interface SeriesPoint {
 
 /** Add one scan into whichever bucket it belongs to. */
 function tallyScan(row: SeriesPoint, s: ScanJoined) {
-  if (s.to_state === "REPAIRED" || s.to_state === "NEW") row.tested += 1;
+  /* **First, and before anything looks at `to_state`.** A machine booked in as
+     already-repaired or new-in-box lands on REPAIRED or NEW exactly like a
+     tester's scan does, so reading the destination alone cannot tell the two
+     apart. `from_state` can: only intake writes an origin there. */
+  if (isCheckIn(s.from_state)) row.checkedIn += 1;
+  else if (s.to_state === "REPAIRED" || s.to_state === "NEW") row.tested += 1;
   else if (s.to_state === "CLEANED") row.cleaned += 1;
   else if (s.to_state === "FULFILLED") {
     row.packed += 1;
@@ -1013,7 +1035,7 @@ async function hourlySeriesForDay(r: { from: string; start: string; end: string 
 
   const hours: SeriesPoint[] = [];
   for (let h = minH; h <= maxH; h++) {
-    hours.push({ label: fmt(h), money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0 });
+    hours.push({ label: fmt(h), money: 0, checkedIn: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0 });
   }
   for (const s of scans) {
     const row = hours[etHour(s.scanned_at) - minH];
@@ -1056,7 +1078,7 @@ async function dailySeriesBetween(r: { from: string; to: string; start: string; 
     days.push({
       day: d,
       label: etDayStartOf(d).toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "America/New_York" }),
-      money: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0,
+      money: 0, checkedIn: 0, tested: 0, cleaned: 0, packed: 0, trashed: 0,
     });
   }
   for (const s of scans) {

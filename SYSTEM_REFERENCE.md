@@ -11,6 +11,23 @@ Companion documents:
 
 ---
 
+## Check-in scans vs work scans
+
+Every machine gets a first scan at creation recording where it came from.
+`createUnits` puts the **batch kind** in `from_state`: `SHIPMENT`, `DELIVERY`,
+`EXISTING` or `RETURNS`. These are not unit states and nothing else writes them,
+so they identify a check-in exactly.
+
+Any figure that credits a person or measures bench throughput must exclude them,
+via `isCheckIn(from_state)` or `notCheckIn(alias)` in `src/lib/work.ts`.
+Applies to: `stageCounts`, `paceByStage`, `scanGroups` + `stationOfScan`,
+`tallyScan`, and the JS reference twins `itemsProcessed`, `stageAverages`,
+`leaderboard`.
+
+A check-in still counts as throughput. It gets its own bar and its own tile; it
+never counts as testing.
+
+
 ## 1. Production state right now
 
 | | |

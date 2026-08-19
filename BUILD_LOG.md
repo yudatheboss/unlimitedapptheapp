@@ -4813,3 +4813,43 @@ Audited every other pinned element while there: the admin header is covered, and
 the only other hit is a sticky table head inside a scrolling box on Finance,
 which sits in the flow rather than over the page and does not print over
 anything. Nothing else is pinned.
+
+## 19 Aug 2026 — printing QR codes counted as testing machines
+
+Reported from New York: the "Items processed by hour" chart showed items tested
+on a day when nothing was tested, only checked in.
+
+`createUnits` writes a first scan for every machine so its origin is on the
+record, and that scan lands on REPAIRED or NEW when the batch is booked in as
+already-repaired or new-in-box. The chart read `to_state` alone, so it could not
+tell a tester's scan from a machine arriving.
+
+`from_state` can. Only intake ever writes an origin there — SHIPMENT, DELIVERY,
+EXISTING, RETURNS — and nothing else in the system uses those four words. That
+is now `isCheckIn()` / `notCheckIn()` in `src/lib/work.ts`, beside `REAL_WORK`,
+because both answer the same question: is this row a job somebody did?
+
+Measured on live data before and after:
+
+| | Florida | New York |
+|---|---|---|
+| old "tested", all time | 868 | 193 |
+| of which were check-ins | 455 | 193 |
+| corrected "tested" | 413 | **0** |
+| overstated by | 52% | 100% |
+
+Check-in now has its own amber bar on the chart, its own tile on the dashboard,
+and is excluded from the tester leaderboard and from the pace averages. Amber
+deliberately: it sits next to Tested, and a second blue would rebuild the
+confusion this removes.
+
+The "New checked in" tile is now "Marked new in box", because with check-ins
+lifted out it means what it says. `verify-dashboard` passes on all four windows,
+which required fixing the JS reference implementations too — they are a second
+copy on purpose, and a fix to one that is not made to the other is caught there.
+
+**Not changed, deliberately:** piece-rate pay in `finance-series.ts` counts the
+same states. No worker is affected today, because every check-in on record was
+done by the kiosk, Yehuda67 or Jason, and the pay query only counts workers. The
+day a worker runs intake, that becomes a decision about what intake is worth,
+which is the owner's to make and not a bug to quietly patch.

@@ -91,11 +91,11 @@ export default async function DashboardPage({
   const pulledTotal = Object.values(pulled).reduce((a, b) => a + b.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
   const handled =
-    processed.byStage.REPAIRED + processed.byStage.CLEANED + processed.byStage.NEW +
-    processed.byStage.FULFILLED + processed.byStage.TRASH;
+    processed.byStage.CHECKED_IN + processed.byStage.REPAIRED + processed.byStage.CLEANED +
+    processed.byStage.NEW + processed.byStage.FULFILLED + processed.byStage.TRASH;
   const prevHandled =
-    prevByStage.REPAIRED + prevByStage.CLEANED + prevByStage.NEW +
-    prevByStage.FULFILLED + prevByStage.TRASH;
+    prevByStage.CHECKED_IN + prevByStage.REPAIRED + prevByStage.CLEANED +
+    prevByStage.NEW + prevByStage.FULFILLED + prevByStage.TRASH;
 
   // The raw scan log still takes a day count, so hand it the span we're showing.
   const days = Math.max(
@@ -112,9 +112,14 @@ export default async function DashboardPage({
   const drill = (stage: string) =>
     `/admin/processed?stage=${stage}&from=${range.from}&to=${range.to}`;
 
+  /* **Checked in comes first, and it is its own tile.** It used to be folded
+     into Units tested, because a machine booked in as already-repaired writes
+     the same to_state a tester's scan does. A morning of printing QR codes read
+     as a morning of testing. */
   const stageStats = [
+    { label: "Checked in", value: String(processed.byStage.CHECKED_IN), href: `/admin/intake?from=${range.from}&to=${range.to}`, dot: "#eda100", now: processed.byStage.CHECKED_IN, before: prevByStage.CHECKED_IN },
     { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested, now: processed.byStage.REPAIRED, before: prevByStage.REPAIRED },
-    { label: "New checked in", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8", now: processed.byStage.NEW, before: prevByStage.NEW },
+    { label: "Marked new in box", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8", now: processed.byStage.NEW, before: prevByStage.NEW },
     { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned, now: processed.byStage.CLEANED, before: prevByStage.CLEANED },
     { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed, now: processed.byStage.FULFILLED, before: prevByStage.FULFILLED },
     /* Inverted: a record day for scrapping is not a good day. */
