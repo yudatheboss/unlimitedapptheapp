@@ -109,9 +109,9 @@ export default async function SourceDetailPage({
 
       <Card title="Sticker prints">
         <p className="mb-3 text-sm text-slate-500">
-          Every sticker run for this batch. If a roll jams, smears, or the printer eats half of
-          it, reprint the exact same run from here — same machines, same codes. A serial is
-          generated once and never changes, so a reprint is a true replacement, not a duplicate.
+          Every sticker run for this batch. Reprint any run to get the same machines and the
+          same codes. Serials never change, so a reprint replaces a sticker rather than creating
+          a new one.
         </p>
         {runs.length === 0 ? (
           <p className="text-sm text-slate-500">Nothing printed for this batch yet.</p>

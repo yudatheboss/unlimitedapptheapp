@@ -1099,11 +1099,8 @@ export default async function InventoryPage({
                 </table>
               </div>
               <p className="mt-3 text-xs text-slate-400">
-                The customer&rsquo;s reason and the scrapping are separate facts. A machine can
-                arrive marked defective and work, or arrive marked unwanted and be dead — the
-                second column is what they claimed, the third is what the bench found, and the
-                last is where it went. Where a machine goes is decided by its model, not by
-                whoever scrapped it.
+                Second column: the customer&rsquo;s stated reason. Third: what the bench found.
+                Last: where it went. Destination is set by the model, not by who scrapped it.
               </p>
             </Card>
           )}

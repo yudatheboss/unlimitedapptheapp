@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { warehouseColor } from "@/lib/colors";
 
 /**
  * Which building you are looking at.
@@ -9,6 +10,11 @@ import { useTransition } from "react";
  * A slider rather than a dropdown, because there are two buildings and there is
  * one question: Florida or New York. A dropdown hides the answer behind a click;
  * this shows which one you are in without being asked.
+ *
+ * **Each building has its own colour**, from `@/lib/colors`. The first version
+ * was two grey pills with a white one for the active choice, which told you
+ * which was selected only if you looked straight at it. Amber is Florida, indigo
+ * is New York, and the difference registers without reading.
  *
  * Only admins and partners see it at all — everybody else has exactly one
  * building and no choice to make, so showing them a switch would be offering
@@ -46,11 +52,20 @@ export default function WarehouseSwitch({
           <button
             key={w.id}
             onClick={() => pick(w.id)}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-              on ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+              on
+                ? `${warehouseColor(w.code).on} shadow-sm`
+                : "text-slate-500 hover:bg-white hover:text-slate-700"
             }`}
             title={w.refurbishes ? `${w.name} — refurbishes and ships` : `${w.name} — ships only`}
           >
+            {/* The dot keeps the building's colour even on the unselected
+                pills, so the pairing is learnable rather than only visible on
+                whichever one happens to be active. */}
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ background: on ? "rgba(255,255,255,0.9)" : warehouseColor(w.code).dot }}
+            />
             {w.code === "GROVELAND" ? "Florida" : w.code === "NEWYORK" ? "New York" : w.name}
           </button>
         );

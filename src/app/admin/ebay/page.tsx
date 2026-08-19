@@ -88,14 +88,9 @@ export default async function EbayRelistingPage({
     return (
       <div className="flex flex-col gap-5">
         <InventoryTabs active="ebay" isAdmin />
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <p className="text-sm font-semibold text-amber-900">
-            eBay relisting belongs to Groveland, FL.
-          </p>
-          <p className="mt-1 max-w-2xl text-sm text-amber-800">
-            {here.name} is a fulfilment site and does not auction. Its machines are never
-            drawn onto a listing and never reserved by one. Switch to Groveland to see the
-            relister.
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <p className="text-sm text-slate-700">
+            No eBay listings for {here.name} yet.
           </p>
         </div>
       </div>

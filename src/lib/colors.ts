@@ -40,3 +40,28 @@ export const STATE_COLORS: Record<string, string> = {
   FULFILLED: STAGE_COLORS.packed,
   TRASH: STAGE_COLORS.trashed,
 };
+
+/* -------------------------------------------------------- warehouses ------ */
+
+/**
+ * **A colour per building, so you never have to read the switch to know where
+ * you are.**
+ *
+ * Two grey pills with a white one for the active choice told you which was
+ * selected only if you looked directly at it. These are far enough apart to
+ * register from across the room, which is the point on a warehouse floor.
+ *
+ * Keyed by the warehouse `code`, not its id, so a new building gets a colour by
+ * being given one here rather than by happening to be third in the table.
+ */
+export const WAREHOUSE_COLORS: Record<string, { dot: string; on: string; ring: string }> = {
+  GROVELAND: { dot: "#f59e0b", on: "bg-amber-500 text-white", ring: "ring-amber-300" },
+  NEWYORK: { dot: "#6366f1", on: "bg-indigo-500 text-white", ring: "ring-indigo-300" },
+};
+
+/** Anything not listed above, and the combined view. */
+export const WAREHOUSE_FALLBACK = { dot: "#64748b", on: "bg-slate-700 text-white", ring: "ring-slate-300" };
+
+export function warehouseColor(code: string) {
+  return WAREHOUSE_COLORS[code] ?? WAREHOUSE_FALLBACK;
+}

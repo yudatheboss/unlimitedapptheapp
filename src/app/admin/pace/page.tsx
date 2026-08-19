@@ -70,7 +70,7 @@ export default async function PacePage({
           <h1 className="text-xl font-bold">How fast the floor moves — {range.label}</h1>
           <p className="mt-1 text-sm text-slate-500">
             The gap between one machine and the next at the same station. Breaks longer than an
-            hour are left out, so a lunch doesn&apos;t look like slow work.
+          hour are excluded.
           </p>
         </div>
         <DateRangePicker range={range} basePath="/admin/pace" />
@@ -153,8 +153,7 @@ export default async function PacePage({
           </table>
         </div>
         <p className="mt-3 text-xs text-slate-400">
-          A pace needs at least two machines in a row to measure between, so somebody who did one
-          machine shows a count but no pace.
+          A pace needs at least two machines to measure between. One machine shows a count and no pace.
         </p>
       </Card>
     </div>

@@ -104,8 +104,8 @@ export default async function GoflowPage() {
           </li>
           <li>
             <b className="text-slate-800">We send what is available, not what is on the shelf.</b> Goflow subtracts
-            what its own orders have reserved. It does not run our eBay auctions and cannot see them, so a machine
-            mid-auction is subtracted here before the number ever leaves.
+            what its own orders have reserved. It cannot see our eBay auctions, so machines on auction are
+            subtracted here before the number is sent.
           </li>
           <li>
             <b className="text-slate-800">Each building sends to its own Goflow warehouse.</b> Goflow counts stock

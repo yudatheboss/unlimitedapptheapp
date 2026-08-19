@@ -48,8 +48,7 @@ export default async function LabellingPage({
           <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
           <h1 className="text-xl font-bold">QR coding — {range.label}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Machines labelled into the system. Counted per clock hour that had labelling in it, so
-            a short morning reads as what it did rather than as an extrapolation.
+            Machines labelled into the system, counted per clock hour that had labelling in it.
           </p>
         </div>
         <DateRangePicker range={range} basePath="/admin/labelling" />
