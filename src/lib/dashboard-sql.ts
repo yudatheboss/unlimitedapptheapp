@@ -1,5 +1,5 @@
 import { db, localDay } from "./db";
-import { notCheckIn } from "./work";
+import { notQrCoded } from "./work";
 import type { Station } from "./types";
 
 /**
@@ -21,10 +21,10 @@ const BREAK_MS = 60 * 60 * 1000;
 /**
  * Counts by stage — the tiles across the top.
  *
- * **Check-ins are excluded from every stage and counted on their own.** A
- * machine booked in as already-repaired lands on REPAIRED exactly like a
- * tester's scan, so "Units tested" was counting label-printing as bench work.
- * `from_state` is what separates them: only intake writes an origin there.
+ * **QR coding is excluded from every stage and counted on its own.** A machine
+ * QR coded as already-repaired lands on REPAIRED exactly like a tester's scan,
+ * so "Units tested" was counting label-printing as bench work. `from_state` is
+ * what separates them: only QR coding writes an origin there.
  */
 export async function stageCounts(warehouseId: number, start: string, end: string) {
   const conn = await db();
@@ -33,22 +33,22 @@ export async function stageCounts(warehouseId: number, start: string, end: strin
        FROM scans s JOIN units u ON u.serial = s.serial
       WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1 AND s.bookkeeping = 0
         AND u.warehouse_id = ?
-        AND ${notCheckIn("s")}
+        AND ${notQrCoded("s")}
         AND s.to_state IN ('REPAIRED','CLEANED','NEW','FULFILLED','TRASH')
       GROUP BY s.to_state`,
     [start, end, warehouseId]
   );
-  const byStage: Record<string, number> = { REPAIRED: 0, CLEANED: 0, NEW: 0, FULFILLED: 0, TRASH: 0, CHECKED_IN: 0 };
+  const byStage: Record<string, number> = { REPAIRED: 0, CLEANED: 0, NEW: 0, FULFILLED: 0, TRASH: 0, QR_CODED: 0 };
   for (const r of rows) byStage[r.to_state] = Number(r.n);
   const ci = await conn.all<{ n: number }>(
     `SELECT COUNT(*) AS n
        FROM scans s JOIN units u ON u.serial = s.serial
       WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1 AND s.bookkeeping = 0
         AND u.warehouse_id = ?
-        AND NOT (${notCheckIn("s")})`,
+        AND NOT (${notQrCoded("s")})`,
     [start, end, warehouseId]
   );
-  byStage.CHECKED_IN = Number(ci[0]?.n ?? 0);
+  byStage.QR_CODED = Number(ci[0]?.n ?? 0);
   return byStage;
 }
 
@@ -73,7 +73,7 @@ export async function paceByStage(warehouseId: number, start: string, end: strin
          FROM scans s JOIN units u ON u.serial = s.serial
         WHERE s.scanned_at >= ? AND s.scanned_at < ? AND s.accepted = 1 AND s.bookkeeping = 0
           AND u.warehouse_id = ?
-          AND ${notCheckIn("s")}
+          AND ${notQrCoded("s")}
           AND s.to_state IN ('REPAIRED','CLEANED','NEW','FULFILLED')
      )
      SELECT to_state,
@@ -104,7 +104,7 @@ export type ScanGroup = {
   employee_id: number;
   name: string;
   employee_station: Station | null;
-  /** Needed so the station rules can tell a check-in from a job. */
+  /** Needed so the station rules can tell QR coding from bench work. */
   from_state: string | null;
   to_state: string;
   units: number;
@@ -121,8 +121,8 @@ export type ScanGroup = {
  * boxes appeared as forty units of repair. Re-stating that in SQL would mean
  * two copies of a rule that has already been got wrong twice.
  *
- * `from_state` rides along for the same reason: only intake ever writes an
- * origin there, and it is the one thing that separates "checked this machine in"
+ * `from_state` rides along for the same reason: only QR coding ever writes an
+ * origin there, and it is the one thing that separates "QR coded this machine"
  * from "tested this machine". Grouping by it costs a handful more rows.
  *
  * So the database only counts. It returns about twenty rows — one per worker per

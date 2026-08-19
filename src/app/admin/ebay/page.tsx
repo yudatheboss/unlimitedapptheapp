@@ -5,6 +5,7 @@ import { inputCls, btnCls, stateLabel } from "@/components/ui";
 import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction, endAuctionAction } from "./actions";
 import SlotCard from "./SlotCard";
 import { reservedUnits, sellableByModel } from "@/lib/reserved";
+import { currentWarehouse, sellsOnEbay, EBAY_WAREHOUSE_ID } from "@/lib/warehouse";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,30 @@ export default async function EbayRelistingPage({
      not a rule, so every action guards itself again on the server. */
   const me = await requireView();
   const writable = canManageInventory(me);
+
+  /* **eBay is Groveland's, and this page must say which building it is showing.**
+     It used to answer that question by not asking it: every query below defaults
+     to Groveland, so switching to New York redrew Groveland's listings, free
+     stock and reserved machines under a New York header. Nothing was stored
+     wrong; it simply read as though New York had machines on auction. */
+  const here = await currentWarehouse(me);
+  if (!sellsOnEbay(here)) {
+    return (
+      <div className="flex flex-col gap-5">
+        <InventoryTabs active="ebay" isAdmin />
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-sm font-semibold text-amber-900">
+            eBay relisting belongs to Groveland, FL.
+          </p>
+          <p className="mt-1 max-w-2xl text-sm text-amber-800">
+            {here.name} is a fulfilment site and does not auction. Its machines are never
+            drawn onto a listing and never reserved by one. Switch to Groveland to see the
+            relister.
+          </p>
+        </div>
+      </div>
+    );
+  }
   const { error, msg, edit, add } = await searchParams;
   const conn = await db();
 
@@ -92,16 +117,21 @@ export default async function EbayRelistingPage({
      said "92 free" and could be switched on — offering a machine nobody had
      finished. Two shelves, because a used listing sells from cleaned stock and a
      new-in-box listing from sealed, which is exactly how the runner picks. */
-  const cleanedStock = await sellableByModel("CLEANED");
-  const newStock = await sellableByModel("NEW");
-  const reserved = await reservedUnits();
+  /* Passed explicitly, never left to the default. A default that happens to be
+     right is indistinguishable from a bug until the day it is wrong. */
+  const cleanedStock = await sellableByModel("CLEANED", here.id);
+  const newStock = await sellableByModel("NEW", here.id);
+  const reserved = await reservedUnits(here.id);
 
   /* Bids alongside the count, because "two live" and "two live, neither bid on"
      are very different evenings and the owner asked to see which. */
   const liveRows = await conn.all<{ model_number: string; n: number; bid: number }>(
-    `SELECT model_number, COUNT(*) AS n,
-            SUM(CASE WHEN bid_count > 0 THEN 1 ELSE 0 END) AS bid
-       FROM auction_listings WHERE status = 'live' GROUP BY model_number`
+    `SELECT a.model_number, COUNT(*) AS n,
+            SUM(CASE WHEN a.bid_count > 0 THEN 1 ELSE 0 END) AS bid
+       FROM auction_listings a JOIN units u ON u.serial = a.serial
+      WHERE a.status = 'live' AND u.warehouse_id = ?
+      GROUP BY a.model_number`,
+    [EBAY_WAREHOUSE_ID]
   );
   const live = new Map(liveRows.map((r) => [r.model_number.toUpperCase(), { n: Number(r.n), bid: Number(r.bid ?? 0) }]));
 

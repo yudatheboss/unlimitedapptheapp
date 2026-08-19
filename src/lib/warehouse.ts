@@ -106,3 +106,30 @@ export function statesAllowedAt(w: Warehouse): readonly string[] {
     ? ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW", "TRASH", "BUYER", "FULFILLED", "VOID"]
     : ["UNPROCESSED", "CLEANED", "NEW", "BUYER", "FULFILLED"];
 }
+
+
+/* ----------------------------------------------------------- selling ------ */
+
+/**
+ * **Which building sells on eBay: Groveland, and only Groveland.**
+ *
+ * The eBay account ships from Groveland, the relister picks Groveland machines,
+ * and an auction reserves a Groveland serial. New York holds finished stock for
+ * a different channel and has no part in any of it.
+ *
+ * This existed only as a hardcoded `GROVELAND` inside `relist.ts`, which meant
+ * the *runner* was correct while the *page* was not: `/admin/ebay` never asked
+ * which building it was showing, so switching to New York redrew Groveland's
+ * listings, Groveland's free stock and Groveland's reserved machines under a New
+ * York header. Nothing was mis-stored; it simply read as though New York had
+ * Arte Evos on auction.
+ *
+ * A rule that is written down once and enforced in one place cannot drift
+ * between the runner and the screen.
+ */
+export const EBAY_WAREHOUSE_ID = 1;
+
+/** True only for the building whose stock eBay sells. */
+export function sellsOnEbay(w: Pick<Warehouse, "id">): boolean {
+  return w.id === EBAY_WAREHOUSE_ID;
+}

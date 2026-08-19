@@ -91,10 +91,10 @@ export default async function DashboardPage({
   const pulledTotal = Object.values(pulled).reduce((a, b) => a + b.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
   const handled =
-    processed.byStage.CHECKED_IN + processed.byStage.REPAIRED + processed.byStage.CLEANED +
+    processed.byStage.QR_CODED + processed.byStage.REPAIRED + processed.byStage.CLEANED +
     processed.byStage.NEW + processed.byStage.FULFILLED + processed.byStage.TRASH;
   const prevHandled =
-    prevByStage.CHECKED_IN + prevByStage.REPAIRED + prevByStage.CLEANED +
+    prevByStage.QR_CODED + prevByStage.REPAIRED + prevByStage.CLEANED +
     prevByStage.NEW + prevByStage.FULFILLED + prevByStage.TRASH;
 
   // The raw scan log still takes a day count, so hand it the span we're showing.
@@ -112,12 +112,16 @@ export default async function DashboardPage({
   const drill = (stage: string) =>
     `/admin/processed?stage=${stage}&from=${range.from}&to=${range.to}`;
 
-  /* **Checked in comes first, and it is its own tile.** It used to be folded
-     into Units tested, because a machine booked in as already-repaired writes
-     the same to_state a tester's scan does. A morning of printing QR codes read
-     as a morning of testing. */
+  /* scope-ok: every figure here comes from `stageCounts(here.id, ...)`, which
+     is scoped to the current building; this block only formats those numbers.
+
+     **No QR tile.** "QR codes per hour" further down already carries that
+     number and its running total, so a second tile was the same metric under a
+     second name and left the row ragged. The count stays in `byStage.QR_CODED`
+     because the hero total and the chart both need it. QR coding is kept out of
+     Units tested, where it used to hide: a machine QR coded as already-repaired
+     writes the same to_state a tester's scan does. */
   const stageStats = [
-    { label: "Checked in", value: String(processed.byStage.CHECKED_IN), href: `/admin/intake?from=${range.from}&to=${range.to}`, dot: "#eda100", now: processed.byStage.CHECKED_IN, before: prevByStage.CHECKED_IN },
     { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested, now: processed.byStage.REPAIRED, before: prevByStage.REPAIRED },
     { label: "Marked new in box", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8", now: processed.byStage.NEW, before: prevByStage.NEW },
     { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned, now: processed.byStage.CLEANED, before: prevByStage.CLEANED },

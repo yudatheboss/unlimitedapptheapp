@@ -29,10 +29,10 @@ export function realWork(alias = "s"): string {
 export const REAL_WORK = "bookkeeping = 0";
 
 
-/* ------------------------------------------------------------- check-in --- */
+/* ------------------------------------------------------------ qr coded --- */
 
 /**
- * **Booking a machine in is not testing it.**
+ * **Printing a QR code is not testing a machine.**
  *
  * `createUnits` writes a first scan for every machine so its origin is on the
  * record, and it puts the *batch kind* in `from_state` — SHIPMENT, DELIVERY,
@@ -40,21 +40,24 @@ export const REAL_WORK = "bookkeeping = 0";
  * them, which makes them an exact marker for "this row is the machine arriving".
  *
  * They were being counted as work. On 19 Aug 2026, 648 of the 1,061 scans the
- * dashboard chart drew as "tested" were check-ins — **61% of the bar** — so a
+ * dashboard chart drew as "tested" were QR coding — **61% of the bar** — so a
  * morning spent printing QR codes read as a morning spent testing, and the
  * tester leaderboard credited whoever ran the labels.
  *
- * Counting them is not wrong everywhere: intake is real work and belongs on a
+ * Counting them is not wrong everywhere: QR coding is real work and belongs on a
  * throughput chart. It just belongs in its own colour, never inside testing.
+ *
+ * **The metric is called QR coded, and there is only one of it.** It was briefly
+ * also called "checked in", which was the same number under a second name.
  */
-export const INTAKE_ORIGINS = ["SHIPMENT", "DELIVERY", "EXISTING", "RETURNS"] as const;
+export const QR_ORIGINS = ["SHIPMENT", "DELIVERY", "EXISTING", "RETURNS"] as const;
 
-/** True when this scan is a machine being booked in rather than worked on. */
-export function isCheckIn(fromState: string | null | undefined): boolean {
-  return fromState != null && (INTAKE_ORIGINS as readonly string[]).includes(fromState);
+/** True when this scan is a machine being QR coded rather than worked on. */
+export function isQrCoded(fromState: string | null | undefined): boolean {
+  return fromState != null && (QR_ORIGINS as readonly string[]).includes(fromState);
 }
 
-/** SQL form, for queries that must exclude check-ins from real work. */
-export function notCheckIn(alias = "s"): string {
-  return `${alias}.from_state NOT IN (${INTAKE_ORIGINS.map((o) => `'${o}'`).join(", ")})`;
+/** SQL form, for queries that must exclude QR coding from bench work. */
+export function notQrCoded(alias = "s"): string {
+  return `${alias}.from_state NOT IN (${QR_ORIGINS.map((o) => `'${o}'`).join(", ")})`;
 }

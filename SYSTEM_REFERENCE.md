@@ -11,21 +11,31 @@ Companion documents:
 
 ---
 
-## Check-in scans vs work scans
+## eBay is Groveland's
+
+`EBAY_WAREHOUSE_ID` / `sellsOnEbay()` in `src/lib/warehouse.ts`. Imported by
+`relist.ts` (stock queries) and `/admin/ebay` (page + all seven actions). Any
+other building sees an explanation, not the relister.
+
+Pages must read `currentWarehouse(me)` and pass the id down. The defaults on
+`sellableByModel` and `reservedUnits` are Groveland, so a page that forgets to
+ask silently shows Groveland.
+
+## QR-coding scans vs bench work
 
 Every machine gets a first scan at creation recording where it came from.
 `createUnits` puts the **batch kind** in `from_state`: `SHIPMENT`, `DELIVERY`,
 `EXISTING` or `RETURNS`. These are not unit states and nothing else writes them,
-so they identify a check-in exactly.
+so they identify a QR-coding scan exactly.
 
 Any figure that credits a person or measures bench throughput must exclude them,
-via `isCheckIn(from_state)` or `notCheckIn(alias)` in `src/lib/work.ts`.
+via `isQrCoded(from_state)` or `notQrCoded(alias)` in `src/lib/work.ts`.
 Applies to: `stageCounts`, `paceByStage`, `scanGroups` + `stationOfScan`,
 `tallyScan`, and the JS reference twins `itemsProcessed`, `stageAverages`,
 `leaderboard`.
 
-A check-in still counts as throughput. It gets its own bar and its own tile; it
-never counts as testing.
+QR coding still counts as throughput. It gets its own amber bar and the
+existing "QR codes per hour" tile; it never counts as testing.
 
 
 ## 1. Production state right now

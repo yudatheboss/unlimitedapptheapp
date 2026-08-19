@@ -1,6 +1,7 @@
 import { db, nowIso, BUSINESS_TZ } from "./db";
 import { relistItem, promoteListing } from "./ebay";
 import { IN_BUILDING, notReserved } from "./reserved";
+import { EBAY_WAREHOUSE_ID } from "./warehouse";
 
 /**
  * The relister. One job: keep each slot's target number of auctions running,
@@ -30,11 +31,14 @@ import { IN_BUILDING, notReserved } from "./reserved";
  * it is called.
  */
 
-/* eBay is Groveland's, by decision — New York is a fulfilment centre and does
-   not auction. Pinning the stock query here is the whole of that decision: a New
-   York machine can never be drawn onto an auction, and the auction tables need
-   no warehouse column that somebody would later misread. */
-const GROVELAND = 1;
+/* eBay is Groveland's, by decision. New York is a fulfilment centre and does not
+   auction, so a New York machine can never be drawn onto an auction and the
+   auction tables need no warehouse column that somebody would later misread.
+
+   The number now comes from `warehouse.ts`, because pinning it *here* only ever
+   bound the runner. The eBay page had its own idea and showed Groveland's
+   listings under a New York header. One constant, one rule, both sides. */
+const GROVELAND = EBAY_WAREHOUSE_ID;
 
 /** Minutes after `start_time` during which a slot may go up. Comfortably wider
  *  than the cron's 15-minute cadence, so a slow run does not miss its evening. */

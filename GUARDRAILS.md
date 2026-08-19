@@ -521,3 +521,45 @@ checked again server-side, on purpose:
 | **Ending an auction ends it on eBay first** | `endAuctionAction` calls `EndItem` before releasing the machine | freeing a machine while its auction is still running, which is a machine that can be sold twice. If eBay refuses — it will not end an auction with bids inside its last 12 hours — the machine stays reserved and the reason is shown as eBay gave it |
 | **eBay relisting: admin and manager may act, partner may only read** | page uses `requireView` + `canManageInventory`; every action calls `requireInventoryWrite` | a partner changing what is being sold, and a manager being locked out of the thing they run day to day. The partner sees the switches in their real positions — what is listed is exactly what they are there to read — and cannot move them. Guarded on the server as well as hidden on screen, because a hidden button is not a rule |
 | **A listing's SKU is the machine's condition, then its model** | `skuFor()` in `src/lib/relist.ts` | an eBay order resolving to the wrong Goflow product. `NEW-` and `UVG-` are different products at different prices, and the SKU is the only thing tying an order to one. It was hardcoded to `UVG-` and would have listed a sealed $449 Maestro as refurbished — nothing errors, the sale simply lands on the wrong line |
+
+---
+
+## eBay belongs to Groveland only
+
+**Refuses:** viewing or editing the eBay relister from any building but
+Groveland, and drawing a non-Groveland machine onto an auction.
+
+**Why:** the eBay account ships from Groveland. New York holds finished stock for
+a different channel and does not auction. Until 19 Aug 2026 this was pinned only
+inside `relist.ts`, so the *runner* obeyed it while `/admin/ebay` did not — the
+page never asked which building it was showing, and switching to New York redrew
+Groveland's listings, free stock and reserved machines under a New York header.
+It read as though New York had Arte Evos reserved on auction. Nothing was stored
+wrong; the screen answered a question about the wrong building.
+
+**Where:** `EBAY_WAREHOUSE_ID` and `sellsOnEbay()` in `src/lib/warehouse.ts`.
+Imported by `src/lib/relist.ts` (the stock queries) and
+`src/app/admin/ebay/page.tsx` (which returns an explanation instead of the
+relister). All seven mutating actions in `src/app/admin/ebay/actions.ts` go
+through `requireEbayWarehouse()`, because a hidden page is not a guard.
+
+## QR coding is not bench work
+
+**Refuses:** counting a QR-coded machine as tested, cleaned or fulfilled, and
+crediting it to anyone on the leaderboard or in the pace averages.
+
+**Why:** `createUnits` writes a first scan per machine recording its origin, and
+that scan lands on REPAIRED or NEW when a batch is QR coded as already-repaired
+or new-in-box — the same `to_state` a tester's scan produces. On 19 Aug 2026 the
+dashboard's "tested" figure was overstated by 52% in Florida and 100% in New
+York, where every one of the 193 was QR coding.
+
+**Where:** `QR_ORIGINS`, `isQrCoded()`, `notQrCoded()` in `src/lib/work.ts`,
+beside `REAL_WORK`. Applied in `stageCounts`, `paceByStage`, `scanGroups` +
+`stationOfScan`, `tallyScan`, and the JS reference twins `itemsProcessed`,
+`stageAverages`, `leaderboard`. `scripts/verify-dashboard.mjs` compares the two
+implementations and fails if a fix is made to one and not the other.
+
+**Not applied to:** piece-rate pay in `finance-series.ts`. No worker has ever QR
+coded a machine, so nothing is affected; what QR coding is worth is the owner's
+decision, not a silent patch.

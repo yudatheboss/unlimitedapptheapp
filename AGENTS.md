@@ -208,6 +208,34 @@ not, delete it.
 This is about what users read. Code comments explain reasoning to whoever edits
 the line next, and a dash there is fine.
 
+# Florida and New York stay separate, on every screen
+
+Groveland refurbishes and sells. New York holds finished stock and ships. They
+share one database and one codebase, and the only thing keeping them apart is
+that **every query names its building**.
+
+The rule is not "filter by warehouse where it matters". It is:
+
+- **A page reads `currentWarehouse(me)` and passes that id down.** A page that
+  never asks which building it is showing will show Groveland's, because
+  Groveland is warehouse 1 and every default lands there.
+- **Never rely on a default parameter.** `sellableByModel(state)` and
+  `reservedUnits()` default to Groveland. A default that happens to be right is
+  indistinguishable from a bug until the day it is wrong. Pass the id.
+- **A capability that belongs to one building is written down once**, in
+  `warehouse.ts`, and both the screen and the runner import it. eBay is
+  `EBAY_WAREHOUSE_ID` / `sellsOnEbay()`. Pinning it inside the runner alone is
+  what let `/admin/ebay` draw Groveland's reserved machines under a New York
+  header on 19 Aug 2026.
+- **Hiding a page is not a guard.** If the page refuses, its server actions
+  refuse too. A stale tab, a form post or a back button reaches the action with
+  no page involved.
+- **`scripts/scope-audit.js` must stay at zero unreviewed.** Anything it cannot
+  prove is scoped needs a `scope-ok:` note saying why.
+
+The failure is always the same shape and it is never loud: nothing is stored
+wrong, a screen simply answers a question about the wrong building.
+
 # Read GUARDRAILS.md before removing anything
 
 Every rule that refuses something — roles, station gating, protected models,

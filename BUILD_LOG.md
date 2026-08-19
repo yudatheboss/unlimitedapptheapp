@@ -4853,3 +4853,30 @@ same states. No worker is affected today, because every check-in on record was
 done by the kiosk, Yehuda67 or Jason, and the pay query only counts workers. The
 day a worker runs intake, that becomes a decision about what intake is worth,
 which is the owner's to make and not a bug to quietly patch.
+
+## 19 Aug 2026 — eBay showed New York Groveland's reserved machines
+
+Reported: the relister showed an Arte Evo reserved while viewing New York.
+
+The data was clean — no non-Groveland unit has ever been on an auction. The page
+was the problem. `/admin/ebay` never called `currentWarehouse`, so it leaned on
+the warehouse-1 defaults in `sellableByModel` and `reservedUnits` and drew
+Groveland's listings, free stock and reserved machines under a New York header.
+Its live-auction count had no warehouse filter at all.
+
+`relist.ts` had the rule right, as a local `const GROVELAND = 1` with a comment
+explaining the decision. That is exactly why it broke: the rule bound the runner
+and nothing else. It now lives in `warehouse.ts` as `EBAY_WAREHOUSE_ID` /
+`sellsOnEbay()`, imported by both, and the page returns an explanation instead of
+a relister. All seven mutating eBay actions go through `requireEbayWarehouse()`,
+because hiding a page does not stop a form post.
+
+Written up as a rule in `AGENTS.md` ("Florida and New York stay separate, on
+every screen") and as a row in `GUARDRAILS.md`.
+
+**Same day, the QR metric was corrected twice.** The first pass named it "checked
+in" and gave it its own tile. Both were wrong: "QR codes per hour" already
+existed as a metric with its own tile, so the second one was the same number
+under a second name and left the tile row ragged. The bar is now "QR coded", the
+extra tile is gone, and the count stays in `byStage.QR_CODED` only because the
+hero total and the chart need it.

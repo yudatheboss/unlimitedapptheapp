@@ -1958,3 +1958,31 @@ between believing the count and knowing it.
 - **`npm run scope`** — every query that could show one building another's data.
 - **`SERIALS_AND_STOCK.md`** — the counting rules.
 - **`BUILDING_FEATURES.md`** — read before adding a feature.
+
+---
+
+## 19 Aug 2026
+
+**QR coding is its own metric.** The dashboard used to count a QR-coded machine
+as tested, because the origin scan lands on REPAIRED or NEW just like a tester's
+scan. Corrected: Florida's "tested" was overstated 52%, New York's 100%. QR
+coded is now the amber bar on "Items processed by hour" and is kept out of the
+tester leaderboard and the pace averages. There is **one** QR metric, not two —
+"QR codes per hour" already existed and keeps its tile; no second tile was added.
+
+**eBay is Groveland-only, on the screen as well as in the runner.**
+`/admin/ebay` never read the warehouse switch, so New York showed Groveland's
+listings and reserved machines. It now says eBay belongs to Groveland and shows
+nothing else, and all seven eBay actions refuse outside Groveland.
+
+**New York holds 25 Theragun G3PRO** (batch 1507) plus 3 Arte Evos, all NEW, all
+correctly attributed. **Nobody can scan them:** all eight employees and the only
+kiosk are Florida, and the scanner refuses cross-building scans. New York needs
+at least one account before that batch can move.
+
+**Open:**
+- 421 Goflow listing mappings still mapped; unmapping is GUI-only, ~4 clicks each.
+- Both eBay stores in Goflow point at the **same eBay account**, so every order
+  imports twice. Likely the bulk of the 192-deep Review queue.
+- 28 Vertuo models with zero stock are live on Amazon.
+- Theragun G3PRO carries no price, so it is invisible on value-sized charts.

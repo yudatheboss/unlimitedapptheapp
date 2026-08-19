@@ -4,6 +4,23 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireInventoryWrite } from "@/lib/auth";
 import { db, nowIso } from "@/lib/db";
+import { currentWarehouse, sellsOnEbay } from "@/lib/warehouse";
+
+/**
+ * **Every eBay action refuses outside Groveland.**
+ *
+ * The page hides itself in New York, but a hidden page is not a guard: a form
+ * post, a stale tab or a back button reaches the action all the same. This is
+ * the guard. It refuses; it never changes what a permitted action does.
+ */
+async function requireEbayWarehouse() {
+  const me = await requireInventoryWrite();
+  const here = await currentWarehouse(me);
+  if (!sellsOnEbay(here)) {
+    redirect(`/admin/ebay?error=${encodeURIComponent(`eBay relisting belongs to Groveland. ${here.name} does not auction.`)}`);
+  }
+  return me;
+}
 
 /**
  * The eBay relisting slots — the playbook, made editable.
@@ -49,7 +66,7 @@ const VARIANTS = new Set(["With box", "No box", "Machine only", "For parts"]);
  * two listings of one model and it belongs somewhere the software can read.
  */
 export async function saveSlotAction(formData: FormData) {
-  await requireInventoryWrite();
+  await requireEbayWarehouse();
   const conn = await db();
 
   const id = Number(formData.get("id") ?? 0);
@@ -131,7 +148,7 @@ export async function saveSlotAction(formData: FormData) {
  * on some future evening. The runner clears it the moment it is used.
  */
 export async function relistTodayAction(formData: FormData) {
-  await requireInventoryWrite();
+  await requireEbayWarehouse();
   const id = Number(formData.get("id"));
   if (!id) redirect("/admin/ebay");
 
@@ -150,7 +167,7 @@ export async function relistTodayAction(formData: FormData) {
 
 /** Change of mind before the evening comes round. */
 export async function cancelTodayAction(formData: FormData) {
-  await requireInventoryWrite();
+  await requireEbayWarehouse();
   const id = Number(formData.get("id"));
   if (!id) redirect("/admin/ebay");
   const conn = await db();
@@ -184,7 +201,7 @@ export async function cancelTodayAction(formData: FormData) {
  * an auction ending at whatever time somebody happened to press it.
  */
 export async function toggleSlotAction(formData: FormData): Promise<{ error?: string }> {
-  await requireInventoryWrite();
+  await requireEbayWarehouse();
   const id = Number(formData.get("id"));
   if (!id) return { error: "No such listing." };
   const conn = await db();
@@ -241,7 +258,7 @@ export async function toggleSlotAction(formData: FormData): Promise<{ error?: st
  * and what happened — a correction supersedes, it does not erase.
  */
 export async function releaseAuctionAction(formData: FormData) {
-  await requireInventoryWrite();
+  await requireEbayWarehouse();
   const id = Number(formData.get("id"));
   if (!id) redirect("/admin/ebay");
 
@@ -279,7 +296,7 @@ export async function releaseAuctionAction(formData: FormData) {
  * tests — and this one sat broken for four nights without anybody knowing.
  */
 export async function testSlotAction(formData: FormData) {
-  await requireInventoryWrite();
+  await requireEbayWarehouse();
   const id = Number(formData.get("id"));
   if (!id) redirect("/admin/ebay");
 
@@ -326,7 +343,7 @@ export async function testSlotAction(formData: FormData) {
  * with whatever bids it had: a correction supersedes, it does not erase.
  */
 export async function endAuctionAction(formData: FormData) {
-  await requireInventoryWrite();
+  await requireEbayWarehouse();
   const id = Number(formData.get("id"));
   if (!id) redirect("/admin/ebay");
 
