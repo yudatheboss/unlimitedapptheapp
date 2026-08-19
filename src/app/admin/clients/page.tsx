@@ -2,7 +2,7 @@ import Link from "next/link";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { clientTotals } from "@/lib/metrics";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { STOCK_POOLS } from "@/lib/types";
 import { Card, inputCls, tdCls, thCls } from "@/components/ui";
@@ -25,7 +25,11 @@ export default async function ClientsPage({
   const { error, moved, requested, pool, models, onauction } = await searchParams;
   const conn = await db();
   const here = await currentWarehouse(me);
-  const totals = await clientTotals(here.id);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
+  const totals = await clientTotals(scope);
   // Everything a client could be sold, per model, split by which shelf it sits
   // on: working stock, or the salvage pile set aside to be sold whole. One query
   // so the form can switch shelves without another round trip.
@@ -52,7 +56,7 @@ export default async function ClientsPage({
             OR (u.state = 'TRASH' AND u.disposition = 'salvage'))
      GROUP BY u.model_number, c.item_name, c.avg_price, c.price_new
      ORDER BY c.item_name, u.model_number`,
-    [here.id]
+    [scope]
   );
   /* Notes are written with the deal now, on `bulk_moves.sale_note`, and are
      printed on the document. The after-the-fact note box that used to live under
@@ -88,7 +92,7 @@ export default async function ClientsPage({
      LEFT JOIN catalog c ON c.model_number = m.model_number
      JOIN employees e ON e.id = m.performed_by
      ORDER BY m.performed_at DESC LIMIT 50`,
-    [here.id]
+    [scope]
   );
 
   /* A sale is several `bulk_moves` sharing a client and a moment — the composer

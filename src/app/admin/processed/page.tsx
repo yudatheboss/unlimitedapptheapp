@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { canSeeFinance, requireView } from "@/lib/auth";
 import { etDayStartOf, money2, resolveRange } from "@/lib/format";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -34,11 +34,15 @@ export default async function ProcessedPage({
 }) {
   const me = await requireView();
   const here = await currentWarehouse(me);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   const showMoney = canSeeFinance(me); // managers see units shipped, never sale prices
   const sp = await searchParams;
   const stage = STAGE_INFO[sp.stage ?? ""] ? sp.stage! : "FULFILLED";
   const range = resolveRange(sp);
-  const scans = await scansInRange(here.id, range.start, range.end);
+  const scans = await scansInRange(scope, range.start, range.end);
   const processed = itemsProcessed(scans);
   const days = Math.max(
     1,

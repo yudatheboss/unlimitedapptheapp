@@ -230,13 +230,18 @@ The rule is not "filter by warehouse where it matters". It is:
 - **Hiding a page is not a guard.** If the page refuses, its server actions
   refuse too. A stale tab, a form post or a back button reaches the action with
   no page involved.
-- **The combined view is read-only.** `currentView(me)` may return every
-  building at once; `currentWarehouse(me)` never does. Anything that creates or
-  moves stock uses `currentWarehouse`, because "which building did this arrive
-  at" has no answer across two of them. Combined figures are produced by running
-  the ordinary per-building queries once each and adding the results in memory —
-  no query ever reads across buildings, and counts add while averages are
-  weighted by their own sample counts.
+- **The combined view is read-only, and it is warehouse `0`.** A read page does
+  `const scope = whView.all ? 0 : here.id` and passes `scope` to every query.
+  Scoped queries filter with `warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+  so `0` compares the column to itself and matches every row. One token per
+  query, the same parameter count, and no function needs to know which case it
+  is in.
+- **`here` is still the real building, and writes use it.** Anything that
+  creates or moves stock uses `currentWarehouse`, never `scope`: "which building
+  did this batch arrive at" has no answer across two of them. Intake, kiosks,
+  the eBay relister and every server action stay single-building.
+- **A new read query must be all-aware.** If it filters `warehouse_id = ?` it
+  will return nothing on the combined view. Use the COALESCE form.
 - **`scripts/scope-audit.js` must stay at zero unreviewed.** Anything it cannot
   prove is scoped needs a `scope-ok:` note saying why.
 

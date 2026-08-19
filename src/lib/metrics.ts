@@ -69,7 +69,7 @@ export async function scansInRange(warehouseId: number, start: string, end: stri
        FROM scans s
        LEFT JOIN units u ON u.serial = s.serial
       WHERE s.scanned_at >= ? AND s.scanned_at < ? ${acceptedOnly ? "AND s.accepted = 1 AND s.bookkeeping = 0" : ""}
-        AND u.warehouse_id = ?
+        AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)
       ORDER BY s.scanned_at DESC`,
     [start, end, warehouseId]
   );
@@ -448,7 +448,7 @@ export async function lossPerSource(warehouseId: number) {
      ) s ON TRUE
      LEFT JOIN trash_reasons tr ON tr.id = s.trash_reason_id
      WHERE u.state = 'TRASH' AND (u.disposition IS NULL OR u.disposition = 'trash')
-       ${warehouseId ? "AND u.warehouse_id = ?" : ""}
+       ${warehouseId ? "AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)" : ""}
      GROUP BY src.id, src.name, u.model_number, c.item_name, c.avg_price, tr.label`,
     warehouseId ? [warehouseId] : []
   );
@@ -483,7 +483,7 @@ export async function lossPerSource(warehouseId: number) {
 export async function dispositionCounts(warehouseId: number, track?: string, shipmentId?: number, start?: string, end?: string) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
-  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
+  if (warehouseId) { where.push("u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)"); params.push(warehouseId); }
   if (track) { where.push("u.track = ?"); params.push(track); }
   if (shipmentId) {
     where.push("u.source_id IN (SELECT id FROM sources WHERE shipment_id = ?)");
@@ -526,7 +526,7 @@ export async function dispositionCounts(warehouseId: number, track?: string, shi
 export async function dispositionByModel(warehouseId: number, disp: string, track?: string, shipmentId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
-  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
+  if (warehouseId) { where.push("u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)"); params.push(warehouseId); }
   if (disp === "trash") where.push("(u.disposition IS NULL OR u.disposition = 'trash')");
   else { where.push("u.disposition = ?"); params.push(disp); }
   if (track) { where.push("u.track = ?"); params.push(track); }
@@ -556,7 +556,7 @@ export async function dispositionByModel(warehouseId: number, disp: string, trac
 export async function unitsByDisposition(warehouseId: number, disp: string, limit = 300, track?: string, shipmentId?: number) {
   const where: string[] = ["u.state = 'TRASH'"];
   const params: (string | number)[] = [];
-  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
+  if (warehouseId) { where.push("u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)"); params.push(warehouseId); }
   // NULL disposition is plain trash, so the trash pile must also catch the old rows.
   if (disp === "trash") where.push("(u.disposition IS NULL OR u.disposition = 'trash')");
   else { where.push("u.disposition = ?"); params.push(disp); }
@@ -690,7 +690,7 @@ export interface PayrollRow {
 export async function payrollInRange(warehouseId: number, start: string, end: string): Promise<PayrollRow[]> {
   const conn = await db();
   const workers = await conn.all<Employee>(
-    `SELECT * FROM employees WHERE role = 'worker' ${warehouseId ? "AND warehouse_id = ?" : ""} ORDER BY name`,
+    `SELECT * FROM employees WHERE role = 'worker' ${warehouseId ? "AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)" : ""} ORDER BY name`,
     warehouseId ? [warehouseId] : []
   );
   /* Deliberately a sequential loop, not `Promise.all`.
@@ -736,7 +736,7 @@ export async function expensesByCategory(warehouseId: number, startDay: string, 
   const rows = await conn.all<{ category: string; total: number; n: number }>(
     `SELECT category, SUM(amount) AS total, COUNT(*) AS n
      FROM expenses WHERE date >= ? AND date <= ?
-       ${warehouseId ? "AND warehouse_id = ?" : ""}
+       ${warehouseId ? "AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)" : ""}
      GROUP BY category ORDER BY total DESC`,
     warehouseId ? [startDay, endDay, warehouseId] : [startDay, endDay]
   );
@@ -816,7 +816,7 @@ export async function clientTotals(warehouseId: number, start?: string, end?: st
      nothing shows every client, which is the owner's combined view. */
   /* scope-ok below: the freight subqueries hang off `b.id`, and `b` is already
      narrowed to this building by `scope`, so they cannot reach another one. */
-  const scope = warehouseId ? "WHERE b.warehouse_id = ?" : "";
+  const scope = warehouseId ? "WHERE b.warehouse_id = COALESCE(NULLIF(?,0), b.warehouse_id)" : "";
   const scopeParams: (string | number)[] = warehouseId ? [warehouseId] : [];
   /* Applied to the JOIN, not the WHERE: a client with nothing in the window must
      still appear with zeroes rather than vanish from their own list. */
@@ -907,7 +907,7 @@ export async function employeeProfit(employee: Employee, start: string, end: str
      LEFT JOIN catalog c ON c.model_number = s.model_number
      LEFT JOIN units u ON u.serial = s.serial
      WHERE s.employee_id = ? AND s.accepted = 1 AND s.bookkeeping = 0 AND s.scanned_at >= ? AND s.scanned_at < ?
-       ${warehouseId ? "AND u.warehouse_id = ?" : ""}
+       ${warehouseId ? "AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)" : ""}
      ORDER BY s.scanned_at`,
     warehouseId ? [employee.id, start, end, warehouseId] : [employee.id, start, end]
   );
@@ -950,7 +950,7 @@ async function clientMovesByDay(startIso: string, endIso: string, warehouseId?: 
   const moves = await conn.all<{ performed_at: string; quantity: number; sale_price: number }>(
     `SELECT performed_at, quantity, sale_price FROM bulk_moves
       WHERE performed_at >= ? AND performed_at < ?
-        ${warehouseId ? "AND warehouse_id = ?" : ""}`,
+        ${warehouseId ? "AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)" : ""}`,
     warehouseId ? [startIso, endIso, warehouseId] : [startIso, endIso]
   );
   const byDay = new Map<string, { revenue: number; units: number }>();
@@ -1098,7 +1098,7 @@ export async function inventoryCounts(warehouseId: number, track?: string, sourc
   const params: (string | number)[] = [];
   /* Stock is always a question about a building. Passing no warehouse means
      "everywhere", which is only ever the owner's combined view. */
-  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
+  if (warehouseId) { where.push("u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)"); params.push(warehouseId); }
   if (track) { where.push("u.track = ?"); params.push(track); }
   if (sourceId) { where.push("u.source_id = ?"); params.push(sourceId); }
   // A shipment is a group of batches, so filtering by one means "every unit
@@ -1166,7 +1166,7 @@ export async function valueProducedByPerson(warehouseId: number, start?: string,
   const where = ["s.accepted = 1", "s.bookkeeping = 0", "s.to_state IN ('REPAIRED', 'CLEANED')"];
   const params: (string | number)[] = [];
   /* Work is done to a machine, so it counts for that machine's building. */
-  if (warehouseId) { where.push("u.warehouse_id = ?"); params.push(warehouseId); }
+  if (warehouseId) { where.push("u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)"); params.push(warehouseId); }
   if (start && end) { where.push("s.scanned_at >= ?", "s.scanned_at < ?"); params.push(start, end); }
   const rows = await conn.all<{ employee_id: number; name: string; to_state: string; value: number }>(
     `SELECT s.employee_id, e.name, s.to_state,
@@ -1218,7 +1218,7 @@ export async function addedToday(warehouseId: number): Promise<{ total: number; 
        FROM units u
        JOIN sources src ON src.id = u.source_id
        LEFT JOIN employees e ON e.id = src.created_by
-      WHERE u.created_at >= ? ${warehouseId ? "AND u.warehouse_id = ?" : ""}
+      WHERE u.created_at >= ? ${warehouseId ? "AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)" : ""}
       GROUP BY u.source_id, src.name, src.kind, e.name
       ORDER BY COUNT(*) DESC`,
     warehouseId ? [start, warehouseId] : [start]
@@ -1838,7 +1838,7 @@ export async function stageFlowToday(warehouseId: number): Promise<Record<string
     `SELECT s.from_state, s.to_state, COUNT(*) AS n
        FROM scans s JOIN units u ON u.serial = s.serial
       WHERE s.accepted = 1 AND s.bookkeeping = 0
-        AND u.warehouse_id = ?
+        AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)
         AND s.scanned_at >= ?
       GROUP BY s.from_state, s.to_state`,
     [warehouseId, etDayStart(new Date(), 0).toISOString()]

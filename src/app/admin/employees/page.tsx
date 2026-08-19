@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
@@ -39,9 +39,13 @@ export default async function EmployeesPage({
      warehouse — every existing account was Groveland's — so this changes nothing
      for Florida and gives New York a roster of its own. */
   const here = await currentWarehouse(me);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   const employees = await conn.all<Employee>(
     "SELECT * FROM employees WHERE warehouse_id = ? ORDER BY active DESC, role, name",
-    [here.id]
+    [scope]
   );
   // The picker drives this column too — it used to be pinned to today while the
   // chart below moved, so the two halves of the page disagreed.
@@ -49,13 +53,13 @@ export default async function EmployeesPage({
   const rows = await Promise.all(
     employees.map(async (e) => ({
       ...e,
-      rangeProfit: e.role === "worker" ? await employeeProfit(e, range.start, range.end, here.id) : null,
+      rangeProfit: e.role === "worker" ? await employeeProfit(e, range.start, range.end, scope) : null,
     }))
   );
 
   // Same window the picker names, so the bars tie out to each person's page.
   // Skipped entirely for managers — the whole chart is a money metric.
-  const valueProduced = showMoney ? await valueProducedByPerson(here.id, range.start, range.end) : [];
+  const valueProduced = showMoney ? await valueProducedByPerson(scope, range.start, range.end) : [];
 
   return (
     <div className="flex flex-col gap-6">

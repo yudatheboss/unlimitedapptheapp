@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { canSeeFinance, requireView } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { lossPerSource } from "@/lib/metrics";
@@ -11,8 +11,12 @@ export const dynamic = "force-dynamic";
 export default async function LossesPage() {
   const me = await requireView();
   const here = await currentWarehouse(me);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   const showMoney = canSeeFinance(me); // managers see units trashed + reasons, not the $ lost
-  const losses = await lossPerSource(here.id);
+  const losses = await lossPerSource(scope);
   const totalLoss = [...losses.values()].reduce((a, l) => a + l.loss, 0);
   const totalUnits = [...losses.values()].reduce((a, l) => a + l.units, 0);
 

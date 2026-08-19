@@ -89,7 +89,7 @@ export async function reservedUnits(warehouseId: number): Promise<ReservedUnit[]
             a.bid_count, a.current_price, a.started_at, a.ends_at
        FROM auction_listings a
        JOIN units u ON u.serial = a.serial
-      WHERE a.status IN ${RESERVED_STATUSES} AND u.warehouse_id = ?
+      WHERE a.status IN ${RESERVED_STATUSES} AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)
       ORDER BY a.started_at DESC`,
     [warehouseId]
   );
@@ -101,7 +101,7 @@ export async function reservedByModel(warehouseId: number): Promise<Map<string, 
   const rows = await conn.all<{ model_number: string; status: string; n: number }>(
     `SELECT a.model_number, a.status, COUNT(*) AS n
        FROM auction_listings a JOIN units u ON u.serial = a.serial
-      WHERE a.status IN ${RESERVED_STATUSES} AND u.warehouse_id = ?
+      WHERE a.status IN ${RESERVED_STATUSES} AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)
       GROUP BY a.model_number, a.status`,
     [warehouseId]
   );
@@ -128,7 +128,7 @@ export async function availabilityByModel(warehouseId: number): Promise<
   const conn = await db();
   const onHand = await conn.all<{ model_number: string; n: number }>(
     `SELECT model_number, COUNT(*) AS n FROM units
-      WHERE track = 'main' AND state IN ${IN_BUILDING} AND warehouse_id = ?
+      WHERE track = 'main' AND state IN ${IN_BUILDING} AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
       GROUP BY model_number`,
     [warehouseId]
   );
@@ -164,7 +164,7 @@ export async function sellableHeldByModel(warehouseId: number): Promise<Map<stri
     `SELECT a.model_number, COUNT(*) AS n
        FROM auction_listings a JOIN units u ON u.serial = a.serial
       WHERE a.status IN ${RESERVED_STATUSES}
-        AND u.warehouse_id = ?
+        AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)
         AND u.state IN ('CLEANED','NEW')
       GROUP BY a.model_number`,
     [warehouseId]
@@ -199,7 +199,7 @@ export async function sellableByModel(
        FROM units u
        LEFT JOIN auction_listings a
               ON a.serial = u.serial AND a.status IN ${RESERVED_STATUSES}
-      WHERE u.track = 'main' AND u.warehouse_id = ? AND u.state = ?
+      WHERE u.track = 'main' AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id) AND u.state = ?
       GROUP BY u.model_number`,
     [warehouseId, state]
   );

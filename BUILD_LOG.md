@@ -5058,3 +5058,34 @@ in the compiled CSS:
 Written up in `AGENTS.md` as "The phone must never scroll sideways", with the
 rule that anything added to the header goes in the top row and never alongside
 the tabs.
+
+## 19 Aug 2026 — All now means all, on every page
+
+The combined view only ever worked on the dashboard, because that was the only
+page taught to fan out across buildings. Everywhere else still called
+`currentWarehouse`, which falls back to the reader's own building when the
+cookie names something it cannot find — so Inventory on "All" quietly showed
+Florida.
+
+Sixteen functions had a hard `warehouse_id = ?`, which returns nothing for `0`.
+Rather than sixteen branches, every scoped filter became
+`warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`: a real id filters as
+before, `0` compares the column to itself and matches everything. One token, the
+same parameter count, 23 filters converted at once.
+
+Nine read pages now derive `scope` from the view and pass it down: inventory,
+clients, losses, labelling, scans, pace, processed, employees, finance. Writes
+still use `here`.
+
+The dashboard's own fan-out-and-merge was deleted in favour of the same
+mechanism, so there is one code path rather than two. Pooled averages come out
+correct for free — SQL averages across both buildings' rows instead of averaging
+two averages.
+
+Checked figure by figure against each building:
+
+    inventory units       FL 6128 + NY 752 = 6880   all-> 6880  ok
+    scans in range        FL 8677 + NY 760 = 9437   all-> 9437  ok
+    leaderboard scans     FL 1976 + NY   8 = 1984   all-> 1984  ok
+    added today           FL   25 + NY 752 =  777   all->  777  ok
+    ... every figure: All == Florida + New York

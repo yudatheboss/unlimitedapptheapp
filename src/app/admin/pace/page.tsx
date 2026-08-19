@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { requireView } from "@/lib/auth";
 import { duration, resolveRange } from "@/lib/format";
 import { paceByPerson, scansInRange, stageAverages } from "@/lib/metrics";
@@ -39,9 +39,13 @@ export default async function PacePage({
 }) {
   const me = await requireView();
   const here = await currentWarehouse(me);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   const sp = await searchParams;
   const range = resolveRange(sp);
-  const scans = await scansInRange(here.id, range.start, range.end);
+  const scans = await scansInRange(scope, range.start, range.end);
   const team = stageAverages(scans);
   const people = paceByPerson(scans);
 

@@ -152,6 +152,20 @@ export function sellsOnEbay(w: Pick<Warehouse, "id">): boolean {
  */
 export const WAREHOUSE_ALL = 0;
 
+/**
+ * **Why `0` works everywhere rather than needing a branch per query.**
+ *
+ * Scoped queries filter with `warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`.
+ * Pass a real id and that is `warehouse_id = 5`. Pass `0` and `NULLIF` makes it
+ * NULL, `COALESCE` falls back to the column, and the test becomes
+ * `warehouse_id = warehouse_id` — true for every row.
+ *
+ * One token per query, the same number of parameters, and no function has to
+ * know whether it is being asked about one building or all of them. The
+ * alternative was sixteen functions each growing a branch, which is sixteen
+ * chances to get it wrong and one more thing to forget on the next query.
+ */
+
 export type View =
   | { all: true; warehouses: Warehouse[]; label: string }
   | { all: false; warehouses: [Warehouse]; label: string };

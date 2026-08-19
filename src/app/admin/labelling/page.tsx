@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { requireView } from "@/lib/auth";
 import { resolveRange, fmtDate } from "@/lib/format";
 import { scansInRange, labellingDetail } from "@/lib/metrics";
@@ -24,9 +24,13 @@ export default async function LabellingPage({
 }) {
   const me = await requireView();
   const here = await currentWarehouse(me);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   const sp = await searchParams;
   const range = resolveRange(sp);
-  const scans = await scansInRange(here.id, range.start, range.end);
+  const scans = await scansInRange(scope, range.start, range.end);
   const d = labellingDetail(scans);
 
   const WHERE_FROM: Record<string, string> = {

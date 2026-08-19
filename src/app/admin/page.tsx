@@ -12,7 +12,6 @@ import { Card, KpiCard } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { ProcessedChart, UnitsAreaDark } from "./DashboardCharts";
 import { STAGE_COLORS } from "@/lib/colors";
-import { addStages, addPace, addSeries, addDispositions } from "@/lib/combine";
 import type { Station } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +42,8 @@ export default async function DashboardPage({
   const sp = await searchParams;
   const range = resolveRange(sp);
   const here = await currentWarehouse(me);
-  const view = await currentView(me);
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   /* Fetched once, then everything is computed from it.
 
      These used to run one after another, each waiting for the last, and the
@@ -65,36 +65,21 @@ export default async function DashboardPage({
      about five rows — flat in this list, never nested inside it. */
   const prev = previousRange(range);
 
-  /* **One building or all of them, from the same warehouse-scoped queries.**
-     Combined runs this set once per building and adds the results up in memory.
-     No query reads across buildings, nothing is written, and nothing is mixed
-     in the database — the separation rule in AGENTS.md is untouched. It is a
-     way of looking at two sets of numbers side by side, and that is all. */
-  const ids = view.warehouses.map((w) => w.id);
-  const per = await Promise.all(
-    ids.map(async (id) =>
-      Promise.all([
-        stageCounts(id, range.start, range.end),
-        stageCounts(id, prev.start, prev.end),
-        paceByStage(id, range.start, range.end),
-        scanGroups(id, range.start, range.end),
-        clientTotals(id, range.start, range.end),
-        dispositionCounts(id, "main", undefined, range.start, range.end),
-        scansInRange(id, range.start, range.end, true),
-      ])
-    )
-  );
-  const byStage = addStages(per.map((p) => p[0]));
-  const prevByStage = addStages(per.map((p) => p[1]));
-  /* Weighted by each building's own sample count. Averaging two averages would
-     let three machines in New York count as heavily as four hundred here. */
-  const times = addPace(per.map((p) => p[2]));
-  /* Grouped rows are concatenated and ranked once. Employees belong to one
-     building, so no two rows can be the same person counted twice. */
-  const board = leaderboardFromGroups(per.flatMap((p) => p[3]));
-  const clients = per.flatMap((p) => p[4]);
-  const pulled = addDispositions(per.map((p) => p[5]));
-  const scans = per.flatMap((p) => p[6]);
+  /* **One building, or all of them, through the same queries.** `scope` is 0 for
+     the combined view and every scoped query treats 0 as "every building", so
+     there is one code path rather than a fan-out here and a filter everywhere
+     else. The pace figures pool correctly for free: SQL averages across both
+     buildings' rows rather than averaging two averages. */
+  const [byStage, prevByStage, times, groups, clients, pulled, scans] = await Promise.all([
+    stageCounts(scope, range.start, range.end),
+    stageCounts(scope, prev.start, prev.end),
+    paceByStage(scope, range.start, range.end),
+    scanGroups(scope, range.start, range.end),
+    clientTotals(scope, range.start, range.end),
+    dispositionCounts(scope, "main", undefined, range.start, range.end),
+    scansInRange(scope, range.start, range.end, true),
+  ]);
+  const board = leaderboardFromGroups(groups);
 
   const processed = { byStage };
   const labels = labellingRate(scans);
@@ -103,11 +88,7 @@ export default async function DashboardPage({
   // into the HTML — so hiding a figure in the component is not hiding it from
   // the reader. A manager must never see money, so the money is removed from
   // the data itself before it ever leaves the server.
-  const rawSeries = addSeries(
-    await Promise.all(
-      per.map((p, i) => seriesForRange(range, ids[i], p[6]))
-    )
-  );
+  const rawSeries = await seriesForRange(range, scope, scans);
   const series = showMoney ? rawSeries : rawSeries.map(({ money: _money, ...rest }) => ({ ...rest, money: 0 }));
 
   // All-time machines pulled off the resale line (all four piles), vs the

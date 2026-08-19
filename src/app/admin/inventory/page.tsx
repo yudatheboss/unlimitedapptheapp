@@ -21,7 +21,7 @@ import { fmtDateTime, money } from "@/lib/format";
 import InventoryChart from "./InventoryChart";
 import ReturnsArrivals from "./ReturnsArrivals";
 import { reservedByModel, reservedUnits, sellableHeldByModel } from "@/lib/reserved";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 
 export const dynamic = "force-dynamic";
 
@@ -94,14 +94,18 @@ export default async function InventoryPage({
 
   const conn = await db();
   const here = await currentWarehouse(me);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   /* This building's trucks only — a New York filter offering Florida's shipment
      is how stock gets read against a building it never arrived at. */
   const shipments = await conn.all<{ id: number; name: string }>(
     "SELECT id, name FROM shipments WHERE warehouse_id = ? ORDER BY name",
-    [here.id]
+    [scope]
   );
   const shipmentId = shipment ? Number(shipment) : undefined;
-  const rows = await inventoryCounts(here.id, track, undefined, shipmentId);
+  const rows = await inventoryCounts(scope, track, undefined, shipmentId);
 
   const totals: Record<string, number> = {};
   for (const st of [...IN_BUILDING, ...LEFT_BUILDING]) totals[st] = 0;
@@ -117,12 +121,12 @@ export default async function InventoryPage({
      New York read as reserved because a Groveland one of the same model was on
      an auction. Nothing was stored wrong and no New York machine has ever been
      on a listing — the screen was answering about the wrong building. */
-  const heldByModel = await reservedByModel(here.id);
+  const heldByModel = await reservedByModel(scope);
   /* Held AND actually sellable. See sellableHeldByModel — subtracting a reserved
      machine that was never sellable removes the same machine twice. */
-  const sellableHeld = await sellableHeldByModel(here.id);
+  const sellableHeld = await sellableHeldByModel(scope);
   /* The machines themselves, for the Reserved view. */
-  const reservedList = lens === "reserved" ? await reservedUnits(here.id) : [];
+  const reservedList = lens === "reserved" ? await reservedUnits(scope) : [];
   const heldTotal = [...heldByModel.values()].reduce((a, v) => a + v.live + v.sold, 0);
   /* How many returns are sitting in the building right now — cheap enough to
      count on every view, because the tab shows it on every view. */
@@ -132,7 +136,7 @@ export default async function InventoryPage({
         `SELECT COUNT(*) AS n FROM units
           WHERE returned_at IS NOT NULL AND warehouse_id = ?
             AND state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')`,
-        [here.id]
+        [scope]
       )
     )?.n ?? 0
   );
@@ -245,7 +249,7 @@ export default async function InventoryPage({
   // Load only what the active lens needs.
   /* Today's movement per stage, for the tiles. A standing count says how much
      is there; it cannot say whether the floor moved. */
-  const flow = await stageFlowToday(here.id);
+  const flow = await stageFlowToday(scope);
   const rsum = isReturns ? await returnsSummary() : null;
   const rmoney = isReturns ? await returnsMoney() : null;
   const scrapped = isReturns ? await scrappedReturns() : [];
@@ -255,11 +259,11 @@ export default async function InventoryPage({
      only ever tell the desk to charge it in Seller Central — but it is money the
      business is entitled to and has never once collected. */
   const feeCases = ledger.filter((r) => r.reasonCode && reasonInfo(r.reasonCode).restock).length;
-  const disp = lens === "pulled" ? await dispositionCounts(here.id, track, shipmentId) : null;
+  const disp = lens === "pulled" ? await dispositionCounts(scope, track, shipmentId) : null;
   const PILE_LIST_CAP = 300;
-  const pileRows = pile ? await unitsByDisposition(here.id, pile, PILE_LIST_CAP, track, shipmentId) : [];
-  const pileByModel = pile ? await dispositionByModel(here.id, pile, track, shipmentId) : [];
-  const intake = await addedToday(here.id);
+  const pileRows = pile ? await unitsByDisposition(scope, pile, PILE_LIST_CAP, track, shipmentId) : [];
+  const pileByModel = pile ? await dispositionByModel(scope, pile, track, shipmentId) : [];
+  const intake = await addedToday(scope);
 
   // Headline numbers: stage-aware inside the building lens, total everywhere else.
   const headlineUnits = lens === "building" && stageFilter ? stockUnits : inBuildingTotal;

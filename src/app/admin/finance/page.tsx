@@ -2,7 +2,7 @@
    deliberately. Per-building costs and payroll are read through the scoped calls
    in metrics.ts. */
 import Link from "next/link";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Expense } from "@/lib/types";
@@ -121,6 +121,10 @@ export default async function FinancePage({
 }) {
   const me = await requireFinanceView();
   const here = await currentWarehouse(me);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   const writable = canWrite(me);
   const sp = await searchParams;
   const range = resolveRange(sp.p || sp.from || sp.to ? sp : { p: "30d" });
@@ -151,12 +155,12 @@ export default async function FinancePage({
   const bank = await amazonBalance();
   const health = await dataHealth();
   const settled = await settledShare(range.start, range.end);
-  const payroll = await payrollInRange(here.id, range.start, range.end);
-  const categories = await expensesByCategory(here.id, range.from, range.to);
+  const payroll = await payrollInRange(scope, range.start, range.end);
+  const categories = await expensesByCategory(scope, range.from, range.to);
   const clients = await clientRevenueInRange(range.start, range.end);
   // Always fetched now: the chart is never absent, so neither is its data.
   const series = await financeSeries(range.start, range.end);
-  const prior = prevFrom >= BUSINESS_START ? await priorProfit(prevFrom, prevTo, here.id) : null;
+  const prior = prevFrom >= BUSINESS_START ? await priorProfit(prevFrom, prevTo, scope) : null;
 
   const totalPayroll = payroll.reduce((n, p) => n + p.total, 0);
   const totalExpenses = categories.reduce((n, c) => n + Number(c.total), 0);

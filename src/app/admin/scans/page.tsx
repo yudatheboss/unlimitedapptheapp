@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireView } from "@/lib/auth";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { db } from "@/lib/db";
 import { etDayStart, fmtDateTime, resolveRange } from "@/lib/format";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
@@ -21,24 +21,28 @@ export default async function ScanLogPage({
 }) {
   const me = await requireView();
   const here = await currentWarehouse(me);
+  /* **`scope` is the building this page is READING, and 0 means all of them.**
+     `here` stays the real building for anything that has to name one. */
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page ?? 1));
   const conn = await db();
 
   const employees = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM employees WHERE warehouse_id = ? ORDER BY name", [here.id]
+    "SELECT id, name FROM employees WHERE warehouse_id = ? ORDER BY name", [scope]
   );
   /* A station is functionally an employee: it scans, it moves machines, and its
      work has to be answerable for. It is filtered alongside people, prefixed so
      one dropdown can carry both without the ids colliding. */
   const kiosks = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM kiosks WHERE warehouse_id = ? ORDER BY name", [here.id]
+    "SELECT id, name FROM kiosks WHERE warehouse_id = ? ORDER BY name", [scope]
   );
   const models = await conn.all<{ model_number: string; item_name: string }>(
     "SELECT model_number, item_name FROM catalog ORDER BY item_name"
   );
   const sources = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM sources WHERE warehouse_id = ? ORDER BY id DESC", [here.id]
+    "SELECT id, name FROM sources WHERE warehouse_id = ? ORDER BY id DESC", [scope]
   );
 
   const where: string[] = [];
@@ -89,7 +93,7 @@ export default async function ScanLogPage({
      ones somebody comes to this page to find. Dropping them would hide the
      mis-scans while claiming to show everything. */
   where.push("(u.warehouse_id = ? OR u.warehouse_id IS NULL)");
-  params.push(here.id);
+  params.push(scope);
 
   const whereSql = where.length ? "WHERE " + where.join(" AND ") : "";
   const totalRow = await conn.get<{ n: number }>(
