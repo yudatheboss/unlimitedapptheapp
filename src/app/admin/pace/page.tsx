@@ -6,6 +6,7 @@ import { paceByPerson, scansInRange, stageAverages } from "@/lib/metrics";
 import { Card, tdCls, thCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import PaceChart from "./PaceChart";
+import { STAGE_COLORS } from "@/lib/colors";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +23,13 @@ export const dynamic = "force-dynamic";
  * is left out — otherwise one lunch would swamp a day's average.
  */
 
+/* Each step wears the colour of the action it measures, from the one table, so
+   clicking "Average time to repair" on the dashboard lands on a page whose blue
+   is the same blue. */
 const STEPS = [
-  { key: "repair", title: "Time to repair", sub: "between each machine tested", color: "#2a78d6" },
-  { key: "clean", title: "Time to clean", sub: "between each machine cleaned", color: "#1baf7a" },
-  { key: "ship", title: "Time to ship", sub: "between each machine packed", color: "#4a3aa7" },
+  { key: "repair", title: "Time to repair", sub: "between each machine tested", color: STAGE_COLORS.tested },
+  { key: "clean", title: "Time to clean", sub: "between each machine cleaned", color: STAGE_COLORS.cleaned },
+  { key: "ship", title: "Time to ship", sub: "between each machine packed", color: STAGE_COLORS.packed },
 ] as const;
 
 export default async function PacePage({

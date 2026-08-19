@@ -4880,3 +4880,29 @@ existed as a metric with its own tile, so the second one was the same number
 under a second name and left the tile row ragged. The bar is now "QR coded", the
 extra tile is gone, and the count stays in `byStage.QR_CODED` only because the
 hero total and the chart need it.
+
+## 19 Aug 2026 — one colour per action, everywhere
+
+The owner: "colour is pretty important in the software." He was looking at a
+dashboard where the QR tile's dot was burnt orange (#c2410c) while the QR bar
+beside it was amber, and where "Average time to repair" was a different blue
+from "Units tested".
+
+Two tables were the cause. `STAGE_COLORS` drew the charts; a second `DARK_DOTS`
+held lighter steps of the same hues for the dots on the dark hero panel. Same
+idea, two values, and nothing kept them in step. `processed/page.tsx` even
+carried a comment saying its palette matched the dashboard tiles while holding
+different numbers.
+
+There is now one table, `src/lib/colors.ts`, with no "use client" so server pages
+can import it. The dashboard tiles, the processed chart, the pace page and the
+drill-downs all read from it.
+
+Merging the tables meant every value has to work on white *and* on slate-900,
+which changed two:
+
+- `tested` #2a78d6 -> **#3987e5**, the brighter blue the dark panel already used
+- `packed` #4a3aa7 -> **#6f5fd6**, because the old violet all but vanished on dark
+
+`qrCoded` amber is unchanged and is now also the QR tile's dot. Nothing else
+moved.

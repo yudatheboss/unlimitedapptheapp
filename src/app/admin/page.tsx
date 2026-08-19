@@ -11,6 +11,7 @@ import {
 import { Card, KpiCard } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { ProcessedChart, UnitsAreaDark } from "./DashboardCharts";
+import { STAGE_COLORS } from "@/lib/colors";
 import type { Station } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -25,13 +26,10 @@ const STATION_LABELS: Record<Station, string> = {
   verify: "Verify only",
 };
 
-// Dark-surface steps of the same series hues (hero panel dots).
-const DARK_DOTS: Record<string, string> = {
-  tested: "#3987e5",
-  cleaned: "#199e70",
-  packed: "#9085e9",
-  trashed: "#e66767",
-};
+/* Dots come from STAGE_COLORS, the same table the charts draw from, so a colour
+   means one thing on this page whatever surface it lands on. There is no second
+   dark-panel table any more: it drifted, and "time to repair" ended up a
+   different blue from "Units tested". */
 
 export default async function DashboardPage({
   searchParams,
@@ -122,12 +120,12 @@ export default async function DashboardPage({
      Units tested, where it used to hide: a machine QR coded as already-repaired
      writes the same to_state a tester's scan does. */
   const stageStats = [
-    { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: DARK_DOTS.tested, now: processed.byStage.REPAIRED, before: prevByStage.REPAIRED },
+    { label: "Units tested", value: String(processed.byStage.REPAIRED), href: drill("REPAIRED"), dot: STAGE_COLORS.tested, now: processed.byStage.REPAIRED, before: prevByStage.REPAIRED },
     { label: "Marked new in box", value: String(processed.byStage.NEW), href: drill("NEW"), dot: "#38bdf8", now: processed.byStage.NEW, before: prevByStage.NEW },
-    { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: DARK_DOTS.cleaned, now: processed.byStage.CLEANED, before: prevByStage.CLEANED },
-    { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: DARK_DOTS.packed, now: processed.byStage.FULFILLED, before: prevByStage.FULFILLED },
+    { label: "Units cleaned", value: String(processed.byStage.CLEANED), href: drill("CLEANED"), dot: STAGE_COLORS.cleaned, now: processed.byStage.CLEANED, before: prevByStage.CLEANED },
+    { label: "Units fulfilled", value: String(processed.byStage.FULFILLED), href: drill("FULFILLED"), dot: STAGE_COLORS.packed, now: processed.byStage.FULFILLED, before: prevByStage.FULFILLED },
     /* Inverted: a record day for scrapping is not a good day. */
-    { label: "Pulled from stock", value: String(processed.byStage.TRASH), href: drill("TRASH"), dot: DARK_DOTS.trashed, now: processed.byStage.TRASH, before: prevByStage.TRASH, lowerIsBetter: true },
+    { label: "Pulled from stock", value: String(processed.byStage.TRASH), href: drill("TRASH"), dot: STAGE_COLORS.trashed, now: processed.byStage.TRASH, before: prevByStage.TRASH, lowerIsBetter: true },
   ];
 
   // The three averages, plainly named: how long each step takes on average.
@@ -136,9 +134,9 @@ export default async function DashboardPage({
   // there told the reader nothing they had just asked for.
   const pace = `/admin/pace?from=${range.from}&to=${range.to}`;
   const timeStats = [
-    { label: "Average time to repair", ms: times.repairMs, n: times.samples.repair, sub: "between each unit tested", href: pace, dot: "#2a78d6" },
-    { label: "Average time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "between each unit cleaned", href: pace, dot: "#1baf7a" },
-    { label: "Average time to ship", ms: times.shipMs, n: times.samples.ship, sub: "between each shipment", href: pace, dot: "#4a3aa7" },
+    { label: "Average time to repair", ms: times.repairMs, n: times.samples.repair, sub: "between each unit tested", href: pace, dot: STAGE_COLORS.tested },
+    { label: "Average time to clean", ms: times.cleanMs, n: times.samples.clean, sub: "between each unit cleaned", href: pace, dot: STAGE_COLORS.cleaned },
+    { label: "Average time to ship", ms: times.shipMs, n: times.samples.ship, sub: "between each shipment", href: pace, dot: STAGE_COLORS.packed },
   ];
 
   /* QR coding, alongside the three paces. Not a duration like its neighbours —
@@ -218,7 +216,7 @@ export default async function DashboardPage({
           className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
         >
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            <span className="h-2 w-2 rounded-full" style={{ background: "#c2410c" }} />
+            <span className="h-2 w-2 rounded-full" style={{ background: STAGE_COLORS.qrCoded }} />
             QR codes per hour
           </div>
           <div className="mt-1 text-3xl font-bold tracking-tight text-slate-900">

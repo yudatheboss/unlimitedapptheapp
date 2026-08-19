@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { STAGE_COLORS } from "@/lib/colors";
 import {
   ResponsiveContainer, AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip,
   CartesianGrid, ReferenceDot,
@@ -19,17 +20,8 @@ export interface DayPoint {
   trashed: number;
 }
 
-/** Series colors — validated categorical slots (see dataviz palette). */
-export const STAGE_COLORS = {
-  /* Amber, and deliberately not a blue: QR coded sits next to Tested on every
-     chart, and two blues would put the exact confusion this fixes back into
-     the picture. */
-  qrCoded: "#eda100",
-  tested: "#2a78d6",
-  cleaned: "#1baf7a",
-  packed: "#4a3aa7",
-  trashed: "#e34948",
-} as const;
+/* The palette lives in `@/lib/colors` so server pages can import it too. */
+export { STAGE_COLORS } from "@/lib/colors";
 
 const UNITS_DARK = "#38bdf8"; // single throughput series on the dark hero surface
 

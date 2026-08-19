@@ -6,16 +6,16 @@ import { DateRangePicker } from "@/components/DateRangePicker";
 import { itemsProcessed, scansInRange } from "@/lib/metrics";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
 import StageChart from "./StageChart";
+import { STAGE_COLORS, STATE_COLORS } from "@/lib/colors";
 
 export const dynamic = "force-dynamic";
 
-/** One colour per stage, matching the dots on the dashboard tiles. */
+/* Imported, not restated. The comment here used to claim these matched the
+   dashboard tiles while quietly holding different values, which is how a
+   "matching" palette drifts without anyone noticing. */
 const STAGE_COLOR: Record<string, string> = {
-  REPAIRED: "#2a78d6",
-  CLEANED: "#1baf7a",
+  ...STATE_COLORS,
   NEW: "#38bdf8",
-  FULFILLED: "#4a3aa7",
-  TRASH: "#e34948",
 };
 
 const STAGE_INFO: Record<string, { title: string }> = {
@@ -107,7 +107,7 @@ export default async function ProcessedPage({
       </div>
 
       <Card title={`${STAGE_INFO[stage].title} — by model`}>
-        <StageChart rows={stageBars} color={STAGE_COLOR[stage] ?? "#2a78d6"} />
+        <StageChart rows={stageBars} color={STAGE_COLOR[stage] ?? STAGE_COLORS.tested} />
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">

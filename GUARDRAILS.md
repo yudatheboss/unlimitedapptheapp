@@ -563,3 +563,18 @@ implementations and fails if a fix is made to one and not the other.
 **Not applied to:** piece-rate pay in `finance-series.ts`. No worker has ever QR
 coded a machine, so nothing is affected; what QR coding is worth is the owner's
 decision, not a silent patch.
+
+## One colour per action
+
+**Refuses:** nothing at runtime. It is a discipline rule, kept here because it
+has already failed once.
+
+**Why:** colour is how the floor reads this software, and a colour that means two
+things, or an action that wears two colours, costs more than it looks like it
+does. There used to be a second palette for the dark hero panel, so the same
+action was two different blues depending on which card it sat on.
+
+**Where:** `src/lib/colors.ts` — `STAGE_COLORS` and `STATE_COLORS`. Deliberately
+free of "use client" so server components can import it. Every value must be
+legible on white and on `slate-900`; that is why `packed` is a light violet.
+Never restate a hex on a page. Never add a second table for a different surface.
