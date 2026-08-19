@@ -1,3 +1,15 @@
+/* **No default warehouse in this file, on purpose.**
+ *
+ * Every function here took `warehouseId = 1`. A default that is right most of
+ * the time is indistinguishable from a bug until the day it is wrong, and that
+ * day arrived twice: the eBay page drew Groveland's reserved machines under a
+ * New York header, and the stock screen showed an Arte Evo in New York as
+ * reserved because a Groveland one was on an auction. Both times the data was
+ * perfect and the screen was answering about the wrong building.
+ *
+ * The parameter is required now, so forgetting it fails the build instead of
+ * quietly reporting Groveland.
+ */
 import { db } from "./db";
 
 /**
@@ -70,7 +82,7 @@ export type ReservedUnit = {
 };
 
 /** Every machine currently spoken for by an auction, newest first. */
-export async function reservedUnits(warehouseId = 1): Promise<ReservedUnit[]> {
+export async function reservedUnits(warehouseId: number): Promise<ReservedUnit[]> {
   const conn = await db();
   return conn.all<ReservedUnit>(
     `SELECT a.id, a.serial, a.model_number, u.state, a.ebay_item_id, a.status,
@@ -84,7 +96,7 @@ export async function reservedUnits(warehouseId = 1): Promise<ReservedUnit[]> {
 }
 
 /** How many of each model are reserved, keyed by UPPERCASE model number. */
-export async function reservedByModel(warehouseId = 1): Promise<Map<string, { live: number; sold: number }>> {
+export async function reservedByModel(warehouseId: number): Promise<Map<string, { live: number; sold: number }>> {
   const conn = await db();
   const rows = await conn.all<{ model_number: string; status: string; n: number }>(
     `SELECT a.model_number, a.status, COUNT(*) AS n
@@ -110,7 +122,7 @@ export async function reservedByModel(warehouseId = 1): Promise<Map<string, { li
  * `available = onHand − reserved`, computed rather than stored, which is the
  * only way the two cannot disagree.
  */
-export async function availabilityByModel(warehouseId = 1): Promise<
+export async function availabilityByModel(warehouseId: number): Promise<
   Map<string, { onHand: number; reserved: number; available: number }>
 > {
   const conn = await db();
@@ -146,7 +158,7 @@ export async function availabilityByModel(warehouseId = 1): Promise<
  * sell". A reserved machine still sitting untested was never sellable, so
  * subtracting it from the sellable pile takes the same machine away twice.
  */
-export async function sellableHeldByModel(warehouseId = 1): Promise<Map<string, number>> {
+export async function sellableHeldByModel(warehouseId: number): Promise<Map<string, number>> {
   const conn = await db();
   const rows = await conn.all<{ model_number: string; n: number }>(
     `SELECT a.model_number, COUNT(*) AS n
@@ -177,7 +189,7 @@ export async function sellableHeldByModel(warehouseId = 1): Promise<Map<string, 
  */
 export async function sellableByModel(
   state: "CLEANED" | "NEW",
-  warehouseId = 1
+  warehouseId: number
 ): Promise<Map<string, { onHand: number; reserved: number; available: number }>> {
   const conn = await db();
   const rows = await conn.all<{ model_number: string; on_hand: number; held: number }>(

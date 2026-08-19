@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { stageCounts, paceByStage, scanGroups } from "@/lib/dashboard-sql";
 import { Delta } from "./Delta";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { canSeeFinance, requireView } from "@/lib/auth";
 import { duration, etDayStartOf, previousRange, resolveRange } from "@/lib/format";
 import {
@@ -12,6 +12,7 @@ import { Card, KpiCard } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { ProcessedChart, UnitsAreaDark } from "./DashboardCharts";
 import { STAGE_COLORS } from "@/lib/colors";
+import { addStages, addPace, addSeries, addDispositions } from "@/lib/combine";
 import type { Station } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ export default async function DashboardPage({
   const sp = await searchParams;
   const range = resolveRange(sp);
   const here = await currentWarehouse(me);
+  const view = await currentView(me);
   /* Fetched once, then everything is computed from it.
 
      These used to run one after another, each waiting for the last, and the
@@ -62,15 +64,37 @@ export default async function DashboardPage({
   /* The same window, immediately before this one. One extra grouped query of
      about five rows — flat in this list, never nested inside it. */
   const prev = previousRange(range);
-  const [byStage, prevByStage, times, board, clients, pulled, scans] = await Promise.all([
-    stageCounts(here.id, range.start, range.end),
-    stageCounts(here.id, prev.start, prev.end),
-    paceByStage(here.id, range.start, range.end),
-    scanGroups(here.id, range.start, range.end).then(leaderboardFromGroups),
-    clientTotals(here.id, range.start, range.end),
-    dispositionCounts(here.id, "main", undefined, range.start, range.end),
-    scansInRange(here.id, range.start, range.end, true),
-  ]);
+
+  /* **One building or all of them, from the same warehouse-scoped queries.**
+     Combined runs this set once per building and adds the results up in memory.
+     No query reads across buildings, nothing is written, and nothing is mixed
+     in the database — the separation rule in AGENTS.md is untouched. It is a
+     way of looking at two sets of numbers side by side, and that is all. */
+  const ids = view.warehouses.map((w) => w.id);
+  const per = await Promise.all(
+    ids.map(async (id) =>
+      Promise.all([
+        stageCounts(id, range.start, range.end),
+        stageCounts(id, prev.start, prev.end),
+        paceByStage(id, range.start, range.end),
+        scanGroups(id, range.start, range.end),
+        clientTotals(id, range.start, range.end),
+        dispositionCounts(id, "main", undefined, range.start, range.end),
+        scansInRange(id, range.start, range.end, true),
+      ])
+    )
+  );
+  const byStage = addStages(per.map((p) => p[0]));
+  const prevByStage = addStages(per.map((p) => p[1]));
+  /* Weighted by each building's own sample count. Averaging two averages would
+     let three machines in New York count as heavily as four hundred here. */
+  const times = addPace(per.map((p) => p[2]));
+  /* Grouped rows are concatenated and ranked once. Employees belong to one
+     building, so no two rows can be the same person counted twice. */
+  const board = leaderboardFromGroups(per.flatMap((p) => p[3]));
+  const clients = per.flatMap((p) => p[4]);
+  const pulled = addDispositions(per.map((p) => p[5]));
+  const scans = per.flatMap((p) => p[6]);
 
   const processed = { byStage };
   const labels = labellingRate(scans);
@@ -79,7 +103,11 @@ export default async function DashboardPage({
   // into the HTML — so hiding a figure in the component is not hiding it from
   // the reader. A manager must never see money, so the money is removed from
   // the data itself before it ever leaves the server.
-  const rawSeries = await seriesForRange(range, here.id, scans);
+  const rawSeries = addSeries(
+    await Promise.all(
+      per.map((p, i) => seriesForRange(range, ids[i], p[6]))
+    )
+  );
   const series = showMoney ? rawSeries : rawSeries.map(({ money: _money, ...rest }) => ({ ...rest, money: 0 }));
 
   // All-time machines pulled off the resale line (all four piles), vs the

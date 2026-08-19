@@ -112,12 +112,17 @@ export default async function InventoryPage({
   /* Machines committed to a live or won auction. They are still physically here
      and still count as being in the building — what they are not is *sellable*,
      and a stock screen that cannot say so will happily send one to Amazon. */
-  const heldByModel = await reservedByModel();
+  /* **Scoped, not defaulted.** These three defaulted to Groveland, so New York's
+     stock screen showed Groveland's reserved machines: an Arte Evo sitting in
+     New York read as reserved because a Groveland one of the same model was on
+     an auction. Nothing was stored wrong and no New York machine has ever been
+     on a listing — the screen was answering about the wrong building. */
+  const heldByModel = await reservedByModel(here.id);
   /* Held AND actually sellable. See sellableHeldByModel — subtracting a reserved
      machine that was never sellable removes the same machine twice. */
   const sellableHeld = await sellableHeldByModel(here.id);
   /* The machines themselves, for the Reserved view. */
-  const reservedList = lens === "reserved" ? await reservedUnits() : [];
+  const reservedList = lens === "reserved" ? await reservedUnits(here.id) : [];
   const heldTotal = [...heldByModel.values()].reduce((a, v) => a + v.live + v.sold, 0);
   /* How many returns are sitting in the building right now — cheap enough to
      count on every view, because the tab shows it on every view. */

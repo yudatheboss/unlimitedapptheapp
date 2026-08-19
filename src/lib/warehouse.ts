@@ -133,3 +133,43 @@ export const EBAY_WAREHOUSE_ID = 1;
 export function sellsOnEbay(w: Pick<Warehouse, "id">): boolean {
   return w.id === EBAY_WAREHOUSE_ID;
 }
+
+/* --------------------------------------------------------- combined ------- */
+
+/**
+ * **The combined view: every building at once, read-only.**
+ *
+ * Stored as warehouse id `0` in the same cookie. That is deliberate and it is
+ * what makes this safe: `currentWarehouse` looks the cookie up in the list of
+ * real buildings and falls back when it finds nothing, so every page that has
+ * not been taught about the combined view keeps showing one building instead of
+ * showing an empty one. Nothing had to be changed for that to be true.
+ *
+ * Only screens that opt in by calling `currentView` see it, and only for
+ * reading. A page that creates anything must use `currentWarehouse`: "which
+ * building did this batch arrive at" has no answer in a combined view, and
+ * guessing would put stock in the wrong state.
+ */
+export const WAREHOUSE_ALL = 0;
+
+export type View =
+  | { all: true; warehouses: Warehouse[]; label: string }
+  | { all: false; warehouses: [Warehouse]; label: string };
+
+/**
+ * What this request is looking at: one building, or all of them.
+ *
+ * Combined is offered only to whoever may switch at all. Everybody else has one
+ * building and no choice to make.
+ */
+export async function currentView(me: Employee): Promise<View> {
+  const list = await allWarehouses();
+  if (canSwitchWarehouse(me)) {
+    const store = await cookies();
+    if (Number(store.get(WAREHOUSE_COOKIE)?.value ?? "") === WAREHOUSE_ALL && list.length > 1) {
+      return { all: true, warehouses: list, label: "All warehouses" };
+    }
+  }
+  const one = await currentWarehouse(me);
+  return { all: false, warehouses: [one], label: one.name };
+}
