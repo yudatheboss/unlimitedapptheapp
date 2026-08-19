@@ -68,8 +68,12 @@ export async function createEmployeeAction(formData: FormData) {
   const conn = await db();
   try {
     await conn.run(
+      /* Thirteen columns, thirteen placeholders. It shipped with twelve, so
+         every attempt to add a team member failed with "INSERT has more target
+         columns than expressions" — and the page reported that as "Name,
+         username and password are required", which is why it went unnoticed. */
       `INSERT INTO employees (name, email, phone, username, password_hash, role, station, stations, language, hourly_wage, per_machine, warehouse_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name, email, phone, username, hashPassword(password),
         normRole(role),

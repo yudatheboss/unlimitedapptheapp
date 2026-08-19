@@ -4978,3 +4978,20 @@ Now:
 Checked by running the banner's branches over every error the action can now
 produce; all six read as the truth, where all six previously read as the same
 wrong sentence.
+
+### The real cause, once the message stopped lying
+
+`Could not create that account: INSERT has more target columns than expressions`
+
+Thirteen columns, twelve placeholders, in `createEmployeeAction`. Adding a team
+member had never worked. The old banner reported it as "Name, username and
+password are required", which is why it survived: it looked like a validation
+message about fields that were plainly filled in.
+
+Fixed, and swept: all 60 literal INSERTs in `src/` now balance. The first sweep
+reported 26 "mismatches" by counting question marks, which is wrong — `accepted`
+is often the literal `1`. Counting value expressions instead gives zero.
+
+`scripts/check-inserts.mjs` runs in `prebuild` and fails the build on any
+mismatch. Verified by putting the original bug back and watching the build
+refuse, then restoring.

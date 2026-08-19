@@ -578,3 +578,22 @@ action was two different blues depending on which card it sat on.
 free of "use client" so server components can import it. Every value must be
 legible on white and on `slate-900`; that is why `packed` is a light violet.
 Never restate a hex on a page. Never add a second table for a different surface.
+
+## Every INSERT lists as many values as columns
+
+**Refuses:** a build, if any literal `INSERT` in `src/` names more columns than
+it supplies values (or fewer).
+
+**Why:** `createEmployeeAction` shipped with thirteen columns and twelve
+placeholders. Postgres refused every attempt with "INSERT has more target
+columns than expressions", so no team member could be added at all — and the
+page reported it as "Name, username and password are required", so it read as a
+form quibble rather than a broken write. TypeScript cannot see this: the SQL is
+a string and the values are an array, and nothing compares the two until the
+database does, in front of whoever was trying to work.
+
+**Where:** `scripts/check-inserts.mjs`, wired into `prebuild`. It counts value
+*expressions*, not question marks, because literals like `accepted = 1` are
+normal and correct. Statements built with `${...}` are skipped — their shape
+cannot be known without running them. Verified by reintroducing the original bug
+and confirming the build refuses.

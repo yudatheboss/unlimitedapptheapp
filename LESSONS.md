@@ -812,3 +812,25 @@ Two smaller lessons underneath it:
   trivial query measured 121ms and 558ms twenty minutes apart from this machine.
   Vercel and Supabase are both in `us-east-1` and pay neither. One run of this
   work read 17 seconds and was entirely home wifi.
+
+## A bad error message hid a broken write for who knows how long
+
+**19 Aug 2026.** Adding a team member was impossible. The `INSERT` named
+thirteen columns and gave twelve values, so Postgres refused every single
+attempt.
+
+Nobody knew, because the page had a three-branch error banner whose `else` read
+"Name, username and password are required." The action had done the right thing
+and passed the real database error up; the page threw it away and printed that
+sentence. So a completely broken write path presented as a nagging form
+validation message, and the natural response — check the three fields, they look
+filled in, try again — could never work.
+
+**The rule this bought: a catch-all error branch must never assert a specific
+cause.** If the code does not know what went wrong, it says what it was told,
+verbatim. Guessing produces a message that is confidently wrong, and a
+confidently wrong message is worse than a raw one — it sends the reader to
+investigate something that is not the problem.
+
+Also: `scripts/check-inserts.mjs` now fails the build on any column/value
+mismatch, because TypeScript cannot see inside a SQL string.
