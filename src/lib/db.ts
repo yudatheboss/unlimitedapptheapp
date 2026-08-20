@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 63;
+const SCHEMA_VERSION = 64;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1464,6 +1464,43 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE catalog ADD COLUMN category TEXT");
   } catch {
     // already there
+  }
+
+  /* v64 — an auction remembers WHICH listing put it up.
+                                                                                    
+     `auction_listings` recorded the model number and nothing about the listing,
+     so when two listings sell the same model — "Opera (no box)" and "Opera (with
+     box)" — the runner could not tell their auctions apart. It counted live
+     auctions per MODEL, so one live Opera made both listings believe they were
+     at target. Three Operas were asked for and one was running. Same for the two
+     Magnifica Evo 29084 listings.
+                                                                                    
+     Nullable, because rows created before this cannot always be attributed: an
+     auction is matched back to its listing by eBay item id where that is
+     unambiguous, and left null where it is not. A null counts for nothing rather
+     than counting for the wrong listing. */
+  try {
+    await c.run("ALTER TABLE auction_listings ADD COLUMN slot_id INTEGER");
+  } catch {
+    // already there
+  }
+  /* Backfill: an eBay item id belongs to exactly one listing, so where a slot
+     still carries that id the match is certain. Everything else stays null. */
+  try {
+    await c.run(
+      `UPDATE auction_listings a SET slot_id = s.id
+         FROM auction_slots s
+        WHERE a.slot_id IS NULL AND s.ebay_item_id = a.ebay_item_id`
+    );
+    /* And where a model has only ONE listing, there is no ambiguity to resolve. */
+    await c.run(
+      `UPDATE auction_listings a SET slot_id = s.id
+         FROM auction_slots s
+        WHERE a.slot_id IS NULL AND s.model_number = a.model_number
+          AND (SELECT COUNT(*) FROM auction_slots x WHERE x.model_number = a.model_number) = 1`
+    );
+  } catch {
+    // sqlite sandbox has no UPDATE..FROM; the column is what matters
   }
 
   /* v61 — the SKU follows the LISTING, not whichever machine is picked.

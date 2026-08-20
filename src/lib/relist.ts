@@ -178,8 +178,16 @@ export async function runRelister(opts: {
        round, because an auction ends at the clock time it began. */
     const overrideToday = slot.relist_today === ny.date;
     const live = await conn.get<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM auction_listings WHERE status = 'live' AND model_number = ?",
-      [slot.model_number]
+      /* **Per LISTING, not per model.** Two listings can sell the same model —
+         "Opera (no box)" and "Opera (with box)" — and counting by model meant one
+         live Opera made both of them believe they were at target. Three were
+         asked for and one was running. Rows from before slot_id existed fall
+         back to the model, which is exactly the old behaviour for the only case
+         where it was ever correct: a model with a single listing. */
+      `SELECT COUNT(*) AS n FROM auction_listings
+        WHERE status = 'live'
+          AND (slot_id = ? OR (slot_id IS NULL AND model_number = ?))`,
+      [slot.id, slot.model_number]
     );
     const liveCount = Number(live?.n ?? 0);
 
@@ -285,9 +293,11 @@ export async function runRelister(opts: {
     const pending = `PENDING-${slot.id}-${Date.now()}`;
     try {
       await conn.run(
-        `INSERT INTO auction_listings (serial, model_number, ebay_item_id, relisted_from, started_at, status, created_at)
-         VALUES (?,?,?,?,?, 'live', ?)`,
-        [machine.serial, slot.model_number, pending, slot.ebay_item_id, nowIso(), nowIso()]
+        /* slot_id is written at reservation time, so the auction knows which
+           listing owns it before eBay is even called. */
+        `INSERT INTO auction_listings (serial, model_number, slot_id, ebay_item_id, relisted_from, started_at, status, created_at)
+         VALUES (?,?,?,?,?,?, 'live', ?)`,
+        [machine.serial, slot.model_number, slot.id, pending, slot.ebay_item_id, nowIso(), nowIso()]
       );
     } catch {
       /* The unique index refused it: something reserved this machine between the

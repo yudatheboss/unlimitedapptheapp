@@ -24,6 +24,14 @@ broken rather than thrown out. Moving a model out of `coffee` clears its
 `scrap_route`, since a route on something that cannot be scrapped is a setting
 nothing reads.
 
+## An auction belongs to a listing, not just a model
+
+`auction_listings.slot_id` (v64, nullable). Two listings can sell the same model
+— "Opera (no box)" and "Opera (with box)" — so counting live auctions by model
+made one auction satisfy both. The runner counts
+`slot_id = ? OR (slot_id IS NULL AND model_number = ?)`, so pre-v64 rows keep
+their old meaning and only where it was ever right: a model with one listing.
+
 ## eBay is Groveland's
 
 `EBAY_WAREHOUSE_ID` / `sellsOnEbay()` in `src/lib/warehouse.ts`. Imported by

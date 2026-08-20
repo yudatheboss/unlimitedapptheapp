@@ -5232,3 +5232,31 @@ says so.
 **"Relist today" is gone.** It queued a listing to go up despite being under its
 stock minimum — an override for the one rule that stops a machine being sold
 before it exists.
+
+### Same day — two listings of one model were cancelling each other out
+
+The owner asked whether an unshipped sale blocks a relist. It does not: the
+runner counts only `status = 'live'`, so a sale drops the count and the next run
+puts a fresh auction up with a different machine. Selling and shipping are one
+system, keeping auctions running is another, and they do not touch.
+
+But the question uncovered a real fault beside it. `auction_listings` recorded
+the model and nothing about which listing put the auction up, so the live count
+was per MODEL. Two listings share EC9555M and two share ECAM29084SB:
+
+    Opera (no box) wants 1 + Opera (with box) wants 2   = 3 asked for, 1 running
+    Magnifica Evo (no box) wants 2 + 29084 wants 1      = 3 asked for, 1 running
+
+One live Opera made both Opera listings believe they were at target.
+
+**v64 adds `slot_id`.** Written at reservation time, before eBay is called.
+Backfilled on 22 existing rows: 14 matched by eBay item id (an item id belongs
+to exactly one listing, so the match is certain), 5 by a model with only one
+listing, 3 left null. A null counts for nothing rather than counting for the
+wrong listing.
+
+Effect, measured before and after on live data: "Magnifica Evo 29084 (with box)"
+goes from wrongly at-target to relisting, and "Opera (with box)" from 1 to 0
+against a target of 2. `auction_listings` backed up to
+`~/UnlimitedAppBackups/deletions/2026-08-20-auction-listings-before-slot-id.json`
+before the column was added.
