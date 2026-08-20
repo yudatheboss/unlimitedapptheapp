@@ -5201,3 +5201,34 @@ make the database disagree with the shelf.
 **Goflow cannot be fixed through the API.** The products endpoints are create,
 read, pricing and tags — there is no way to edit a product's item number or name.
 The eight affected product records are listed in HANDOFF.md for the GUI.
+
+## 20 Aug 2026 — the relister: dead links, stuck switches, and an override that should not exist
+
+Three complaints, all real.
+
+**"Waiting to be packed" is accurate.** Both sold machines are still in
+Groveland and neither has shipped:
+
+    S23-EC9555M  Opera, with box    CLEANED       1 order link
+    S57-EC890W   Dedica Duo white   UNPROCESSED   0 order links
+
+The second is the machine flagged on 19 Aug: sold on eBay having never been
+tested or cleaned. Still not shipped, so still catchable.
+
+**The links went to strangers because they point at ended auctions.** A slot
+stores the item id of its most recent listing, and `runRelist` updates it after
+each relist — but when that auction ends, eBay stops serving the page, and the
+url eventually lands on a search or on somebody else's item. Five of the
+seventeen slots currently point at an ended listing. The id is now only a link
+while the auction is live; otherwise it reads "… · ended".
+
+**Six listings were ON with zero sellable stock** — Cool Touch Fryer, both
+Dedica Duos, Dinamica Plus, Magnifica Plus, Magnifica Start. The toggle has
+refused to switch a listing on without stock since 18 Aug, but nothing turned
+one off when the stock ran out, so they failed silently every night while the
+screen said they were running. The runner now switches such a listing off and
+says so.
+
+**"Relist today" is gone.** It queued a listing to go up despite being under its
+stock minimum — an override for the one rule that stops a machine being sold
+before it exists.

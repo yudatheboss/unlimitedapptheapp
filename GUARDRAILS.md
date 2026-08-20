@@ -597,6 +597,25 @@ shelf, a fresh serial costs nothing, and the history stays honest about what
 happened. The cancelled list is still shown, now as a record rather than
 something to edit.
 
+## A listing with nothing to sell switches itself off
+
+**Refuses:** leaving a listing switched on once its shelf is empty.
+
+**Why:** the toggle already refuses to switch a listing ON without a finished
+machine behind it, but nothing turned one OFF when the stock ran out. Six
+listings were sitting ON with zero sellable machines — the Cool Touch Fryer
+among them — failing quietly every night while the screen said they were
+running. Off is the truthful position.
+
+**Where:** the no-machine branch in `runRelist` (`src/lib/relist.ts`) sets
+`active = 0` and reports `switched off: no machine`. Nothing is listed either
+way; this stops the screen claiming a listing is running when it cannot.
+
+**Removed the same day: "Relist today".** It queued a listing to go up despite
+being under its stock minimum — an override for the one rule that stops a
+machine being sold before it exists. A safety rail with an override button is a
+safety rail nobody trusts.
+
 ## One colour per action
 
 **Refuses:** nothing at runtime. It is a discipline rule, kept here because it

@@ -51,17 +51,11 @@ export default function SlotCard({
   slot,
   save,
   toggle,
-  relistToday,
-  cancelToday,
-  queuedForToday,
   writable,
 }: {
   slot: SlotView;
   save: (fd: FormData) => void;
   toggle: (fd: FormData) => Promise<{ error?: string }>;
-  relistToday: (fd: FormData) => void;
-  cancelToday: (fd: FormData) => void;
-  queuedForToday: boolean;
   /** A partner reads this page and changes nothing. */
   writable: boolean;
 }) {
@@ -144,14 +138,25 @@ export default function SlotCard({
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400">
             <span className="font-mono">{slot.model_number}</span>
             <span className="font-mono">{(slot.conditionCode === "NEW" ? "NEW" : "UVG") + "-" + slot.model_number}</span>
-            <a
-              href={`https://www.ebay.com/itm/${slot.ebay_item_id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono text-sky-700 hover:underline"
-            >
-              {slot.ebay_item_id}
-            </a>
+            {/* **Only a live auction gets a link.** The id here is whatever the
+                last relist produced, and once that auction ends eBay stops
+                serving the page — after a while the url lands on a search or on
+                somebody else's item entirely, which is what a dead link looks
+                like from the outside. An ended listing is shown as a number. */}
+            {slot.liveNow > 0 ? (
+              <a
+                href={`https://www.ebay.com/itm/${slot.ebay_item_id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-sky-700 hover:underline"
+              >
+                {slot.ebay_item_id}
+              </a>
+            ) : (
+              <span className="font-mono text-slate-400" title="Last listing has ended — eBay no longer serves this page">
+                {slot.ebay_item_id} · ended
+              </span>
+            )}
           </div>
         </div>
 
@@ -184,29 +189,10 @@ export default function SlotCard({
         </span>
         {slot.reserved > 0 && <span className="text-slate-400">{slot.reserved} held</span>}
 
-        {/* Only where the stock minimum is holding it back — the one case worth
-            overruling. It queues for the listing's own hour; it never lists on
-            click, because an auction ends at the time it began. */}
-        {writable && short && on && (
-          queuedForToday ? (
-            <form action={cancelToday} className="inline">
-              <input type="hidden" name="id" value={slot.id} />
-              <button className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                QUEUED {hhmmTo12(slot.start_time)} ✕
-              </button>
-            </form>
-          ) : (
-            <form action={relistToday} className="inline">
-              <input type="hidden" name="id" value={slot.id} />
-              <button
-                title="Go up tonight at its normal time, despite being under the minimum"
-                className="rounded border border-sky-600 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 hover:bg-sky-50"
-              >
-                Relist today
-              </button>
-            </form>
-          )
-        )}
+        {/* **No "Relist today".** It queued a listing to go up despite being
+            under its stock minimum, which is the one rule that stops a machine
+            being sold before it exists. An override for a safety rail is a
+            safety rail nobody trusts. */}
         <span className="text-slate-400">
           {slot.every_days === 1 ? "daily" : `every ${slot.every_days}d`} at <b className="text-slate-700">{hhmmTo12(slot.start_time)}</b>
         </span>

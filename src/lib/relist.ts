@@ -118,6 +118,8 @@ export type RunOutcome = {
     | "not its hour"
     | "blocked: stock"
     | "blocked: no machine"
+    /* The listing was on with nothing to sell, so the runner turned it off. */
+    | "switched off: no machine"
     | "failed"
     | "no price";
   detail: string;
@@ -247,10 +249,20 @@ export async function runRelister(opts: {
       [slot.model_number, ...taken]
     );
     if (!machine) {
+      /* **A listing with nothing to sell switches itself off.**
+         It used to stay on and simply fail every night, so the switch said ON
+         while the shelf was empty — the Cool Touch Fryer sat like that with
+         zero cleaned machines behind it. Off is the truthful position, and the
+         owner turns it back on when there is stock, which the toggle already
+         refuses to do while there is none. Nothing is listed either way; this
+         only stops the screen claiming otherwise. */
+      if (!opts.dryRun) {
+        await conn.run("UPDATE auction_slots SET active = 0 WHERE id = ?", [slot.id]);
+      }
       out.push({
         slot: slot.label,
-        action: "blocked: no machine",
-        detail: `no ${sellableState === "NEW" ? "new-in-box" : "cleaned"} ${slot.model_number} is free — either they are all on auctions, or none has been cleaned yet`,
+        action: "switched off: no machine",
+        detail: `no ${sellableState === "NEW" ? "new-in-box" : "cleaned"} ${slot.model_number} is free — either they are all on auctions, or none has been cleaned yet. The listing has been switched off; turn it back on once there is stock.`,
       });
       continue;
     }

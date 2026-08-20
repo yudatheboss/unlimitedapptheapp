@@ -2,7 +2,7 @@ import { canManageInventory, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { inputCls, btnCls, stateLabel } from "@/components/ui";
-import { saveSlotAction, toggleSlotAction, relistTodayAction, cancelTodayAction, endAuctionAction } from "./actions";
+import { saveSlotAction, toggleSlotAction, endAuctionAction } from "./actions";
 import SlotCard from "./SlotCard";
 import { reservedUnits, sellableByModel } from "@/lib/reserved";
 import { currentWarehouse, sellsOnEbay, EBAY_WAREHOUSE_ID } from "@/lib/warehouse";
@@ -174,9 +174,6 @@ export default async function EbayRelistingPage({
               key={s.id}
               save={saveSlotAction}
               toggle={toggleSlotAction}
-              relistToday={relistTodayAction}
-              cancelToday={cancelTodayAction}
-              queuedForToday={s.relist_today === today}
               writable={writable}
               slot={{
                 id: s.id,
