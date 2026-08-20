@@ -5120,3 +5120,23 @@ misprint.
   is not allowed to hold. Restore now reads the state back off the void scan and
   falls back to UNPROCESSED only for labels voided before that was recorded —
   which is every existing VOID unit, all of them Groveland, all correct.
+
+### Same day — restore removed
+
+"Remove the option to restore, it makes things messy and prone to accidents,
+they can just print a new one."
+
+`restoreUnitAction` is gone and the Restore button with it. The reasoning holds
+up: undo sat one row from Cancel on a list that runs to sixty-nine rows, and the
+misclick it invited put a machine back into stock rather than taking one out —
+the opposite mistake, and invisible afterwards. Printing a fresh sticker recovers
+a mistaken cancel at no cost and leaves the history truthful.
+
+The cancelled list stays on the page as a record. It now reads "Cancelled (n)"
+rather than "still here, still restorable", and the card says a cancel cannot be
+undone before anyone clicks.
+
+The state-aware work done on restore earlier today went with it, which is fine —
+it existed to stop restore corrupting a New York machine, and there is no
+restore now. The void scan still records the true `from_state`, because a
+history line that claims a state the machine never held is wrong regardless.

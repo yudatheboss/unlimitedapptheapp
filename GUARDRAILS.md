@@ -587,9 +587,15 @@ as NEW and never produces an UNPROCESSED unit, so 1,113 untouched labels were
 uncancellable — and because the card hides itself when the list is empty, the
 feature looked absent rather than refusing.
 
-**Restoring returns a machine to the state it was cancelled from**, read back
-from the void scan. Sending everything to UNPROCESSED would have given New York
-a state its building is not allowed to hold.
+**Restore was removed on 20 Aug 2026, at the owner's request.** A cancelled
+serial stays cancelled. The Restore button sat one row away from Cancel on a
+list that can run to sixty-nine machines, so the accident it invited was putting
+a machine *back* into stock — the opposite of what the person meant — and
+nothing on screen distinguished the two afterwards. The recovery for a label
+cancelled by mistake is to print a new sticker: the machine is still on the
+shelf, a fresh serial costs nothing, and the history stays honest about what
+happened. The cancelled list is still shown, now as a record rather than
+something to edit.
 
 ## One colour per action
 

@@ -10,7 +10,7 @@ import { Card, StateBadge, btnSecondary, tdCls, thCls } from "@/components/ui";
 import { printRuns, reprintHref } from "@/lib/prints";
 import { fmtDateTime } from "@/lib/format";
 import { VoidButton } from "./VoidButton";
-import { restoreUnitAction, voidUnitAction } from "../actions";
+import { voidUnitAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -179,7 +179,7 @@ export default async function SourceDetailPage({
             voids a shipping label. The serial is never reused, its history stays, it stops counting
             as stock everywhere, and the scanner refuses it by name. Anything already tested,
             cleaned or shipped is not here: once a machine has been worked on it is a real machine.
-            <strong> One at a time, on purpose.</strong>
+            <strong> One at a time, on purpose, and a cancel cannot be undone.</strong>
           </p>
 
           {cancellable.length > 0 && (
@@ -207,7 +207,7 @@ export default async function SourceDetailPage({
           {voided.length > 0 && (
             <>
               <p className="mb-2 mt-4 text-xs font-semibold text-slate-500">
-                Cancelled ({voided.length}) — still here, still restorable
+                Cancelled ({voided.length})
               </p>
               <div className="max-h-52 overflow-y-auto rounded-xl border border-dashed border-slate-200">
                 <table className="w-full">
@@ -218,15 +218,13 @@ export default async function SourceDetailPage({
                         <td className={`${tdCls} text-xs text-slate-400`}>
                           cancelled{u.voided_by_name ? ` by ${u.voided_by_name}` : ""}
                         </td>
-                        <td className={`${tdCls} text-right`}>
-                          <form action={restoreUnitAction}>
-                            <input type="hidden" name="serial" value={u.serial} />
-                            <input type="hidden" name="source_id" value={source!.id} />
-                            <button className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50">
-                              Restore
-                            </button>
-                          </form>
-                        </td>
+                        {/* **No restore.** A cancelled serial stays cancelled.
+                            Undo made the list an editable thing rather than a
+                            record, and a button that puts a machine back into
+                            stock sitting beside sixty-nine that take one out is
+                            a misclick with real consequences. If a label was
+                            cancelled in error, print a new one — the machine is
+                            on the shelf and a fresh sticker costs nothing. */}
                       </tr>
                     ))}
                   </tbody>

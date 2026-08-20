@@ -372,8 +372,9 @@ export async function voidUnitAction(formData: FormData) {
     );
     if (moved.changes !== 1) throw new Error("the unit moved while cancelling");
     await t.run(
-      /* The real state it came from, not a hardcoded UNPROCESSED. This is also
-         how `restoreUnitAction` knows where to put the machine back. */
+      /* The real state it came from, not a hardcoded UNPROCESSED — a New York
+         machine is booked in as NEW, and writing UNPROCESSED here would put a
+         state in its history that the building never held. */
       `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state,
                           trash_reason_id, accepted, message)
        VALUES (?, ?, ?, ?, ?, 'VOID', NULL, 1, ?)`,
@@ -384,54 +385,10 @@ export async function voidUnitAction(formData: FormData) {
   redirect(`${back}?msg=${encodeURIComponent(`${serial} cancelled. The label is void.`)}`);
 }
 
-/**
- * Put a cancelled label back. The reason void beats delete: a wrong cancel is a
- * click to undo rather than a restore from a backup file.
- */
-export async function restoreUnitAction(formData: FormData) {
-  const me = await requireAdmin();
-  const serial = String(formData.get("serial") ?? "").trim();
-  const sourceId = Number(formData.get("source_id"));
-  const back = `/admin/intake/${sourceId}`;
-  if (!serial) redirect(back);
+/* `restoreUnitAction` was removed on 20 Aug 2026 at the owner's request. A
+   cancelled serial now stays cancelled. Undo sat one button away from Cancel on
+   a list of sixty-nine machines, so the accident it invited was putting a
+   machine back into stock rather than taking one out — and the recovery for a
+   label cancelled by mistake is to print a new sticker, which costs nothing and
+   leaves the history honest. See GUARDRAILS.md. */
 
-  const conn = await db();
-  const unit = await conn.get<{ model_number: string }>(
-    "SELECT model_number FROM units WHERE serial = ? AND state = 'VOID'",
-    [serial]
-  );
-  if (!unit) redirect(`${back}?error=${encodeURIComponent("That serial is not a cancelled label.")}`);
-
-  await conn.tx(async (t) => {
-    /* **Back to the state it was cancelled from, not to UNPROCESSED.** A New
-       York machine is booked in as NEW and that building is not allowed to hold
-       UNPROCESSED at all, so restoring one used to invent a state its warehouse
-       cannot have. The void scan recorded where it came from; that is the
-       answer, and it falls back to UNPROCESSED only for labels voided before
-       that was written down. */
-    /* work-ok: reading this machine's own history to find where it came from,
-       which is exactly the case the bookkeeping filter is not for. A cancel is
-       recorded as ordinary work anyway; the point here is the from_state it
-       wrote down, whoever wrote it. */
-    const priorRow = await t.get<{ from_state: string | null }>(
-      `SELECT from_state FROM scans
-        WHERE serial = ? AND to_state = 'VOID' AND accepted = 1
-        ORDER BY scanned_at DESC LIMIT 1`,
-      [serial]
-    );
-    const prior = priorRow?.from_state ?? "UNPROCESSED";
-    const moved = await t.run(
-      "UPDATE units SET state = ?, voided_by = NULL WHERE serial = ? AND state = 'VOID'",
-      [prior, serial]
-    );
-    if (moved.changes !== 1) throw new Error("the unit moved while restoring");
-    await t.run(
-      `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state,
-                          trash_reason_id, accepted, message)
-       VALUES (?, ?, ?, ?, 'VOID', ?, NULL, 1, ?)`,
-      [serial, unit.model_number, me.id, nowIso(), prior, "Cancelled label restored."]
-    );
-  });
-  revalidatePath(back);
-  redirect(`${back}?msg=${encodeURIComponent(`${serial} restored.`)}`);
-}
