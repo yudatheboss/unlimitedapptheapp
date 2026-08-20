@@ -2035,3 +2035,23 @@ at least one account before that batch can move.
   imports twice. Likely most of the 192-deep Review queue.
 - 7 duplicate catalog rows identified, none deleted. Clearest: `310731-01`
   duplicates `HS01P` (Dyson Airwrap, 100 units on the live row).
+
+### Goflow: DJI products still to fix by hand (20 Aug 2026)
+
+The app's catalog is corrected; Goflow's is not, and its API has no product-edit
+endpoint. Nothing is mapped yet, so this is safe to do at any point.
+
+| Goflow product | id | Change to |
+|---|---|---|
+| `UVG-M1615K` | 1485 | delete — merged into `UVG-DJIMINI2COMBO` (1099) |
+| `NEW-M1615K` | 1486 | delete — merged into `NEW-DJIMINI2COMBO` |
+| `UVG-DJIMINI3` | 1101 | rename to `UVG-DJIMINI3RCFMC`, "DJI Mini 3 with DJI RC Fly More Combo" |
+| `NEW-DJIMINI3` | 1102 | rename to `NEW-DJIMINI3RCFMC`, same name |
+| `UVG-M16307` | 1487 | rename to `UVG-DJIMINI3`, "DJI Mini 3" |
+| `NEW-M16307` | 1488 | rename to `NEW-DJIMINI3`, "DJI Mini 3" |
+| `UVG-DJIMINI3PRORC` | 1103 | delete — Pro is not sold |
+| `NEW-DJIMINI3PRORC` | 1104 | delete — Pro is not sold |
+
+Order matters: free `DJIMINI3` first (rename 1101/1102 to RCFMC), then move
+`M16307` into it. `UVG-DJIMINI2COMBO` should also be renamed to
+"DJI Mini 2 SE Fly More Combo" to match.

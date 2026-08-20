@@ -5170,3 +5170,34 @@ instead of the scrap route for anything that is not coffee.
 every model regardless of category. That is the change that actually stops a
 technician scrapping a drone, and it touches the scan state machine, so it is
 waiting on an explicit go-ahead.
+
+## 20 Aug 2026 — DJI drones consolidated
+
+Six catalog rows describing four drones, with model numbers from two different
+conventions. The Amazon ASINs already had the variants right; the model numbers
+were the mess, which is why the fix was a rename rather than a re-mapping.
+
+    M1615K        -> merged into DJIMINI2COMBO  "DJI Mini 2 SE Fly More Combo"
+    M16307        -> DJIMINI3                   "DJI Mini 3"
+    DJIMINI3      -> DJIMINI3RCFMC              "DJI Mini 3 with DJI RC Fly More Combo"
+    DJIMINI3RC    -> unchanged                  "DJI Mini 3 with DJI RC"
+    DJIMINI3PRORC -> retired (no units, not sold)
+    DJIAIR3S, all Mini 4 -> untouched
+
+`DJIMINI3` had to be freed before it could be reused, so the Fly More row was
+renamed first and the plain Mini 3 moved into the vacated number second.
+
+Whole rows from all nine tables holding a `model_number` were exported to
+`~/UnlimitedAppBackups/deletions/2026-08-20-dji-consolidation.json` before the
+transaction: 7 catalog, 7 units, 15 scans, 7 platform_map, 1 catalog_price. Every
+delete count-checked at exactly 1. Afterwards: **0 units pointing at a model that
+no longer exists.**
+
+**Serials keep their original model number** — `S154-M1615K-0001-34EE` still
+reads M1615K while pointing at DJIMINI2COMBO. A serial is generated once and
+never changes; the sticker on the machine says M1615K and rewriting the row would
+make the database disagree with the shelf.
+
+**Goflow cannot be fixed through the API.** The products endpoints are create,
+read, pricing and tags — there is no way to edit a product's item number or name.
+The eight affected product records are listed in HANDOFF.md for the GUI.
