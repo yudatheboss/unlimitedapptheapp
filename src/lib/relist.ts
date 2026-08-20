@@ -173,10 +173,12 @@ export async function runRelister(opts: {
       }
     }
 
-    /* "Relist today" — the owner overriding the stock minimum for one evening.
-       It never lists at the moment of the click, only when the slot's hour comes
-       round, because an auction ends at the clock time it began. */
-    const overrideToday = slot.relist_today === ny.date;
+    /* **The stock-minimum override is gone** (20 Aug 2026, with the "Relist
+       today" button). Nothing can set `relist_today` any more, and no row
+       carries one, so this is always false. Kept as a named constant rather
+       than deleted inline so the rule below still reads as the sentence it is:
+       a listing goes up when it is above its minimum, full stop. */
+    const overrideToday = false;
     const live = await conn.get<{ n: number }>(
       /* **Per LISTING, not per model.** Two listings can sell the same model —
          "Opera (no box)" and "Opera (with box)" — and counting by model meant one

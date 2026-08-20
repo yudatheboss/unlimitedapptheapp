@@ -140,66 +140,8 @@ export async function saveSlotAction(formData: FormData) {
   redirect("/admin/ebay?msg=Added+%E2%80%94+switch+it+on+when+you+are+ready.");
 }
 
-/**
- * Mark a slot to go up tonight despite being under its stock minimum.
- *
- * Stored as a business date, not a flag, so a click that is never acted on
- * expires by itself at midnight rather than lying in wait to bypass the minimum
- * on some future evening. The runner clears it the moment it is used.
- */
-export async function relistTodayAction(formData: FormData) {
-  await requireEbayWarehouse();
-  const id = Number(formData.get("id"));
-  if (!id) redirect("/admin/ebay");
 
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
 
-  const conn = await db();
-  await conn.run("UPDATE auction_slots SET relist_today = ? WHERE id = ?", [today, id]);
-  revalidatePath("/admin/ebay");
-  redirect("/admin/ebay?msg=Queued+for+tonight+at+its+scheduled+time.");
-}
-
-/** Change of mind before the evening comes round. */
-export async function cancelTodayAction(formData: FormData) {
-  await requireEbayWarehouse();
-  const id = Number(formData.get("id"));
-  if (!id) redirect("/admin/ebay");
-  const conn = await db();
-  await conn.run("UPDATE auction_slots SET relist_today = NULL WHERE id = ?", [id]);
-  revalidatePath("/admin/ebay");
-  redirect("/admin/ebay");
-}
-
-/**
- * The auto-relist switch.
- *
- * Off, never deleted — a slot carries its price, its schedule and the reason it
- * exists. Turning it off stops the runner touching it and leaves everything else
- * exactly where it was, so turning it back on needs no re-typing.
- */
-/**
- * The on/off switch.
- *
- * **Returns instead of redirecting.** It used to end with `redirect()`, which
- * turned flipping a switch into a full page navigation: post, three-oh-three,
- * fetch the whole page again, re-render every card. About a fifth of a second of
- * work wrapped in a round trip that felt like a stall, for a change that is one
- * column on one row.
- *
- * Now it writes, revalidates, and hands back a message if there is one. The card
- * moves the switch the instant it is clicked and only corrects itself if the
- * server disagrees.
- *
- * **Nothing is sent to eBay here.** Switching a listing on marks it as due; the
- * runner puts it up at its own hour. A switch that listed on click would create
- * an auction ending at whatever time somebody happened to press it.
- */
 export async function toggleSlotAction(formData: FormData): Promise<{ error?: string }> {
   await requireEbayWarehouse();
   const id = Number(formData.get("id"));
@@ -383,3 +325,9 @@ export async function endAuctionAction(formData: FormData) {
       encodeURIComponent(`Auction ended. ${row.model_number} is back in stock.`)
   );
 }
+
+/* `relistTodayAction` and `cancelTodayAction` were removed on 20 Aug 2026 with
+   the "Relist today" button. They queued a listing to go up despite being under
+   its stock minimum — an override for the one rule that stops a machine being
+   sold before it exists. Deleted rather than left unreferenced, because a server
+   action nothing renders is still reachable by a form post. See GUARDRAILS.md. */
