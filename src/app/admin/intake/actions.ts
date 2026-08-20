@@ -409,6 +409,10 @@ export async function restoreUnitAction(formData: FormData) {
        cannot have. The void scan recorded where it came from; that is the
        answer, and it falls back to UNPROCESSED only for labels voided before
        that was written down. */
+    /* work-ok: reading this machine's own history to find where it came from,
+       which is exactly the case the bookkeeping filter is not for. A cancel is
+       recorded as ordinary work anyway; the point here is the from_state it
+       wrote down, whoever wrote it. */
     const priorRow = await t.get<{ from_state: string | null }>(
       `SELECT from_state FROM scans
         WHERE serial = ? AND to_state = 'VOID' AND accepted = 1
