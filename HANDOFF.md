@@ -1986,3 +1986,52 @@ at least one account before that batch can move.
   imports twice. Likely the bulk of the 192-deep Review queue.
 - 28 Vertuo models with zero stock are live on Amazon.
 - Theragun G3PRO carries no price, so it is invisible on value-sized charts.
+
+---
+
+## 20 Aug 2026
+
+**Shipped today**
+
+- **All means all.** The combined view works on every read page, not just the
+  dashboard. `scope` is 0 for combined; scoped filters use
+  `warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`. Verified figure by
+  figure: All = Florida + New York.
+- **Mobile.** The nav gets its own row under `sm:`; tables scroll themselves
+  under 767px and nothing may exceed the viewport. Rule in `AGENTS.md`.
+- **One colour per action**, `src/lib/colors.ts`, shared by tiles, charts, pace
+  and the drill-downs. Two hues moved so they read on both surfaces.
+- **Cancel a label works in New York** — the rule is "nobody has used it", not
+  "it is UNPROCESSED". Groveland 3,717 → 4,317 cancellable; New York 0 → 1,113.
+- **Restore removed** at the owner's request. A cancelled serial stays
+  cancelled; print a new sticker instead.
+- **Adding a team member works.** The INSERT named 13 columns and supplied 12,
+  so it had never worked. `scripts/check-inserts.mjs` now fails the build on any
+  mismatch.
+- **Reserved is warehouse-scoped**; `reserved.ts` no longer has default
+  warehouse parameters, so forgetting one fails the build.
+- **Settings opens on the Catalog**; company details have their own tab and save
+  back to it.
+- **eBay** says nothing about which building owns it; the relister and the page
+  both read `EBAY_WAREHOUSE_ID`.
+- **Copy**: seven narrative blocks rewritten plainly. Sweep is clean.
+
+**Known, not fixed**
+
+- **An untested machine sold.** `S57-EC890W-0001-FPMJ`, Dedica Duo white, eBay
+  `278290990077`, sold 19 Aug with one bid. Its entire history is
+  `EXISTING → UNPROCESSED` on 27 July: never tested, never cleaned. Still in
+  Groveland, not shipped. **Test it before it goes out, or cancel the sale.**
+- Three auctions on non-cleaned machines end 20 Aug 19:20 ET, zero bids. They
+  drain and cannot be relisted; the relister only picks CLEANED.
+- The relister still contains a dead branch that would draw sealed NEW stock. No
+  slot uses it. The owner has twice said eBay is cleaned-only; deleting it is
+  waiting on his word.
+- **43% of stock is unpriced.** 2,539 machines across 110 models have no price
+  and count as $0, so inventory value reads far under. Biggest: 767 C920N, 371
+  MQ5027, 347 ENV155SAE, 100 HS01P.
+- 421 Goflow mappings still mapped; unmapping is GUI-only.
+- Both Goflow eBay stores point at the **same eBay account**, so every order
+  imports twice. Likely most of the 192-deep Review queue.
+- 7 duplicate catalog rows identified, none deleted. Clearest: `310731-01`
+  duplicates `HS01P` (Dyson Airwrap, 100 units on the live row).

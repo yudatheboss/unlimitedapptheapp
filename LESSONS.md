@@ -834,3 +834,36 @@ investigate something that is not the problem.
 
 Also: `scripts/check-inserts.mjs` now fails the build on any column/value
 mismatch, because TypeScript cannot see inside a SQL string.
+
+## I called a build clean when it had refused to ship
+
+**20 Aug 2026.** The label-cancel fix was committed, pushed, and reported as
+live. It was none of those things in production: the Vercel deployment had
+**failed**, and the owner spent several messages looking for a card that was
+never deployed.
+
+The build did fail locally too. I did not notice, because I had been checking
+builds with `npm run build 2>&1 | grep -icE "^error|failed"` — and the message
+that stopped it was my own prebuild guard, which says neither word:
+
+    1 query count scans without excluding bookkeeping rows.
+
+A guard I had added the day before, doing exactly its job, and I had been
+grepping in a way that could not see it.
+
+**The rule: verify a build by its exit code, never by grepping its output.**
+
+    npm run build > /tmp/build.log 2>&1; echo "exit: $?"
+
+Any check that can only see failures it already knows how to spell will miss the
+next new kind. The exit code is the whole answer and it costs nothing.
+
+**Second rule, from the same hour: a push is not a deploy.** `git push` succeeding
+says the commit reached GitHub. Whether it reached the site is a separate fact
+with a separate answer:
+
+    gh api repos/<owner>/<repo>/deployments --jq '.[0].id'
+    gh api repos/<owner>/<repo>/deployments/<id>/statuses --jq '.[0].state'
+
+Saying "it is live" without checking that is a guess presented as a fact, and it
+sends whoever is waiting to go hunting for something that is not there.
