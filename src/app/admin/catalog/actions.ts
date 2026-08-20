@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { db, type Conn } from "@/lib/db";
+import { db, nowIso, type Conn } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { todayKey, money2 } from "@/lib/format";
 
@@ -186,4 +186,49 @@ export async function importCatalogAction(formData: FormData) {
 
   revalidatePath("/admin/catalog");
   redirect("/admin/catalog?msg=" + encodeURIComponent(`${rows.length} model${rows.length === 1 ? "" : "s"} updated.`));
+}
+
+/**
+ * Set one model's price.
+ *
+ * **Admin only.** A price is money, and managers never see money anywhere else
+ * in the application; a field that let one set it would be a door around that.
+ *
+ * The change is written twice on purpose: `catalog.avg_price` is what every
+ * screen reads, and a row is appended to `catalog_prices` so the previous value
+ * survives. A price corrected in a hurry is exactly the kind of edit somebody
+ * wants to check a week later, and an UPDATE alone destroys the only copy of
+ * what it was before.
+ */
+export async function setModelPriceAction(formData: FormData) {
+  const me = await requireAdmin();
+  const model = String(formData.get("model_number") ?? "").trim();
+  if (!model) redirect("/admin/catalog");
+
+  const raw = String(formData.get("price") ?? "").trim();
+  const price = Number(raw);
+  if (raw === "" || !Number.isFinite(price) || price < 0) {
+    redirect(`/admin/catalog?error=${encodeURIComponent("A price must be a number, zero or more.")}`);
+  }
+
+  const conn = await db();
+  const exists = await conn.get<{ model_number: string }>(
+    "SELECT model_number FROM catalog WHERE model_number = ?", [model]
+  );
+  if (!exists) redirect(`/admin/catalog?error=${encodeURIComponent(`${model} is not in the catalog.`)}`);
+
+  await conn.tx(async (t) => {
+    const moved = await t.run("UPDATE catalog SET avg_price = ? WHERE model_number = ?", [price, model]);
+    if (moved.changes !== 1) throw new Error("the model moved while saving its price");
+    /* Additive: the old figure stays readable in catalog_prices. */
+    await t.run(
+      `INSERT INTO catalog_prices (model_number, effective_from, price, set_by, set_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [model, nowIso(), price, me.id, nowIso()]
+    );
+  });
+
+  revalidatePath("/admin/catalog");
+  revalidatePath("/admin/inventory");
+  redirect(`/admin/catalog?msg=${encodeURIComponent(`${model} set to $${price.toLocaleString()}.`)}`);
 }

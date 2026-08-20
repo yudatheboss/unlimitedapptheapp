@@ -6,6 +6,7 @@ import { SettingsTabs } from "@/components/SettingsTabs";
 import { CatalogUpload } from "./CatalogUpload";
 import { ModelForm } from "./ModelForm";
 import ScrapRoute from "./ScrapRoute";
+import ModelPrice from "./ModelPrice";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,28 @@ export default async function CatalogPage({
   const { error, msg } = await searchParams;
   const conn = await db();
   const models = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
+
+  /* How many of each model are on a shelf right now, both buildings. A blank
+     price on a model nobody holds costs nothing; a blank on 767 webcams is why
+     the inventory total reads low. */
+  const heldRows = await conn.all<{ model_number: string; n: number }>(
+    `SELECT model_number, COUNT(*) AS n FROM units
+      WHERE state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')
+      GROUP BY model_number`
+  );
+  const held = new Map(heldRows.map((r) => [r.model_number, Number(r.n)]));
+  const priceOf = (m: CatalogModel) => Number(m.avg_price ?? 0);
+  const isAdmin = me.role === "admin";
+
+  /* Unpriced models that we actually hold, worst first. Ten rows here is most
+     of the missing value; three hundred rows sorted by name is an afternoon. */
+  const missing = isAdmin
+    ? models
+        .filter((m) => priceOf(m) <= 0 && (held.get(m.model_number) ?? 0) > 0)
+        .sort((a, b) => (held.get(b.model_number) ?? 0) - (held.get(a.model_number) ?? 0))
+    : [];
+  const unpricedUnits = missing.reduce((a, m) => a + (held.get(m.model_number) ?? 0), 0);
+  const valued = models.reduce((a, m) => a + priceOf(m) * (held.get(m.model_number) ?? 0), 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -64,11 +87,49 @@ export default async function CatalogPage({
       </Card>
       )}
 
+      {isAdmin && missing.length > 0 && (
+        <Card title={`Missing prices · ${unpricedUnits.toLocaleString()} machines counted as $0`}>
+          <p className="-mt-1 mb-3 max-w-2xl text-xs text-slate-500">
+            One price per model: what a machine is worth to us. Inventory value uses it and
+            nothing else. Click a dash to set one. Sorted by how many machines are on the
+            shelf, so the top of this list is most of the missing value.
+          </p>
+          <div className="max-h-96 overflow-y-auto rounded-xl border border-slate-200">
+            <table className="w-full">
+              <tbody>
+                {missing.map((m) => (
+                  <tr key={m.model_number} className="border-b border-slate-100 last:border-0">
+                    <td className={`${tdCls} font-medium`}>{m.item_name}</td>
+                    <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.model_number}</td>
+                    <td className={`${tdCls} text-right text-xs text-slate-500`}>
+                      {(held.get(m.model_number) ?? 0).toLocaleString()} on hand
+                    </td>
+                    <td className={`${tdCls} text-right`}>
+                      <ModelPrice
+                        model={m.model_number}
+                        price={priceOf(m) || null}
+                        units={held.get(m.model_number) ?? 0}
+                        editable
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
       {/* The whole catalog, folded away. It is reference — looked at
           occasionally, scrolled past constantly. */}
       <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-slate-700">
           All {models.length} model{models.length === 1 ? "" : "s"}
+          {isAdmin && (
+            <span className="ml-2 font-normal text-slate-400">
+              · stock valued at ${Math.round(valued).toLocaleString()}
+            </span>
+          )}
         </summary>
         <div className="border-t border-slate-100">
           <table className="w-full">
@@ -77,18 +138,29 @@ export default async function CatalogPage({
                 <th className={thCls}>Item name</th>
                 <th className={thCls}>Model number</th>
                 <th className={thCls}>UPC</th>
+                {isAdmin && <th className={`${thCls} text-right`}>Price</th>}
                 <th className={thCls}>When scrapped</th>
               </tr>
             </thead>
             <tbody>
               {models.length === 0 && (
-                <tr><td colSpan={4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+                <tr><td colSpan={isAdmin ? 5 : 4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
               )}
               {models.map((m) => (
                 <tr key={m.model_number} className="border-b border-slate-100">
                   <td className={`${tdCls} font-medium`}>{m.item_name}</td>
                   <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
                   <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.upc || "—"}</td>
+                  {isAdmin && (
+                    <td className={`${tdCls} text-right`}>
+                      <ModelPrice
+                        model={m.model_number}
+                        price={priceOf(m) || null}
+                        units={held.get(m.model_number) ?? 0}
+                        editable
+                      />
+                    </td>
+                  )}
                   <td className={tdCls}>
                     <ScrapRoute model={m.model_number} route={m.scrap_route ?? null} writable={writable} />
                   </td>
