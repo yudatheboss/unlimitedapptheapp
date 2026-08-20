@@ -343,9 +343,15 @@ export async function voidUnitAction(formData: FormData) {
     [serial]
   );
   if (!unit) redirect(`${back}?error=${encodeURIComponent("That serial is not in the system.")}`);
-  if (unit!.state !== "UNPROCESSED") {
+  /* The same set the page offers, and for the same reason: a label is
+     cancellable while it is still in the state intake put it in. Restricting
+     this to UNPROCESSED meant a fulfilment-only building, whose machines are
+     booked in as NEW, could never cancel anything. TRASH stays out: it carries
+     a reason and is a disposition, not a misprint. */
+  const CANCELLABLE = ["UNPROCESSED", "NEW", "CLEANED", "REPAIRED"];
+  if (!CANCELLABLE.includes(unit!.state)) {
     redirect(`${back}?error=${encodeURIComponent(
-      `${serial} is ${unit!.state}, not unprocessed — it has been worked on and cannot be cancelled.`)}`);
+      `${serial} is ${unit!.state} and cannot be cancelled.`)}`);
   }
   const scans = await conn.get<{ n: number }>(
     "SELECT COUNT(*) AS n FROM scans WHERE serial = ? AND accepted = 1 AND bookkeeping = 0",
@@ -358,15 +364,20 @@ export async function voidUnitAction(formData: FormData) {
 
   await conn.tx(async (t) => {
     const moved = await t.run(
-      "UPDATE units SET state = 'VOID', voided_by = ? WHERE serial = ? AND state = 'UNPROCESSED'",
-      [me.id, serial]
+      /* The state is re-asserted in the UPDATE so a machine scanned between the
+         check above and this write is not voided out from under whoever scanned
+         it. `moved` is checked below and the transaction rolls back on 0. */
+      `UPDATE units SET state = 'VOID', voided_by = ? WHERE serial = ? AND state IN (${CANCELLABLE.map(() => "?").join(",")})`,
+      [me.id, serial, ...CANCELLABLE]
     );
     if (moved.changes !== 1) throw new Error("the unit moved while cancelling");
     await t.run(
+      /* The real state it came from, not a hardcoded UNPROCESSED. This is also
+         how `restoreUnitAction` knows where to put the machine back. */
       `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state,
                           trash_reason_id, accepted, message)
-       VALUES (?, ?, ?, ?, 'UNPROCESSED', 'VOID', NULL, 1, ?)`,
-      [serial, unit!.model_number, me.id, nowIso(), "Label cancelled — printed by mistake."]
+       VALUES (?, ?, ?, ?, ?, 'VOID', NULL, 1, ?)`,
+      [serial, unit!.model_number, me.id, nowIso(), unit!.state, "Label cancelled. Printed by mistake."]
     );
   });
   revalidatePath(back);
@@ -392,16 +403,29 @@ export async function restoreUnitAction(formData: FormData) {
   if (!unit) redirect(`${back}?error=${encodeURIComponent("That serial is not a cancelled label.")}`);
 
   await conn.tx(async (t) => {
-    const moved = await t.run(
-      "UPDATE units SET state = 'UNPROCESSED', voided_by = NULL WHERE serial = ? AND state = 'VOID'",
+    /* **Back to the state it was cancelled from, not to UNPROCESSED.** A New
+       York machine is booked in as NEW and that building is not allowed to hold
+       UNPROCESSED at all, so restoring one used to invent a state its warehouse
+       cannot have. The void scan recorded where it came from; that is the
+       answer, and it falls back to UNPROCESSED only for labels voided before
+       that was written down. */
+    const priorRow = await t.get<{ from_state: string | null }>(
+      `SELECT from_state FROM scans
+        WHERE serial = ? AND to_state = 'VOID' AND accepted = 1
+        ORDER BY scanned_at DESC LIMIT 1`,
       [serial]
+    );
+    const prior = priorRow?.from_state ?? "UNPROCESSED";
+    const moved = await t.run(
+      "UPDATE units SET state = ?, voided_by = NULL WHERE serial = ? AND state = 'VOID'",
+      [prior, serial]
     );
     if (moved.changes !== 1) throw new Error("the unit moved while restoring");
     await t.run(
       `INSERT INTO scans (serial, model_number, employee_id, scanned_at, from_state, to_state,
                           trash_reason_id, accepted, message)
-       VALUES (?, ?, ?, ?, 'VOID', 'UNPROCESSED', NULL, 1, ?)`,
-      [serial, unit.model_number, me.id, nowIso(), "Cancelled label restored."]
+       VALUES (?, ?, ?, ?, 'VOID', ?, NULL, 1, ?)`,
+      [serial, unit.model_number, me.id, nowIso(), prior, "Cancelled label restored."]
     );
   });
   revalidatePath(back);

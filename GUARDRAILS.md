@@ -564,6 +564,33 @@ implementations and fails if a fix is made to one and not the other.
 coded a machine, so nothing is affected; what QR coding is worth is the owner's
 decision, not a silent patch.
 
+## A label is cancellable only while nobody has used it
+
+**Refuses:** cancelling a machine that has been scanned since its sticker was
+printed, or that is TRASH, BUYER, FULFILLED or already VOID.
+
+**Why:** cancelling is for a sticker printed by mistake. Once a tester or cleaner
+has touched the machine it is a real machine with a history, and voiding it
+would remove it from stock while it sits on a shelf. TRASH is excluded
+separately: it carries a scrap reason, so it is a disposition decision rather
+than a misprint.
+
+**Where:** the query in `src/app/admin/intake/[id]/page.tsx` and the guard in
+`voidUnitAction` (`src/app/admin/intake/actions.ts`) — both, deliberately, so
+the list can never offer something the action refuses. The `UPDATE` re-asserts
+the state and the transaction rolls back if it matches no row, so a machine
+scanned mid-click is not voided out from under whoever scanned it.
+
+**The rule is "nobody has used it", not "it is UNPROCESSED".** Those were the
+same thing until New York existed. A fulfilment-only building books machines in
+as NEW and never produces an UNPROCESSED unit, so 1,113 untouched labels were
+uncancellable — and because the card hides itself when the list is empty, the
+feature looked absent rather than refusing.
+
+**Restoring returns a machine to the state it was cancelled from**, read back
+from the void scan. Sending everything to UNPROCESSED would have given New York
+a state its building is not allowed to hold.
+
 ## One colour per action
 
 **Refuses:** nothing at runtime. It is a discipline rule, kept here because it

@@ -39,16 +39,26 @@ export default async function SourceDetailPage({
     [source!.id]
   );
 
-  /* Only a label nobody has used can be cancelled: still UNPROCESSED, and its
-     intake scan the only accepted scan on it. The moment a tester or cleaner
-     touches it, it is a real machine and the button is simply not rendered —
-     the guard is in the query as well as in the action, so the list can never
-     offer something the action would refuse. */
+  /* Only a label nobody has used can be cancelled: still in the state intake
+     put it in, with its intake scan the only accepted scan on it. The moment a
+     tester or cleaner touches it, it is a real machine and the button is not
+     rendered — the guard is in the query as well as in the action, so the list
+     can never offer something the action would refuse.
+
+     **The rule used to be "still UNPROCESSED", which quietly meant "Groveland
+     only".** New York does not refurbish, so its batches book machines straight
+     in as NEW and never produce an UNPROCESSED unit — 1,113 untouched labels
+     sat there with nothing offered, and because the card hides itself when the
+     list is empty, the feature appeared not to exist rather than to be refusing.
+
+     TRASH is deliberately not cancellable: a machine booked in as scrap carries
+     a reason, and that is a disposition decision rather than a misprinted
+     sticker. */
   const cancellable = isAdmin
     ? await conn.all<{ serial: string; model_number: string; item_name: string | null }>(
         `SELECT u.serial, u.model_number, c.item_name
            FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-          WHERE u.source_id = ? AND u.state = 'UNPROCESSED'
+          WHERE u.source_id = ? AND u.state IN ('UNPROCESSED','NEW','CLEANED','REPAIRED')
             AND (SELECT COUNT(*) FROM scans s WHERE s.serial = u.serial AND s.accepted = 1 AND s.bookkeeping = 0) <= 1
           ORDER BY u.serial`,
         [source!.id]

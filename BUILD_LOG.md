@@ -5089,3 +5089,34 @@ Checked figure by figure against each building:
     leaderboard scans     FL 1976 + NY   8 = 1984   all-> 1984  ok
     added today           FL   25 + NY 752 =  777   all->  777  ok
     ... every figure: All == Florida + New York
+
+## 19 Aug 2026 — cancelling a label was Groveland-only without saying so
+
+"Why can't I void labels in New York? I can't find the feature."
+
+It was on the page and refusing to draw. The card lists machines still in state
+UNPROCESSED, and a fulfilment-only building books everything in as NEW — so New
+York had 1,113 untouched labels and zero offered, and the card hides itself when
+its list is empty. It read as missing rather than as empty.
+
+The rule is now the one the comment always claimed: still in the state intake
+put it in, with the intake scan the only scan on it. Both the page query and
+`voidUnitAction` changed together, since the guard lives in both on purpose.
+
+    cancellable   before      after
+    Groveland      3,717      4,317
+    New York           0      1,113
+
+TRASH (189) and BUYER (8) stay excluded — a scrap reason is a decision, not a
+misprint.
+
+**Two further bugs found while making the change:**
+
+- The void scan hardcoded `from_state = 'UNPROCESSED'`, so cancelling a New York
+  label would have written a history line claiming a state the machine never
+  held.
+- **Restore set the state back to UNPROCESSED unconditionally.** Restoring a
+  cancelled New York label would have put the machine into a state its building
+  is not allowed to hold. Restore now reads the state back off the void scan and
+  falls back to UNPROCESSED only for labels voided before that was recorded —
+  which is every existing VOID unit, all of them Groveland, all correct.
