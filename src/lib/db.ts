@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 62;
+const SCHEMA_VERSION = 63;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1444,6 +1444,26 @@ async function migrate(c: Conn) {
     await c.run("CREATE INDEX IF NOT EXISTS scans_bookkeeping ON scans (bookkeeping)");
   } catch {
     // sqlite sandbox may already have it
+  }
+
+  /* v63 — a model knows what kind of thing it is.
+
+     **Scrapping is a coffee-machine idea.** A dead Magnifica is worth its parts
+     or nothing, and the trash reasons, the salvage route and the warranty route
+     were all built around that. But the catalog had no way to tell a Magnifica
+     from a Mavic, so every model carried the same disposal choices and the
+     scanner offered "throw it out" on a drone. The owner, 20 Aug 2026: "we are
+     not throwing out, for example, broken drones." They get put aside.
+
+     Nullable, and left null on purpose where nothing is known: a null category
+     means "not yet decided", which reads differently from a guess somebody has
+     to go and undo. The backfill fills every existing row because a guess made
+     once over 313 models is worth more than 313 blanks, and every one of them is
+     overridable on the catalog page. */
+  try {
+    await c.run("ALTER TABLE catalog ADD COLUMN category TEXT");
+  } catch {
+    // already there
   }
 
   /* v61 — the SKU follows the LISTING, not whichever machine is picked.

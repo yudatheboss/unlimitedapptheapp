@@ -11,6 +11,19 @@ Companion documents:
 
 ---
 
+## Model categories (v63)
+
+`catalog.category` — `coffee` | `appliance` | `accessory` | `electronics`.
+Nullable; every existing row was backfilled by `guessCategory()` in
+`src/lib/category.ts`, which reads the model number first (DeLonghi and Nespresso
+machine prefixes) and the item name second. The guess is a starting point: the
+stored value always wins and is editable per model on the catalog page.
+
+`canScrap(category)` is true only for `coffee`. Everything else is put aside when
+broken rather than thrown out. Moving a model out of `coffee` clears its
+`scrap_route`, since a route on something that cannot be scrapped is a setting
+nothing reads.
+
 ## eBay is Groveland's
 
 `EBAY_WAREHOUSE_ID` / `sellsOnEbay()` in `src/lib/warehouse.ts`. Imported by

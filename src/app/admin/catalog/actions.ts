@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso, type Conn } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
+import { CATEGORIES, CATEGORY_LABEL, type Category } from "@/lib/category";
 import { todayKey, money2 } from "@/lib/format";
 
 const MAX_CATALOG_ROWS = 2_000;
@@ -231,4 +232,35 @@ export async function setModelPriceAction(formData: FormData) {
   revalidatePath("/admin/catalog");
   revalidatePath("/admin/inventory");
   redirect(`/admin/catalog?msg=${encodeURIComponent(`${model} set to $${price.toLocaleString()}.`)}`);
+}
+
+/**
+ * Set what kind of thing a model is.
+ *
+ * The category decides whether the scanner may scrap one. Coffee machines can be
+ * scrapped; everything else is put aside when it is broken, because a dead drone
+ * is not rubbish.
+ */
+export async function setCategoryAction(formData: FormData) {
+  await requireAdmin();
+  const model = String(formData.get("model_number") ?? "").trim();
+  const category = String(formData.get("category") ?? "").trim();
+  if (!model) redirect("/admin/catalog");
+  if (!(CATEGORIES as readonly string[]).includes(category)) {
+    redirect(`/admin/catalog?error=${encodeURIComponent("That is not a category.")}`);
+  }
+
+  const conn = await db();
+  /* Moving a model out of coffee takes its scrap route with it: a salvage or
+     warranty route on something that can no longer be scrapped is a setting
+     nothing reads, and a setting nothing reads is one somebody will later act
+     on believing it means something. */
+  await conn.tx(async (t) => {
+    await t.run("UPDATE catalog SET category = ? WHERE model_number = ?", [category, model]);
+    if (category !== "coffee") {
+      await t.run("UPDATE catalog SET scrap_route = NULL WHERE model_number = ?", [model]);
+    }
+  });
+  revalidatePath("/admin/catalog");
+  redirect(`/admin/catalog?msg=${encodeURIComponent(`${model} is now ${CATEGORY_LABEL[category as Category]}.`)}`);
 }

@@ -7,6 +7,8 @@ import { CatalogUpload } from "./CatalogUpload";
 import { ModelForm } from "./ModelForm";
 import ScrapRoute from "./ScrapRoute";
 import ModelPrice from "./ModelPrice";
+import CategoryPick from "./CategoryPick";
+import { canScrap, type Category } from "@/lib/category";
 
 export const dynamic = "force-dynamic";
 
@@ -139,12 +141,13 @@ export default async function CatalogPage({
                 <th className={thCls}>Model number</th>
                 <th className={thCls}>UPC</th>
                 {isAdmin && <th className={`${thCls} text-right`}>Price</th>}
+                <th className={thCls}>Kind</th>
                 <th className={thCls}>When scrapped</th>
               </tr>
             </thead>
             <tbody>
               {models.length === 0 && (
-                <tr><td colSpan={isAdmin ? 5 : 4} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+                <tr><td colSpan={isAdmin ? 6 : 5} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
               )}
               {models.map((m) => (
                 <tr key={m.model_number} className="border-b border-slate-100">
@@ -162,7 +165,21 @@ export default async function CatalogPage({
                     </td>
                   )}
                   <td className={tdCls}>
-                    <ScrapRoute model={m.model_number} route={m.scrap_route ?? null} writable={writable} />
+                    <CategoryPick
+                      model={m.model_number}
+                      category={(m.category as Category) ?? null}
+                      writable={writable}
+                    />
+                  </td>
+                  <td className={tdCls}>
+                    {/* **Only a coffee machine can be scrapped.** Everything else
+                        is put aside when it breaks, so offering salvage, warranty
+                        or trash on a drone is offering a decision nobody makes. */}
+                    {canScrap(m.category as Category) ? (
+                      <ScrapRoute model={m.model_number} route={m.scrap_route ?? null} writable={writable} />
+                    ) : (
+                      <span className="text-xs text-slate-400">Put aside — not scrapped</span>
+                    )}
                   </td>
                 </tr>
               ))}

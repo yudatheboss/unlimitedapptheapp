@@ -5140,3 +5140,33 @@ The state-aware work done on restore earlier today went with it, which is fine �
 it existed to stop restore corrupting a New York machine, and there is no
 restore now. The void scan still records the true `from_state`, because a
 history line that claims a state the machine never held is wrong regardless.
+
+## 20 Aug 2026 — a model knows what kind of thing it is (v63)
+
+Scrapping is a coffee-machine idea: a dead Magnifica is worth its parts or
+nothing, and the trash reasons, salvage and warranty routes were built for that.
+The catalog could not tell a Magnifica from a Mavic, so every model carried the
+same disposal choices. The owner: "we are not throwing out, for example, broken
+drones." They get put aside.
+
+`catalog.category` added, nullable, and backfilled by a guesser that reads the
+model number before the item name. That ordering matters — the first attempt
+read names only and filed a Lattissima as a spare part, because its description
+mentions Nespresso pods, and a Braun blender as an accessory because the copy
+says "with plastic jug". DeLonghi and Nespresso machine prefixes are a far better
+signal than marketing text.
+
+    coffee 171 · appliance 87 · electronics 40 · accessory 15
+    on hand: coffee 4,183 · appliance 952 · electronics 794 · accessory 2
+
+Backed up before the write, count-checked at exactly 313, and diffed against the
+file: **0 fields changed outside the new column.** All 18 models that already
+carry a scrap route are coffee, so nothing was disturbed.
+
+The catalog page gains a Kind picker and shows "Put aside — not scrapped"
+instead of the scrap route for anything that is not coffee.
+
+**Still to do: the scanner itself.** `scan.ts` still offers trash reasons on
+every model regardless of category. That is the change that actually stops a
+technician scrapping a drone, and it touches the scan state machine, so it is
+waiting on an explicit go-ahead.

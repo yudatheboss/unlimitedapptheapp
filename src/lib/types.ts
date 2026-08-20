@@ -176,6 +176,8 @@ export interface Employee {
 }
 
 export interface CatalogModel {
+  /** coffee | appliance | accessory | electronics. Decides if it can be scrapped. */
+  category?: string | null;
   model_number: string;
   item_name: string;
   /** The live sale price refurbished, stamped onto each sale. Derived: it is the
