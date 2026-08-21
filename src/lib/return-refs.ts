@@ -529,18 +529,40 @@ export async function ledgerReturns(limit = 500): Promise<LedgerReturn[]> {
     return await conn.all<LedgerReturn>(
       `SELECT u.serial, u.model_number AS model, c.item_name AS "itemName",
               u.state, u.condition, u.returned_at AS "returnedAt",
-              (SELECT e.name FROM scans s JOIN employees e ON e.id = s.employee_id
+              /* Greater-or-equal, not greater, and a scrap counts as assessed.
+                 Two bugs, both of which made a return that HAD been dealt with
+                 read "not processed yet" forever.
+
+                 The first is a timestamp. Booking a return in and putting it on
+                 the shelf happen in one transaction off a single nowIso(), so
+                 returned_at and the assessment scan are identical to the
+                 millisecond: 2026-08-04T17:18:52.471Z on both. A strict greater
+                 than excludes the very scan that did the work.
+
+                 The second is TRASH. Deciding a returned machine is scrap is an
+                 assessment, and the person who made that call is exactly who
+                 "processed by" is asking about. */
+              /* A station is a worker too. The returns bench IS a kiosk, so 46 of
+                 the returns on record were assessed with no employee_id at all
+                 — only a kiosk_id. An inner join to employees dropped every one
+                 of them, the name came back empty, and the page printed "not
+                 processed yet" over a machine somebody had already dealt with.
+                 Left-join both and take whichever is there. */
+              (SELECT COALESCE(e.name, k.name) FROM scans s
+                 LEFT JOIN employees e ON e.id = s.employee_id
+                 LEFT JOIN kiosks k ON k.id = s.kiosk_id
                 WHERE s.serial = u.serial AND s.accepted = 1 AND s.bookkeeping = 0
-                  AND s.scanned_at > u.returned_at
-                  AND s.to_state IN ('REPAIRED','CLEANED','NEW')
+                  AND s.scanned_at >= u.returned_at
+                  AND s.to_state IN ('REPAIRED','CLEANED','NEW','TRASH')
+                  AND COALESCE(e.name, k.name) IS NOT NULL
                 ORDER BY s.scanned_at LIMIT 1) AS "processedBy",
               (SELECT MIN(s.scanned_at) FROM scans s
                 WHERE s.serial = u.serial AND s.accepted = 1 AND s.bookkeeping = 0
-                  AND s.scanned_at > u.returned_at
-                  AND s.to_state IN ('REPAIRED','CLEANED','NEW')) AS "processedAt",
+                  AND s.scanned_at >= u.returned_at
+                  AND s.to_state IN ('REPAIRED','CLEANED','NEW','TRASH')) AS "processedAt",
               (SELECT MAX(s.scanned_at) FROM scans s
                 WHERE s.serial = u.serial AND s.accepted = 1
-                  AND s.scanned_at > u.returned_at AND s.to_state = 'FULFILLED') AS "shippedAt",
+                  AND s.scanned_at >= u.returned_at AND s.to_state = 'FULFILLED') AS "shippedAt",
               ${g(`MIN(NULLIF(TRIM(g."Return_Reason"), ''))`)} AS "reasonCode",
               ${g(`MIN(NULLIF(TRIM(g."Order_ID"), ''))`)} AS "orderId",
               ${g(`MIN(NULLIF(TRIM(g."Amazon_RMA_ID"), ''))`)} AS "rmaId",

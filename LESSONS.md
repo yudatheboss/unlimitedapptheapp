@@ -867,3 +867,37 @@ with a separate answer:
 
 Saying "it is live" without checking that is a guess presented as a fact, and it
 sends whoever is waiting to go hunting for something that is not there.
+
+## A station is a worker, and an inner join forgets that
+
+**21 Aug 2026.** The returns ledger said "not processed yet" under machines that
+had been assessed, scrapped, cleaned and shelved. The owner asked whether it was
+just bad copy. It was not — three separate faults stacked on the same line.
+
+**The big one: the returns bench is a kiosk, not a person.** A kiosk scan carries
+`kiosk_id` and no `employee_id`, and the query read
+`JOIN employees e ON e.id = s.employee_id`. An inner join, so every kiosk scan
+vanished, the name came back null, and the page printed "not processed yet" over
+work somebody had already done. **46 of 127 returns** were mislabelled by this
+alone.
+
+**The subtle one: strictly-greater on two timestamps written from one clock
+read.** Booking a return in and putting it on the shelf happen in one transaction
+off a single `nowIso()`, so `returned_at` and the assessment scan are identical
+to the millisecond — `2026-08-04T17:18:52.471Z` on both. `scanned_at > returned_at`
+excluded the very scan that did the work. `>=` is correct whenever the two
+values can be written from the same instant, which is any two things set in one
+transaction.
+
+**The third: scrapping is an assessment.** TRASH was not in the list of states
+that count as processed, so deciding a returned machine was a write-off read as
+never having looked at it.
+
+**The rule: when a query asks WHO did something, it must consider every kind of
+actor the system has.** This codebase has two — people and stations — and
+`stationOfScan`, the leaderboards and the pay queries all know that. This one
+query did not. Grep for `JOIN employees` before trusting any "who did this"
+figure; if it cannot also reach `kiosks`, it is undercounting.
+
+Verified by the numbers agreeing afterwards: 71 returns read "not processed yet",
+and exactly 71 are genuinely still UNPROCESSED.

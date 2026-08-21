@@ -5260,3 +5260,22 @@ goes from wrongly at-target to relisting, and "Opera (with box)" from 1 to 0
 against a target of 2. `auction_listings` backed up to
 `~/UnlimitedAppBackups/deletions/2026-08-20-auction-listings-before-slot-id.json`
 before the column was added.
+
+## 21 Aug 2026 — "not processed yet" over work that had been done
+
+Three faults on one line of the returns ledger.
+
+1. **The returns bench is a kiosk.** `JOIN employees` is an inner join, so every
+   kiosk scan was dropped and the assessor's name came back null — 46 of 127
+   returns mislabelled by this alone. Now left-joins both employees and kiosks
+   and takes whichever is present.
+2. **`>` on two timestamps from one clock read.** `returned_at` and the
+   assessment scan are written in the same transaction off a single `nowIso()`,
+   so they are equal to the millisecond and a strict comparison excluded the
+   scan that did the work.
+3. **TRASH did not count as assessed.** Scrapping a returned machine is a
+   decision about it, and the person who made that call is what "processed by"
+   is asking for.
+
+After: 56 returns show who assessed them, 71 read "not processed yet", and
+exactly 71 are genuinely still UNPROCESSED. The figures agree.
