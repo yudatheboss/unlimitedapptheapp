@@ -23,9 +23,11 @@ export default async function CatalogPage({
   const conn = await db();
   const models = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
 
-  /* How many of each model are on a shelf right now, both buildings. A blank
-     price on a model nobody holds costs nothing; a blank on 767 webcams is why
-     the inventory total reads low. */
+  /* scope-ok: deliberately BOTH buildings. The catalog is shared — one price per
+     model, not one per site — so "is this blank worth filling" is a question
+     about every machine we hold, wherever it sits. Scoping this to the current
+     building would hide New York's 767 webcams from a Florida admin and make the
+     list look shorter than the problem is. */
   const heldRows = await conn.all<{ model_number: string; n: number }>(
     `SELECT model_number, COUNT(*) AS n FROM units
       WHERE state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')
