@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso, type Conn } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requirePriceWrite } from "@/lib/auth";
 import { CATEGORIES, CATEGORY_LABEL, type Category } from "@/lib/category";
 import { todayKey, money2 } from "@/lib/format";
 
@@ -192,8 +192,10 @@ export async function importCatalogAction(formData: FormData) {
 /**
  * Set one model's price.
  *
- * **Admin only.** A price is money, and managers never see money anywhere else
- * in the application; a field that let one set it would be a door around that.
+ * **Admin or partner, never a manager.** A price is money, and a manager sees no
+ * money anywhere in the application; a field that let one set it would be a door
+ * around that. The partner is the exception because he does the buying — see
+ * `canSetPrice`.
  *
  * The change is written twice on purpose: `catalog.avg_price` is what every
  * screen reads, and a row is appended to `catalog_prices` so the previous value
@@ -202,7 +204,10 @@ export async function importCatalogAction(formData: FormData) {
  * what it was before.
  */
 export async function setModelPriceAction(formData: FormData) {
-  const me = await requireAdmin();
+  /* Admin or partner. The partner buys the stock, so he is the one who knows
+     what a machine is worth; this is the only write he has. Guarded here rather
+     than only in the page, because a hidden form is still reachable by post. */
+  const me = await requirePriceWrite();
   const model = String(formData.get("model_number") ?? "").trim();
   if (!model) redirect("/admin/catalog");
 

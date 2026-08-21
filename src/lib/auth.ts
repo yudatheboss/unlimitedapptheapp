@@ -147,6 +147,30 @@ export function canManageInventory(user: Employee): boolean {
   return user.role === "admin" || user.role === "manager";
 }
 
+/**
+ * **The one thing a partner may change: what a machine is worth.**
+ *
+ * A partner is view-only everywhere else, and that is what makes the account
+ * safe to hand out — see GUARDRAILS.md. This is a deliberate, narrow exception
+ * asked for by the owner on 21 Aug 2026: the partner does the buying, so he is
+ * the person who knows the number, and having to relay it through an admin to
+ * get it on screen is friction with no safety value.
+ *
+ * **Scope is exactly one field**, `catalog.avg_price`. It is not "partners can
+ * write now". A partner still cannot touch stock, wages, listings, employees or
+ * anything else, and this must not be widened without the same explicit ask.
+ */
+export function canSetPrice(user: Employee): boolean {
+  return user.role === "admin" || user.role === "partner";
+}
+
+/** Guard for the price editor. Enforced in the action, never only in the page. */
+export async function requirePriceWrite(): Promise<Employee> {
+  const user = await requireView();
+  if (!canSetPrice(user)) redirect("/admin");
+  return user;
+}
+
 /** Guard for operational write actions (intake): admins and managers only. */
 export async function requireInventoryWrite(): Promise<Employee> {
   const user = await requireView();

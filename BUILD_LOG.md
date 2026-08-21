@@ -5279,3 +5279,23 @@ Three faults on one line of the returns ledger.
 
 After: 56 returns show who assessed them, 71 read "not processed yet", and
 exactly 71 are genuinely still UNPROCESSED. The figures agree.
+
+## 21 Aug 2026 — the partner can set a price
+
+The owner: the partner buys the product, so he is the one who knows the number.
+
+Deliberately NOT a new cost field. The owner confirmed there is one price per
+model for now — "it is simply one number so that we can see the inventory" —
+and whether it comes to mean cost or sale price is undecided. Adding a second
+column today would have pre-empted a decision he has not made, and the whole
+point of consolidating five price columns into `avg_price` yesterday was to stop
+having numbers nobody can define.
+
+So: no schema change. `canSetPrice()` and `requirePriceWrite()` admit admin and
+partner, `setModelPriceAction` uses the latter, and the catalog page shows the
+editor and the Missing Prices card to both. Everything else on that page stays
+behind `canWrite`, which is admin-only.
+
+Checked afterwards: admin yes, partner yes, manager no, worker no — a manager
+sees no money anywhere else and a price field would be a door around that. The
+other 44 admin and manager actions are untouched.

@@ -616,6 +616,27 @@ being under its stock minimum — an override for the one rule that stops a
 machine being sold before it exists. A safety rail with an override button is a
 safety rail nobody trusts.
 
+## A partner may set a price, and nothing else
+
+**Refuses:** every write a partner attempts except `catalog.avg_price`.
+
+**Why:** a partner is view-only, and that is what makes the account safe to hand
+out — someone can be given full sight of the business without being able to
+alter a machine, a wage, a listing or an account. On 21 Aug 2026 the owner asked
+for one exception: the partner does the buying, so he is the person who knows
+what a machine is worth, and relaying that through an admin to get it on screen
+is friction with no safety value.
+
+**Where:** `canSetPrice()` and `requirePriceWrite()` in `src/lib/auth.ts`, used by
+`setModelPriceAction`. Enforced in the action, not only by hiding the form,
+because a hidden form is still reachable by a post.
+
+**Scope is one field.** A manager still cannot set a price — a manager sees no
+money anywhere in the application and a price field would be a door around that.
+A partner still cannot touch stock, wages, listings, employees or intake; 44
+other admin and manager actions are unchanged. Widening this needs the same
+explicit ask that opened it.
+
 ## One colour per action
 
 **Refuses:** nothing at runtime. It is a discipline rule, kept here because it

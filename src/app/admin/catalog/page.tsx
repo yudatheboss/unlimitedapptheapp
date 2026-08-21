@@ -1,4 +1,4 @@
-import { canWrite, requireView } from "@/lib/auth";
+import { canSetPrice, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
 import { Card, tdCls, thCls } from "@/components/ui";
@@ -35,11 +35,13 @@ export default async function CatalogPage({
   );
   const held = new Map(heldRows.map((r) => [r.model_number, Number(r.n)]));
   const priceOf = (m: CatalogModel) => Number(m.avg_price ?? 0);
-  const isAdmin = me.role === "admin";
+  /* The price editor is the partner's one write. Everything else on this page
+     stays behind `writable`, which is admin-only. */
+  const canPrice = canSetPrice(me);
 
   /* Unpriced models that we actually hold, worst first. Ten rows here is most
      of the missing value; three hundred rows sorted by name is an afternoon. */
-  const missing = isAdmin
+  const missing = canPrice
     ? models
         .filter((m) => priceOf(m) <= 0 && (held.get(m.model_number) ?? 0) > 0)
         .sort((a, b) => (held.get(b.model_number) ?? 0) - (held.get(a.model_number) ?? 0))
@@ -91,7 +93,7 @@ export default async function CatalogPage({
       </Card>
       )}
 
-      {isAdmin && missing.length > 0 && (
+      {canPrice && missing.length > 0 && (
         <Card title={`Missing prices · ${unpricedUnits.toLocaleString()} machines counted as $0`}>
           <p className="-mt-1 mb-3 max-w-2xl text-xs text-slate-500">
             One price per model: what a machine is worth to us. Inventory value uses it and
@@ -129,7 +131,7 @@ export default async function CatalogPage({
       <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-slate-700">
           All {models.length} model{models.length === 1 ? "" : "s"}
-          {isAdmin && (
+          {canPrice && (
             <span className="ml-2 font-normal text-slate-400">
               · stock valued at ${Math.round(valued).toLocaleString()}
             </span>
@@ -142,21 +144,21 @@ export default async function CatalogPage({
                 <th className={thCls}>Item name</th>
                 <th className={thCls}>Model number</th>
                 <th className={thCls}>UPC</th>
-                {isAdmin && <th className={`${thCls} text-right`}>Price</th>}
+                {canPrice && <th className={`${thCls} text-right`}>Price</th>}
                 <th className={thCls}>Kind</th>
                 <th className={thCls}>When scrapped</th>
               </tr>
             </thead>
             <tbody>
               {models.length === 0 && (
-                <tr><td colSpan={isAdmin ? 6 : 5} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
+                <tr><td colSpan={canPrice ? 6 : 5} className={tdCls}>No models yet — upload the catalog sheet above.</td></tr>
               )}
               {models.map((m) => (
                 <tr key={m.model_number} className="border-b border-slate-100">
                   <td className={`${tdCls} font-medium`}>{m.item_name}</td>
                   <td className={`${tdCls} font-mono text-xs`}>{m.model_number}</td>
                   <td className={`${tdCls} font-mono text-xs text-slate-400`}>{m.upc || "—"}</td>
-                  {isAdmin && (
+                  {canPrice && (
                     <td className={`${tdCls} text-right`}>
                       <ModelPrice
                         model={m.model_number}
