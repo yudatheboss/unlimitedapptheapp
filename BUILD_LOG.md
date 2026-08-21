@@ -5299,3 +5299,24 @@ behind `canWrite`, which is admin-only.
 Checked afterwards: admin yes, partner yes, manager no, worker no — a manager
 sees no money anywhere else and a price field would be a door around that. The
 other 44 admin and manager actions are untouched.
+
+### 21 Aug 2026 — the Specialista Touch could not identify itself
+
+A return came in and the bench was told to pick the model by hand. `EC9455M`
+existed in the catalog but had no Amazon mapping — the only Specialista without
+one — and a return resolves its model through ASIN → `platform_map`.
+
+`B0F6DY1DGR` → `EC9455M`, backed up first, verified by re-resolving that exact
+tracking number. Order 113-4712415-0937048, sold $641.11, unwanted item.
+
+Two ASINs remain unmapped and have been returned before: the DJI Mini 3 Pro
+(retired 20 Aug, 9 returns all from May, five of them switcheroo fraud) and a
+Braun MQ9199XL. Both need one human decision each.
+
+**On automating this:** measured, not guessed. UPC match 0, model-in-title 0,
+model-in-SKU 0 against the 54 unmapped listings — Amazon puts the ASIN in
+`product_id`, `item_name` is null on unmapped rows, and their SKUs are
+generated. The one signal that works is our own convention: 101 of 251 mapped
+listings carry the model number in the seller SKU. A nightly mapper keyed on
+that would be deterministic, and it needs the listing to be *created* with the
+right SKU. Proposed, not built.

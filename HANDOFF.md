@@ -1989,69 +1989,97 @@ at least one account before that batch can move.
 
 ---
 
-## 20 Aug 2026
+## 20–21 Aug 2026
 
-**Shipped today**
+**Read this section first. Figures are from production on 21 Aug, not from the
+last time somebody wrote them down.**
 
-- **All means all.** The combined view works on every read page, not just the
-  dashboard. `scope` is 0 for combined; scoped filters use
-  `warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`. Verified figure by
-  figure: All = Florida + New York.
-- **Mobile.** The nav gets its own row under `sm:`; tables scroll themselves
-  under 767px and nothing may exceed the viewport. Rule in `AGENTS.md`.
-- **One colour per action**, `src/lib/colors.ts`, shared by tiles, charts, pace
-  and the drill-downs. Two hues moved so they read on both surfaces.
-- **Cancel a label works in New York** — the rule is "nobody has used it", not
-  "it is UNPROCESSED". Groveland 3,717 → 4,317 cancellable; New York 0 → 1,113.
-- **Restore removed** at the owner's request. A cancelled serial stays
-  cancelled; print a new sticker instead.
-- **Adding a team member works.** The INSERT named 13 columns and supplied 12,
-  so it had never worked. `scripts/check-inserts.mjs` now fails the build on any
-  mismatch.
-- **Reserved is warehouse-scoped**; `reserved.ts` no longer has default
-  warehouse parameters, so forgetting one fails the build.
-- **Settings opens on the Catalog**; company details have their own tab and save
-  back to it.
-- **eBay** says nothing about which building owns it; the relister and the page
-  both read `EBAY_WAREHOUSE_ID`.
-- **Copy**: seven narrative blocks rewritten plainly. Sweep is clean.
+### Needs a decision from the owner
 
-**Known, not fixed**
+- **Two machines sold on eBay that were never cleaned, and neither has shipped.**
+  `S57-EC890W-0001-FPMJ` (Dedica Duo white, UNPROCESSED) and
+  `S179-ECAM22022B-0001-89UT` (Magnifica Start, REPAIRED). Both went up before
+  the cleaned-only rule landed on 18 Aug. Test and clean before they ship, or
+  cancel the sales. **Still catchable.**
+- **One administrator.** Eight workers, one manager, one partner, one admin. If
+  that account is lost, nobody can add a warehouse, create an account or reset
+  access. Fifteen-minute fix, no engineering.
+- **29% of stock is unpriced** — 1,815 of 6,189 machines across 113 models count
+  as $0, so stock reads $430,909 and the true figure is higher. Worst blanks:
+  371 MQ5027, 347 ENV155SAE, 72 Travel Mugs, 67 G3PRO, 56 Theragun Elite. The
+  price editor is on Settings → Catalog, sorted worst-first.
+- **Two Amazon ASINs still unmapped** and they have been returned before:
+  `B09WDBDGBZ` (DJI Mini 3 Pro, 9 returns, all May 2026, five of them
+  `CR-SWITCHEROO` — a fraud run; product no longer sold) and `B09B1VGZK2`
+  (Braun MQ9199XL, 3 returns; the catalog has MQ9137XI, which may or may not be
+  the same machine). Each needs one human decision; there is no signal in the
+  data to derive them from.
+- **The relister still contains a dead branch** that would draw sealed NEW stock.
+  No listing uses it. The owner has twice said eBay is cleaned-only.
 
-- **An untested machine sold.** `S57-EC890W-0001-FPMJ`, Dedica Duo white, eBay
-  `278290990077`, sold 19 Aug with one bid. Its entire history is
-  `EXISTING → UNPROCESSED` on 27 July: never tested, never cleaned. Still in
-  Groveland, not shipped. **Test it before it goes out, or cancel the sale.**
-- Three auctions on non-cleaned machines end 20 Aug 19:20 ET, zero bids. They
-  drain and cannot be relisted; the relister only picks CLEANED.
-- The relister still contains a dead branch that would draw sealed NEW stock. No
-  slot uses it. The owner has twice said eBay is cleaned-only; deleting it is
-  waiting on his word.
-- **43% of stock is unpriced.** 2,539 machines across 110 models have no price
-  and count as $0, so inventory value reads far under. Biggest: 767 C920N, 371
-  MQ5027, 347 ENV155SAE, 100 HS01P.
-- 421 Goflow mappings still mapped; unmapping is GUI-only.
-- Both Goflow eBay stores point at the **same eBay account**, so every order
-  imports twice. Likely most of the 192-deep Review queue.
-- 7 duplicate catalog rows identified, none deleted. Clearest: `310731-01`
+### Shipped and verified
+
+- **Prices consolidated to one number.** Five columns collapsed into
+  `catalog.avg_price`. A click-to-edit editor on Settings → Catalog, with a
+  "Missing prices" card listing only models that are unpriced *and* on a shelf.
+  **A partner can edit it** — the one write a partner has; see GUARDRAILS.md.
+- **The returns ledger names who assessed each return.** It was saying "not
+  processed yet" over finished work: the returns bench is a kiosk and the query
+  inner-joined employees, `returned_at` and the assessment scan are equal to the
+  millisecond so a strict `>` excluded it, and TRASH did not count as assessed.
+  56 returns now name their assessor; 71 read "not processed", and exactly 71
+  are genuinely UNPROCESSED.
+- **eBay relister.** Links only render for live auctions (an ended listing's URL
+  drifts onto a stranger's item). Listings with nothing to sell switch themselves
+  off — **6 of 17 did so overnight**. "Relist today" and its actions are deleted.
+  An auction now records which listing created it (`slot_id`, v64), so two
+  listings of one model stop cancelling each other out. **All 8 live auctions
+  are on cleaned machines.**
+- **DJI drones consolidated**, in the app *and* in Goflow. Four Mini 2/Mini 3
+  models, all 17 DJI models verified name-for-name across both systems, six
+  duplicates deactivated in Goflow. **Goflow item numbers can never be renamed** —
+  their own docs — so the fix was renaming display names and creating the two
+  missing SKUs.
+- **Catalog categories** (v63) — coffee / appliance / accessory / electronics.
+- **All means all**: the combined view works on every read page, verified figure
+  by figure against each building.
+- **Mobile**: the nav gets its own row; tables scroll themselves; nothing may
+  exceed the viewport.
+- **Adding a team member works.** The INSERT named 13 columns and supplied 12, so
+  it had never worked once. `scripts/check-inserts.mjs` now fails the build on
+  any mismatch.
+- **Specialista Touch mapped** — ASIN `B0F6DY1DGR` → `EC9455M`. It was the only
+  Specialista without an Amazon mapping, which is why a return could not identify
+  itself.
+
+### Known and deliberate
+
+- **Auto-mapping new products is mostly impossible from Amazon's feed.** Tested:
+  UPC match 0, model-in-title 0, model-in-SKU 0 against the 54 unmapped listings.
+  Amazon puts the *ASIN* in `product_id`, `item_name` is null on unmapped rows,
+  and their SKUs are generated gibberish. **The one signal that works is our own
+  SKU convention** — 101 of 251 mapped listings carry the model number in the
+  seller SKU. Creating every new Amazon listing as `ULN-<model>` / `UVG-<model>`
+  would make a nightly auto-mapper deterministic. Not built; proposed.
+- **Both Goflow eBay stores point at the same eBay account**, so every order
+  imports twice. Proven three ways. Likely most of the 192-deep review queue.
+  One connection should be removed; the owner has not said which.
+- **421 Goflow listing mappings** remain; unmapping is GUI-only, ~4 clicks each.
+- **28 Vertuo models with zero stock are live on Amazon** — a stockout listing,
+  not a catalog problem.
+- **7 duplicate catalog rows** identified, none deleted. Clearest: `310731-01`
   duplicates `HS01P` (Dyson Airwrap, 100 units on the live row).
+- **New York has no Goflow warehouse id**, so its 1,337 machines are invisible to
+  Goflow entirely.
+- **No unit test suite.** Verification is three build-gating scripts, a scope
+  audit, and a dashboard that runs two implementations against each other.
 
-### Goflow: DJI products still to fix by hand (20 Aug 2026)
+### The structural gap
 
-The app's catalog is corrected; Goflow's is not, and its API has no product-edit
-endpoint. Nothing is mapped yet, so this is safe to do at any point.
+There is no configuration layer. Warehouses, eBay credentials, roles, trash
+routing and protected models all live in source or in rows only a developer can
+reach. A full audit on 20 Aug set out the recommended order: second admin →
+price the top blanks → remove the duplicate Goflow store → bring ROADMAP.md
+current → warehouses screen → per-warehouse channel settings → roles as data.
+The last three touch schema and each needs an explicit decision.
 
-| Goflow product | id | Change to |
-|---|---|---|
-| `UVG-M1615K` | 1485 | delete — merged into `UVG-DJIMINI2COMBO` (1099) |
-| `NEW-M1615K` | 1486 | delete — merged into `NEW-DJIMINI2COMBO` |
-| `UVG-DJIMINI3` | 1101 | rename to `UVG-DJIMINI3RCFMC`, "DJI Mini 3 with DJI RC Fly More Combo" |
-| `NEW-DJIMINI3` | 1102 | rename to `NEW-DJIMINI3RCFMC`, same name |
-| `UVG-M16307` | 1487 | rename to `UVG-DJIMINI3`, "DJI Mini 3" |
-| `NEW-M16307` | 1488 | rename to `NEW-DJIMINI3`, "DJI Mini 3" |
-| `UVG-DJIMINI3PRORC` | 1103 | delete — Pro is not sold |
-| `NEW-DJIMINI3PRORC` | 1104 | delete — Pro is not sold |
-
-Order matters: free `DJIMINI3` first (rename 1101/1102 to RCFMC), then move
-`M16307` into it. `UVG-DJIMINI2COMBO` should also be renamed to
-"DJI Mini 2 SE Fly More Combo" to match.
