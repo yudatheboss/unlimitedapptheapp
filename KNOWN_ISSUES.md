@@ -68,6 +68,37 @@ than retrying the busy model harder.
 `groq`, or `anthropic`. Free tiers tighten without notice (Google cut theirs by
 most of its value in one go), so switching must never need a developer.
 
+### Vertuo Pop: cleaned machines the scanner has never been told about
+
+**Open, 24 Aug 2026.** A packer could not ship `S64-ENV92B-0006-MM8J` — the
+scanner refused with "booked as sold to a client and the stock says none are
+left". Every ENV92B his team picked up did the same.
+
+Nothing is wrong with the data. VIPLiquidations bought 48 Liquorice Black
+(consignment, VIP ORDER #009) off the CLEANED shelf, and exactly 48 are tagged;
+all nine models on that order reconcile to the unit. The refusal is correct: the
+sold-swap has to put another machine of the same shelf in place of the one being
+taken, and there are **zero free CLEANED ENV92B**.
+
+**The real cause is that the cleaning is real and the scan is not.** 97 ENV92B
+sit as `UNPROCESSED`, and by the owner's account a good number of them are
+physically clean — they were cleaned on the floor and never scanned through the
+cleaner station. So reality has plenty of finished machines and the database has
+none, and the swap has nowhere to land.
+
+Which serial the client's tag sits on is not the problem, and is not worth
+chasing: one serial is one machine of that model and they are interchangeable.
+The tag simply cannot move while the shelf it must move to is empty.
+
+**The fix is a scan, not a clean.** Running the already-clean Vertuo Pops through
+the cleaner station puts them in `CLEANED`, the swap works, and the machines in
+hand ship. Put aside for now.
+
+**What sets it off again:** any model where sold-to-a-client stock is on a pallet
+and the CLEANED count is zero. It is not specific to Vertuo Pop — the same shape
+will appear on the next model whose cleaning outruns its scanning. Worth a report
+listing every model in that position before it stops a shipment again.
+
 ### Sold auctions never let go of their machine
 
 **Fixed 24 Aug 2026.** A sold auction reserved its machine until the packer
