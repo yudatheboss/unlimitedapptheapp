@@ -1,5 +1,5 @@
 import { db, nowIso, BUSINESS_TZ } from "./db";
-import { relistItem, promoteListing } from "./ebay";
+import { relistItem, promoteListing, endItem } from "./ebay";
 import { IN_BUILDING, notReserved } from "./reserved";
 import { EBAY_WAREHOUSE_ID } from "./warehouse";
 
@@ -7,12 +7,16 @@ import { EBAY_WAREHOUSE_ID } from "./warehouse";
  * The relister. One job: keep each slot's target number of auctions running,
  * and never list a machine that is already spoken for.
  *
- * **It maintains a target rather than following a clock.** "Opera, two running"
- * is the instruction; when one ends the count drops to one and the next run puts
+ * **It maintains a target rather than following a clock.** "Opera, one running"
+ * is the instruction; when it ends the count drops to zero and the next run puts
  * it back. That is the same behaviour as relisting the moment an auction
  * finishes, but it self-heals: a missed run, a failed call or a machine sold
  * elsewhere all correct themselves on the next pass instead of leaving a gap
  * nobody notices until the evening's takings are short.
+ *
+ * That target is always one, because a slot owns one eBay listing and a listing
+ * cannot be live twice. Two auctions of a model at once is two slots — which is
+ * what "with box" and "no box" already are.
  *
  * **A machine is reserved before eBay is called, not after.** The reservation row
  * goes in first with a placeholder id, then the listing is created, then the row
@@ -43,6 +47,14 @@ const GROVELAND = EBAY_WAREHOUSE_ID;
 /** Minutes after `start_time` during which a slot may go up. Comfortably wider
  *  than the cron's 15-minute cadence, so a slow run does not miss its evening. */
 const WINDOW_MINUTES = 25;
+
+/**
+ * How close to its finish an auction must be before the runner will stop it
+ * early to hold the slot's hour. Wide enough to cover several nights of drift,
+ * and nowhere near the ~24 hours a freshly listed auction has left, so this can
+ * never reach one that has only just gone up.
+ */
+const ENDING_SOON_MINUTES = 90;
 
 /**
  * The SKU a listing carries — **the LISTING's condition, then the model.**
@@ -193,9 +205,103 @@ export async function runRelister(opts: {
     );
     const liveCount = Number(live?.n ?? 0);
 
-    if (liveCount >= slot.running) {
-      out.push({ slot: slot.label, action: "at target", detail: `${liveCount} of ${slot.running} live` });
-      continue;
+    /* --- hold the slot's hour -------------------------------------------
+       eBay ends an auction exactly 24 hours after it starts, and the next one
+       cannot go up until the last has ended, so every evening's start lands a
+       little later than the one before — by as much as the cron's own cadence.
+       After two or three nights the finish falls past this window altogether:
+       the slot reads "at target" for the whole time the window is open, the
+       auction then ends unattended, and the listing sits dark until the
+       following evening.
+
+       It is not theoretical and it is not rare. "Magnifica Evo (no box)" drifted
+       20:40 → 20:45 → 20:46 → 20:50 between 19 and 22 Aug 2026, finished at
+       21:00 on the 23rd — five minutes after the window shut — and was still
+       dark the next afternoon. Linea Classic lost 22 Aug the same way. Every
+       slot does this on a roughly four-night cycle.
+
+       So when the only thing holding a slot at target is its own auction, and
+       that auction is minutes from finishing with nobody bidding, it is stopped
+       here and relisted now. A zero-bid auction loses nothing by ending early,
+       and because the replacement starts at the slot's hour rather than whenever
+       the old one happened to expire, the drift never accumulates.
+
+       **An auction carrying a bid is never touched.** Ending one would destroy a
+       live sale to keep a schedule tidy, and no schedule is worth a sale. It
+       keeps its full run and the slot picks it up the next evening. eBay refuses
+       to end a bid-on auction inside its last 12 hours in any case, so this
+       agrees with the rule rather than leaning on it. */
+    /* **A slot can hold exactly one live auction, whatever `running` says.**
+       A slot owns one eBay listing and relists that listing; a listing cannot be
+       live twice over. So a slot asking for two spends every window trying to
+       relist the very item that is still running, eBay refuses it, and the slot
+       lists nothing at all — worse than asking for one, not better.
+
+       Slots 1, 5 and 6 were set to 2 on 13 Aug 2026 and not one of them ever
+       reached it. Capping here rather than rewriting the column keeps the rule
+       where it can be read: it follows from one slot owning one listing, so it
+       belongs next to that fact and not in a value somebody can set back.
+
+       Two auctions of one model at once is a real thing to want, and it already
+       works — it is two slots, which is exactly what "with box" and "no box"
+       are. */
+    const target = Math.min(slot.running, 1);
+
+    let heldClock = "";
+    if (liveCount >= target) {
+      const blocking = await conn.get<{
+        id: number;
+        ebay_item_id: string;
+        ends_at: string | null;
+        bid_count: number | null;
+      }>(
+        `SELECT id, ebay_item_id, ends_at, bid_count FROM auction_listings
+          WHERE status = 'live' AND slot_id = ?
+          ORDER BY ends_at LIMIT 1`,
+        [slot.id]
+      );
+      const bids = Number(blocking?.bid_count ?? 0);
+      /* NaN when `ends_at` is missing or unreadable, and NaN fails the comparison
+         below, so an auction we cannot time is left alone. */
+      const minutesLeft = blocking?.ends_at
+        ? (Date.parse(blocking.ends_at) - Date.now()) / 60_000
+        : Number.NaN;
+
+      if (!blocking || bids > 0 || !(minutesLeft <= ENDING_SOON_MINUTES)) {
+        out.push({
+          slot: slot.label,
+          action: "at target",
+          detail:
+            `${liveCount} of ${target} live` +
+            (bids > 0
+              ? ` · ${blocking!.ebay_item_id} has ${bids} bid${bids === 1 ? "" : "s"}, so it runs its full time`
+              : ""),
+        });
+        continue;
+      }
+
+      if (opts.dryRun) {
+        heldClock = `would stop ${blocking.ebay_item_id} first (no bids, ${Math.round(minutesLeft)} min left) · `;
+      } else {
+        const stopped = await endItem(blocking.ebay_item_id);
+        if (!stopped.ok) {
+          /* Not a failure of the slot. The old auction simply runs on and the
+             next pass tries again. */
+          out.push({
+            slot: slot.label,
+            action: "at target",
+            detail: `${liveCount} of ${target} live · could not stop ${blocking.ebay_item_id} early: ${stopped.error}`,
+          });
+          continue;
+        }
+        /* Unsold is the truth: it ended with no bids. The poller only reads
+           rows that are still `live`, so it will not revisit this one. */
+        await conn.run(
+          "UPDATE auction_listings SET status = 'unsold', ended_at = ? WHERE id = ? AND status = 'live'",
+          [nowIso(), blocking.id]
+        );
+        heldClock = `stopped ${blocking.ebay_item_id} early to hold ${slot.start_time} · `;
+      }
     }
 
     /* The minimum is measured against what is genuinely FREE, not against what is
@@ -283,6 +389,7 @@ export async function runRelister(opts: {
         slot: slot.label,
         action: "would list",
         detail:
+          heldClock +
           `${machine.serial} · relist ${slot.ebay_item_id} · ${slot.duration_days}d · $${slot.start_price} · SKU ${skuFor(slot.condition_code, slot.model_number)}` +
           (slot.promo_campaign_id && slot.promo_percent
             ? ` · promote at ${slot.promo_percent}%`
@@ -351,6 +458,7 @@ export async function runRelister(opts: {
       slot: slot.label,
       action: "listed",
       detail:
+        heldClock +
         `${machine.serial} → item ${res.itemId}` +
         (slot.promo_campaign_id && slot.promo_percent && !promoWarning ? ` · promoted ${slot.promo_percent}%` : "") +
         (res.warning ? ` (eBay noted: ${res.warning})` : ""),

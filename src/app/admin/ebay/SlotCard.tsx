@@ -7,7 +7,7 @@ import { inputCls } from "@/components/ui";
  * One listing, readable at a glance and editable in place.
  *
  * The old card wrote everything as a sentence — "Every day at 7:15 PM · 1-day
- * auction · 2 at a time · start $299" — which reads well once and is useless
+ * auction · start $299" — which reads well once and is useless
  * when you want to change the time. Nothing was editable without opening a
  * separate form below the list, and the form let you retype the eBay item id,
  * which is the one field that must never be retyped: a typo there points the
@@ -173,8 +173,8 @@ export default function SlotCard({
       {/* ---- the numbers that matter, always visible ---- */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 px-3 py-2 text-[11px]">
         <span>
-          <b className={`text-sm ${slot.liveNow >= slot.running ? "text-emerald-700" : "text-amber-700"}`}>
-            {slot.liveNow}/{slot.running}
+          <b className={`text-sm ${slot.liveNow >= 1 ? "text-emerald-700" : "text-amber-700"}`}>
+            {slot.liveNow}/1
           </b>{" "}
           <span className="text-slate-400">live</span>
           {slot.withBids > 0 && <span className="ml-1 font-semibold text-emerald-700">· {slot.withBids} bid on</span>}
@@ -255,9 +255,13 @@ export default function SlotCard({
             <Field label="Auction length (days)">
               <input name="duration_days" type="number" min="1" max="10" defaultValue={slot.duration_days} className={inputCls} />
             </Field>
-            <Field label="How many at once">
-              <input name="running" type="number" min="1" max="20" defaultValue={slot.running} className={inputCls} />
-            </Field>
+{/* "How many at once" was here and is gone. A slot relists one eBay listing,
+    and a listing cannot be live twice, so the only answer it ever had was one.
+    Set to two it did not run two auctions — it ran none, because every evening
+    it tried to relist the item that was still up and eBay refused. The field is
+    absent rather than fixed at 1 so the form posts nothing, which is read as
+    one, so any slot still carrying an old value corrects itself when saved.
+    Two auctions of a model at once is two listings, which is two slots. */}
             <Field label="Repeat every (days)">
               <input name="every_days" type="number" min="1" max="30" defaultValue={slot.every_days} className={inputCls} />
             </Field>

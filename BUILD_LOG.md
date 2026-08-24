@@ -5393,3 +5393,45 @@ visible on purpose: it means no unclaimed scan was found for that day, which is
 the one case where a parcel may have left without being scanned.
 
 Opened at 1280 and at 375. No sideways scroll; the table scrolls itself.
+
+## 24 Aug 2026 — the relister was losing a night in four, and "2 at a time" was never possible
+
+Two listings were live on eBay that the app had no slot for, so nothing was ever
+reserved behind them: the TrueBrew `CAM51025MB` (278307499038) and the Magnifica
+Evo `ECAM29034SB` (278307576655), both put up by hand. Both now have slots, at
+20:30 daily, $299 and $249. The 29034 keeps a minimum of 1 rather than the usual
+5 because only two are cleaned; at 5 it would have refused to list and then
+switched itself off. The TrueBrew's listing carried the SKU `UVG-CAM1025MB`,
+missing a digit — the runner writes `skuFor()` on every relist, so that corrects
+itself the first evening it runs, and the listing needs re-mapping in Goflow
+afterwards.
+
+**"Magnifica Evo (no box)" was dark for a day and it was the clock, not stock.**
+Its start crept 20:40 → 20:45 → 20:46 → 20:50 across 19–22 Aug, so the auction
+finished at 21:00 on the 23rd, five minutes after the 25-minute window shut. The
+slot read "at target" the whole time the window was open, the auction then ended
+unattended, and nothing replaced it until the next evening. Linea Classic lost
+22 Aug the same way. Every slot does this on roughly a four-night cycle, because
+the drift is structural: eBay ends an auction 24 hours after it starts, and the
+replacement cannot go up until then, so the start time can only ever move later.
+
+The fix is to stop the old auction rather than wait for it. When the only thing
+holding a slot at target is its own auction, that auction is within 90 minutes of
+finishing, and **it has no bids**, the runner ends it and relists immediately —
+so the replacement starts at the slot's hour and the drift never accumulates. An
+auction with a bid on it is left alone: ending it would destroy a live sale to
+keep a schedule tidy, and eBay refuses to end a bid-on auction in its last 12
+hours in any case, so this agrees with that rule rather than leaning on it.
+
+**`running` is capped at 1 in code rather than rewritten in the data.** It can
+only ever be 1 — one slot is one listing, and a listing cannot be live twice — so
+the rule belongs beside the fact it follows from, not in a column somebody can
+set back. Set to 2 it did not run two auctions, it ran none: every window it
+tried to relist the item that was still up, and eBay refused. Slots 1, 5 and 6
+had carried 2 since 13 Aug and had never reached it. "How many at once" is off
+the settings form entirely, so saving a slot now posts nothing for it and the old
+value corrects itself.
+
+Opened at 1280 and 375 as admin and as partner. The listing cards read `1/1` and
+`0/1`, the schedule line no longer claims "2 at a time", the settings drawer
+still lays out cleanly with the field gone, and there is no sideways scroll.

@@ -506,6 +506,24 @@ land in the final ten seconds — cancelling an eBay sale is a seller defect.
 
 | Index | Why |
 |---|---|
+**A slot holds exactly one live auction.** `auction_slots.running` is capped to
+1 by the runner and the field has been taken off the settings form. A slot owns
+one eBay listing and relists that listing; a listing cannot be live twice, so a
+slot asking for two spent every window trying to relist the item still running,
+eBay refused it, and the slot listed **nothing**. Slots 1, 5 and 6 were set to 2
+on 13 Aug 2026 and never once reached it. Two auctions of one model at a time is
+two listings, which is two slots — "with box" and "no box".
+
+**The runner stops a finishing auction to hold its hour.** eBay ends an auction
+exactly 24 hours after it starts and the next cannot go up until the last has
+ended, so each evening's start lands later than the one before — by up to the
+cron's cadence. Within three nights the finish falls past `WINDOW_MINUTES` and
+the listing goes dark for a full day. So when the only thing holding a slot at
+target is its own auction, that auction is within `ENDING_SOON_MINUTES` of
+finishing, and **nobody has bid on it**, the runner ends it and relists now. An
+auction carrying a bid is never touched, and eBay independently refuses to end
+one inside its last 12 hours.
+
 | `auction_listings_live_serial` UNIQUE on `serial WHERE status='live'` | **the guardrail** — one live auction per machine, enforced by the database rather than by the relister remembering |
 | `auction_listings_item` on `ebay_item_id` | the poller reads by eBay's id |
 | `auction_listings_open` on `(status, model_number, ends_at)` | the slot logic counts what is live per model, every few minutes |
@@ -924,7 +942,7 @@ also run manually against production and inspected before deploying.
 | v40 | `kiosks` — a labelling station as its own principal: a name, a short sign-in code, and comma-separated `capabilities` an admin toggles. Plus `sources.kiosk_id`, nullable, so a batch records the station that made it rather than borrowing a person's name |
 | v41 | `kiosks.username` / `password_hash` — a station signs in like every other account. The six-character code it replaced was justified by "typed on a shared warehouse keyboard", which does not survive the fact that it is typed once a year. Any kiosk made before this keeps its old code as a username so none is stranded |
 | v42 | `scans.kiosk_id`, and `scans.employee_id` made nullable — one or the other, never both. A station could not author anything before this, so a return scrapped at the kiosk left no trace that it had ever been a return or who decided. Every existing row keeps its employee |
-| v52 | `auction_slots` — **the listing playbook, made editable.** One row per standing instruction: which eBay listing, start price, auction length, how many should be live, what time it **starts** in New York, how often it repeats, and **a minimum stock per slot** — a blanket five starved the Maestro, which sells 6 and holds 4. Model is deliberately NOT unique: one model can be two products, which is exactly what the "MACHINE ONLY" variant of `ECAM32070SB` is. The unique index is on `ebay_item_id`, because two slots on one listing would relist it twice the same evening and bid against themselves. Shipping is **not** a column here — it rides on the eBay listing and `RelistItem` carries it |
+| v52 | `auction_slots` — **the listing playbook, made editable.** One row per standing instruction: which eBay listing, start price, auction length, how many should be live (**always one in practice — see below**), what time it **starts** in New York, how often it repeats, and **a minimum stock per slot** — a blanket five starved the Maestro, which sells 6 and holds 4. Model is deliberately NOT unique: one model can be two products, which is exactly what the "MACHINE ONLY" variant of `ECAM32070SB` is. The unique index is on `ebay_item_id`, because two slots on one listing would relist it twice the same evening and bid against themselves. Shipping is **not** a column here — it rides on the eBay listing and `RelistItem` carries it |
 | v53 | `auction_slots.finish_time` renamed to **`start_time`**. The column always held the hour the auction *goes up*; calling it the finish time invited somebody to set 20:00 meaning "ends at eight" and get an auction that ends at eight the following evening |
 | v54 | `auction_slots.promo_campaign_id`, `promo_percent` — **Promoted Listings, per slot.** Moved into the table once `sell.marketing` consent landed, because **an eBay ad does not survive a relist**: the relisted item gets a new item id, the campaign never hears of it, and nothing errors — the auction just runs unpromoted. The runner re-adds it every time. All-or-nothing: a campaign with no percentage cannot be acted on and a percentage with no campaign has nowhere to go |
 | v55 | `auction_slots.relist_today` — **the "Relist today" override.** Holds a business date, not a flag, so a click nobody acted on expires at midnight instead of waiting to bypass the stock minimum on a future evening. It buys past `min_stock` and nothing else, and the runner clears it the moment it is spent. It does **not** list: an auction ends at the clock time it began, so listing on click at 2am would end the auction at 2am |

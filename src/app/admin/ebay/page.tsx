@@ -63,7 +63,7 @@ function clock(hhmm: string): string {
 function schedule(s: Slot): string {
   const cadence = s.every_days === 1 ? "Every day" : `Every ${s.every_days} days`;
   const run = s.duration_days === 1 ? "1-day auction" : `${s.duration_days}-day auction`;
-  return `${cadence} at ${clock(s.start_time)} · ${run} · ${s.running} at a time`;
+  return `${cadence} at ${clock(s.start_time)} · ${run}`;
 }
 
 export default async function EbayRelistingPage({
