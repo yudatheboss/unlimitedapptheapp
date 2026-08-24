@@ -265,20 +265,39 @@ export type EbayOrder = {
 export async function getSellerOrders(days: number): Promise<EbayOrder[]> {
   const to = new Date();
   const from = new Date(Date.now() - days * 86_400_000);
-  const body = await trading(
-    "GetOrders",
-    `<CreateTimeFrom>${from.toISOString()}</CreateTimeFrom>` +
-      `<CreateTimeTo>${to.toISOString()}</CreateTimeTo>` +
-      `<OrderRole>Seller</OrderRole><DetailLevel>ReturnAll</DetailLevel>` +
-      `<Pagination><EntriesPerPage>200</EntriesPerPage></Pagination>`
-  );
+
+  /* **Every page, not just the first.**
+     `EntriesPerPage` was set to 200 and read once. eBay caps a page at 100
+     however many you ask for, and it returns oldest first — so the moment this
+     account passed 100 orders in the window, the NEWEST orders fell off the end
+     of page one and became invisible. On 24 Aug 2026 there were 115 orders over
+     two pages, and thirteen sold auctions could not be matched to an order that
+     was sitting on page two. They are the recent ones, which is to say the ones
+     that matter.
+
+     The cap is a runaway guard, not a limit: 20 pages is 2,000 orders in 30
+     days, far beyond anything this account does, and stopping is safer than
+     looping on a malformed response. */
+  const blocks: string[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const body = await trading(
+      "GetOrders",
+      `<CreateTimeFrom>${from.toISOString()}</CreateTimeFrom>` +
+        `<CreateTimeTo>${to.toISOString()}</CreateTimeTo>` +
+        `<OrderRole>Seller</OrderRole><DetailLevel>ReturnAll</DetailLevel>` +
+        `<Pagination><EntriesPerPage>100</EntriesPerPage><PageNumber>${page}</PageNumber></Pagination>`
+    );
+    blocks.push(...body.split("<Order>").slice(1));
+    if ((body.match(/<HasMoreOrders>([^<]+)</) ?? [])[1] !== "true") break;
+  }
+
   const orders: EbayOrder[] = [];
 
   /* One <Order> block at a time. A regex is enough here and avoids a parser
      dependency for four fields, but it must be scoped per order — reading
      OrderID across the whole document would pair the wrong order with the wrong
      item the moment there is more than one. */
-  for (const block of body.split("<Order>").slice(1)) {
+  for (const block of blocks) {
     const order = block.split("</Order>")[0];
     const orderId = (order.match(/<OrderID>([^<]+)<\/OrderID>/) ?? [])[1];
     if (!orderId) continue;

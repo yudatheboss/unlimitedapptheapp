@@ -5350,3 +5350,11 @@ check that a dry run writes nothing. `check:work`, `scope:check`, lint and
 
 **Not done:** the 15 existing rows are untouched. Releasing them is a production
 data fix and needs its own backup and its own decision.
+
+**Same day, third cause.** `getSellerOrders` asked for 200 entries per page and
+read page one. eBay caps a page at 100 and returns oldest first, so past 100
+orders in the window the newest ones — the ones with sold auctions behind them —
+were simply not in the response. 115 orders, two pages, thirteen unmatchable
+machines. It now walks `HasMoreOrders`. Deployed and confirmed: the four
+machines whose orders had shipped released themselves on the next cron run,
+carrying eBay's own `ShippedTime` and FedEx tracking number.

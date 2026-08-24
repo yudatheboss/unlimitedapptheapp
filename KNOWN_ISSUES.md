@@ -95,8 +95,16 @@ Now: a shipped order sets the listing to `shipped` and releases the machine,
 whatever serial actually left. The per-row loop is wrapped, so one bad machine
 can never again stop the ones behind it.
 
+A **third** cause was found the same day and is the reason most rows showed "no
+order at all": `getSellerOrders` read only the first page. `EntriesPerPage` was
+set to 200, but eBay caps a page at 100 however many you ask for, and it returns
+oldest first — so once this account passed 100 orders in the window the NEWEST
+orders fell off the end and became invisible. There were 115 orders over two
+pages. It now follows `HasMoreOrders` to the end.
+
 **What sets it off again:** eBay changing another field name. The loop guard
-turns that into one stuck machine instead of all of them.
+turns that into one stuck machine instead of all of them. Volume no longer does:
+pagination is followed, capped at 20 pages.
 
 ### Seven live auctions are on machines nobody has cleaned
 
