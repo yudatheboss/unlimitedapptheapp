@@ -68,6 +68,31 @@ than retrying the busy model harder.
 `groq`, or `anthropic`. Free tiers tighten without notice (Google cut theirs by
 most of its value in one go), so switching must never need a developer.
 
+### The Returns button read 0 on the combined view
+
+**Fixed 24 Aug 2026.** The partner reported that Returns "never worked". On the
+combined **All** view the button read **0** with **110** returned machines
+sitting on the bench.
+
+Two reads on the Inventory page filtered `warehouse_id = ?` and were handed
+`scope`, which is **0** on the combined view. Nothing has `warehouse_id = 0`, so
+both matched no rows: the Returns count, and the shipments filter, which
+silently offered no shipments at all. Both now use the all-aware
+`COALESCE(NULLIF(?,0), warehouse_id)` form, where 0 compares the column to
+itself.
+
+Proven against production before and after: scope 0 counted 0, now counts 110;
+Groveland counts 110 either way; New York 0 either way.
+
+**It was the partner who found it, and that is not a coincidence.** The combined
+view is the one somebody watching both buildings sits on. An admin working
+Groveland is scoped to a real building and never sees a wrong number, so the bug
+was invisible to everyone who could have fixed it.
+
+**What sets it off again:** any new read that filters `warehouse_id = ?`.
+`WAREHOUSES.md` names the form; `npm run scope:check` counts scoped queries but
+does not tell the two forms apart, so it stayed at zero unreviewed throughout.
+
 ### Vertuo Pop: cleaned machines the scanner has never been told about
 
 **Open, 24 Aug 2026.** A packer could not ship `S64-ENV92B-0006-MM8J` — the

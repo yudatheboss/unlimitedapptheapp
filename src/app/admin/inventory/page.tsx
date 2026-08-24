@@ -99,9 +99,13 @@ export default async function InventoryPage({
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
   /* This building's trucks only — a New York filter offering Florida's shipment
-     is how stock gets read against a building it never arrived at. */
+     is how stock gets read against a building it never arrived at. On the
+     combined view every building's trucks are the right answer, which is what
+     the COALESCE gives: `scope` 0 compares the column to itself. Written the
+     plain way it filtered `warehouse_id = 0`, matched nothing, and the filter
+     silently offered no shipments at all. */
   const shipments = await conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM shipments WHERE warehouse_id = ? ORDER BY name",
+    "SELECT id, name FROM shipments WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id) ORDER BY name",
     [scope]
   );
   const shipmentId = shipment ? Number(shipment) : undefined;
@@ -129,12 +133,20 @@ export default async function InventoryPage({
   const reservedList = lens === "reserved" ? await reservedUnits(scope) : [];
   const heldTotal = [...heldByModel.values()].reduce((a, v) => a + v.live + v.sold, 0);
   /* How many returns are sitting in the building right now — cheap enough to
-     count on every view, because the tab shows it on every view. */
+     count on every view, because the tab shows it on every view.
+
+     **All-aware, like every other read on this page.** Written as
+     `warehouse_id = ?` it compared the column to 0 on the combined view, matched
+     no rows, and the Returns button read 0 with 110 machines on the bench. It
+     was the partner who saw it, because the combined view is the one someone
+     watching both buildings sits on; an admin working Groveland never saw a
+     wrong number. `WAREHOUSES.md` names this exact shape. */
   const returnsOnHand = Number(
     (
       await conn.get<{ n: number }>(
         `SELECT COUNT(*) AS n FROM units
-          WHERE returned_at IS NOT NULL AND warehouse_id = ?
+          WHERE returned_at IS NOT NULL
+            AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
             AND state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')`,
         [scope]
       )
