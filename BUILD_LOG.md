@@ -5358,3 +5358,28 @@ were simply not in the response. 115 orders, two pages, thirteen unmatchable
 machines. It now walks `HasMoreOrders`. Deployed and confirmed: the four
 machines whose orders had shipped released themselves on the next cron run,
 carrying eBay's own `ShippedTime` and FedEx tracking number.
+
+## 24 Aug 2026 — naming the machine that actually went out
+
+The auction reserves one machine; the packer ships whichever of that model is to
+hand. Both are correct, and the count never depended on the two agreeing — the
+machine leaves stock when it is scanned out, exactly as on every other channel.
+Confirmed against production: each of the four eBay shipments had a matching
+FULFILLED scan of the same model on the same day.
+
+So this adds attribution, not arithmetic. `attributeShippedAuctions` matches an
+eBay shipment to the earliest unclaimed FULFILLED scan of that model on that
+day, and moves the order link onto the serial that really left. The placeholder
+link on the reserved serial is superseded rather than deleted, so a correction
+can be compared against what it corrected. It matters on a return: the serial
+that comes back is the one that went out.
+
+**It is deliberately allowed to fail.** Attribution is a nicety and the stock
+count does not rest on it, so the call is wrapped: a failure is reported beside
+the run rather than ending it. A day with no unclaimed scan is reported too,
+never guessed — that case means a parcel left without being scanned, which is
+the one thing here that would overstate stock, and picking some other machine
+would hide it.
+
+Six cases in the SQLite sandbox, including a second run being a no-op and a
+scan already claimed by an Amazon order not being stolen.
