@@ -68,6 +68,36 @@ than retrying the busy model harder.
 `groq`, or `anthropic`. Free tiers tighten without notice (Google cut theirs by
 most of its value in one go), so switching must never need a developer.
 
+### Sold auctions never let go of their machine
+
+**Fixed 24 Aug 2026.** A sold auction reserved its machine until the packer
+scanned *that exact serial* out. He almost never does — one machine of a model
+is as good as another, so he ships whichever is finished and the reservation
+sits on the serial the auction happened to name. Nothing released it.
+
+Fifteen sold auctions were holding stock, four of them for orders eBay had
+already shipped, the oldest six days old.
+
+Two things were wrong underneath it:
+
+- **The run died on its first row.** `reconcileAuctionOrders` checked "already
+  linked?" by matching the order number as well as the machine, but the unique
+  index is `(serial, platform)` alone. eBay changed its order-number format on
+  21 Aug (`287531390420-10084359404711` became `19-15046-89849`), so the check
+  missed, the insert hit the index, and the exception took the whole run with
+  it. Rows are processed oldest first, so the two already-linked machines sat at
+  the front and the thirteen behind them were never reached, for three days.
+- **Nothing read the shipping fields.** `GetOrders` has always returned
+  `ShippedTime` and `ShipmentTrackingNumber` under the `ReturnAll` detail level
+  we already ask for. 60 of 73 orders carried both. We threw them away.
+
+Now: a shipped order sets the listing to `shipped` and releases the machine,
+whatever serial actually left. The per-row loop is wrapped, so one bad machine
+can never again stop the ones behind it.
+
+**What sets it off again:** eBay changing another field name. The loop guard
+turns that into one stuck machine instead of all of them.
+
 ### Seven live auctions are on machines nobody has cleaned
 
 Found 18 Aug by the new `every auction holds a finished machine` check. The

@@ -5320,3 +5320,33 @@ generated. The one signal that works is our own convention: 101 of 251 mapped
 listings carry the model number in the seller SKU. A nightly mapper keyed on
 that would be deterministic, and it needs the listing to be *created* with the
 right SKU. Proposed, not built.
+
+## 24 Aug 2026 — an auction lets go when the goods leave
+
+Fifteen sold auctions were holding machines, four for orders that had already
+shipped. The reservation only ended if the packer scanned the one serial the
+auction named, and he ships whichever machine of the model is finished.
+
+`SCHEMA_VERSION` 65. `auction_listings.status` gains `shipped`, plus
+`shipped_at` and `tracking_number`. eBay's `ShippedTime` is the end of a sale —
+it means the label was used and the parcel is moving — and it is taken as such
+regardless of which serial went out. That is the rule client sales have always
+run on: one serial is one machine of that model and they are interchangeable.
+
+**The machine's own state is deliberately untouched.** A machine leaves stock
+when somebody scans it out, because that is the only moment anyone saw it go.
+This ends the reservation; the scan ends the machine.
+
+Two bugs found underneath, both in `KNOWN_ISSUES.md`: the duplicate-link check
+asked a narrower question than the unique index, which killed the whole run on
+its first row once eBay changed its order-number format; and `xmlTags` could not
+read a tag with an attribute, which is why every `current_price` and
+`sold_price` is null while `bid_count` was always right.
+
+Verified in the SQLite sandbox with `.env.local` hidden: 18 assertions across
+six cases, including a reproduction of the stale-order-number failure and a
+check that a dry run writes nothing. `check:work`, `scope:check`, lint and
+`npm run build` all clean.
+
+**Not done:** the 15 existing rows are untouched. Releasing them is a production
+data fix and needs its own backup and its own decision.

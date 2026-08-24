@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 64;
+const SCHEMA_VERSION = 65;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -187,15 +187,22 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       relisted_from TEXT,
       started_at TEXT NOT NULL,
       ends_at TEXT,
-      /* live -> sold | unsold | cancelled. Only 'live' reserves the machine. */
+      /* live -> sold -> shipped, or -> unsold | cancelled.
+         'live' and 'sold' reserve the machine; 'shipped' is the sale completing
+         and releases it. See RESERVED_STATUSES in reserved.ts, which is the one
+         place that decides what "spoken for" means. */
       status TEXT NOT NULL DEFAULT 'live'
-        CHECK (status IN ('live','sold','unsold','cancelled')),
+        CHECK (status IN ('live','sold','shipped','unsold','cancelled')),
       /* Shown on Inventory beside the machine, so the floor can see at a glance
          whether tonight's auction is going anywhere. */
       bid_count INTEGER NOT NULL DEFAULT 0,
       current_price DOUBLE PRECISION,
       sold_price DOUBLE PRECISION,
       ended_at TEXT,
+      /* eBay's own word that the goods have gone, and the number it gave. Set
+         together, from GetOrders, and never inferred from a scan. */
+      shipped_at TEXT,
+      tracking_number TEXT,
       created_at TEXT NOT NULL`),
     /* One line of the listing playbook, made editable.
        A **slot** is a standing instruction — "Opera, start $299, a 1-day
@@ -1501,6 +1508,44 @@ async function migrate(c: Conn) {
     );
   } catch {
     // sqlite sandbox has no UPDATE..FROM; the column is what matters
+  }
+
+  /* v65 — an auction can say the goods have gone.
+
+     A machine was held from the moment its auction sold until the packer
+     scanned that exact serial out. He almost never does: one machine of a model
+     is as good as another, so he ships whichever is finished and the reservation
+     sits on the serial the auction happened to name. Nothing ever released it.
+     Fifteen sold auctions were holding stock, four of them for orders eBay had
+     already shipped, the oldest six days.
+
+     eBay knows. `GetOrders` returns `ShippedTime` and `ShipmentTrackingNumber`
+     on the response we already fetch, and that is the honest end of the sale:
+     the goods have left, whatever serial was on the paperwork. The count is what
+     matters and the count stays right, exactly as it does when a client sale
+     moves between two identical machines.
+
+     'shipped' rather than deleting the row: the auction still happened, and the
+     price and bid history are the only record of what it earned. */
+  try {
+    await c.run("ALTER TABLE auction_listings DROP CONSTRAINT auction_listings_status_check");
+    await c.run(
+      `ALTER TABLE auction_listings ADD CONSTRAINT auction_listings_status_check
+         CHECK (status IN ('live','sold','shipped','unsold','cancelled'))`
+    );
+  } catch {
+    /* sqlite cannot alter a CHECK and does not need to — its sandbox database is
+       built fresh from the table definitions above, which already allow it. */
+  }
+  try {
+    await c.run("ALTER TABLE auction_listings ADD COLUMN shipped_at TEXT");
+  } catch {
+    // already there
+  }
+  try {
+    await c.run("ALTER TABLE auction_listings ADD COLUMN tracking_number TEXT");
+  } catch {
+    // already there
   }
 
   /* v61 — the SKU follows the LISTING, not whichever machine is picked.

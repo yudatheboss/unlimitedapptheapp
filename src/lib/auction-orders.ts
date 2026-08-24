@@ -36,7 +36,7 @@ import { getSellerOrders, type EbayOrder } from "./ebay";
 export type OrderOutcome = {
   serial: string;
   itemId: string;
-  action: "linked" | "released" | "no order yet" | "already linked" | "shipped already";
+  action: "linked" | "released" | "no order yet" | "already linked" | "shipped already" | "shipped" | "failed";
   detail: string;
 };
 
@@ -105,6 +105,12 @@ export async function reconcileAuctionOrders(opts: { dryRun: boolean }): Promise
   };
 
   for (const row of sold) {
+   /* **One machine's problem stays one machine's problem.**
+      This loop used to run bare, so a single failing row threw out of the whole
+      function and every machine behind it went unprocessed. That is exactly how
+      one stale order number stopped thirteen machines being released for three
+      days. A row that cannot be handled is reported and stepped over. */
+   try {
     const order = matchFor(row.ebay_item_id, row.started_at);
     if (!order) {
       /* Normal for a little while: the auction has ended but eBay has not opened
@@ -143,16 +149,20 @@ export async function reconcileAuctionOrders(opts: { dryRun: boolean }): Promise
       continue;
     }
 
+    /* **Ask the question the database asks.** The unique index is
+       `(serial, platform) WHERE superseded_at IS NULL` — one live link per
+       machine per platform, whatever the order number. Matching on the order id
+       as well asked something narrower, so when eBay changed its order-number
+       format on 21 Aug 2026 (`287531390420-10084359404711` became
+       `19-15046-89849`) the check found nothing, the insert hit the index, and
+       the exception took the whole run with it. Machines are processed oldest
+       first, so the two already-linked ones sat at the front and the thirteen
+       behind them were never reached — for three days. */
     const existing = await conn.get<{ id: number }>(
-      "SELECT id FROM unit_order_link WHERE serial = ? AND platform = 'ebay' AND order_id = ? AND superseded_at IS NULL",
-      [row.serial, order.orderId]
+      "SELECT id FROM unit_order_link WHERE serial = ? AND platform = 'ebay' AND superseded_at IS NULL",
+      [row.serial]
     );
-    if (existing) {
-      out.push({ serial: row.serial, itemId: row.ebay_item_id, action: "already linked", detail: `order ${order.orderId}` });
-      continue;
-    }
-
-    if (!opts.dryRun) {
+    if (!existing && !opts.dryRun) {
       /* `confirmed`, not `inferred`: eBay forces quantity 1 on an auction, so the
          item id names exactly one machine. Added beside anything already there. */
       await conn.run(
@@ -161,7 +171,58 @@ export async function reconcileAuctionOrders(opts: { dryRun: boolean }): Promise
         [row.serial, order.orderId, row.ebay_item_id, nowIso()]
       );
     }
-    out.push({ serial: row.serial, itemId: row.ebay_item_id, action: "linked", detail: `order ${order.orderId}` });
+
+    /* ------------------------------------------------------------------
+     * SHIPPED — the sale is over and the machine is released.
+     *
+     * eBay setting `ShippedTime` means the label was used and the parcel is
+     * moving. That is the end of the sale, and holding stock past it is holding
+     * stock for goods that are gone.
+     *
+     * **It deliberately does not care which serial left.** The packer ships
+     * whichever machine of the model is finished, which is almost never the one
+     * the auction named. Insisting the two agree is what left fifteen machines
+     * reserved. One serial is one machine of that model and they are
+     * interchangeable — the same rule the client-sale swap has always run on.
+     *
+     * The machine's own state is untouched. A machine leaves stock when somebody
+     * scans it out, because that is the only moment anyone actually saw it go.
+     * This ends the reservation; the scan ends the machine.
+     * ---------------------------------------------------------------- */
+    if (order.shippedTime) {
+      if (!opts.dryRun) {
+        await conn.run(
+          `UPDATE auction_listings
+             SET status = 'shipped', shipped_at = ?, tracking_number = ?
+           WHERE id = ? AND status = 'sold'`,
+          [order.shippedTime, order.trackingNumber || null, row.id]
+        );
+      }
+      out.push({
+        serial: row.serial,
+        itemId: row.ebay_item_id,
+        action: "shipped",
+        detail:
+          `order ${order.orderId} shipped ${order.shippedTime.slice(0, 10)}` +
+          (order.trackingNumber ? ` · ${order.trackingNumber}` : "") +
+          ` — ${row.serial} is no longer reserved`,
+      });
+      continue;
+    }
+
+    out.push(
+      existing
+        ? { serial: row.serial, itemId: row.ebay_item_id, action: "already linked", detail: `order ${order.orderId}` }
+        : { serial: row.serial, itemId: row.ebay_item_id, action: "linked", detail: `order ${order.orderId}` }
+    );
+   } catch (e) {
+    out.push({
+      serial: row.serial,
+      itemId: row.ebay_item_id,
+      action: "failed",
+      detail: e instanceof Error ? e.message : "could not be reconciled",
+    });
+   }
   }
 
   return out;
