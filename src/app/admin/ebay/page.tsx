@@ -4,7 +4,7 @@ import { InventoryTabs } from "@/components/InventoryTabs";
 import { inputCls, btnCls, stateLabel } from "@/components/ui";
 import { saveSlotAction, toggleSlotAction, endAuctionAction } from "./actions";
 import SlotCard from "./SlotCard";
-import { reservedUnits, sellableByModel } from "@/lib/reserved";
+import { reservedUnits, sellableByModel, shippedAuctions } from "@/lib/reserved";
 import { currentWarehouse, sellsOnEbay, EBAY_WAREHOUSE_ID } from "@/lib/warehouse";
 
 export const dynamic = "force-dynamic";
@@ -117,6 +117,7 @@ export default async function EbayRelistingPage({
   const cleanedStock = await sellableByModel("CLEANED", here.id);
   const newStock = await sellableByModel("NEW", here.id);
   const reserved = await reservedUnits(here.id);
+  const shipped = await shippedAuctions(here.id);
 
   /* Bids alongside the count, because "two live" and "two live, neither bid on"
      are very different evenings and the owner asked to see which. */
@@ -164,7 +165,17 @@ export default async function EbayRelistingPage({
         </p>
       </div>
 
-      <div className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
+      {/* Three collapsible sections, in the order the evening runs: what is set
+          up, what is spoken for, what has gone. Open by default because this is
+          the working list; the two below it are reference. */}
+      <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600">
+          Listings
+          <span className="ml-2 text-xs font-normal normal-case tracking-normal text-slate-400">
+            {onCount} of {slots.length} relist automatically
+          </span>
+        </summary>
+        <div className="grid gap-2 border-t border-slate-100 p-3 lg:grid-cols-2 2xl:grid-cols-3">
         {slots.map((s) => {
           const shelf = s.condition_code === "NEW" ? newStock : cleanedStock;
           const st = shelf.get(s.model_number.toUpperCase()) ?? { onHand: 0, reserved: 0, available: 0 };
@@ -198,7 +209,8 @@ export default async function EbayRelistingPage({
             />
           );
         })}
-      </div>
+        </div>
+      </details>
 
       {/* What is spoken for. No buttons: a cancelled sale, an auction that ends
           unsold, a listing pulled on eBay's own site — the watcher sees all of
@@ -206,15 +218,15 @@ export default async function EbayRelistingPage({
           person pressing "release" was a step that existed because nothing was
           watching, and something is watching now. */}
       {reserved.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+        <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600">
             Reserved for auction
             <span className="ml-2 text-xs font-normal normal-case tracking-normal text-slate-400">
               {reserved.length} machine{reserved.length === 1 ? "" : "s"} · still on the shelf, released automatically
-              when the auction ends or a buyer cancels
+              when the auction ends, a buyer cancels, or eBay says it shipped
             </span>
-          </h2>
-          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+          </summary>
+          <div className="overflow-hidden border-t border-slate-100">
             {reserved.map((r, i) => (
               <div
                 key={r.serial}
@@ -260,7 +272,70 @@ export default async function EbayRelistingPage({
               </div>
             ))}
           </div>
-        </section>
+        </details>
+      )}
+
+      {/* What has gone. Nothing here holds a machine — eBay confirmed the parcel
+          is moving, the reservation ended, and the machine itself left on the
+          packer's scan like any other order. A record, not a queue.
+
+          The serial shown is the one that ACTUALLY shipped where we know it,
+          which is usually not the one the auction reserved: the packer takes
+          whichever of that model is finished. "not matched" means no unclaimed
+          scan was found for that day, which is worth seeing — it is the one case
+          where a parcel may have left without being scanned. */}
+      {shipped.length > 0 && (
+        <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600">
+            Sold and shipped
+            <span className="ml-2 text-xs font-normal normal-case tracking-normal text-slate-400">
+              {shipped.length} auction{shipped.length === 1 ? "" : "s"} · already out of the building, holding nothing
+            </span>
+          </summary>
+          <div className="overflow-x-auto border-t border-slate-100">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
+                  <th className="px-3 py-2 font-medium">Model</th>
+                  <th className="px-3 py-2 font-medium">Shipped</th>
+                  <th className="px-3 py-2 font-medium">Machine that went out</th>
+                  <th className="px-3 py-2 font-medium">Tracking</th>
+                  <th className="px-3 py-2 text-right font-medium">Sold for</th>
+                  <th className="px-3 py-2 font-medium"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {shipped.map((r, i) => (
+                  <tr key={r.id} className={i > 0 ? "border-t border-slate-100" : ""}>
+                    <td className="px-3 py-2 text-xs font-medium text-slate-700">{r.model_number}</td>
+                    <td className="px-3 py-2 text-xs text-slate-500">
+                      {r.shipped_at ? r.shipped_at.slice(0, 10) : "—"}
+                    </td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-slate-600">
+                      {r.shipped_serial ?? <span className="font-sans italic text-slate-400">not matched</span>}
+                    </td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-slate-500">
+                      {r.tracking_number ?? "—"}
+                    </td>
+                    <td className="px-3 py-2 text-right text-xs tabular-nums text-slate-700">
+                      {r.sold_price != null ? `$${r.sold_price.toFixed(2)}` : "—"}
+                    </td>
+                    <td className="px-3 py-2">
+                      <a
+                        href={`https://www.ebay.com/itm/${r.ebay_item_id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="whitespace-nowrap text-xs text-sky-700 underline"
+                      >
+                        view on eBay
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       )}
 
       {slots.length === 0 && (

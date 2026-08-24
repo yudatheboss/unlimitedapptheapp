@@ -211,3 +211,49 @@ export async function sellableByModel(
   }
   return out;
 }
+
+export type ShippedAuction = {
+  id: number;
+  /** The serial the auction reserved. A placeholder — see `shipped_serial`. */
+  serial: string;
+  model_number: string;
+  ebay_item_id: string;
+  shipped_at: string | null;
+  tracking_number: string | null;
+  sold_price: number | null;
+  bid_count: number;
+  /** The machine that actually went out, once attribution has named it. */
+  shipped_serial: string | null;
+  order_id: string | null;
+};
+
+/**
+ * Auctions that sold and have left the building, newest first.
+ *
+ * These hold nothing. eBay confirmed the parcel is moving, the reservation
+ * ended, and the machine itself went out on the packer's scan like any other
+ * order. This is the record of what happened, not a queue of work.
+ *
+ * `shipped_serial` is the machine that physically shipped, which is usually not
+ * the one the auction reserved — the packer takes whichever of that model is
+ * finished. It is null until `attributeShippedAuctions` has matched it to a
+ * scan, and stays null if no unclaimed scan was found that day, which is worth
+ * seeing rather than hiding.
+ */
+export async function shippedAuctions(warehouseId: number, limit = 60): Promise<ShippedAuction[]> {
+  const conn = await db();
+  return conn.all<ShippedAuction>(
+    `SELECT a.id, a.serial, a.model_number, a.ebay_item_id, a.shipped_at,
+            a.tracking_number, a.sold_price, a.bid_count,
+            l.serial AS shipped_serial, l.order_id
+       FROM auction_listings a
+       JOIN units u ON u.serial = a.serial
+       LEFT JOIN unit_order_link l
+              ON l.platform = 'ebay' AND l.superseded_at IS NULL
+             AND l.order_item_id = a.ebay_item_id
+      WHERE a.status = 'shipped' AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)
+      ORDER BY a.shipped_at DESC
+      LIMIT ${Number(limit)}`,
+    [warehouseId]
+  );
+}

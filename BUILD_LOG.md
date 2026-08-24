@@ -5383,3 +5383,13 @@ would hide it.
 
 Six cases in the SQLite sandbox, including a second run being a no-op and a
 scan already claimed by an Amazon order not being stolen.
+
+**Same day, the eBay page.** Three collapsible sections in the order the evening
+runs: Listings (open, it is the working list), Reserved for auction, and a new
+Sold and shipped. The last one holds nothing — those machines are already out of
+the building — so it is a record rather than a queue, and it shows the serial
+that ACTUALLY went out where attribution has named it. "not matched" is left
+visible on purpose: it means no unclaimed scan was found for that day, which is
+the one case where a parcel may have left without being scanned.
+
+Opened at 1280 and at 375. No sideways scroll; the table scrolls itself.
