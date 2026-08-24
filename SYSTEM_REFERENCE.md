@@ -476,9 +476,26 @@ ebay_item_id    → eBay's ItemID for THIS run
 relisted_from   → the ItemID it came from; RelistItem returns a new id every
                   time, so this is the only way to walk a slot's history
 started_at, ends_at, ended_at
-status          → live | sold | unsold | cancelled   (only 'live' reserves)
+status          → live | sold | shipped | unsold | cancelled
+                  'live' and 'sold' reserve the machine; 'shipped' releases it
+shipped_at      → eBay's ShippedTime: the label was used, the parcel is moving
+tracking_number → the carrier's number, set with shipped_at, never inferred
 bid_count, current_price, sold_price
 ```
+
+**A sale ends when eBay says the goods left, not when a particular serial is
+scanned** (v65, 24 Aug 2026). The packer ships whichever machine of the model is
+finished, which is almost never the one the auction named, so waiting for that
+serial meant the reservation never ended at all — fifteen sold auctions were
+holding stock, four of them for orders already shipped. `GetOrders` returns
+`ShippedTime` under the `ReturnAll` detail level we already request, and that is
+taken as the end of the sale whatever serial went out. One serial is one machine
+of that model and they are interchangeable, the same rule the client-sale swap
+runs on.
+
+**The machine's own state is deliberately untouched by this.** A machine leaves
+stock when somebody scans it out, because that is the only moment anyone
+actually saw it go. The listing ends the reservation; the scan ends the machine.
 
 **Reserved at listing, not at first bid.** eBay forces quantity 1, so the
 machine is committed the moment the listing opens. Waiting for a bid leaves it
@@ -494,8 +511,11 @@ land in the final ten seconds — cancelling an eBay sale is a seller defect.
 | `auction_listings_open` on `(status, model_number, ends_at)` | the slot logic counts what is live per model, every few minutes |
 
 Verified on a fresh sandbox: a second live row for the same serial is refused
-(`SQLITE_CONSTRAINT_UNIQUE`), a status outside the four is refused, and once the
-first ends `unsold` the same machine lists again.
+(`SQLITE_CONSTRAINT_UNIQUE`), a status outside the five is refused, and once the
+first ends `unsold` the same machine lists again. The release path was verified
+separately, 24 Aug 2026: a shipped order clears the reservation and leaves the
+unit's state alone, an unshipped one holds it, a cancellation still puts it back,
+and a dry run writes nothing.
 
 ### eBay's account-deletion endpoint (13 Aug 2026)
 

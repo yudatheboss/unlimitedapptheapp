@@ -47,10 +47,19 @@ export async function ebayToken(): Promise<string> {
   return cached.token;
 }
 
-/** Pull every occurrence of a tag. eBay's XML is shallow enough that this is honest. */
+/**
+ * Pull every occurrence of a tag. eBay's XML is shallow enough that this is honest.
+ *
+ * **The opening tag may carry attributes.** eBay sends every money field as
+ * `<CurrentPrice currencyID="USD">399.99</CurrentPrice>`, and a pattern that
+ * insisted on a bare `<CurrentPrice>` matched none of them — which is why every
+ * `current_price` and `sold_price` in the table is null while `bid_count`, whose
+ * tag carries no attribute, was always correct. Widening this can only match
+ * more; no tag that matched before stops matching.
+ */
 export function xmlTags(xml: string, name: string): string[] {
   const out: string[] = [];
-  const re = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, "g");
+  const re = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "g");
   let m: RegExpExecArray | null;
   while ((m = re.exec(xml))) out.push(m[1]);
   return out;
@@ -225,6 +234,19 @@ export type EbayOrder = {
   itemIds: string[];
   /** When eBay opened the order. Needed to tell two sales of one listing apart. */
   createdAt: string;
+  /**
+   * When the label was used, per eBay. Empty until the parcel actually moves.
+   *
+   * **This is what ends a reservation.** A machine is held from the moment its
+   * auction sells until the goods are gone, and eBay is the only party that
+   * knows the second half. Waiting for a packer to scan the *particular* serial
+   * the auction happens to name meant the reservation never ended when he
+   * shipped a different machine of the same model — which is every time, since
+   * one machine of a model is as good as another.
+   */
+  shippedTime: string;
+  /** The carrier's number. Present exactly when `shippedTime` is. */
+  trackingNumber: string;
 };
 
 /**
@@ -266,6 +288,11 @@ export async function getSellerOrders(days: number): Promise<EbayOrder[]> {
       cancelStatus: (order.match(/<CancelStatus>([^<]+)</) ?? [])[1] ?? "NotApplicable",
       itemIds: [...order.matchAll(/<ItemID>([^<]+)<\/ItemID>/g)].map((m) => m[1]),
       createdAt: (order.match(/<CreatedTime>([^<]+)</) ?? [])[1] ?? "",
+      /* Already in the response — `DetailLevel: ReturnAll` has always returned
+         these, we simply never read them. Verified against production on
+         24 Aug 2026: 60 of 73 orders carried both, carrier FedEx. */
+      shippedTime: (order.match(/<ShippedTime>([^<]+)</) ?? [])[1] ?? "",
+      trackingNumber: (order.match(/<ShipmentTrackingNumber>([^<]+)</) ?? [])[1] ?? "",
     });
   }
   return orders;
