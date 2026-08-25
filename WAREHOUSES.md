@@ -53,6 +53,8 @@ This is the whole design. Get this table right and the rest is mechanical.
 | **Batches / sources** | **per warehouse** | A truck arrives somewhere |
 | **Shipments** | **per warehouse** | Same |
 | **Employees** | **per warehouse** | A New York cleaner cannot scan a Florida machine. Admins and the owner see both |
+| **Clients** | **shared** | The same company buys from both docks. They were per-warehouse until 25 Aug 2026, which meant a client added in Florida did not exist in New York at all — an empty list and no way to sell to somebody you already deal with |
+| **Client sales** (`bulk_moves`) | **per warehouse** | A pallet leaves one dock. This is what carries the building, and what the client's history is filtered by |
 | **Kiosks** | **per warehouse** | A station is a physical device on a bench |
 | **Scans** | **inherited** | A scan belongs to its unit's building; no column needed |
 | **Expenses** | **per warehouse** | So each site has its own P&L, and the owner can add them up |

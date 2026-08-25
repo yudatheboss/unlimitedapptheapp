@@ -88,9 +88,14 @@ export default async function ClientsPage({
               WHERE x.bulk_move_id = m.id) AS our_freight,
             m.client_freight AS client_freight
      FROM bulk_moves m
-     JOIN buyers b ON b.id = m.buyer_id AND b.warehouse_id = ?
+     /* The client is not filtered: the same company buys from both docks. What
+        belongs to a building is the SALE, so the history narrows on the move's
+        own warehouse_id. New York shows New York's orders against the same
+        names instead of showing nothing at all. */
+     JOIN buyers b ON b.id = m.buyer_id
      LEFT JOIN catalog c ON c.model_number = m.model_number
      JOIN employees e ON e.id = m.performed_by
+     WHERE m.warehouse_id = COALESCE(NULLIF(?,0), m.warehouse_id)
      ORDER BY m.performed_at DESC LIMIT 50`,
     [scope]
   );

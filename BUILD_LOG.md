@@ -5503,3 +5503,48 @@ unit to `BUYER`.
 The invoice itself was not rendered locally. The preview server runs with a
 mangled `HOME`, so pdfkit cannot find its font files; the same call renders a PDF
 correctly under plain node, and nothing in this change touches `sale-document.ts`.
+
+## 25 Aug 2026 — a client is not a building's client
+
+The owner: clients "should exist everywhere. The history is not there because
+it's not from that warehouse, but they should still exist everywhere." Right, and
+`buyers.warehouse_id` was doing two jobs at once.
+
+**One was visible.** `clientTotals` filtered `WHERE b.warehouse_id = ?`, so New
+York's Clients page was empty. Both clients on file were added in Florida, so
+from New York you could not sell to a company you already deal with.
+
+**The other was not, and it was the dangerous one.** `bulkMoveToBuyer` read the
+client's building and drew stock from *there*, whatever building the admin was
+standing in. Sharing the list without touching that would have meant a New York
+sale silently loading Florida machines and marking them sold — stock moving
+between warehouses on paper while neither floor changed.
+
+So: a client is shared, a **sale** belongs to a building.
+
+- `clientTotals` lists every client and joins only the sales made in this
+  building, filter on the JOIN so a client with nothing here shows zeroes rather
+  than vanishing. Both freight subqueries are filtered the same way.
+- The Clients history joins `buyers` unfiltered and narrows on `m.warehouse_id`.
+- `bulkMoveToBuyer` takes the acting building as a parameter; the action passes
+  `currentWarehouse(admin).id`, never a combined-view scope.
+- A new client is no longer stamped with a building.
+- `buyers` is out of the scoped-table lists in both `scope-audit.js` and
+  `audit-invariants.mjs`.
+
+**The audit invariant was asserting the opposite of this.** It checked that every
+sale sat in its client's building, which only held while clients were pinned to
+one. It now checks the thing that still has to be true: every machine in `BUYER`
+has a sale of its model, to its client, **in its own building**. The first draft
+of that joined units to moves on buyer and model, which would have failed falsely
+the day one client bought the same model from both docks — the `NOT EXISTS` form
+does not.
+
+Nothing needed backfilling: every sale so far was made in its client's building,
+so `bulk_moves.warehouse_id` was already right on every row. `npm run audit`
+passes against production, new check included.
+
+Verified in the sandbox with a client and a sale in each building. New York lists
+both clients, Test Broken Buyer showing its $1,440 New York sale and Florida
+Client at zero; Florida lists both, the other way round, with Florida's own
+working-stock count beside them.

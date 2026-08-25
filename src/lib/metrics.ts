@@ -812,16 +812,22 @@ export async function moneySeries(nDays: number, warehouseId: number) {
  */
 export async function clientTotals(warehouseId: number, start?: string, end?: string) {
   const conn = await db();
-  /* A client belongs to a building — a pallet leaves one or the other. Passing
-     nothing shows every client, which is the owner's combined view. */
-  /* scope-ok below: the freight subqueries hang off `b.id`, and `b` is already
-     narrowed to this building by `scope`, so they cannot reach another one. */
-  const scope = warehouseId ? "WHERE b.warehouse_id = COALESCE(NULLIF(?,0), b.warehouse_id)" : "";
-  const scopeParams: (string | number)[] = warehouseId ? [warehouseId] : [];
-  /* Applied to the JOIN, not the WHERE: a client with nothing in the window must
-     still appear with zeroes rather than vanish from their own list. */
+  /* **A client is not a building's client. A SALE belongs to a building.**
+     This used to filter `b.warehouse_id`, so a client added in Florida did not
+     exist in New York at all — the list was empty there and you could not sell
+     to somebody you already deal with. The same company buys from both docks;
+     what belongs to a building is the pallet that left it.
+
+     So every client is listed everywhere, and the SALES joined to them are the
+     ones this building made. New York shows New York's numbers against the same
+     names, and a client with nothing here shows zeroes rather than vanishing —
+     which is why the filter sits on the JOIN, like the date window. */
+  /* scope-ok: every `bulk_moves` reference below — the join and both freight
+     subqueries — is filtered on its own `warehouse_id`, so nothing reaches
+     another building's sales. `buyers` is deliberately unfiltered. */
   const win = start && end ? "AND m.performed_at >= ? AND m.performed_at < ?" : "";
-  if (start && end) scopeParams.push(start, end);
+  /* 0 means every building, via COALESCE(NULLIF(?,0), …). */
+  const wh = warehouseId ?? 0;
   /* Revenue is what they paid; `freight` is what shipping to them cost us, and
      `net` is the difference — the only one of the three that is money kept.
      Showing revenue alone reads as profit and is not: the Heisler sale grossed
@@ -843,21 +849,27 @@ export async function clientTotals(warehouseId: number, start?: string, end?: st
                               ELSE m.quantity * m.sale_price END), 0) AS revenue,
             COALESCE(SUM(CASE WHEN m.deal_kind = 'consignment' THEN m.quantity
                               ELSE 0 END), 0) AS consigned_units,
-            -- scope-ok: b.id is already a buyer in this building, and a sale
-            -- always sits in its client building — asserted by npm run audit.
+            -- scope-ok: filtered on m2.warehouse_id, so this client's freight
+            -- in another building cannot leak into this building's figure.
             COALESCE((SELECT SUM(x.amount) FROM expenses x
                        JOIN bulk_moves m2 ON m2.id = x.bulk_move_id
-                      WHERE m2.buyer_id = b.id), 0) AS freight,
+                      WHERE m2.buyer_id = b.id
+                        AND m2.warehouse_id = COALESCE(NULLIF(?,0), m2.warehouse_id)), 0) AS freight,
             COALESCE(SUM(CASE WHEN m.deal_kind = 'consignment' THEN 0
                               ELSE m.quantity * m.sale_price END), 0)
               - COALESCE((SELECT SUM(x.amount) FROM expenses x
                            JOIN bulk_moves m3 ON m3.id = x.bulk_move_id
-                          WHERE m3.buyer_id = b.id), 0) AS net,
+                          WHERE m3.buyer_id = b.id
+                            AND m3.warehouse_id = COALESCE(NULLIF(?,0), m3.warehouse_id)), 0) AS net,
             MAX(m.performed_at) AS last_move
-     FROM buyers b LEFT JOIN bulk_moves m ON m.buyer_id = b.id ${win}
-     ${scope}
+     FROM buyers b
+     LEFT JOIN bulk_moves m
+            ON m.buyer_id = b.id
+           AND m.warehouse_id = COALESCE(NULLIF(?,0), m.warehouse_id) ${win}
      GROUP BY b.id, b.name ORDER BY revenue DESC, units DESC`,
-    start && end ? [start, end, ...(warehouseId ? [warehouseId] : [])] : scopeParams
+    /* Order follows the SQL text: the two freight subqueries are in the SELECT
+       list, so they bind before the join and the date window. */
+    [wh, wh, wh, ...(start && end ? [start, end] : [])]
   );
 }
 

@@ -39,7 +39,11 @@ export async function createClientAction(formData: FormData) {
   );
   if (!existing) {
     try {
-      await conn.run("INSERT INTO buyers (name, notes, warehouse_id, created_at) VALUES (?, ?, ?, ?)", [name, notes, (await currentWarehouse(me)).id, nowIso()]);
+      /* **No building.** A client is not a building's client — the same company
+         buys from both docks — and stamping one here is what made them invisible
+         from the other. What belongs to a building is the sale, which carries
+         its own `warehouse_id`. */
+      await conn.run("INSERT INTO buyers (name, notes, created_at) VALUES (?, ?, ?)", [name, notes, nowIso()]);
     } catch {
       // The unique index caught a race the SELECT above could not see — two
       // requests in flight at once. The row exists either way, which is what
@@ -57,6 +61,10 @@ export async function createClientAction(formData: FormData) {
  */
 export async function bulkMoveAction(formData: FormData) {
   const admin = await requireAdmin();
+  /* The real building, not a view. A sale creates and moves stock, so it uses
+     `currentWarehouse` — the combined view has no answer to "which dock did this
+     pallet leave", and guessing would move machines that never moved. */
+  const here = await currentWarehouse(admin);
   const clientId = Number(formData.get("client_id"));
   // Which shelf the sale comes off. Anything unrecognised falls back to working
   // stock — notably the technician's "For parts" pile, which is not sellable at
@@ -114,7 +122,11 @@ export async function bulkMoveAction(formData: FormData) {
       line.price,
       movedAt,
       linePool,
-      line.kind === "salvage" ? undefined : line.kind
+      line.kind === "salvage" ? undefined : line.kind,
+      /* The building this pallet leaves. `currentWarehouse`, never a combined
+         view: "which dock did these machines go out of" has no answer across
+         two of them. */
+      here.id
     );
     moved += res.moved;
     requested += line.qty;

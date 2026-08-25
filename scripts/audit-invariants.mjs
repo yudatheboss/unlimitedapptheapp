@@ -63,12 +63,28 @@ check('every auction holds a finished machine', unfinished.n === 0,
   unfinished.n ? unfinished.n + ' on machines nobody has cleaned yet' : '');
 
 console.log('\nWAREHOUSE SEPARATION\n');
-for (const t of ['units','sources','shipments','employees','kiosks','expenses','bulk_moves','buyers']) {
+// `buyers` is deliberately absent: a client is not a building's client. The same
+// company buys from both docks, and stamping a building on them is what made a
+// Florida client invisible in New York. What belongs to a building is the SALE,
+// which carries its own warehouse_id and is checked below.
+for (const t of ['units','sources','shipments','employees','kiosks','expenses','bulk_moves']) {
   const [x] = await sql.unsafe(`SELECT COUNT(*)::int n FROM ${t} WHERE warehouse_id IS NULL`);
   check(t + ' — every row has a building', x.n === 0, x.n ? x.n + ' unassigned' : '');
 }
-const [cross] = await sql`SELECT COUNT(*)::int n FROM bulk_moves m JOIN buyers b ON b.id = m.buyer_id WHERE m.warehouse_id <> b.warehouse_id`;
-check('every sale sits in its client building', cross.n === 0, cross.n ? cross.n + ' crossed' : '');
+/* This used to assert that a sale sat in its CLIENT's building, which only held
+   while clients were pinned to one. They are not any more — the question a sale
+   answers is which dock the pallet left, and that is its own column. What still
+   has to be true is that the machines on a sale come from the building the sale
+   says it was made in. */
+const [crossStock] = await sql`
+  SELECT COUNT(*)::int n FROM units u
+   WHERE u.state = 'BUYER' AND u.buyer_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM bulk_moves m
+                      WHERE m.buyer_id = u.buyer_id
+                        AND m.model_number = u.model_number
+                        AND m.warehouse_id = u.warehouse_id)`;
+check('every sold machine has a sale in its own building', crossStock.n === 0,
+  crossStock.n ? crossStock.n + ' with no matching sale here' : '');
 const [batch] = await sql`SELECT COUNT(*)::int n FROM units u JOIN sources s ON s.id = u.source_id WHERE u.warehouse_id <> s.warehouse_id`;
 check('every machine sits in its batch building', batch.n === 0, batch.n ? batch.n + ' crossed' : '');
 

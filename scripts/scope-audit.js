@@ -25,7 +25,11 @@ const fs = require("fs");
 const path = require("path");
 
 /** Tables that belong to a building. Everything else is shared on purpose. */
-const SCOPED = ["units", "sources", "shipments", "employees", "kiosks", "expenses", "bulk_moves", "buyers"];
+// `buyers` was here and is not any more. A client is not a building's client:
+// the same company buys from both docks, and pinning them to one made a
+// Florida client invisible in New York. What belongs to a building is the
+// SALE, which is `bulk_moves` and is still scoped.
+const SCOPED = ["units", "sources", "shipments", "employees", "kiosks", "expenses", "bulk_moves"];
 
 /** Shared by design — listed so the next person does not have to wonder. */
 const SHARED = ["catalog", "trash_reasons", "settings", "platform_map", "auction_slots", "auction_listings", "scans", "sessions", "unit_order_link", "unit_return_ref", "invoice_files", "warehouses", "catalog_prices", "print_runs", "password_resets", "bulk_move_notes", "shipment_notes"];

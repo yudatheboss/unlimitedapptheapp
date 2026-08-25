@@ -1292,7 +1292,21 @@ export async function bulkMoveToBuyer(
    * sold as separate lines. Omitted = either, which is how this behaved before
    * conditions were split out.
    */
-  kind?: "refurb" | "new"
+  kind?: "refurb" | "new",
+  /**
+   * **Which building the pallet leaves — the one the sale is being made in.**
+   *
+   * This used to be read off `buyers.warehouse_id`, on the reasoning that a
+   * client belonged to a building. They do not: the same company buys from both
+   * docks, and once the client list is shared a New York admin selling to a
+   * client first added in Florida would have silently loaded FLORIDA machines
+   * and marked them sold. Paper moves, shelves do not.
+   *
+   * The caller passes `currentWarehouse(admin).id`, never a combined-view scope
+   * — "which building did this pallet leave" has no answer across two of them.
+   * Defaults to Groveland so an old call cannot silently sell from nowhere.
+   */
+  warehouseId: number = 1
 ): Promise<{ moved: number; heldByAuction: number }> {
   const conn = await db();
   let moved = 0;
@@ -1316,12 +1330,11 @@ export async function bulkMoveToBuyer(
        the one path that did not, and it is the path that hands machines to a
        client by the pallet. Selling one out from under a running auction means
        an auction that cannot be honoured. */
-    /* The client belongs to a building, and the pallet leaves that building. A
-       Florida sale loading New York machines would move stock between
-       warehouses on paper while the shelves stayed exactly as they were. */
-    const clientWarehouse = (await c.get<{ warehouse_id: number | null }>(
-      "SELECT warehouse_id FROM buyers WHERE id = ?", [buyerId]
-    ))?.warehouse_id ?? 1;
+    /* The pallet leaves the building the sale is being made in. Reading it off
+       the client instead meant a sale could load another building's shelves —
+       stock moving between warehouses on paper while nothing on either floor
+       changed. */
+    const clientWarehouse = warehouseId;
 
     const units = await c.all<{ serial: string; state: string }>(
       `SELECT serial, state FROM units
