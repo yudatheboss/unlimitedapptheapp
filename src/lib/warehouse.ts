@@ -69,44 +69,31 @@ export async function currentWarehouse(me: Employee): Promise<Warehouse> {
 }
 
 /**
- * Stations a building can staff.
+ * **There is no per-building restriction on stations or states, and there never was.**
  *
- * A site that does not refurbish has nobody to test, clean or scrap — so those
- * stations do not exist there, whatever an employee's account happens to say.
- * This is a property of the **building**: a Groveland cleaner standing in New
- * York still cannot clean, because there is no cleaning there to do.
+ * Two functions used to live here — `stationsAllowedAt` and `statesAllowedAt` —
+ * saying that a fulfilment-only site had no tester, no cleaner and no scrapping,
+ * and that New York held only finished stock. `GUARDRAILS.md` listed both as
+ * live protections.
  *
- * **Returns are the exception, and every site has them.** A machine sold from New
- * York can come back to New York, and somebody has to be able to book it in. It
- * arrives untested like any return, so a fulfilment-only building does hold
- * returns-track stock — what it still cannot do is test, clean or scrap the
- * ordinary shelf.
+ * **Nothing ever called either of them.** They were exported and never imported,
+ * so the rule existed in prose only. New York's own data proved it: it held five
+ * units in `VOID`, a state that list excluded. What actually kept New York to
+ * finished stock was that all three of its workers held `stations=fulfiller` and
+ * nothing else — staffing, not software.
+ *
+ * They are gone rather than wired up because New York now does the full range of
+ * work (25 Aug 2026), so switching them on would have restricted nothing here
+ * while newly restricting any fulfilment-only site added later — a behaviour
+ * change nobody asked for, introduced by a function that had never once run.
+ *
+ * **What limits a building is who works there.** A station comes from
+ * `employees.stations`; `scan.ts` gates on that, and on the scanner and the
+ * machine being in the same building. Both of those are real and both are tested.
+ *
+ * `warehouses.refurbishes` stays, because it is still true and worth saying: it
+ * describes what a site does and labels the building switch. It is not a guard.
  */
-export const FULFILMENT_ONLY_STATIONS = ["fulfiller", "verify", "returns"] as const;
-
-export function stationsAllowedAt(w: Warehouse): readonly string[] {
-  return w.refurbishes
-    ? ["tester", "cleaner", "fulfiller", "returns", "verify"]
-    : FULFILMENT_ONLY_STATIONS;
-}
-
-/**
- * States a machine may hold in a building.
- *
- * New York's SHELF is finished stock only — it has no tester and no cleaner, so
- * nothing there can be worked on. Its returns bench is the exception: a machine
- * sold from New York can come back to New York, and it arrives untested like any
- * other return.
- */
-export function statesAllowedAt(w: Warehouse): readonly string[] {
-  /* A fulfilment site's *shelf* is finished stock only. Its returns track is a
-     different thing and carries whatever comes through the door, because a
-     machine coming back has not been looked at yet. */
-  return w.refurbishes
-    ? ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW", "TRASH", "BUYER", "FULFILLED", "VOID"]
-    : ["UNPROCESSED", "CLEANED", "NEW", "BUYER", "FULFILLED"];
-}
-
 
 /* ----------------------------------------------------------- selling ------ */
 

@@ -1813,12 +1813,17 @@ The compiler is the real guard now; the audit is the second pair of eyes.
 
 ### New York's rules
 
-Stations: **fulfiller, verify, returns**. No tester, no cleaner, no scrapping —
-enforced on the *building*, so a Groveland cleaner standing in New York still
-cannot clean.
+**New York does the full range as of 25 Aug 2026** — every state and every
+station, exactly like Groveland. `warehouses.refurbishes` is 1 for both.
 
-Its shelf is finished stock only. Its **returns bench is the exception**: a
-machine it sold can come back to it, and a return arrives untested by definition.
+It was never enforced on the building. `stationsAllowedAt` and `statesAllowedAt`
+claimed to do that and were never called by anything; New York held five `VOID`
+units the whole time they were supposedly forbidden. Both are gone. What limited
+New York was that all three of its workers held `fulfiller` alone.
+
+**So a building's capability is its people.** Give a New York worker `tester` or
+`cleaner` in `employees.stations` and they can test or clean; until then they
+cannot, whatever the building says.
 
 A scan cannot cross buildings. Fail-safe: it refuses only when both buildings are
 known and differ, so nothing that worked yesterday starts failing today.

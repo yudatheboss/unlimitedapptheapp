@@ -30,8 +30,15 @@ which is right. It also doubles every future change forever.
 
 ### The one-sentence version
 
-**Groveland refurbishes. New York only ships.** Same software, same rules, fewer
-stations.
+**Both buildings do the same work.** Same software, same rules, same stations.
+
+Until 25 Aug 2026 this read "Groveland refurbishes, New York only ships", and the
+difference was supposed to be enforced by the building. It never was — the two
+functions that claimed to do it were never called by anything. New York was held
+to finished stock by staffing alone: all three of its workers held `fulfiller`
+and nothing else. New York now takes in and sells the full range, so **what a
+site can do is decided by the stations its workers hold**, which is the only
+thing that ever decided it.
 
 ---
 

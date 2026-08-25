@@ -5435,3 +5435,35 @@ value corrects itself.
 Opened at 1280 and 375 as admin and as partner. The listing cards read `1/1` and
 `0/1`, the schedule line no longer claims "2 at a time", the settings drawer
 still lays out cleanly with the field gone, and there is no sideways scroll.
+
+## 25 Aug 2026 — New York does the full range, and two guardrails turned out to be fiction
+
+The owner is now selling broken stock to other sellers and taking consignment out
+of New York, so New York needs every condition and every station, not just
+finished goods. `warehouses.refurbishes` is 1 for both buildings. Backed up
+first; one row changed, nothing else touched.
+
+**Looking for what to unlock found that nothing was locked.** New York's limits
+were supposed to come from `stationsAllowedAt` and `statesAllowedAt` in
+`warehouse.ts`. Neither was ever called — exported, never imported. `GUARDRAILS.md`
+listed both as live protections, and the data disproved them: New York held five
+units in `VOID`, a state `statesAllowedAt` excluded for a fulfilment-only site.
+
+What actually held New York to finished stock was staffing. All three of its
+workers carry `stations=fulfiller` and nothing else, and `processScan` gates on
+that. That guard is real and tested; the building-level one never ran.
+
+Both functions are deleted rather than wired up. Wiring them would have
+restricted nothing here — New York now refurbishes, so both buildings would pass
+— while newly restricting any fulfilment-only site added later. That is a
+behaviour change nobody asked for, introduced by code that had never once
+executed. `GUARDRAILS.md` now carries the rule that is actually enforced, which
+is that a worker may only do the stations they hold.
+
+`warehouses.refurbishes` stays. It still describes what a site does and it labels
+the building switch. It is not a guard and no longer pretends to be.
+
+**New York's floor still cannot test or clean**, because those three accounts
+hold `fulfiller` only. That is a staffing decision and is one line per person
+when the owner says who gets what. Admin work — intake, sales, paperwork — is
+unaffected and works in New York now.
