@@ -537,6 +537,19 @@ bought-to-resell pallet in the loss bucket. **The kiosk is untouched**: it has i
 own grade picker and sets `disposition` from `scrap_route` after creating, which
 is right for a machine that arrived and was found dead.
 
+**Each dock prints its own address.** `warehouses` carries `address1`, `address2`,
+`city`, `region`, `postal` (v66). `companyDetails(warehouseId)` returns the
+company NAME from `settings.company_name` — one company — with that building's
+address, and `sale-document.ts` passes `bulk_moves.warehouse_id`, so an invoice
+names the dock the pallet actually left.
+
+**A blank falls back per line, not per block.** An empty field takes the
+`company_*` setting, so a site nobody has filled in prints exactly what it
+printed before; a site that has typed a street but no ZIP prints its own street
+and the shared ZIP, rather than silently reverting the whole address. Groveland
+was seeded from the existing settings by the migration, and only where still
+NULL, so it can never overwrite something typed since.
+
 | `auction_listings_live_serial` UNIQUE on `serial WHERE status='live'` | **the guardrail** — one live auction per machine, enforced by the database rather than by the relister remembering |
 | `auction_listings_item` on `ebay_item_id` | the poller reads by eBay's id |
 | `auction_listings_open` on `(status, model_number, ends_at)` | the slot logic counts what is live per model, every few minutes |

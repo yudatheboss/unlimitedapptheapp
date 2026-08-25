@@ -33,20 +33,50 @@ export interface DocInput {
   note: string | null;
 }
 
-/** Our own details, from settings. Falls back to the registered address. */
-export async function companyDetails(): Promise<CompanyDetails> {
+/**
+ * Our own details, as printed at the top of a document.
+ *
+ * **The name is the company's; the address is the dock's.** An invoice says
+ * where the goods came from, and they came from a building — so passing the
+ * building the sale was made in gets that building's address. There is still
+ * exactly one company name, kept as a single settings row, because two copies of
+ * one name is two names that will disagree.
+ *
+ * A building with a blank address falls back to the `company_*` settings rather
+ * than printing nothing. That is what makes this safe to ship before anybody has
+ * filled New York in: an unfilled site prints exactly what it printed before.
+ *
+ * `warehouseId` is optional so the Settings page can ask for the company-wide
+ * fallback without naming a building.
+ */
+export async function companyDetails(warehouseId?: number | null): Promise<CompanyDetails> {
   const conn = await db();
   const rows = await conn.all<{ key: string; value: string }>(
     "SELECT key, value FROM settings WHERE key LIKE 'company_%'"
   );
   const g = (k: string, d = "") => rows.find((r) => r.key === k)?.value ?? d;
+
+  let w: { address1: string | null; address2: string | null; city: string | null;
+           region: string | null; postal: string | null } | undefined;
+  if (warehouseId) {
+    w = await conn.get(
+      "SELECT address1, address2, city, region, postal FROM warehouses WHERE id = ?",
+      [warehouseId]
+    );
+  }
+  /* A blank line falls back on its own, not as a block: a site that has typed a
+     street but no ZIP should print its street, not silently revert the whole
+     address to the other building's. */
+  const pick = (v: string | null | undefined, fallback: string) =>
+    v != null && v.trim() !== "" ? v : fallback;
+
   return {
     name: g("company_name", "Unlimited Appliances Corp"),
-    address1: g("company_address1", "26444 CR-33"),
-    address2: g("company_address2", ""),
-    city: g("company_city", "Groveland"),
-    region: g("company_region", "FL"),
-    postal: g("company_postal", "34736"),
+    address1: pick(w?.address1, g("company_address1", "26444 CR-33")),
+    address2: pick(w?.address2, g("company_address2", "")),
+    city: pick(w?.city, g("company_city", "Groveland")),
+    region: pick(w?.region, g("company_region", "FL")),
+    postal: pick(w?.postal, g("company_postal", "34736")),
   };
 }
 

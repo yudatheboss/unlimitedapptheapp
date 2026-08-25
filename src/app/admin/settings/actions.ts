@@ -29,10 +29,30 @@ export async function updateCompanyAction(formData: FormData) {
       [k, String(formData.get(k) ?? "").trim()]
     );
   }
+  /* **Each dock's own address.** The company NAME above is shared — there is one
+     of us — but an invoice names the building the goods left, so the address
+     belongs to the building. Fields arrive as `wh_<id>_address1` and so on.
+
+     Blank is meaningful and is stored as NULL rather than "": a building with no
+     address of its own falls back to the company settings above, so clearing a
+     field puts that line back to the shared one instead of printing an empty
+     row on an invoice. */
+  const warehouses = await conn.all<{ id: number }>("SELECT id FROM warehouses WHERE active = 1");
+  for (const w of warehouses) {
+    const v = (f: string) => {
+      const raw = String(formData.get(`wh_${w.id}_${f}`) ?? "").trim();
+      return raw === "" ? null : raw;
+    };
+    await conn.run(
+      `UPDATE warehouses SET address1 = ?, address2 = ?, city = ?, region = ?, postal = ? WHERE id = ?`,
+      [v("address1"), v("address2"), v("city"), v("region"), v("postal"), w.id]
+    );
+  }
+
   /* Back to the page that was edited, exactly as saving a client does.
      This used to send you to `/admin/settings`, which now redirects to the
      catalog — so the save worked and then threw you onto another page with the
      confirmation swallowed, which reads as nothing having happened. */
   revalidatePath("/admin/settings/company");
-  redirect(`/admin/settings/company?msg=${encodeURIComponent("Company details saved.")}`);
+  redirect(`/admin/settings/company?msg=${encodeURIComponent("Saved.")}`);
 }

@@ -35,9 +35,11 @@ async function saleLines(anchorId: number) {
     id: number; model_number: string; item_name: string | null; quantity: number;
     sale_price: number; deal_kind: DealKind | null; order_number: string | null;
     document_date: string | null; split_pct: number | null; sale_note: string | null;
+    /** The dock the pallet left. Decides whose address prints as the supplier. */
+    warehouse_id: number | null;
   }>(
     `SELECT m.id, m.model_number, c.item_name, m.quantity, m.sale_price, m.deal_kind,
-            m.order_number, m.document_date, m.split_pct, m.sale_note
+            m.order_number, m.document_date, m.split_pct, m.sale_note, m.warehouse_id
        FROM bulk_moves m LEFT JOIN catalog c ON c.model_number = m.model_number
       WHERE m.buyer_id = ? AND m.performed_at = ? ORDER BY m.id`,
     [anchor.buyer_id, anchor.performed_at]
@@ -89,7 +91,10 @@ export async function generateDocument(
     orderNumber: first.order_number ?? `Order #${anchorId}`,
     date: first.document_date ?? sale.anchor.performed_at.slice(0, 10),
     client: sale.client,
-    company: await companyDetails(),
+    /* The supplier is the building the goods left, not a company-wide address.
+       A blank one falls back to the shared settings, so this is safe on a site
+       whose address nobody has filled in yet. */
+    company: await companyDetails(first.warehouse_id),
     lines: docLines,
     splitPct: first.split_pct,
     note: first.sale_note,

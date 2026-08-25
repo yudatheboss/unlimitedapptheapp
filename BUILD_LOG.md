@@ -5548,3 +5548,39 @@ Verified in the sandbox with a client and a sale in each building. New York list
 both clients, Test Broken Buyer showing its $1,440 New York sale and Florida
 Client at zero; Florida lists both, the other way round, with Florida's own
 working-stock count beside them.
+
+## 25 Aug 2026 — each dock prints its own address (v66)
+
+With New York selling as well as shipping, one company address meant a New York
+invoice printing the Groveland street. Right company, wrong dock.
+
+The address moves onto `warehouses`, because that is what it describes. The
+company **name** stays a single `settings` row: there is still exactly one of us,
+and two copies of one name is two names that will disagree.
+`companyDetails(warehouseId)` joins them, and `sale-document.ts` passes
+`bulk_moves.warehouse_id` — which is only reliable because the sale started
+carrying its own building earlier today.
+
+**Blank falls back per line, not per block.** A building with no address prints
+the company settings, so this was safe to ship before anybody typed New York's
+in. A building with a street but no ZIP prints its own street and the shared ZIP,
+rather than reverting the whole address to the other dock's. Groveland was seeded
+from the existing settings by the migration, and only `WHERE address1 IS NULL`,
+so re-running can never overwrite something typed since.
+
+The Settings > Company tab now has the shared company block and one address block
+per building, all fillable, saved by one button. Empty is stored as NULL rather
+than "", so clearing a field restores the fallback instead of printing an empty
+line on an invoice. The boxes show what is actually stored, never the inherited
+value — a box showing an inherited address looks set, and clearing it would read
+as deleting something that was never there.
+
+Verified in the sandbox: Groveland pre-filled from the old settings, New York
+blank; typing a New York address saved it; the two sales on file resolve to the
+right supplier each (New York's to Brooklyn, Florida's to Groveland); blanking
+New York falls back to Groveland; street-only prints street plus the shared city,
+state and ZIP.
+
+The PDF itself was not rendered locally — the preview server runs with a mangled
+HOME so pdfkit cannot find its fonts. The address selection was verified against
+the database instead.

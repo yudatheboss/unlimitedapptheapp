@@ -1,5 +1,6 @@
 import { requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { allWarehouses } from "@/lib/warehouse";
 import { companyDetails } from "@/lib/document";
 import { Card, inputCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
@@ -29,8 +30,18 @@ export default async function CompanySettingsPage({
   const me = await requireView();
   const { msg } = await searchParams;
   const isAdmin = me.role === "admin";
-  await db();
+  const conn = await db();
   const c = await companyDetails();
+  /* Each dock's own address, as typed — NOT via companyDetails, which fills the
+     blanks in from the company settings. A box showing an inherited value looks
+     like it has been set, and clearing it would then read as deleting something
+     that was never there. Blank means blank. */
+  const buildings = await allWarehouses();
+  const addresses = await conn.all<{
+    id: number; address1: string | null; address2: string | null;
+    city: string | null; region: string | null; postal: string | null;
+  }>("SELECT id, address1, address2, city, region, postal FROM warehouses WHERE active = 1");
+  const addrFor = (id: number) => addresses.find((a) => a.id === id);
 
   /* Open editable, like the client details page. A read-only input that looks
      exactly like an editable one is worse than no input: you type into it and
@@ -53,13 +64,13 @@ export default async function CompanySettingsPage({
         </div>
       )}
 
-      <Card title="Company details">
-        <p className="-mt-1 mb-4 max-w-2xl text-xs text-slate-500">
-          Printed as the <strong>SUPPLIER</strong> at the top of every invoice and consignment
-          agreement. Changing these does not alter a document already generated — those are stored
-          files, fixed at the moment they were made. The new details apply to the next one.
-        </p>
-        <form action={updateCompanyAction} className="flex flex-col gap-4">
+      <form action={updateCompanyAction} className="flex flex-col gap-6">
+        <Card title="Company details">
+          <p className="-mt-1 mb-4 max-w-2xl text-xs text-slate-500">
+            Printed as the <strong>SUPPLIER</strong> at the top of every invoice and consignment
+            agreement. Changing these does not alter a document already generated. Those are stored
+            files, fixed at the moment they were made. The new details apply to the next one.
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             {f("company_name", "Company name", c.name)}
             {f("company_address1", "Address", c.address1, "26444 CR-33")}
@@ -68,13 +79,36 @@ export default async function CompanySettingsPage({
             {f("company_region", "State", c.region, "FL")}
             {f("company_postal", "ZIP", c.postal, "34736")}
           </div>
-          {isAdmin ? (
-            <div><SubmitButton pendingLabel="Saving…">Save company details</SubmitButton></div>
-          ) : (
-            <p className="text-xs text-slate-500">Only an admin can change these.</p>
-          )}
-        </form>
-      </Card>
+        </Card>
+
+        {/* One address per dock. The company name above is shared; only the
+            address differs, because an invoice names the building the goods
+            left. A building left blank prints the address above. */}
+        {buildings.map((w) => {
+          const a = addrFor(w.id);
+          return (
+            <Card key={w.id} title={`${w.name} — address on its invoices`}>
+              <p className="-mt-1 mb-4 max-w-2xl text-xs text-slate-500">
+                Printed as the supplier on invoices for sales made at this building. Leave blank to
+                use the company address above.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {f(`wh_${w.id}_address1`, "Address", a?.address1 ?? "")}
+                {f(`wh_${w.id}_address2`, "Address line 2", a?.address2 ?? "")}
+                {f(`wh_${w.id}_city`, "City", a?.city ?? "")}
+                {f(`wh_${w.id}_region`, "State", a?.region ?? "")}
+                {f(`wh_${w.id}_postal`, "ZIP", a?.postal ?? "")}
+              </div>
+            </Card>
+          );
+        })}
+
+        {isAdmin ? (
+          <div><SubmitButton pendingLabel="Saving…">Save</SubmitButton></div>
+        ) : (
+          <p className="text-xs text-slate-500">Only an admin can change these.</p>
+        )}
+      </form>
     </div>
   );
 }

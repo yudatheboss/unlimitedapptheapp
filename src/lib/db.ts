@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 65;
+const SCHEMA_VERSION = 66;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -73,6 +73,18 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       code TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       refurbishes INTEGER NOT NULL DEFAULT 1,
+      /* **The dock's own address, printed as the supplier on its invoices.**
+         An invoice says where the goods came from, and they came from a
+         building — so the address belongs to the building, not to the company.
+         There is still exactly one of us: the company NAME stays a single
+         settings row, and a blank here falls back to those same company_
+         settings, so a site nobody has filled in yet prints what it printed
+         before rather than an invoice with no address on it. */
+      address1 TEXT,
+      address2 TEXT,
+      city TEXT,
+      region TEXT,
+      postal TEXT,
       /* Which Goflow warehouse this maps to, so stock can be published per site.
          Null until the matching warehouse exists over there. */
       goflow_warehouse_id TEXT,
@@ -1546,6 +1558,46 @@ async function migrate(c: Conn) {
     await c.run("ALTER TABLE auction_listings ADD COLUMN tracking_number TEXT");
   } catch {
     // already there
+  }
+
+  /* v66 — each dock prints its own address.
+
+     An invoice names a supplier, and the supplier is the building the pallet
+     left. With New York selling as well as shipping, one company address meant a
+     New York invoice printing the Groveland street — right company, wrong dock.
+
+     The address goes on `warehouses` because that is what it describes. The
+     company NAME stays a single `settings` row: there is still exactly one of
+     us, and two copies of one name is two names that will disagree.
+
+     **Groveland is seeded from the existing `company_*` settings**, so nothing
+     it prints today changes. New York is left blank on purpose — a blank falls
+     back to those same settings, so an unfilled site prints exactly what it
+     printed before rather than an invoice with no address on it. */
+  for (const col of ["address1", "address2", "city", "region", "postal"]) {
+    try {
+      await c.run(`ALTER TABLE warehouses ADD COLUMN ${col} TEXT`);
+    } catch {
+      // already there
+    }
+  }
+  try {
+    /* Only where it is still empty: this must never overwrite an address
+       somebody has since typed. */
+    const s = await c.all<{ key: string; value: string }>(
+      "SELECT key, value FROM settings WHERE key LIKE 'company_%'"
+    );
+    const g = (k: string) => s.find((r) => r.key === k)?.value ?? null;
+    await c.run(
+      `UPDATE warehouses
+          SET address1 = COALESCE(address1, ?), address2 = COALESCE(address2, ?),
+              city = COALESCE(city, ?), region = COALESCE(region, ?),
+              postal = COALESCE(postal, ?)
+        WHERE code = 'GROVELAND' AND address1 IS NULL`,
+      [g("company_address1"), g("company_address2"), g("company_city"), g("company_region"), g("company_postal")]
+    );
+  } catch {
+    // settings not there yet on a fresh database; the table defaults cover it
   }
 
   /* v61 — the SKU follows the LISTING, not whichever machine is picked.
