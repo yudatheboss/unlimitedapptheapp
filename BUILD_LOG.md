@@ -5584,3 +5584,36 @@ state and ZIP.
 The PDF itself was not rendered locally — the preview server runs with a mangled
 HOME so pdfkit cannot find its fonts. The address selection was verified against
 the database instead.
+
+## 25 Aug 2026 — invoices could not be produced at all: pdfkit was being bundled
+
+Reported from production while making a document for a client:
+
+```
+The document could not be produced: ENOENT: no such file or directory,
+open '/ROOT/node_modules/pdfkit/js/data/Helvetica.afm'
+```
+
+pdfkit draws with the standard PDF fonts and loads their metrics at runtime with
+`fs.readFileSync` off its own `__dirname`. Next bundles server dependencies by
+default, and bundling rewrites `__dirname` to something that does not exist — so
+every invoice and every consignment agreement died before drawing a single line.
+
+`serverExternalPackages` now lists `pdfkit` beside `better-sqlite3`, so it stays a
+plain `require` and finds its own files. `outputFileTracingIncludes` maps `/*` to
+`./node_modules/pdfkit/js/data/**/*` as well: marking it external stops the
+rewrite, but nothing in the source imports those `.afm` files by path, so the
+tracer had no reason to ship them. 632KB, on every route, against an invoice that
+cannot be printed.
+
+**I had this reproduction twice today and called it a local quirk both times.**
+It failed identically under `next start` — a real production build — and I
+attributed it to the preview server's environment because plain `node -e` with
+pdfkit worked. That was the tell, not the alibi: pdfkit works fine until Next
+bundles it, so "works in node, fails under Next" was the diagnosis sitting in
+front of me. A failure that reproduces in a production build is a production
+failure, whatever machine it is on.
+
+Verified under `next start` against the sandbox: the ENOENT is gone and the route
+now runs past `buildPdf` to the storage step, failing only on the sandbox having
+no storage credentials — which means the PDF itself was produced.

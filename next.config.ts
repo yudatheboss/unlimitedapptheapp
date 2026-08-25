@@ -10,7 +10,24 @@ import type { NextConfig } from "next";
 process.env.TZ = process.env.TZ || "America/New_York";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["better-sqlite3"],
+  /* **pdfkit must not be bundled.** It loads the metrics for the standard PDF
+     fonts (Helvetica and friends) at runtime with `fs.readFileSync` off its own
+     `__dirname`. Bundled by Next, that `__dirname` is rewritten and resolves to
+     a path that does not exist, so every invoice died with
+     `ENOENT ... /ROOT/node_modules/pdfkit/js/data/Helvetica.afm` — the same
+     failure under `next start` as on the server, which is how it was mistaken
+     for a local quirk. Left external, it is a plain `require` and finds its own
+     files. `better-sqlite3` is here for the same class of reason: a native
+     binding cannot be bundled at all. */
+  serverExternalPackages: ["better-sqlite3", "pdfkit"],
+  /* And make sure the font metrics actually ship. Marking the package external
+     stops it being rewritten; this is what guarantees the `.afm` files are
+     traced into the deployment, because nothing in the source `import`s them by
+     path for the tracer to follow. Roughly 200KB, on every route, which is
+     cheaper than an invoice that cannot be printed. */
+  outputFileTracingIncludes: {
+    "/*": ["./node_modules/pdfkit/js/data/**/*"],
+  },
   experimental: {
     serverActions: {
       /* Invoices go up through a server action, and those are capped at **1MB**
