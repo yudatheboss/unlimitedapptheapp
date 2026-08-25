@@ -138,7 +138,19 @@ export function buildPdf(d: DocInput): Promise<Buffer> {
   });
 
   const totQty = d.lines.reduce((a, l) => a + l.qty, 0);
-  const totMoney = d.lines.reduce((a, l) => a + (l.unitPrice ?? 0) * l.qty, 0);
+  const goods = d.lines.reduce((a, l) => a + (l.unitPrice ?? 0) * l.qty, 0);
+  /* Shipping the client agreed to pay, billed as its own row and counted in the
+     total — which is what a total is. It carries no quantity and no unit price
+     because it is a charge, not a machine; the columns are left empty rather
+     than filled with a 1 that would read as one unit of something.
+
+     Freight WE paid never reaches here (it is null), so this row simply does not
+     appear on a sale where the client owes nothing for shipping. */
+  const shipping = consignment ? 0 : Number(d.shipping ?? 0);
+  if (shipping > 0) {
+    row(["", "Shipping", "", "", money(shipping)], d.lines.length);
+  }
+  const totMoney = goods + shipping;
   row(consignment
     ? ["", "TOTAL", String(totQty)]
     : ["", "TOTAL", String(totQty), "", money(totMoney)], 0, true, TOTAL_BG);

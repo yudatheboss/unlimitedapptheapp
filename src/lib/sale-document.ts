@@ -37,9 +37,11 @@ async function saleLines(anchorId: number) {
     document_date: string | null; split_pct: number | null; sale_note: string | null;
     /** The dock the pallet left. Decides whose address prints as the supplier. */
     warehouse_id: number | null;
+    /** Freight the client is paying. Summed across the sale, billed on it. */
+    client_freight: number | null;
   }>(
     `SELECT m.id, m.model_number, c.item_name, m.quantity, m.sale_price, m.deal_kind,
-            m.order_number, m.document_date, m.split_pct, m.sale_note, m.warehouse_id
+            m.order_number, m.document_date, m.split_pct, m.sale_note, m.warehouse_id, m.client_freight
        FROM bulk_moves m LEFT JOIN catalog c ON c.model_number = m.model_number
       WHERE m.buyer_id = ? AND m.performed_at = ? ORDER BY m.id`,
     [anchor.buyer_id, anchor.performed_at]
@@ -98,6 +100,16 @@ export async function generateDocument(
     lines: docLines,
     splitPct: first.split_pct,
     note: first.sale_note,
+    /* Summed across the sale's lines, not read off the anchor: freight belongs
+       to the sale, and it is only stored on one line today because that is
+       where the form writes it. Summing is right either way.
+
+       A consignment prints no money at all — the price is not known yet, which
+       is the whole nature of it — so a shipping charge has no column to sit in
+       and no total to join. */
+    shipping: consignment
+      ? null
+      : sale.lines.reduce((a, l) => a + Number(l.client_freight ?? 0), 0) || null,
   };
 
   const pdf = await buildPdf(input);

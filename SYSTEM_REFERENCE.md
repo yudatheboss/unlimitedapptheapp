@@ -550,6 +550,17 @@ and the shared ZIP, rather than silently reverting the whole address. Groveland
 was seeded from the existing settings by the migration, and only where still
 NULL, so it can never overwrite something typed since.
 
+**Client-paid shipping is billed on the invoice; ours is not.**
+`bulk_moves.client_freight` reaches the document as `DocInput.shipping` and
+prints as its own row above TOTAL, counted in it. Freight WE paid stays an
+ordinary expense carrying `bulk_move_id` and never appears on the client's
+paperwork — invoicing them for our own cost would be wrong twice.
+
+Consignment prints no shipping row: it carries no money at all, so a charge has
+no column to sit in. **Freight is written before the document is generated** —
+the other order meant the invoice was built from a sale whose shipping did not
+exist yet, so no template change could have made it appear.
+
 | `auction_listings_live_serial` UNIQUE on `serial WHERE status='live'` | **the guardrail** — one live auction per machine, enforced by the database rather than by the relister remembering |
 | `auction_listings_item` on `ebay_item_id` | the poller reads by eBay's id |
 | `auction_listings_open` on `(status, model_number, ends_at)` | the slot logic counts what is live per model, every few minutes |

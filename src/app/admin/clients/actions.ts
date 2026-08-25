@@ -174,21 +174,10 @@ export async function bulkMoveAction(formData: FormData) {
     );
     return row?.id ?? null;
   };
-  /* Written the moment the sale is made, because that is the moment it is set in
-     stone. Failing to produce it must not fail the sale — the machines have
-     already moved, and a missing document is a click to fix. */
-  if (moved > 0) {
-    try {
-      const anchorId = await saleLineId();
-      if (anchorId) {
-        const { generateDocument } = await import("@/lib/sale-document");
-        await generateDocument(anchorId, admin.id);
-      }
-    } catch {
-      // storage unreachable; the document can be generated from the page later
-    }
-  }
-
+  /* **Freight is recorded BEFORE the document is made.** It used to be written
+     after, so the invoice was built from a sale whose shipping did not exist
+     yet — a client-paid freight line could never appear on it however the
+     template was written, because the row it reads had not been updated. */
   const freight = Number(formData.get("freight"));
   const freightPayer = String(formData.get("freight_paid_by") ?? "us") === "client" ? "client" : "us";
 
@@ -212,6 +201,22 @@ export async function bulkMoveAction(formData: FormData) {
       // The sale stands. Freight can be entered again on Finance; a shipment
       // cannot be un-shipped.
     }
+
+  /* Written the moment the sale is made, because that is the moment it is set in
+     stone. Failing to produce it must not fail the sale — the machines have
+     already moved, and a missing document is a click to fix. */
+  if (moved > 0) {
+    try {
+      const anchorId = await saleLineId();
+      if (anchorId) {
+        const { generateDocument } = await import("@/lib/sale-document");
+        await generateDocument(anchorId, admin.id);
+      }
+    } catch {
+      // storage unreachable; the document can be generated from the page later
+    }
+  }
+
   }
 
   // The invoice, if there is one. Filed against the sale rather than stored in a

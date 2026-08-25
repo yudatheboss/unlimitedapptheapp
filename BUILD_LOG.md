@@ -5617,3 +5617,41 @@ failure, whatever machine it is on.
 Verified under `next start` against the sandbox: the ENOENT is gone and the route
 now runs past `buildPdf` to the storage step, failing only on the sandbox having
 no storage credentials — which means the PDF itself was produced.
+
+## 25 Aug 2026 — the client paid the freight and the invoice never asked for it
+
+The owner: "when the shipping is paid by the client, it should be a line item for
+the price of shipping. I don't know why it's not there."
+
+It was not there because the document had no concept of freight at all.
+`client_freight` appeared in the sale form, the table and the Clients page, and
+in none of `sale-document.ts`, `document.ts` or `pdf.ts`. The invoice billed the
+machines and totalled them, so a sale where the client owed $600 of shipping went
+out short by exactly $600.
+
+The reasoning that put it there is in the schema comment: *"Not our money and
+never an expense — booking it as one would understate the profit on the sale."*
+That is right about our books and says nothing about what the client owes.
+Whether freight is our profit is bookkeeping; whether the client is billed for it
+is billing. Two questions, one answer applied to both.
+
+**And a second fault underneath it: the document was generated BEFORE the freight
+was recorded.** `generateDocument` ran, then `UPDATE bulk_moves SET
+client_freight`. Adding a row to the template alone would have fixed nothing —
+the stored PDF was built from a sale whose shipping did not exist yet. The
+freight write now happens first.
+
+Shipping prints as its own row above TOTAL and is counted in it, with no quantity
+and no unit price, because it is a charge and not a machine. Freight WE paid
+passes `null` and the row does not appear: it stays an ordinary expense against
+the sale, which is where every finance figure already reads it. Consignment
+prints no shipping row at all — it carries no money, so there is no column for a
+charge and no total for it to join.
+
+Verified by rendering both PDFs and decompressing them to read the text back.
+Client pays: `... 32 $45.00 $1,440.00 · Shipping $600.00 · TOTAL 32 $2,040.00`.
+We pay: no Shipping row, `TOTAL 32 $1,440.00`.
+
+Only affects documents generated from now on. Ones already stored are fixed
+files, which is the point of storing them; regenerate from the Clients page if an
+old one needs the line.

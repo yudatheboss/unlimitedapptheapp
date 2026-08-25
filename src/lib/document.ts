@@ -31,6 +31,21 @@ export interface DocInput {
   lines: DocLine[];
   splitPct: number | null;
   note: string | null;
+  /**
+   * Shipping the CLIENT is paying, billed to them on this document.
+   *
+   * Null when we paid it. That is not a formatting choice: freight we paid is
+   * our cost, not something the client owes, so putting it here would invoice
+   * them for our own expense. It is booked as an ordinary expense against the
+   * sale instead and never appears on their paperwork.
+   *
+   * It was absent entirely until 25 Aug 2026, so an invoice billed the machines
+   * and nothing else while the client had agreed to pay the freight — the
+   * document was short by exactly that amount. The reasoning that put it there
+   * ("not our money, never an expense") is right about our books and says
+   * nothing about what the client owes.
+   */
+  shipping: number | null;
 }
 
 /**
