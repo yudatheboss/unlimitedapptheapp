@@ -31,6 +31,12 @@ holds the listing.** The Vertuo Up, the CitiZ Platinum and the Rapid Crisp were
 all merged for exactly this. See HANDOFF §0 for the check to run before deleting
 any catalog row.
 
+**See also LOOSE ENDS §A — "The double scan".** Decided 25 Aug 2026 and the
+largest piece of work now open: bind every order to a serial at the packing bench
+through Goflow, so nothing ships unmatched and sales break down by platform
+against real machines. It is blocked on Goflow listing mapping, which is also
+Phase 1 §4 — the same job unlocks both.
+
 Captured from the owner's braindump. Ordered by **cost of not fixing it**, not by
 how interesting it is to build. This file is the backlog: a fresh session should
 read `HANDOFF.md` for the system as it exists, and this for where it's going.
@@ -162,6 +168,10 @@ Goflow is currently near-useless because there is almost nothing in it to sell.
 
 1. **Temu: list far more items.** Only three to five items are listed today.
    Goflow cannot earn its keep against that.
+   **And Temu's orders arrive with no money on them** (checked 25 Aug 2026: 11
+   orders in 30 days, $0.00 net sales, against Amazon's $17,832 and eBay's
+   $14,409). Real orders, no prices, so Temu is invisible in every profit figure
+   Goflow produces. Worth diagnosing before listing more into it.
 2. **The second eBay account, buy-it-now only.** Auctions on one account,
    fixed-price on the other. `coffee-export` has had inventory updates switched
    **off** (12 Aug) — it is the auction account now. The buy-it-now account is
@@ -225,9 +235,72 @@ stupid.** If an order never resolves to a serial, the serial system has no point
   it happens. See `GUARDRAILS.md` §6b.
 - **eBay orders have no serial link at all.** With the serial as the auction SKU
   (Phase 0) this solves itself for auctions.
-- **Decide:** does the order↔serial truth live in our software or in Goflow?
-  Goflow does not track serials, which suggests ours. Needs a decision, written
-  down, before more is built on top of it.
+- **Decided, 25 Aug 2026: the truth lives in OUR software, and Goflow is the
+  single source of orders.** Goflow does not track serials, so it cannot hold the
+  pairing. What it can hold is every order from every channel, which is the half
+  we should never build ourselves.
+
+### The double scan — close parity at the bench  `NOT STARTED` · **major**
+
+**The owner's design, and it is the right one:** the packer scans the machine,
+then scans the shipping label. Two scans, and the order is bound to a serial at
+the moment the box leaves. No order ships unmatched, and every sale can be broken
+down by platform because the order carries its channel.
+
+**Why through Goflow and not the channels directly:** five-plus platforms are
+coming. Integrating and then maintaining an API per channel, and being broken by
+each of them in turn, is not a business we are in. Goflow maintains those
+integrations. One connection, every channel. *(Owner, 25 Aug 2026: "I am not
+going to integrate an API of every single platform and wait for them to break.")*
+
+**What the API actually supports — checked against the spec, 25 Aug 2026:**
+
+- **Tracking is there.** Every order carries `shipment.boxes[]`, each box with a
+  `tracking_number`. Order → tracking is a fact Goflow holds.
+- **There is NO tracking filter on `GET /v1/orders`.** You cannot ask "which
+  order has this tracking number". The filters are id, order_number, date,
+  status, status_updated_at, source, fulfilled_by, store.id, warehouse.id,
+  invoice_number, pick_list_number, purchase_order_number, original_order_id and
+  tags. So the lookup is **ours**: sync orders in, index tracking locally, resolve
+  the scan against our own table. Instant, and it still works when Goflow does
+  not.
+- **The sync is incremental and cheap.** `status_updated_at` takes `gt`, and the
+  endpoint sorts by it, so each pass pulls only what changed. Volume is 150 orders
+  in 90 days — about fifty a month. This is not a data problem.
+- **There is a push path, and it is better.** `POST /v1/orders/{id}/shipment/boxes`
+  ("Pack box") takes a `tracking_number` and the exact lines packed. The scan
+  becomes the shipment event rather than something reconciled afterwards, and
+  Goflow notifies the channel. Our scanner is then the authority, which is what it
+  already is for everything else.
+
+**Two things block it, and the first one blocks everything:**
+
+1. **Nothing is mapped in Goflow.** Every order line comes back with an empty
+   `itemNumber` — Goflow receives the orders and does not know which of our
+   products they are, only the channel's own SKU string, which is not a key. So
+   "does the model match the order" cannot be answered at all yet. **This is the
+   first job**, and it is configuration in Goflow rather than code. It is the same
+   mapping work Phase 1 §4 already calls for.
+2. **Nothing ships through Goflow.** 0 of 150 orders in 90 days reached a shipped
+   status, because labels are printed from Amazon. Goflow never hears about the
+   shipment, so every `trackingNumbers` is empty. Either shipping moves into
+   Goflow — supported: shipping accounts per warehouse, documents, a printer app —
+   or we push pack events with the endpoint above. *Owner: "if I have to use
+   shipping within GoFlow, that's fine."*
+
+**Order of work:** map the listings → move shipping (or push pack events) → then
+the second scan and the `unit_order_link` write. Building the scanner first would
+produce links nobody can verify.
+
+**What it settles beyond parity:** sales broken down by platform against real
+machines, a model check at the point of packing, and the end of the guessing that
+this whole section exists to complain about.
+
+**Note the doctrine this touches.** `AGENTS.md` says serials stop mattering once a
+machine ships, and rules out *inferring* which machine a packer picked. Scanning
+the label is not inference, it is a record — which is exactly what that section
+asks for instead. It also says "this is expected to change." This is that
+change, and the section should be revisited when this ships.
 
 ## B. Returns
 
