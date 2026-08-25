@@ -62,6 +62,22 @@ function unitCondition(formData: FormData, kind: SourceKind): UnitCondition {
  * ready to fulfill, with no check-in scan. The start-stage radios only apply to
  * refurbished stock (unprocessed / already-tested / already-cleaned).
  */
+/**
+ * Which scrap pile a batch logged as broken lands on.
+ *
+ * One answer, always `salvage`, because that is what the intake option means:
+ * machines bought broken to be sold on whole. The other piles are decisions a
+ * technician makes at the bench about a machine we already owned, and none of
+ * them can be true of a pallet that arrived broken.
+ *
+ * It matters that this is explicit. A TRASH unit with no disposition sits on no
+ * shelf a sale can reach and reads as thrown out, so it would land on the Losses
+ * page as money gone — stock bought to resell, booked as a loss.
+ */
+function entryDisposition(stage: UnitState): string | null {
+  return stage === "TRASH" ? "salvage" : null;
+}
+
 function entryState(formData: FormData, condition: UnitCondition, kind: SourceKind): UnitState {
   if (condition === "NEW") return "NEW";
   /* Straight off a truck, so nothing has been tested or cleaned yet. "Already
@@ -223,7 +239,7 @@ export async function createShipmentAction(formData: FormData) {
   const stage = entryState(formData, condition, kind);
   const since = nowIso();
   for (const { model, qty } of picked) {
-    const serials = await createUnits(id!, model, qty, stage, condition, { employeeId: me.id });
+    const serials = await createUnits(id!, model, qty, stage, condition, { employeeId: me.id, disposition: entryDisposition(stage) });
     /* The slip that came in the box. Only ever attached where the row is a
        single machine — an RMA names one return — and only after Amazon has
        confirmed it exists. A number that matches nothing is dropped rather
@@ -272,7 +288,7 @@ export async function addUnitsAction(formData: FormData) {
   const condition = unitCondition(formData, parentKind);
   const stage = entryState(formData, condition, parentKind);
   const since = nowIso();
-  for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage, condition, { employeeId: me.id });
+  for (const { model, qty } of picked) await createUnits(sourceId, model, qty, stage, condition, { employeeId: me.id, disposition: entryDisposition(stage) });
   revalidatePath(`/admin/intake/${sourceId}`);
   redirect(`/admin/intake/${sourceId}/print?since=${encodeURIComponent(since)}`);
 }

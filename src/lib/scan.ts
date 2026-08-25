@@ -1182,6 +1182,23 @@ export async function createUnits(
     employeeId?: number | null;
     kioskId?: number | null;
     trashReasonId?: number | null;
+    /**
+     * Which scrap pile, when the machine lands in TRASH. Ignored otherwise.
+     *
+     * **Without this a machine scrapped on arrival was unsellable.** A client
+     * sale of broken goods drains `state = 'TRASH' AND disposition = ?`, so a
+     * TRASH unit with a NULL disposition sits on no shelf at all: not working
+     * stock, not salvage, not parts. It also reads as thrown out, which puts it
+     * on the Losses page as money gone — the exact opposite of stock bought to
+     * be sold on.
+     *
+     * Set explicitly rather than inferred from the model's `scrap_route`,
+     * because the two answer different questions. `scrap_route` is where a
+     * machine goes when a technician condemns it at the bench, and it is NULL
+     * for most models — which would quietly land a bought-to-resell pallet in
+     * the loss bucket with no reason attached.
+     */
+    disposition?: string | null;
   } = {}
 ): Promise<string[]> {
   const conn = await db();
@@ -1214,9 +1231,17 @@ export async function createUnits(
       await c.run(
         /* The machine is in the building its batch arrived at — inherited, never
            asked for, so a unit cannot end up somewhere its own batch is not. */
-        `INSERT INTO units (serial, model_number, source_id, track, state, condition, untested_at, returned_at, warehouse_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [serial, modelNumber, sourceId, source.track, startStage, condition, nowIso(), returnedAt, source.warehouse_id ?? 1, nowIso()]
+        `INSERT INTO units (serial, model_number, source_id, track, state, condition, untested_at, returned_at, warehouse_id, disposition, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          serial, modelNumber, sourceId, source.track, startStage, condition,
+          nowIso(), returnedAt, source.warehouse_id ?? 1,
+          /* Only a scrapped machine sits on a scrap pile. Anything else has no
+             disposition to record, and writing one would be a claim about a
+             machine that is still on the ordinary shelf. */
+          startStage === "TRASH" ? author.disposition ?? null : null,
+          nowIso(),
+        ]
       );
       /* Every machine gets a first row saying where it came from.
          Before this a unit simply appeared in a state, and `scans` only knew

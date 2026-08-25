@@ -5467,3 +5467,39 @@ the building switch. It is not a guard and no longer pretends to be.
 hold `fulfiller` only. That is a staffing decision and is one line per person
 when the owner says who gets what. Admin work — intake, sales, paperwork — is
 unaffected and works in New York now.
+
+## 25 Aug 2026 — a pallet of broken machines is one batch, not thirty-two scans
+
+The owner had 32 broken Magnifica Evo 29063SB arriving into New York to be sold
+whole to a client. Everything downstream of that already existed — `bulk_moves`
+sells the `salvage` pool, and `/api/sale-document/[id]` prints the invoice — but
+there was no way in. Intake offered unprocessed, already-tested and
+already-cleaned, so a broken pallet had to be logged as unprocessed and then
+scanned to trash one machine at a time before a single one could be sold.
+
+`START_STAGES` gains a fourth entry, **"Broken — to sell whole"**, and
+`createUnits` gains a `disposition`, written only when the unit lands in `TRASH`.
+
+**The disposition is the whole point.** TRASH is not the bin, it is the scrap
+shelf, and `disposition` says which pile. A TRASH unit with a NULL disposition
+sits on no shelf a sale can reach and reads as thrown out, so it would appear on
+the Losses page as money gone — stock bought to resell, booked as a loss. Intake
+always writes `salvage`, explicitly, rather than reading the model's
+`scrap_route`: that field answers where a machine goes when a technician condemns
+it at the bench, and it is NULL for most models.
+
+**The kiosk is deliberately untouched.** It never shared this control — it has its
+own grade picker and does not import `START_STAGES` — and it already sets
+`disposition` from `scrap_route` after creating, which is the right rule for a
+machine that arrived and was found dead. The owner asked that its behaviour not
+change and it has not.
+
+Verified end to end in New York on the sandbox: 32 units logged as one batch land
+`TRASH`/`salvage` with a single `EXISTING → TRASH` check-in scan each; the
+Clients page then offers "Sell broken 32"; selling all 32 at $45 writes one
+`bulk_moves` row (pool `salvage`, order VIP-BROKEN-001, $1,440) and moves every
+unit to `BUYER`.
+
+The invoice itself was not rendered locally. The preview server runs with a
+mangled `HOME`, so pdfkit cannot find its font files; the same call renders a PDF
+correctly under plain node, and nothing in this change touches `sale-document.ts`.

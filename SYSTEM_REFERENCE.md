@@ -524,6 +524,19 @@ finishing, and **nobody has bid on it**, the runner ends it and relists now. An
 auction carrying a bid is never touched, and eBay independently refuses to end
 one inside its last 12 hours.
 
+**Intake can log a batch straight onto the salvage shelf.** `START_STAGES` has a
+fourth entry, `TRASH` — "Broken — to sell whole" — and `createUnits` takes a
+`disposition`, written only when the unit lands in `TRASH`. Intake always passes
+`salvage`, because that is what the option means: machines bought broken to be
+sold on whole. A client sale with pool `salvage` then drains them.
+
+It is set explicitly rather than read from the model's `scrap_route`, which
+answers a different question — where a machine goes when a technician condemns it
+at the bench — and is NULL for most models. Inferring it would land a
+bought-to-resell pallet in the loss bucket. **The kiosk is untouched**: it has its
+own grade picker and sets `disposition` from `scrap_route` after creating, which
+is right for a machine that arrived and was found dead.
+
 | `auction_listings_live_serial` UNIQUE on `serial WHERE status='live'` | **the guardrail** — one live auction per machine, enforced by the database rather than by the relister remembering |
 | `auction_listings_item` on `ebay_item_id` | the poller reads by eBay's id |
 | `auction_listings_open` on `(status, model_number, ends_at)` | the slot logic counts what is live per model, every few minutes |

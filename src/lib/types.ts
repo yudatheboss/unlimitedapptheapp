@@ -63,6 +63,24 @@ export const START_STAGES = [
   { value: "UNPROCESSED", label: "Unprocessed — nothing done yet", hint: "Normal. Use this for every new truck." },
   { value: "REPAIRED", label: "Already tested", hint: "Skips testing. Goes straight to the cleaners." },
   { value: "CLEANED", label: "Already cleaned", hint: "Skips testing and cleaning. Ready to sell." },
+  /* Broken stock bought to be sold on as broken. It goes to the salvage shelf,
+     which is `state = 'TRASH'` with `disposition = 'salvage'` — the same shelf a
+     client sale drains when the pool is "Sell broken".
+
+     TRASH is not the bin. It is the scrap shelf, and `disposition` says which
+     pile: sell whole, strip for parts, claim on warranty, or actually throw out.
+     Only the last is a loss, which is why the Losses page counts `disposition =
+     'trash'` alone and says so on the page.
+
+     This exists because the alternative was logging a pallet of broken machines
+     as unprocessed and then scanning every one of them to trash by hand before a
+     single one could be sold. Thirty-two scans to record a fact already known at
+     the door. */
+  {
+    value: "TRASH",
+    label: "Broken — to sell whole",
+    hint: "Straight to the salvage shelf, ready to sell to a client as broken. Never counted as a loss.",
+  },
 ] as const;
 export type StartStage = (typeof START_STAGES)[number]["value"];
 
