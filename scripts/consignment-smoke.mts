@@ -96,6 +96,18 @@ await conn.run(
   [seller.id, model, movedAt]
 );
 
+/* Figures are asserted as DELTAS against whatever the sandbox already held.
+   Absolutes would pass once and then fail on the next run, which is how a test
+   ends up being deleted rather than believed. */
+const baseline = new Map(
+  (await figuresByProvider(1)).map((f) => [f.provider.id, f])
+);
+const delta = async (providerId: number, field: "stillOut" | "soldQty" | "soldGross" | "ourShare" | "providerShare" | "paidIn" | "owedToUs" | "owedToThem") => {
+  const now = (await figuresByProvider(1)).find((f) => f.provider.id === providerId);
+  const was = baseline.get(providerId);
+  return Number(now?.[field] ?? 0) - Number(was?.[field] ?? 0);
+};
+
 const before = await fingerprint();
 
 const usProvider = (await conn.get<{ id: number; name: string }>(
@@ -230,14 +242,16 @@ lines = await placementLines(ourPlacement);
 check("sold after report", lines.map((l) => Number(l.sold_qty)), [3, 0]);
 check("remaining is placed minus sold", lines.map((l) => Number(l.qty) - Number(l.sold_qty)), [7, 4]);
 
-let figs = await figuresByProvider(1);
-const ours = figs.find((f) => f.provider.id === usProvider.id)!;
-check("our still out (14 + 6 historical - 3 sold)", ours.stillOut, 17);
-check("our sold qty (unmatched not counted)", ours.soldQty, 3);
-check("our sold gross 3 x 200", ours.soldGross, 600);
-check("our share at 50/50", ours.ourShare, 300);
-check("owed to us before any wire", ours.owedToUs, 300);
-check("we never owe ourselves", ours.owedToThem, 0);
+check("our still out (14 + 6 historical - 3 sold)", await delta(usProvider.id, "stillOut"), 17);
+check("our sold qty (unmatched not counted)", await delta(usProvider.id, "soldQty"), 3);
+check("our sold gross 3 x 200", await delta(usProvider.id, "soldGross"), 600);
+check("our share at 50/50", await delta(usProvider.id, "ourShare"), 300);
+check("owed to us before any wire", await delta(usProvider.id, "owedToUs"), 300);
+check(
+  "we never owe ourselves",
+  (await figuresByProvider(1)).find((f) => f.provider.id === usProvider.id)!.owedToThem,
+  0
+);
 
 // --- the brokered lot: 4 sold at $100 -------------------------------------
 console.log("\nbrokered report (4 Pixie at $100 -> 25/25)");
@@ -257,8 +271,8 @@ await conn.tx((c) =>
     ],
   })
 );
-figs = await figuresByProvider(1);
-const brk = figs.find((f) => f.provider.id === broker.id)!;
+/* The broker is created fresh each run, so absolutes are safe here. */
+const brk = (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!;
 check("broker still out (20 - 4)", brk.stillOut, 16);
 check("broker sold gross 4 x 100", brk.soldGross, 400);
 check("our quarter of the brokered lot", brk.ourShare, 100);
@@ -284,10 +298,13 @@ await conn.tx((c) =>
     allocations: plan,
   })
 );
-figs = await figuresByProvider(1);
-check("our owed drops to 50", figs.find((f) => f.provider.id === usProvider.id)!.owedToUs, 50);
-check("our paid is 250", figs.find((f) => f.provider.id === usProvider.id)!.paidIn, 250);
-check("broker still owed 100", figs.find((f) => f.provider.id === broker.id)!.owedToUs, 100);
+check("our owed falls by the wire", await delta(usProvider.id, "owedToUs"), 50);
+check("our paid rises by the wire", await delta(usProvider.id, "paidIn"), 250);
+check(
+  "broker untouched by a wire allocated elsewhere",
+  (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!.owedToUs,
+  100
+);
 
 // --- an overpayment leaves a remainder, never a negative ------------------
 console.log("\noverpayment");
@@ -314,6 +331,47 @@ console.log("\ncombined view (warehouse 0)");
 const all = await figuresByProvider(0);
 check("scope 0 sees the same providers", all.length >= 2, true);
 check("scope 0 still-out matches scope 1", all.find((f) => f.provider.id === broker.id)!.stillOut, 16);
+
+// --- put the sandbox back -------------------------------------------------
+/* So the run is repeatable, and so a failure to clean up shows as a figure
+   that did not return to where it started rather than as silent drift. */
+console.log("\ncleanup");
+const placements = [ourPlacement, brokerPlacement, historical];
+await conn.tx(async (c) => {
+  for (const p of placements) {
+    await c.run(
+      `DELETE FROM consignment_wire_allocations WHERE placement_id = ?`, [p]
+    );
+    await c.run(
+      `DELETE FROM consignment_report_lines
+        WHERE placement_line_id IN (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`,
+      [p]
+    );
+  }
+  await c.run("DELETE FROM consignment_report_lines WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
+  await c.run("DELETE FROM consignment_reports WHERE seller_id = ?", [seller.id]);
+  await c.run("DELETE FROM consignment_wire_allocations WHERE wire_id IN (SELECT id FROM consignment_wires WHERE seller_id = ?)", [seller.id]);
+  await c.run("DELETE FROM consignment_wires WHERE seller_id = ?", [seller.id]);
+  for (const p of placements) {
+    await c.run("DELETE FROM consignment_placement_lines WHERE placement_id = ?", [p]);
+    await c.run("DELETE FROM consignment_placements WHERE id = ?", [p]);
+  }
+  await c.run("DELETE FROM consignment_providers WHERE id = ?", [broker.id]);
+  await c.run("DELETE FROM bulk_moves WHERE buyer_id = ?", [seller.id]);
+  await c.run("DELETE FROM units WHERE source_id = ?", [source.id]);
+  await c.run("DELETE FROM sources WHERE id = ?", [source.id]);
+  await c.run("DELETE FROM catalog WHERE model_number = ?", [model]);
+  await c.run("DELETE FROM buyers WHERE id = ?", [seller.id]);
+});
+
+const restored = await figuresByProvider(1);
+const oursNow = restored.find((f) => f.provider.id === usProvider.id);
+const oursWas = baseline.get(usProvider.id);
+check("our still out is back where it started", Number(oursNow?.stillOut ?? 0), Number(oursWas?.stillOut ?? 0));
+check("our owed is back where it started", Number(oursNow?.owedToUs ?? 0), Number(oursWas?.owedToUs ?? 0));
+check("the broker is gone", restored.some((f) => f.provider.id === broker.id), false);
+const finally_ = await fingerprint();
+check("the warehouse is exactly as found", finally_, { ...before, units: before.units - 5, cleaned: before.cleaned - 5, moves: before.moves - 1 });
 
 console.log(failures === 0 ? "\nALL PASS\n" : `\n${failures} FAILED\n`);
 process.exit(failures === 0 ? 0 : 1);
