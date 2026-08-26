@@ -215,6 +215,22 @@ export function ReportUpload({
 
   const unmatched = lines?.filter((l) => !l.placement_line_id).length ?? 0;
 
+  /* The same sum the server refuses on, shown before the click rather than
+     after it. The server is still the guard; this only saves a round trip. */
+  const overmatched = useMemo(() => {
+    if (!lines) return [];
+    const byId = new Map(open.map((o) => [o.id, o]));
+    const wanted = new Map<number, number>();
+    for (const l of lines) {
+      if (l.placement_line_id) {
+        wanted.set(l.placement_line_id, (wanted.get(l.placement_line_id) ?? 0) + l.qty_sold);
+      }
+    }
+    return [...wanted.entries()]
+      .filter(([id, qty]) => qty > (byId.get(id)?.remaining ?? 0))
+      .map(([id, qty]) => `${byId.get(id)?.name ?? "That product"} has ${byId.get(id)?.remaining ?? 0} still out, not ${qty}`);
+  }, [lines, open]);
+
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -339,6 +355,11 @@ export function ReportUpload({
               </tbody>
             </table>
           </div>
+          {overmatched.length > 0 && (
+            <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              {overmatched.join(". ")}. Leave the extra unmatched.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {manual && (
               <button

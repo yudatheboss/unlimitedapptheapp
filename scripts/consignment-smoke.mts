@@ -326,6 +326,114 @@ check("bulk_moves sale_price total", after.salePrice, before.salePrice);
 check("expenses rows (a wire is not one)", after.expenses, before.expenses);
 check("no scan was written", after.scans, before.scans);
 
+// --- the recon key is a product and a quantity, never a serial ------------
+/* Yehuda, 26 Aug 2026: "we place 200 Nespresso, they report 200 Nespresso
+   sold. That is the match." Serials stop at the dock. These two checks are
+   here so a later change cannot quietly reintroduce a serial key. */
+console.log("\nrecon key (product and quantity, never a serial)");
+const consTables = await conn.all<{ name: string }>(
+  "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'consignment%' ORDER BY name"
+);
+const serialColumns: string[] = [];
+for (const t of consTables) {
+  const cols = await conn.all<{ name: string }>(`PRAGMA table_info(${t.name})`);
+  for (const c of cols) {
+    if (/serial/i.test(c.name)) serialColumns.push(`${t.name}.${c.name}`);
+  }
+}
+check("no consignment table keys on a serial", serialColumns, []);
+check("there are consignment tables to check", consTables.length >= 8, true);
+
+const nespresso = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: usProvider.id,
+    placedOn: "2026-08-03",
+    freight: null,
+    bulkMoveBuyerId: null,
+    bulkMoveAt: null,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 0,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [{ sku: "NESP200", name: "Nespresso Vertuo", qty: 200 }],
+  })
+);
+const nespLine = (await placementLines(nespresso))[0];
+check("200 placed as one product line", Number(nespLine.qty), 200);
+
+/* Reported in two goes, because a seller reports a period and not a pallet.
+   The product carries the count; nothing is reconciled per machine. */
+for (const [qty, price] of [[120, 90], [80, 95]] as [number, number][]) {
+  await conn.tx((c) =>
+    insertReport(c, {
+      sellerId: seller.id,
+      periodStart: null,
+      periodEnd: null,
+      reportedOn: "2026-08-25",
+      status: "confirmed",
+      warehouseId: 1,
+      createdBy: 1,
+      createdAt: nowIso(),
+      lines: [
+        { sku: "NESP200", name: "Nespresso Vertuo", qty_sold: qty, avg_price: price, placement_line_id: nespLine.id, match_confidence: "auto" },
+      ],
+    })
+  );
+}
+const nespAfter = (await placementLines(nespresso))[0];
+check("200 reported sold across two periods", Number(nespAfter.sold_qty), 200);
+check("remaining is zero, by quantity", Number(nespAfter.qty) - Number(nespAfter.sold_qty), 0);
+check("the product is closed out, not the serials", (await openLinesForSeller(seller.id, 1)).some((o) => o.id === nespLine.id), false);
+check("no machine was consumed doing it", (await fingerprint()).units, before.units);
+
+/* A match cannot take more of a product than is still out. Summed across the
+   submission, because two lines can each fit and still not fit together. The
+   action performs exactly this comparison before it writes. */
+const overshoot = (want: { placement_line_id: number | null; qty_sold: number }[], open: { id: number; name: string; remaining: number }[]) => {
+  const byId = new Map(open.map((o) => [o.id, o]));
+  const wanted = new Map<number, number>();
+  for (const l of want) {
+    if (l.placement_line_id) wanted.set(l.placement_line_id, (wanted.get(l.placement_line_id) ?? 0) + l.qty_sold);
+  }
+  return [...wanted.entries()]
+    .filter(([id, q]) => q > (byId.get(id)?.remaining ?? 0))
+    .map(([id, q]) => `${byId.get(id)?.name ?? "That product"} has ${byId.get(id)?.remaining ?? 0} still out, not ${q}`);
+};
+const stillOpen = await openLinesForSeller(seller.id, 1);
+const magOpen = stillOpen.find((o) => o.sku === "ECAM29084")!;
+check("a match within what is out is allowed", overshoot([{ placement_line_id: magOpen.id, qty_sold: magOpen.remaining }], stillOpen), []);
+check(
+  "a match beyond what is out is refused",
+  overshoot([{ placement_line_id: magOpen.id, qty_sold: magOpen.remaining + 50 }], stillOpen).length,
+  1
+);
+check(
+  "two lines that only overshoot together are refused",
+  overshoot(
+    [
+      { placement_line_id: magOpen.id, qty_sold: magOpen.remaining },
+      { placement_line_id: magOpen.id, qty_sold: 1 },
+    ],
+    stillOpen
+  ).length,
+  1
+);
+check(
+  "the excess left unmatched is allowed",
+  overshoot(
+    [
+      { placement_line_id: magOpen.id, qty_sold: magOpen.remaining },
+      { placement_line_id: null, qty_sold: 999 },
+    ],
+    stillOpen
+  ),
+  []
+);
+check("another seller's placement line is not matchable", overshoot([{ placement_line_id: 999999, qty_sold: 1 }], stillOpen).length, 1);
+
 // --- the combined view ----------------------------------------------------
 console.log("\ncombined view (warehouse 0)");
 const all = await figuresByProvider(0);
@@ -336,7 +444,7 @@ check("scope 0 still-out matches scope 1", all.find((f) => f.provider.id === bro
 /* So the run is repeatable, and so a failure to clean up shows as a figure
    that did not return to where it started rather than as silent drift. */
 console.log("\ncleanup");
-const placements = [ourPlacement, brokerPlacement, historical];
+const placements = [ourPlacement, brokerPlacement, historical, nespresso];
 await conn.tx(async (c) => {
   for (const p of placements) {
     await c.run(

@@ -2107,6 +2107,13 @@ This is **not** a second warehouse, not a second stock counter, and not Finance.
   our remainder split with the provider (0 when the provider is us).
 - **Sales report** — upload xlsx/csv/pdf, preview parsed lines, fuzzy match to
   placement lines, human confirm. Unmatched stay visible.
+
+**The recon key is a product and a quantity, never a serial** (owner, 26 Aug
+2026): *"We place 200 Nespresso, they report 200 Nespresso sold. That is the
+match."* Serials stop at the dock, exactly as `AGENTS.md` already says for
+anything that has shipped. Unmatched means leftover **quantity of a product**,
+so a match can only consume what is still out — 250 reported against 200 placed
+is 200 matched and 50 left to explain. See `GUARDRAILS.md`.
 - **Wire** — incoming from a seller, allocated onto sold-and-owed. Not 1:1 with
   a placement. Not an expense. Outgoing is schema-ready; the first UI is incoming.
 

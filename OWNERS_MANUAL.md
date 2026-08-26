@@ -1322,6 +1322,12 @@ for). Click a provider to see placements, reports and wires.
   consignment that already left. That does not move any machines.
 - **Upload report** — the seller's xlsx/csv. You see every parsed line and
   suggested matches before anything is saved. Unmatched stay on the list.
+
+  **Matching is by product and quantity.** Place 200 Nespresso, they report 200
+  Nespresso sold, that is the match. Serial numbers play no part in it. If a
+  report says more sold than you have still out, the extra stays unmatched and
+  somebody works out whether a placement is missing or the seller's sheet is
+  wrong.
 - **Record wire** — incoming from a seller. One wire can cover two placements.
   Leftover stays unallocated.
 

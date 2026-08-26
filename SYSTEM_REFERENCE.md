@@ -930,6 +930,13 @@ A placement is a manifest, not a truck and not a scan. Creating one never
 touches `units`. Report prices never land on `bulk_moves.sale_price`. Wires are
 not expenses. Live outstanding is grouped by provider.
 
+**Reconciliation is product against product, by quantity.** No `consignment_*`
+table holds a serial and none may gain one: a report line matches a placement
+line on sku / model / name, and consumes quantity. Unmatched is leftover
+quantity of a product. A match cannot exceed what is still out of that product
+(`createReportAction`), because the overshoot silently reduced other placements'
+outstanding stock. Owner's rule, 26 Aug 2026.
+
 ---
 trash_reasons:  id PK, label NOT NULL, station, label_es, disposition,
                 employee_ids, active DEFAULT 1

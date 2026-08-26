@@ -709,6 +709,33 @@ outstanding owed. Partners read; only admins write. Hidden tab is not the guard:
 **Where:** `AdminNav` (`money: true`), `src/app/admin/consignment/**`,
 `src/app/admin/consignment/actions.ts`.
 
+## Consignment reconciles a product and a quantity, never a serial
+
+**Refuses:** a serial as the consignment recon key, and a match that consumes
+more of a product than is still out.
+
+**Why:** stated by the owner, 26 Aug 2026. *"We place 200 Nespresso, they report
+200 Nespresso sold. That is the match."* Serials stop at the dock — the same rule
+`AGENTS.md` already states for anything that has shipped. So a placement line is
+a product and a count, a report line is a product and a count, and matching is
+one against the other. Nothing pairs a machine to a sale, and there is no
+one-serial-one-sale rule to satisfy.
+
+**Unmatched is leftover quantity of a product, not leftover serials.** That is
+what makes the second refusal follow from the first: 250 reported against 200
+placed is a match for 200 and a leftover 50, never a match for 250. Allowing the
+overshoot made a placement read **-50** remaining, and because a provider's
+figure sums its placements, that 50 came off genuinely outstanding stock on
+*other* placements. Nothing errored; the headline simply understated what was
+out.
+
+**Where:** no `consignment_*` table has a serial column, and
+`scripts/consignment-smoke.mts` fails if one is ever added. The overshoot is
+refused in `createReportAction`, summed across the whole submission because two
+lines can each fit and still not fit together, and shown in the preview before
+the click. A line matched to another seller's placement is not in the open list
+at all, so the same check refuses that too.
+
 ## A consignment file has exactly one parent
 
 **Refuses:** a `consignment_files` row with more than one of

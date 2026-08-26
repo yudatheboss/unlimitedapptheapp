@@ -196,6 +196,36 @@ export async function createReportAction(payload: {
   const seller = await conn.get<{ id: number }>("SELECT id FROM buyers WHERE id = ?", [payload.sellerId]);
   if (!seller) return { error: "That seller does not exist." };
 
+  /* **A match can only consume what is still out of that product.**
+     The recon key is a product and a quantity, so 250 reported against 200
+     placed is not a match for 250: it is a match for what remains and a
+     leftover quantity somebody has to explain. Allowing the overshoot made a
+     placement read -50 remaining and, because a provider's figure sums its
+     placements, quietly pulled that 50 off genuinely outstanding stock
+     elsewhere. Nothing errored and the total simply understated what was out.
+
+     Summed across the whole submission, because two lines can each fit and
+     still not fit together. A line matched to another seller's placement is
+     not in `open` at all, so this refuses that too. */
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const wanted = new Map<number, number>();
+  for (const l of lines) {
+    if (l.placement_line_id) {
+      wanted.set(l.placement_line_id, (wanted.get(l.placement_line_id) ?? 0) + l.qty_sold);
+    }
+  }
+  if (wanted.size) {
+    const open = await openLinesForSeller(payload.sellerId, scope);
+    const byId = new Map(open.map((o) => [o.id, o]));
+    const over = [...wanted.entries()]
+      .filter(([id, qty]) => qty > (byId.get(id)?.remaining ?? 0))
+      .map(([id, qty]) => `${byId.get(id)?.name ?? "That product"} has ${byId.get(id)?.remaining ?? 0} still out, not ${qty}`);
+    if (over.length) {
+      return { error: `${over.join(". ")}. Leave the extra unmatched.` };
+    }
+  }
+
   try {
     const id = await conn.tx(async (c) => {
       const reportId = await insertReport(c, {

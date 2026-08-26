@@ -5678,3 +5678,24 @@ that remainder is 25/25 of the whole).
 The tab is gated like Finance. Money stays off `clientRevenueInRange` until the
 owner says otherwise.
 
+### The recon key, confirmed 26 Aug 2026
+
+The owner settled what a match is: *"We place 200 Nespresso, they report 200
+Nespresso sold. That is the match."* Product and quantity. Serials stop at the
+dock, which is the rule `AGENTS.md` already states for anything that has
+shipped, so nothing here pairs a machine to a sale and there is no
+one-serial-one-sale requirement to satisfy. That is how it was already built;
+what changed is that it is now written down and tested, and no `consignment_*`
+table may gain a serial column without the smoke test failing.
+
+The confirmation also exposed a bug, by making the question worth asking. If
+unmatched is leftover *quantity of a product*, then a match cannot consume more
+of a product than is still out. It could: 250 reported against 200 placed was
+accepted and left the placement reading **-50** remaining. Because a provider's
+headline sums its placements, that -50 came off genuinely outstanding stock on
+other placements, so the figure understated what was out and nothing errored.
+Refused now in `createReportAction`, summed across the whole submission because
+two lines can each fit and still not fit together, and shown in the preview
+before the click. The excess stays unmatched, which is exactly what the owner's
+sentence says it is.
+
