@@ -736,6 +736,34 @@ lines can each fit and still not fit together, and shown in the preview before
 the click. A line matched to another seller's placement is not in the open list
 at all, so the same check refuses that too.
 
+## A Clients consignment is imported once, and it is ours
+
+**Refuses:** importing the same Clients order twice, importing it under a
+provider that is not us, importing it against a different seller, and importing
+a Clients order that is not a consignment.
+
+**Why:** a lot shipped through the Clients tab has already left the building —
+`bulkMoveToBuyer` moved the stock and the Sale & Profit-Share Agreement already
+exists. Importing it records what is out; it must not re-key a quantity or move
+a machine a second time. Importing twice would place the same 535 machines
+twice and double what is out, and the picker hiding an imported lot is not a
+guard: a stale tab or a double click never reads the picker again.
+
+**Ours by definition.** The goods came off our own shelves, so the provider is
+the company. Decided in `createPlacementAction` rather than trusted from the
+form, because a posted provider id would otherwise pay a third party a share of
+our own machines.
+
+**Where:** `createPlacementAction`, plus
+`consignment_placements_one_import`, a unique index on
+`(bulk_move_buyer_id, bulk_move_at)` (v68). The linked sale is never written to:
+a test asserts it keeps its `sale_price` of 0 and its quantity.
+
+**The related rule:** pre-software lots and third-party manifests have no
+Clients order behind them and must never be given one. They are typed or
+uploaded under Manifest, and nothing about them touches the warehouse. The two
+paths are separate controls on the form for exactly this reason.
+
 ## A consignment file has exactly one parent
 
 **Refuses:** a `consignment_files` row with more than one of

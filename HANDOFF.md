@@ -2100,11 +2100,32 @@ This is **not** a second warehouse, not a second stock counter, and not Finance.
   Other rows are other corporations or people. Live outstanding is grouped here.
 - **Seller** — a `buyers` row (VIPLiquidations and the rest). The client list is
   not duplicated.
-- **Placement** — a manifest of goods delivered to a seller. Historical import
-  does **not** move `units` and does not call `bulkMoveToBuyer`. Optional link to
-  a grouped Clients consignment (`bulk_move_buyer_id` + `bulk_move_at`) for lots
-  that already left. Splits are stored on the placement: seller default 50, then
-  our remainder split with the provider (0 when the provider is us).
+- **Placement** — a manifest of goods delivered to a seller. It never moves
+  `units` and never calls `bulkMoveToBuyer`. Splits are stored on the placement:
+  seller default 50, then our remainder split with the provider (0 when the
+  provider is us).
+
+**A placement arrives one of two ways, and they are separate on purpose:**
+
+| | **From Clients** | **Manifest** |
+|---|---|---|
+| For | our own stock that already shipped through the Clients tab | lots that left before this software, and third-party goods |
+| Provider | forced to us | chosen |
+| Quantities | read off the `bulk_moves` group. Nobody re-keys them | typed, or parsed from a sheet |
+| Paperwork | the Sale & Profit-Share Agreement already on `invoice_files`, linked where it lies | uploaded here |
+| Stock | already left through that sale | never touched it |
+
+**The Clients import is the happy path for anything warehouse-originated**
+(owner, 26 Aug 2026). It links by `bulk_move_buyer_id` + `bulk_move_at`, forces
+the provider to us server-side, and is refused twice over: the picker hides an
+imported lot and a unique index (v68) stops a stale tab importing it again.
+**A historical or third-party lot must never be pushed through Clients or
+`bulkMoveToBuyer`.**
+
+He may also download our agreement from Clients and upload it here. Parsing that
+PDF back would be guessing at our own data, so the **filename is matched against
+the generated documents** and the answer is *which lot it is*, offering the
+import instead.
 - **Sales report** — upload xlsx/csv/pdf, preview parsed lines, fuzzy match to
   placement lines, human confirm. Unmatched stay visible.
 

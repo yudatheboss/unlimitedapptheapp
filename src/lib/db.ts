@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 67;
+const SCHEMA_VERSION = 68;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -715,6 +715,12 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS consignment_files_placement ON consignment_files (placement_id)",
   "CREATE INDEX IF NOT EXISTS consignment_files_report ON consignment_files (report_id)",
   "CREATE INDEX IF NOT EXISTS consignment_files_wire ON consignment_files (wire_id)",
+  /* v68 — a Clients consignment is imported once. The picker already hides
+     lots that have been imported, but a stale tab or a double click would
+     otherwise place the same 535 machines twice and double what is out. */
+  `CREATE UNIQUE INDEX IF NOT EXISTS consignment_placements_one_import
+     ON consignment_placements (bulk_move_buyer_id, bulk_move_at)
+     WHERE bulk_move_buyer_id IS NOT NULL`,
 ];
 
 async function migrate(c: Conn) {
@@ -1831,6 +1837,10 @@ async function migrate(c: Conn) {
     "CREATE INDEX IF NOT EXISTS consignment_files_placement ON consignment_files (placement_id)",
     "CREATE INDEX IF NOT EXISTS consignment_files_report ON consignment_files (report_id)",
     "CREATE INDEX IF NOT EXISTS consignment_files_wire ON consignment_files (wire_id)",
+    /* v68 — one placement per imported Clients consignment. */
+    `CREATE UNIQUE INDEX IF NOT EXISTS consignment_placements_one_import
+       ON consignment_placements (bulk_move_buyer_id, bulk_move_at)
+       WHERE bulk_move_buyer_id IS NOT NULL`,
   ]) {
     try {
       await c.run(ddl);

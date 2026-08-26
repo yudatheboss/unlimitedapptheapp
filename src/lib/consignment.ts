@@ -212,14 +212,44 @@ export async function listProviders(): Promise<Provider[]> {
   );
 }
 
-/** Clients consignments that already left, for the optional historical link. */
-export async function existingConsignmentMoves(
-  scope: number
-): Promise<{ buyer_id: number; buyer_name: string; performed_at: string; qty: number; models: number }[]> {
+/**
+ * Clients consignments that already left, waiting to be imported.
+ *
+ * **This is the happy path for anything that came out of our own warehouse.**
+ * The lot was shipped through Clients, `bulkMoveToBuyer` already moved the
+ * stock and the Sale & Profit-Share Agreement already exists on
+ * `invoice_files`. Importing reads all of that; it never re-keys a quantity
+ * and never moves stock a second time.
+ *
+ * `anchor_id` is the earliest line of the sale, which is what
+ * `/api/sale-document/[id]` resolves the whole group from — so the sheet is
+ * reused where it lies rather than copied into a second table.
+ */
+export type ClientsLot = {
+  buyer_id: number;
+  buyer_name: string;
+  performed_at: string;
+  qty: number;
+  models: number;
+  anchor_id: number;
+  order_number: string | null;
+  split_pct: number | null;
+  doc_filename: string | null;
+};
+
+export async function existingConsignmentMoves(scope: number): Promise<ClientsLot[]> {
   const conn = await db();
-  return conn.all(
+  return conn.all<ClientsLot>(
     `SELECT m.buyer_id, b.name AS buyer_name, m.performed_at,
-            SUM(m.quantity) AS qty, COUNT(*) AS models
+            SUM(m.quantity) AS qty, COUNT(*) AS models,
+            MIN(m.id) AS anchor_id,
+            MIN(m.order_number) AS order_number,
+            MIN(m.split_pct) AS split_pct,
+            (SELECT f.filename FROM invoice_files f
+               JOIN bulk_moves m2 ON m2.id = f.bulk_move_id
+              WHERE m2.buyer_id = m.buyer_id AND m2.performed_at = m.performed_at
+                AND f.generated = 1 AND f.archived_at IS NULL
+              ORDER BY f.id DESC LIMIT 1) AS doc_filename
        FROM bulk_moves m
        JOIN buyers b ON b.id = m.buyer_id
       WHERE m.deal_kind = 'consignment'
@@ -232,6 +262,60 @@ export async function existingConsignmentMoves(
       ORDER BY m.performed_at DESC
       LIMIT 50`,
     [scope]
+  );
+}
+
+/**
+ * The Clients sale a placement was imported from, so its sheet can be linked.
+ *
+ * One row read twice, not copied: the agreement stays the `invoice_files` row
+ * Clients generated, and this only finds the id the document route wants.
+ */
+export async function importedLotFor(
+  placement: Pick<Placement, "bulk_move_buyer_id" | "bulk_move_at">
+): Promise<{ anchor_id: number; order_number: string | null; doc_filename: string | null } | null> {
+  if (!placement.bulk_move_buyer_id || !placement.bulk_move_at) return null;
+  const conn = await db();
+  /* scope-ok: one grouped sale, found by the pair Clients groups on. */
+  const row = await conn.get<{ anchor_id: number; order_number: string | null; doc_filename: string | null }>(
+    `SELECT MIN(m.id) AS anchor_id,
+            MIN(m.order_number) AS order_number,
+            (SELECT f.filename FROM invoice_files f
+               JOIN bulk_moves m2 ON m2.id = f.bulk_move_id
+              WHERE m2.buyer_id = m.buyer_id AND m2.performed_at = m.performed_at
+                AND f.generated = 1 AND f.archived_at IS NULL
+              ORDER BY f.id DESC LIMIT 1) AS doc_filename
+       FROM bulk_moves m
+      WHERE m.buyer_id = ? AND m.performed_at = ?
+      GROUP BY m.buyer_id, m.performed_at`,
+    [placement.bulk_move_buyer_id, placement.bulk_move_at]
+  );
+  return row?.anchor_id ? row : null;
+}
+
+/**
+ * Is this uploaded file our own Clients sheet?
+ *
+ * He may download the Sale & Profit-Share Agreement from Clients and upload it
+ * here. Parsing that PDF back into lines would be guessing at our own data:
+ * the lot it describes is already in the database, with exact quantities and
+ * the file itself. So the filename is matched against the generated documents
+ * instead, and the answer is *which lot it is* rather than a parse.
+ */
+export async function recognizeOurSheet(filename: string, scope: number): Promise<ClientsLot | null> {
+  const name = String(filename ?? "").trim().toLowerCase();
+  if (!name) return null;
+  const lots = await existingConsignmentMoves(scope);
+  const hit = lots.find((l) => (l.doc_filename ?? "").trim().toLowerCase() === name);
+  if (hit) return hit;
+  /* A browser that saved a second copy calls it "VIP ORDER #009 (1).pdf". The
+     order number is the part that identifies the lot. */
+  const stem = name.replace(/\.pdf$/, "").replace(/\s*\(\d+\)$/, "").trim();
+  return (
+    lots.find((l) => {
+      const order = (l.order_number ?? "").trim().toLowerCase();
+      return order.length > 2 && (stem === order || stem.startsWith(order));
+    }) ?? null
   );
 }
 

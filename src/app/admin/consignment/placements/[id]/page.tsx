@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireFinanceView } from "@/lib/auth";
 import { money2 } from "@/lib/format";
 import { Card, tdCls, thCls } from "@/components/ui";
-import { filesFor, getPlacement, placementLines } from "@/lib/consignment";
+import { filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,10 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
   if (!placement) notFound();
   const lines = await placementLines(placement.id);
   const files = await filesFor("placement", placement.id);
+  /* An imported lot's paperwork is the Clients agreement, read where it lies.
+     Copying it into a second table would be two rows for one document, and
+     they would disagree the day one is regenerated. */
+  const lot = await importedLotFor(placement);
   const usPct = ((100 - placement.seller_split_pct) * (100 - placement.provider_of_remainder_pct)) / 100;
   const themPct = ((100 - placement.seller_split_pct) * placement.provider_of_remainder_pct) / 100;
 
@@ -33,8 +37,18 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             : ` · us ${usPct}% · ${placement.provider_name} ${themPct}%`}
           {placement.freight ? ` · freight ${money2(Number(placement.freight))}` : ""}
         </p>
-        {files.length > 0 && (
+        {(files.length > 0 || lot) && (
           <p className="mt-1 text-sm">
+            {lot && (
+              <a
+                href={`/api/sale-document/${lot.anchor_id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mr-3 font-semibold text-sky-700 hover:underline"
+              >
+                {lot.doc_filename ?? "Sale & Profit-Share Agreement"}
+              </a>
+            )}
             {files.map((f) => (
               <a
                 key={f.id}
@@ -46,6 +60,12 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
                 {f.filename}
               </a>
             ))}
+          </p>
+        )}
+        {lot && (
+          <p className="mt-1 text-xs text-slate-500">
+            Imported from a Clients order. The machines left through that sale.{" "}
+            <Link href="/admin/clients" className="text-sky-700 hover:underline">Clients</Link>
           </p>
         )}
       </div>

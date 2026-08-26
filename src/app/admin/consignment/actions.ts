@@ -20,6 +20,7 @@ import {
   linesFromBulkMoveGroup,
   openLinesForSeller,
   owedOnPlacements,
+  recognizeOurSheet,
   type DraftLine,
   type IncomingReportLine,
 } from "@/lib/consignment";
@@ -135,13 +136,45 @@ export async function createPlacementAction(payload: {
   if (!lines.length) return { error: "A seller, a provider and at least one line are required." };
 
   const conn = await db();
-  const provider = await conn.get<{ is_us: number }>(
-    "SELECT is_us FROM consignment_providers WHERE id = ?",
-    [payload.providerId]
-  );
-  if (!provider) return { error: "That provider does not exist." };
   const seller = await conn.get<{ id: number }>("SELECT id FROM buyers WHERE id = ?", [payload.sellerId]);
   if (!seller) return { error: "That seller does not exist." };
+
+  /* **An imported Clients lot is ours by definition.**
+     It came off our own shelves and left through `bulkMoveToBuyer`, so the
+     provider is the company and not a question worth asking. Decided here
+     rather than trusted from the form, because a stale tab could post any
+     provider id against a lot that plainly belongs to us, and the split of our
+     remainder would then pay a third party for our own machines. */
+  let providerId = payload.providerId;
+  if (payload.bulkMoveBuyerId && payload.bulkMoveAt) {
+    const lot = await conn.get<{ n: number }>(
+      /* scope-ok: one grouped sale, named by the pair Clients groups on. */
+      `SELECT COUNT(*) AS n FROM bulk_moves
+        WHERE buyer_id = ? AND performed_at = ? AND deal_kind = 'consignment'`,
+      [payload.bulkMoveBuyerId, payload.bulkMoveAt]
+    );
+    if (!Number(lot?.n ?? 0)) return { error: "That Clients order is not a consignment." };
+    if (payload.bulkMoveBuyerId !== payload.sellerId) {
+      return { error: "The seller must be the client that order went to." };
+    }
+    const already = await conn.get<{ id: number }>(
+      `SELECT id FROM consignment_placements
+        WHERE bulk_move_buyer_id = ? AND bulk_move_at = ?`,
+      [payload.bulkMoveBuyerId, payload.bulkMoveAt]
+    );
+    if (already) return { error: "That Clients order has already been imported." };
+    const us = await conn.get<{ id: number }>(
+      "SELECT id FROM consignment_providers WHERE is_us = 1"
+    );
+    if (!us) return { error: "There is no provider row for the company." };
+    providerId = us.id;
+  }
+
+  const provider = await conn.get<{ is_us: number }>(
+    "SELECT is_us FROM consignment_providers WHERE id = ?",
+    [providerId]
+  );
+  if (!provider) return { error: "That provider does not exist." };
 
   const sellerSplit = pct(payload.sellerSplitPct, 50);
   const providerRemainder = provider.is_us ? 0 : pct(payload.providerOfRemainderPct, 50);
@@ -150,7 +183,7 @@ export async function createPlacementAction(payload: {
     const id = await conn.tx(async (c) => {
       const placementId = await insertPlacement(c, {
         sellerId: payload.sellerId,
-        providerId: payload.providerId,
+        providerId,
         placedOn: validDay(payload.placedOn),
         freight: payload.freight != null && payload.freight > 0 ? payload.freight : null,
         bulkMoveBuyerId: payload.bulkMoveBuyerId,
@@ -172,8 +205,33 @@ export async function createPlacementAction(payload: {
     return { id };
   } catch {
     if (payload.file) await deleteOrphan(payload.file.path);
-    return { error: "The placement was not saved." };
+    /* The unique index catches an import the SELECT above could not see: two
+       requests in flight at once, which is what a double-clicked Save is. */
+    return {
+      error: payload.bulkMoveBuyerId
+        ? "That Clients order has already been imported."
+        : "The placement was not saved.",
+    };
   }
+}
+
+/** Is a file the person picked actually our own Clients sheet? */
+export async function recognizeSheetAction(
+  filename: string
+): Promise<{ buyer_id: number; performed_at: string; buyer_name: string; qty: number; order_number: string | null } | null> {
+  const me = await requireFinanceView();
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const hit = await recognizeOurSheet(filename, scope);
+  if (!hit) return null;
+  return {
+    buyer_id: hit.buyer_id,
+    performed_at: hit.performed_at,
+    buyer_name: hit.buyer_name,
+    qty: Number(hit.qty),
+    order_number: hit.order_number,
+  };
 }
 
 export async function createReportAction(payload: {

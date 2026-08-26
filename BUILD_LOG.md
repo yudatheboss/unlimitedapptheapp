@@ -5699,3 +5699,38 @@ two lines can each fit and still not fit together, and shown in the preview
 before the click. The excess stays unmatched, which is exactly what the owner's
 sentence says it is.
 
+### Where a placement comes from, 26 Aug 2026
+
+The owner made the split explicit, and it turns the Clients link from an option
+into the main road: **our own product already has a path.** A lot shipped
+through Clients with `deal_kind = 'consignment'` has already moved its stock and
+already generated its Sale & Profit-Share Agreement. Importing it must read all
+of that, not ask him to re-key 535 quantities he has typed once already.
+
+So the form is now two paths rather than one form with a link buried among the
+fields, because the two must not be confused:
+
+- **From Clients** — provider forced to us (the goods were ours), seller and
+  quantities read off the `bulk_moves` group, the agreement linked where it
+  already sits on `invoice_files`. Not copied into `consignment_files`: two rows
+  for one document disagree the day one is regenerated, and the rule here has
+  always been one row read twice.
+- **Manifest** — pre-software lots and third-party goods. These have no Clients
+  order and **must never be given one**, so nothing on this path can reach
+  `bulkMoveToBuyer`.
+
+Importing is refused twice: the picker hides an imported lot, and a unique index
+on `(bulk_move_buyer_id, bulk_move_at)` (v68) catches the stale tab that never
+reads the picker again. Provider is decided server-side rather than trusted from
+the form, or a posted id would pay a third party a share of our own machines.
+
+He may also download our sheet and upload it. Parsing that PDF back into lines
+would be guessing at data we already hold exactly, so the filename is matched
+against the generated documents and the answer is *which lot it is*, with the
+import offered instead.
+
+**Caught in review, worth recording:** the mode toggle was disabled when nothing
+was left to import. That produced a button that ignored the click with no way to
+say why, and it hid the one sentence that explained the situation. A control
+that cannot explain itself is worse than one that reports an empty list.
+

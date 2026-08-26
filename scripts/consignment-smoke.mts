@@ -17,6 +17,9 @@ import { db, nowIso } from "../src/lib/db.ts";
 import {
   existingConsignmentMoves,
   figuresByProvider,
+  filesFor,
+  getPlacement as getPlacementRow,
+  importedLotFor,
   insertPlacement,
   insertReport,
   insertIncomingWire,
@@ -24,6 +27,7 @@ import {
   openLinesForSeller,
   owedOnPlacements,
   placementLines,
+  recognizeOurSheet,
   shares,
 } from "../src/lib/consignment.ts";
 import { allocateFifo, suggestMatch } from "../src/lib/consignment-match.ts";
@@ -91,9 +95,20 @@ for (let i = 0; i < 5; i++) {
    consignment means there. The new tab must never rewrite it. */
 const movedAt = "2026-07-15T12:00:00.000Z";
 await conn.run(
-  `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, deal_kind, performed_by, performed_at, warehouse_id)
-   VALUES (?, ?, 6, 0, 'consignment', 1, ?, 1)`,
-  [seller.id, model, movedAt]
+  `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, deal_kind, order_number, split_pct, performed_by, performed_at, warehouse_id)
+   VALUES (?, ?, 6, 0, 'consignment', ?, 50, 1, ?, 1)`,
+  [seller.id, model, `SMOKE ORDER #${stamp}`, movedAt]
+);
+/* And its Sale & Profit-Share Agreement, exactly as Clients stores one. */
+const anchorMove = (await conn.get<{ id: number }>(
+  "SELECT id FROM bulk_moves WHERE buyer_id = ? AND performed_at = ? ORDER BY id LIMIT 1",
+  [seller.id, movedAt]
+))!;
+const sheetName = `SMOKE ORDER #${stamp}.pdf`;
+await conn.run(
+  `INSERT INTO invoice_files (bulk_move_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at, generated)
+   VALUES (?, ?, ?, 'application/pdf', 1024, 1, ?, 1)`,
+  [anchorMove.id, `documents/${stamp}-smoke.pdf`, sheetName, nowIso()]
 );
 
 /* Figures are asserted as DELTAS against whatever the sandbox already held.
@@ -174,8 +189,18 @@ const offered = await existingConsignmentMoves(1);
 const mine = offered.find((m) => m.buyer_id === seller.id && m.performed_at === movedAt);
 check("the existing consignment is offered", Boolean(mine), true);
 check("its quantity is read off bulk_moves", Number(mine!.qty), 6);
+check("nobody re-keys the quantity", Number(mine!.models), 1);
+check("its own sheet is found, not a new one", mine!.doc_filename, sheetName);
+check("the anchor resolves the document route", Number(mine!.anchor_id), anchorMove.id);
+check("its split comes across", Number(mine!.split_pct), 50);
 const drawn = await linesFromBulkMoveGroup(seller.id, movedAt);
 check("its lines come across", drawn.map((l) => [l.sku, Number(l.qty)]), [[model, 6]]);
+
+/* He may download our sheet from Clients and upload it here instead. The lot
+   it describes is already in the database, so the answer is which lot. */
+check("our own sheet is recognised by filename", (await recognizeOurSheet(sheetName, 1))?.buyer_id, seller.id);
+check("a second saved copy is recognised too", (await recognizeOurSheet(`SMOKE ORDER #${stamp} (1).pdf`, 1))?.buyer_id, seller.id);
+check("a third-party manifest is not mistaken for ours", await recognizeOurSheet("vip-manifest-august.pdf", 1), null);
 
 const historical = await conn.tx((c) =>
   insertPlacement(c, {
@@ -206,6 +231,39 @@ const linkedMove = await conn.get<{ sale_price: number; quantity: number }>(
 );
 check("the linked sale still prices at 0", Number(linkedMove?.sale_price), 0);
 check("the linked sale still holds its quantity", Number(linkedMove?.quantity), 6);
+
+/* The sheet is reused where it lies. One row, read twice. */
+const imported = await importedLotFor((await getPlacementRow(historical))!);
+check("the placement points at the Clients sheet", imported?.doc_filename, sheetName);
+check("and at the id the document route wants", Number(imported?.anchor_id), anchorMove.id);
+check("no copy was made in consignment_files", (await filesFor("placement", historical)).length, 0);
+
+/* Importing the same order twice would place the same machines twice. The
+   picker hides it, and the database refuses it. */
+let doubleImport = "allowed";
+try {
+  await conn.tx((c) =>
+    insertPlacement(c, {
+      sellerId: seller.id,
+      providerId: usProvider.id,
+      placedOn: "2026-07-15",
+      freight: null,
+      bulkMoveBuyerId: seller.id,
+      bulkMoveAt: movedAt,
+      sellerSplitPct: 50,
+      providerOfRemainderPct: 0,
+      note: null,
+      warehouseId: 1,
+      createdBy: 1,
+      createdAt: nowIso(),
+      lines: [{ sku: model, name: "Smoke Machine", qty: 6 }],
+    })
+  );
+} catch {
+  doubleImport = "refused";
+}
+check("a Clients order cannot be imported twice", doubleImport, "refused");
+check("and the first import is still the only one", (await placementLines(historical)).length, 1);
 
 // --- matching -------------------------------------------------------------
 console.log("\nmatching");
@@ -465,6 +523,11 @@ await conn.tx(async (c) => {
     await c.run("DELETE FROM consignment_placements WHERE id = ?", [p]);
   }
   await c.run("DELETE FROM consignment_providers WHERE id = ?", [broker.id]);
+  /* The agreement hangs off the sale, so it goes before the sale does. */
+  await c.run(
+    "DELETE FROM invoice_files WHERE bulk_move_id IN (SELECT id FROM bulk_moves WHERE buyer_id = ?)",
+    [seller.id]
+  );
   await c.run("DELETE FROM bulk_moves WHERE buyer_id = ?", [seller.id]);
   await c.run("DELETE FROM units WHERE source_id = ?", [source.id]);
   await c.run("DELETE FROM sources WHERE id = ?", [source.id]);

@@ -930,6 +930,15 @@ A placement is a manifest, not a truck and not a scan. Creating one never
 touches `units`. Report prices never land on `bulk_moves.sale_price`. Wires are
 not expenses. Live outstanding is grouped by provider.
 
+**A placement arrives one of two ways.** *From Clients* imports a grouped
+`bulk_moves` consignment: quantities read off the group, provider forced to us,
+and the Sale & Profit-Share Agreement linked where it already lives on
+`invoice_files` rather than copied. `importedLotFor()` resolves the anchor line
+id that `/api/sale-document/[id]` wants. *Manifest* is for pre-software lots and
+third-party goods, which have no Clients order and must never be given one.
+`recognizeOurSheet()` matches an uploaded filename against generated documents
+so our own agreement, re-uploaded, offers the import instead of being parsed.
+
 **Reconciliation is product against product, by quantity.** No `consignment_*`
 table holds a serial and none may gain one: a report line matches a placement
 line on sku / model / name, and consumes quantity. Unmatched is leftover
@@ -1029,6 +1038,7 @@ also run manually against production and inspected before deploying.
 | v44 | `catalog.listing_title` — a second name, for the marketplace. `item_name` is the short name the floor reads ("Vertuo Next Chrome"); a listing needs the long keyword-heavy title that ranks in search. One column cannot be both, and the kiosk showing a 70-word Amazon title is what settled it. **Deliberately inert: nothing in this app reads it.** Written once from the model list, handed to the listing tool, and dropping it would break no query. 227 of 271 models filled from Amazon's own order data |
 | v43 | `'verify'` added to the `employees.station` CHECK. **Verify only became a station somebody holds** rather than the absence of one — it used to be inferred from having no station at all, which meant the rule lived in the UI and an account could not say what it was. Purely additive; no existing account changed |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
+| v68 | `consignment_placements_one_import` — a partial unique index on `(bulk_move_buyer_id, bulk_move_at)`. A Clients consignment is imported into the Consignment tab once. The picker already hides imported lots, but a stale tab or a double-clicked Save never reads the picker again, and a second import would place the same machines twice and double what is out. The import also forces `provider_id` to the `is_us` row server-side: the goods came off our own shelves, and a posted provider id would otherwise pay a third party a share of our own stock |
 | v67 | **Consignment books.** New tables beside the existing ones: `consignment_providers` (one well-known `is_us` row for the company), `consignment_placements` + lines, `consignment_reports` + lines, `consignment_wires` + allocations, `consignment_files`. Seller is a `buyers` row. Splits live on the placement (`seller_split_pct`, `provider_of_remainder_pct`). Optional link to a grouped Clients consignment is `bulk_move_buyer_id` + `bulk_move_at` and never rewrites those rows. **Does not move units, does not write report prices onto `bulk_moves.sale_price`, does not put wires in `expenses`, does not reuse `shipments`.** Remaining is placed minus sold. Consignment money stays off `clientRevenueInRange`. SCHEMA_VERSION bumped even though 66 looked current |
 
 ---

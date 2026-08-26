@@ -1317,9 +1317,21 @@ It is not a second stock count and it is not on the Finance page.
 Open **Consignment**. Providers are the first cut (us, plus anyone we broker
 for). Click a provider to see placements, reports and wires.
 
-- **New placement** — who the seller is, who owned the goods, the date, the
-  split, the manifest. Attach the PDF. You can type lines, or pick a Clients
-  consignment that already left. That does not move any machines.
+- **New placement** — two ways in, and the right one depends on where the goods
+  came from.
+
+  **From Clients** is the normal one for our own stock. The lot already shipped
+  from the Clients tab, so pick the order and everything comes across: the
+  models, the quantities, the date, the split, and the signed sheet. You do not
+  retype a single number and no machine moves. An order can only be imported
+  once, and it disappears from the list afterwards.
+
+  **Manifest** is for the other two cases: a lot that left before this software
+  existed, and goods somebody else owns. Type the lines or upload a sheet, and
+  pick whose goods they are. Nothing here touches warehouse stock.
+
+  If you download our own consignment sheet and upload it under Manifest, it
+  tells you which order it is and offers to import it properly instead.
 - **Upload report** — the seller's xlsx/csv. You see every parsed line and
   suggested matches before anything is saved. Unmatched stay on the list.
 
