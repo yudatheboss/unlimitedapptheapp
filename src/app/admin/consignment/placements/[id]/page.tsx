@@ -1,0 +1,120 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireFinanceView } from "@/lib/auth";
+import { money2 } from "@/lib/format";
+import { Card, tdCls, thCls } from "@/components/ui";
+import { filesFor, getPlacement, placementLines } from "@/lib/consignment";
+
+export const dynamic = "force-dynamic";
+
+export default async function PlacementPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireFinanceView();
+  const { id } = await params;
+  const placement = await getPlacement(Number(id));
+  if (!placement) notFound();
+  const lines = await placementLines(placement.id);
+  const files = await filesFor("placement", placement.id);
+  const usPct = ((100 - placement.seller_split_pct) * (100 - placement.provider_of_remainder_pct)) / 100;
+  const themPct = ((100 - placement.seller_split_pct) * placement.provider_of_remainder_pct) / 100;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <Link href={`/admin/consignment/providers/${placement.provider_id}`} className="text-xs text-sky-700 hover:underline">
+          ← {placement.provider_name}
+        </Link>
+        <h1 className="text-xl font-bold">{placement.seller_name}</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {placement.placed_on}
+          {" · "}
+          seller {placement.seller_split_pct}%
+          {placement.provider_is_us
+            ? ` · us ${100 - placement.seller_split_pct}%`
+            : ` · us ${usPct}% · ${placement.provider_name} ${themPct}%`}
+          {placement.freight ? ` · freight ${money2(Number(placement.freight))}` : ""}
+        </p>
+        {files.length > 0 && (
+          <p className="mt-1 text-sm">
+            {files.map((f) => (
+              <a
+                key={f.id}
+                href={`/api/consignment-files/${f.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mr-3 font-semibold text-sky-700 hover:underline"
+              >
+                {f.filename}
+              </a>
+            ))}
+          </p>
+        )}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="Placed">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className={thCls}>Item</th>
+                <th className={thCls}>Qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.id} className="border-b border-slate-100">
+                  <td className={tdCls}>
+                    <div className="font-medium">{l.name}</div>
+                    {l.sku && <div className="font-mono text-[11px] text-slate-400">{l.sku}</div>}
+                  </td>
+                  <td className={`${tdCls} tabular-nums`}>{l.qty}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+        <Card title="Sold">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className={thCls}>Item</th>
+                <th className={thCls}>Qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.every((l) => Number(l.sold_qty) === 0) && (
+                <tr><td colSpan={2} className={tdCls}>None matched yet.</td></tr>
+              )}
+              {lines.filter((l) => Number(l.sold_qty) > 0).map((l) => (
+                <tr key={l.id} className="border-b border-slate-100">
+                  <td className={tdCls}>{l.name}</td>
+                  <td className={`${tdCls} tabular-nums`}>{l.sold_qty}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+        <Card title="Remaining">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className={thCls}>Item</th>
+                <th className={thCls}>Qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => {
+                const left = Number(l.qty) - Number(l.sold_qty);
+                return (
+                  <tr key={l.id} className="border-b border-slate-100">
+                    <td className={tdCls}>{l.name}</td>
+                    <td className={`${tdCls} font-bold tabular-nums`}>{left}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -2088,3 +2088,40 @@ price the top blanks → remove the duplicate Goflow store → bring ROADMAP.md
 current → warehouses screen → per-warehouse channel settings → roles as data.
 The last three touch schema and each needs an explicit decision.
 
+## 26 Aug 2026 — Consignment tab (scaffold)
+
+Yehuda signed off; Head Developer owns the model. A new top-level **Consignment**
+tab sits immediately left of Finance. Admin and partner can open it (same money
+gate as Finance). Managers cannot see it and cannot see money there.
+
+This is **not** a second warehouse, not a second stock counter, and not Finance.
+
+- **Provider** — who owned the goods. One well-known row is us (`is_us = 1`).
+  Other rows are other corporations or people. Live outstanding is grouped here.
+- **Seller** — a `buyers` row (VIPLiquidations and the rest). The client list is
+  not duplicated.
+- **Placement** — a manifest of goods delivered to a seller. Historical import
+  does **not** move `units` and does not call `bulkMoveToBuyer`. Optional link to
+  a grouped Clients consignment (`bulk_move_buyer_id` + `bulk_move_at`) for lots
+  that already left. Splits are stored on the placement: seller default 50, then
+  our remainder split with the provider (0 when the provider is us).
+- **Sales report** — upload xlsx/csv/pdf, preview parsed lines, fuzzy match to
+  placement lines, human confirm. Unmatched stay visible.
+- **Wire** — incoming from a seller, allocated onto sold-and-owed. Not 1:1 with
+  a placement. Not an expense. Outgoing is schema-ready; the first UI is incoming.
+
+Remaining is placed minus sold. Report prices stay on the report lines.
+`bulk_moves.sale_price` stays 0. Consignment money stays off
+`clientRevenueInRange` until Yehuda says otherwise.
+
+Schema v67. `src/lib/scan.ts` is untouched.
+
+**Conflict with existing Clients consignment.** HANDOFF §0-E and
+`bulk_moves.deal_kind = 'consignment'` already describe handing machines to a
+seller with no per-unit price, and `bulkMoveToBuyer` does move those units.
+That path is unchanged. The new tab is the books for what happens after: reports,
+wires, outstanding. A placement may *link* a Clients consignment; it must not
+rewrite it.
+
+---
+

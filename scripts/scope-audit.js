@@ -29,10 +29,10 @@ const path = require("path");
 // the same company buys from both docks, and pinning them to one made a
 // Florida client invisible in New York. What belongs to a building is the
 // SALE, which is `bulk_moves` and is still scoped.
-const SCOPED = ["units", "sources", "shipments", "employees", "kiosks", "expenses", "bulk_moves"];
+const SCOPED = ["units", "sources", "shipments", "employees", "kiosks", "expenses", "bulk_moves", "consignment_placements", "consignment_reports", "consignment_wires"];
 
 /** Shared by design — listed so the next person does not have to wonder. */
-const SHARED = ["catalog", "trash_reasons", "settings", "platform_map", "auction_slots", "auction_listings", "scans", "sessions", "unit_order_link", "unit_return_ref", "invoice_files", "warehouses", "catalog_prices", "print_runs", "password_resets", "bulk_move_notes", "shipment_notes"];
+const SHARED = ["catalog", "trash_reasons", "settings", "platform_map", "auction_slots", "auction_listings", "scans", "sessions", "unit_order_link", "unit_return_ref", "invoice_files", "warehouses", "catalog_prices", "print_runs", "password_resets", "bulk_move_notes", "shipment_notes", "consignment_providers", "consignment_placement_lines", "consignment_report_lines", "consignment_wire_allocations", "consignment_files", "buyers"];
 
 const ROOT = path.join(__dirname, "..", "src");
 const files = [];

@@ -113,8 +113,8 @@ Each signed-in person's role shows as a small **badge next to their name**
 
 **The Manager role — the important distinction: no money, ever.** A manager runs
 operations but never sees a single dollar figure. Every page that shows money is
-gated on `canSeeFinance()` (true only for admin and partner): the Finance tab is
-hidden and the route redirects them out (`requireFinanceView()`); wages, pay,
+gated on `canSeeFinance()` (true only for admin and partner): the Finance and
+Consignment tabs are hidden and those routes redirect them out (`requireFinanceView()`); wages, pay,
 "value produced," sale prices, inventory value, client revenue, losses in $, and
 catalog prices are all removed from their view. They still see the operational
 side of each page — unit counts, who did what, what shipped — just no money.
@@ -1309,6 +1309,25 @@ one it replaces is archived, never deleted.
 to a sale that has already shipped, because a note added later cannot be dated to
 what was agreed and never reaches the paperwork the client holds.
 
+### Consignment outstanding
+
+**Consignment** in the top nav is the books for goods already with a seller.
+It is not a second stock count and it is not on the Finance page.
+
+Open **Consignment**. Providers are the first cut (us, plus anyone we broker
+for). Click a provider to see placements, reports and wires.
+
+- **New placement** — who the seller is, who owned the goods, the date, the
+  split, the manifest. Attach the PDF. You can type lines, or pick a Clients
+  consignment that already left. That does not move any machines.
+- **Upload report** — the seller's xlsx/csv. You see every parsed line and
+  suggested matches before anything is saved. Unmatched stay on the list.
+- **Record wire** — incoming from a seller. One wire can cover two placements.
+  Leftover stays unallocated.
+
+Still out is placed minus sold. Owed to us is our share of sold minus what
+has been allocated from incoming wires.
+
 ### Cancelling a label printed by mistake
 
 About one label in twenty-five gets printed by accident. On the batch page —
@@ -1585,8 +1604,8 @@ scripts/             backup-local.js, restore-backup.js, download-backup.js,
                      com.unlimitedapp.backup.plist (the 4-hourly local backup)
 ```
 
-**Navigation (5 tabs):** Dashboard · Inventory (Stock/Intake/Returns) · Clients ·
-Team · Finance. **Managers don't see the Finance tab.** Scan log, Settings
+**Navigation:** Dashboard · Inventory (Stock/Intake/Returns) · Clients ·
+Team · Consignment · Finance. **Managers don't see Consignment or Finance.** Scan log, Settings
 (admin), Scanner (admin+manager) and Log out live in the account menu (top
 right); the signed-in role shows as a badge there. Losses and the stage
 drill-downs are reached from the dashboard.

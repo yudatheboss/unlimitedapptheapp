@@ -1,0 +1,266 @@
+"use server";
+
+/* scope-ok: every write stamps warehouse_id from currentWarehouse. Reads that
+   list a building's placements/reports/wires take a scope token and use
+   COALESCE(NULLIF(?,0), warehouse_id). Sellers and providers are shared on
+   purpose: the same company takes goods from both docks. */
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireAdmin, requireFinanceView } from "@/lib/auth";
+import { db, nowIso } from "@/lib/db";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
+import { todayKey } from "@/lib/format";
+import { signedUploadUrl, deleteOrphan } from "@/lib/storage";
+import {
+  insertFile,
+  insertIncomingWire,
+  insertPlacement,
+  insertReport,
+  linesFromBulkMoveGroup,
+  openLinesForSeller,
+  owedOnPlacements,
+  type DraftLine,
+  type IncomingReportLine,
+} from "@/lib/consignment";
+import { allocateFifo } from "@/lib/consignment-match";
+
+function revalidateAll() {
+  revalidatePath("/admin/consignment");
+}
+
+function validDay(raw: string): string {
+  const day = String(raw ?? "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : todayKey();
+}
+
+function pct(raw: unknown, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n > 100) return fallback;
+  return n;
+}
+
+export async function createProviderAction(formData: FormData) {
+  await requireAdmin();
+  const name = String(formData.get("name") ?? "").trim();
+  if (!name) redirect("/admin/consignment?error=provider");
+  const conn = await db();
+  const existing = await conn.get<{ id: number }>(
+    "SELECT id FROM consignment_providers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
+    [name]
+  );
+  if (!existing) {
+    try {
+      await conn.run(
+        "INSERT INTO consignment_providers (name, is_us, created_at) VALUES (?, 0, ?)",
+        [name, nowIso()]
+      );
+    } catch {
+      // unique index: the row exists either way
+    }
+  }
+  revalidateAll();
+  redirect("/admin/consignment");
+}
+
+export async function signConsignmentUploadAction(
+  filename: string
+): Promise<{ path: string; url: string } | { error: string }> {
+  await requireAdmin();
+  const signed = await signedUploadUrl(String(filename ?? "file").slice(-120), "consignment");
+  if ("error" in signed) return { error: signed.error };
+  return { path: signed.path, url: signed.url };
+}
+
+export async function bulkMoveLinesAction(
+  buyerId: number,
+  performedAt: string
+): Promise<{ sku: string; name: string; model_number: string; qty: number }[]> {
+  await requireFinanceView();
+  if (!buyerId || !performedAt) return [];
+  return linesFromBulkMoveGroup(buyerId, performedAt);
+}
+
+export async function openLinesAction(sellerId: number): Promise<
+  { id: number; placement_id: number; sku: string | null; name: string; model_number: string | null; remaining: number }[]
+> {
+  const me = await requireFinanceView();
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  if (!sellerId) return [];
+  const rows = await openLinesForSeller(sellerId, scope);
+  return rows.map((r) => ({
+    id: r.id,
+    placement_id: r.placement_id,
+    sku: r.sku,
+    name: r.name,
+    model_number: r.model_number,
+    remaining: r.remaining,
+  }));
+}
+
+export async function owedAction(
+  sellerId: number
+): Promise<{ placement_id: number; placed_on: string; owed: number }[]> {
+  const me = await requireFinanceView();
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  if (!sellerId) return [];
+  return owedOnPlacements(sellerId, scope);
+}
+
+type Uploaded = { path: string; name: string; type: string; size: number };
+
+export async function createPlacementAction(payload: {
+  sellerId: number;
+  providerId: number;
+  placedOn: string;
+  freight: number | null;
+  bulkMoveBuyerId: number | null;
+  bulkMoveAt: string | null;
+  sellerSplitPct: number;
+  providerOfRemainderPct: number;
+  note: string | null;
+  lines: DraftLine[];
+  file: Uploaded | null;
+}): Promise<{ error: string } | { id: number }> {
+  const me = await requireAdmin();
+  const here = await currentWarehouse(me);
+  if (!payload.sellerId || !payload.providerId || !payload.lines.length) {
+    return { error: "A seller, a provider and at least one line are required." };
+  }
+  const lines = payload.lines.filter((l) => l.name.trim() && l.qty > 0);
+  if (!lines.length) return { error: "A seller, a provider and at least one line are required." };
+
+  const conn = await db();
+  const provider = await conn.get<{ is_us: number }>(
+    "SELECT is_us FROM consignment_providers WHERE id = ?",
+    [payload.providerId]
+  );
+  if (!provider) return { error: "That provider does not exist." };
+  const seller = await conn.get<{ id: number }>("SELECT id FROM buyers WHERE id = ?", [payload.sellerId]);
+  if (!seller) return { error: "That seller does not exist." };
+
+  const sellerSplit = pct(payload.sellerSplitPct, 50);
+  const providerRemainder = provider.is_us ? 0 : pct(payload.providerOfRemainderPct, 50);
+
+  try {
+    const id = await conn.tx(async (c) => {
+      const placementId = await insertPlacement(c, {
+        sellerId: payload.sellerId,
+        providerId: payload.providerId,
+        placedOn: validDay(payload.placedOn),
+        freight: payload.freight != null && payload.freight > 0 ? payload.freight : null,
+        bulkMoveBuyerId: payload.bulkMoveBuyerId,
+        bulkMoveAt: payload.bulkMoveAt,
+        sellerSplitPct: sellerSplit,
+        providerOfRemainderPct: providerRemainder,
+        note: payload.note,
+        warehouseId: here.id,
+        createdBy: me.id,
+        createdAt: nowIso(),
+        lines,
+      });
+      if (payload.file) {
+        await insertFile(c, "placement", placementId, payload.file, me.id, nowIso());
+      }
+      return placementId;
+    });
+    revalidateAll();
+    return { id };
+  } catch {
+    if (payload.file) await deleteOrphan(payload.file.path);
+    return { error: "The placement was not saved." };
+  }
+}
+
+export async function createReportAction(payload: {
+  sellerId: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  reportedOn: string;
+  lines: IncomingReportLine[];
+  file: Uploaded | null;
+}): Promise<{ error: string } | { id: number }> {
+  const me = await requireAdmin();
+  const here = await currentWarehouse(me);
+  if (!payload.sellerId || !payload.lines.length) {
+    return { error: "A seller and at least one line are required." };
+  }
+  const lines = payload.lines.filter((l) => l.qty_sold > 0);
+  if (!lines.length) return { error: "A seller and at least one line are required." };
+
+  const conn = await db();
+  const seller = await conn.get<{ id: number }>("SELECT id FROM buyers WHERE id = ?", [payload.sellerId]);
+  if (!seller) return { error: "That seller does not exist." };
+
+  try {
+    const id = await conn.tx(async (c) => {
+      const reportId = await insertReport(c, {
+        sellerId: payload.sellerId,
+        periodStart: payload.periodStart,
+        periodEnd: payload.periodEnd,
+        reportedOn: validDay(payload.reportedOn),
+        status: "confirmed",
+        warehouseId: here.id,
+        createdBy: me.id,
+        createdAt: nowIso(),
+        lines,
+      });
+      if (payload.file) {
+        await insertFile(c, "report", reportId, payload.file, me.id, nowIso());
+      }
+      return reportId;
+    });
+    revalidateAll();
+    return { id };
+  } catch {
+    if (payload.file) await deleteOrphan(payload.file.path);
+    return { error: "The report was not saved." };
+  }
+}
+
+export async function createWireAction(payload: {
+  sellerId: number;
+  amount: number;
+  wiredOn: string;
+  note: string | null;
+  file: Uploaded | null;
+}): Promise<{ error: string } | { id: number }> {
+  const me = await requireAdmin();
+  const here = await currentWarehouse(me);
+  if (!payload.sellerId || !Number.isFinite(payload.amount) || payload.amount <= 0) {
+    return { error: "A seller and a positive amount are required." };
+  }
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const owed = await owedOnPlacements(payload.sellerId, scope);
+  const allocations = allocateFifo(payload.amount, owed);
+
+  const conn = await db();
+  try {
+    const id = await conn.tx(async (c) => {
+      const wireId = await insertIncomingWire(c, {
+        sellerId: payload.sellerId,
+        amount: payload.amount,
+        wiredOn: validDay(payload.wiredOn),
+        note: payload.note,
+        warehouseId: here.id,
+        createdBy: me.id,
+        createdAt: nowIso(),
+        allocations,
+      });
+      if (payload.file) {
+        await insertFile(c, "wire", wireId, payload.file, me.id, nowIso());
+      }
+      return wireId;
+    });
+    revalidateAll();
+    return { id };
+  } catch {
+    if (payload.file) await deleteOrphan(payload.file.path);
+    return { error: "The wire was not saved." };
+  }
+}

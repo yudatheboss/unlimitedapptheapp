@@ -907,6 +907,30 @@ print_runs:     id PK, source_id, model_number, format, since, all_units, page,
 sessions:       token PK, employee_id, created_at, expires_at   (30-day cookie)
 password_resets: token_hash PK (sha256), employee_id, created_at, expires_at, used_at
 settings:       key PK, value                                    (demo seed flag)
+
+### consignment (v67)
+```
+consignment_providers: id PK, name, is_us (exactly one row with 1), notes, created_at
+consignment_placements: id PK, seller_id → buyers, provider_id, placed_on,
+  freight, bulk_move_buyer_id + bulk_move_at (optional link to a Clients
+  consignment that already left), seller_split_pct DEFAULT 50,
+  provider_of_remainder_pct DEFAULT 0, note, warehouse_id, created_by, created_at
+consignment_placement_lines: id PK, placement_id, sku, name, model_number, qty, cost
+consignment_reports: id PK, seller_id, period_start/end, reported_on,
+  status ('draft'|'confirmed'), warehouse_id, created_by, created_at
+consignment_report_lines: id PK, report_id, sku, name, qty_sold, avg_price,
+  placement_line_id (NULL = unmatched, stays visible), match_confidence
+consignment_wires: id PK, seller_id (incoming), provider_id (outgoing),
+  direction ('in'|'out'), amount, wired_on, warehouse_id, created_by, created_at
+consignment_wire_allocations: id PK, wire_id, placement_id, amount
+consignment_files: id PK, kind ('placement'|'report'|'wire'), exactly one parent
+  id, storage_path, filename, uploaded_by, uploaded_at
+```
+A placement is a manifest, not a truck and not a scan. Creating one never
+touches `units`. Report prices never land on `bulk_moves.sale_price`. Wires are
+not expenses. Live outstanding is grouped by provider.
+
+---
 trash_reasons:  id PK, label NOT NULL, station, label_es, disposition,
                 employee_ids, active DEFAULT 1
                 -- Who may pick it, most specific first:
@@ -998,6 +1022,7 @@ also run manually against production and inspected before deploying.
 | v44 | `catalog.listing_title` — a second name, for the marketplace. `item_name` is the short name the floor reads ("Vertuo Next Chrome"); a listing needs the long keyword-heavy title that ranks in search. One column cannot be both, and the kiosk showing a 70-word Amazon title is what settled it. **Deliberately inert: nothing in this app reads it.** Written once from the model list, handed to the listing tool, and dropping it would break no query. 227 of 271 models filled from Amazon's own order data |
 | v43 | `'verify'` added to the `employees.station` CHECK. **Verify only became a station somebody holds** rather than the absence of one — it used to be inferred from having no station at all, which meant the rule lived in the UI and an account could not say what it was. Purely additive; no existing account changed |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
+| v67 | **Consignment books.** New tables beside the existing ones: `consignment_providers` (one well-known `is_us` row for the company), `consignment_placements` + lines, `consignment_reports` + lines, `consignment_wires` + allocations, `consignment_files`. Seller is a `buyers` row. Splits live on the placement (`seller_split_pct`, `provider_of_remainder_pct`). Optional link to a grouped Clients consignment is `bulk_move_buyer_id` + `bulk_move_at` and never rewrites those rows. **Does not move units, does not write report prices onto `bulk_moves.sale_price`, does not put wires in `expenses`, does not reuse `shipments`.** Remaining is placed minus sold. Consignment money stays off `clientRevenueInRange`. SCHEMA_VERSION bumped even though 66 looked current |
 
 ---
 
@@ -1473,6 +1498,12 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/admin/clients` | Clients, bulk move w/ price + date, history | admin, partner |
 | `/admin/employees` · `/[id]` | Team list; per-person timeline, hours, profit | admin, partner |
 | `/admin/finance` | Profit, the waterfall, one chart per line (`?line=`), expenses | admin, partner |
+| `/admin/consignment` | Consignment outstanding by provider | admin, partner |
+| `/admin/consignment/providers/[id]` | Placements, reports, wires for one provider | admin, partner |
+| `/admin/consignment/placements/new` · `/[id]` | Create / view a placement (manifest vs sold vs remaining) | admin (write), partner (view) |
+| `/admin/consignment/reports/new` · `/[id]` | Upload a seller report, preview matches, confirm | admin (write), partner (view) |
+| `/admin/consignment/wires/new` | Incoming wire, allocated onto sold-and-owed | admin (write), partner (view) |
+| `/api/consignment-files/[id]` | Signed download of a consignment PDF | admin, partner |
 | `/admin/scans` | Raw scan log, filterable | admin, partner |
 | `/admin/losses` | Loss per shipment + reasons | admin, partner |
 | `/admin/processed` | Stage drill-down per model / per person | admin, partner |
@@ -1489,13 +1520,16 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/reset/[token]` | set a new password from a link | one-time token |
 
 **Managers** (`requireView` admits them) have the same admin-area *view* access as
-partners on every row above **except `/admin/finance`, which redirects them out**
+partners on every row above **except `/admin/finance` and `/admin/consignment`,
+which redirect them out**
 (`requireFinanceView`) — and every dollar figure is stripped from the pages they
 can see (`canSeeFinance`). They also get `/scan` (verify-only) and can do batch
 intake writes (`requireInventoryWrite`). Partners get no `/scan`.
 
-Nav shows only 5: **Dashboard · Inventory · Clients · Team · Finance**.
-Scan log, Settings, Scanner and Log out live in the account menu.
+Nav shows **Dashboard · Inventory · Clients · Team · Consignment · Finance**.
+Consignment sits immediately left of Finance and is hidden from managers the
+same way Finance is (`canSeeFinance` / `requireFinanceView`). Scan log, Settings,
+Scanner and Log out live in the account menu.
 
 ---
 

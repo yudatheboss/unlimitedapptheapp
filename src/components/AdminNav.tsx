@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  IconBadge, IconBox, IconCash, IconDashboard, IconUsers,
+  IconBadge, IconBox, IconCash, IconDashboard, IconSplit, IconUsers,
 } from "./icons";
 
 const NAV: {
@@ -12,6 +12,7 @@ const NAV: {
   Icon: (p: { className?: string }) => React.ReactElement;
   match: (p: string) => boolean;
   adminOnly?: boolean;
+  money?: boolean;
 }[] = [
   { href: "/admin", label: "Dashboard", Icon: IconDashboard, match: (p: string) => p === "/admin" },
   {
@@ -34,7 +35,14 @@ const NAV: {
     // somebody has to be told about.
     match: (p: string) => p.startsWith("/admin/employees") || p.startsWith("/admin/kiosks"),
   },
-  { href: "/admin/finance", label: "Finance", Icon: IconCash, match: (p: string) => p.startsWith("/admin/finance") },
+  {
+    href: "/admin/consignment",
+    label: "Consignment",
+    Icon: IconSplit,
+    match: (p: string) => p.startsWith("/admin/consignment"),
+    money: true,
+  },
+  { href: "/admin/finance", label: "Finance", Icon: IconCash, match: (p: string) => p.startsWith("/admin/finance"), money: true },
 ];
 
 export default function AdminNav({
@@ -45,10 +53,10 @@ export default function AdminNav({
   isAdmin?: boolean;
 }) {
   const pathname = usePathname() ?? "";
-  // Managers never see money, so the Finance tab is dropped for them entirely
-  // (the route redirects them out too — this just hides the door).
+  // Managers never see money, so Finance and Consignment are dropped for
+  // them entirely (the routes redirect them out too — this just hides the door).
   const items = NAV.filter(
-    (n) => (showFinance || n.href !== "/admin/finance") && (isAdmin || !n.adminOnly)
+    (n) => (showFinance || !n.money) && (isAdmin || !n.adminOnly)
   );
   return (
     /* `whitespace-nowrap` on each item and horizontal scroll on the container:

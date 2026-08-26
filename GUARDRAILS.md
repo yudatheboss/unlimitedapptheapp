@@ -669,3 +669,50 @@ database does, in front of whoever was trying to work.
 normal and correct. Statements built with `${...}` are skipped — their shape
 cannot be known without running them. Verified by reintroducing the original bug
 and confirming the build refuses.
+
+## Consignment money stays off Finance
+
+**Refuses:** counting consignment report prices as client revenue, writing those
+prices onto `bulk_moves.sale_price`, filing a consignment wire as an `expenses`
+row, or treating a placement as a truck (`shipments`).
+
+**Why:** Clients consignment already left through `bulkMoveToBuyer` with
+`sale_price = 0`. The Consignment tab is the books for what happens after. Mixing
+the two would either invent revenue Finance never collected or double-count it
+the day someone later says to include it.
+
+**Where:** `src/lib/consignment.ts`, `/admin/consignment`. `clientRevenueInRange`
+still reads only `bulk_moves.sale_price`. Wires live in `consignment_wires`.
+Creating a placement inserts consignment rows only.
+
+## A historical consignment placement does not move machines
+
+**Refuses:** calling `bulkMoveToBuyer` or writing `units` from the Consignment
+tab.
+
+**Why:** lots already at VIP already left. Importing the manifest as a placement
+is recording what is out, not shipping it again. A second "stock at VIP" counter
+that could disagree with placed-minus-sold is the same class of bug as a stored
+available column.
+
+**Where:** `createPlacementAction`. The optional Clients link is
+`bulk_move_buyer_id` + `bulk_move_at` and does not rewrite those rows.
+
+## Consignment is a money page
+
+**Refuses:** a manager opening `/admin/consignment`, and a partner writing to it.
+
+**Why:** the same rule as Finance. A manager never sees money, including
+outstanding owed. Partners read; only admins write. Hidden tab is not the guard:
+`requireFinanceView` on the page, `requireAdmin` on every write.
+
+**Where:** `AdminNav` (`money: true`), `src/app/admin/consignment/**`,
+`src/app/admin/consignment/actions.ts`.
+
+## A consignment file has exactly one parent
+
+**Refuses:** a `consignment_files` row with more than one of
+`placement_id` / `report_id` / `wire_id`, or with none.
+
+**Why:** same as GUARDRAILS 8d for `invoice_files`. Own table so that CHECK is
+not widened. Same private bucket, same signed download.

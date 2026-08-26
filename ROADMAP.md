@@ -317,8 +317,11 @@ change, and the section should be revisited when this ships.
   the ordinary run of them. We already hold expenses tied to shipments and client
   sales, so there is an argument for keeping them; Goflow may do it better.
   **Undecided — decide before building either.**
-- **Consignment.** It has no price per piece, so neither system models it today.
-  Needs a shape before it can be recorded anywhere.
+- **Consignment.** Scaffold shipped 26 Aug 2026: `/admin/consignment`, schema
+  v67. Outstanding by provider, placements, parsed sales reports, incoming wires.
+  Money stays off Finance until the owner says otherwise. Outgoing wires to
+  providers are schema-ready; the first UI is incoming. A later AI pass can sit
+  behind the same report confirm UI.
 - **EDI** — Goflow has it. Worth understanding what it would let us reach.
 
 ## D. The warehouse itself

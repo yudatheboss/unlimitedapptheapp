@@ -5655,3 +5655,26 @@ We pay: no Shipping row, `TOTAL 32 $1,440.00`.
 Only affects documents generated from now on. Ones already stored are fixed
 files, which is the point of storing them; regenerate from the Clients page if an
 old one needs the line.
+
+## 26 Aug 2026 — Consignment tab (v67)
+
+The owner asked for a working scaffold, not a mock: outstanding for goods already
+with a seller, grouped by who owned them.
+
+The existing Clients "consignment" is a *document kind* on a pallet that already
+left (`deal_kind`, sale_price 0, `bulkMoveToBuyer` tagging units). That stays.
+What was missing is the books after: how many are still out, what the seller
+reported as sold, which wires came in, and what is still owed.
+
+New tables sit beside the old ones. `shipments` is inbound trucks. Wires are not
+expenses. Report prices are not written onto `bulk_moves.sale_price`. Creating a
+placement never calls `bulkMoveToBuyer` and never touches `units`. Remaining is
+placed minus sold, so there is no second "stock at VIP" counter.
+
+Splits live on the placement so we are not stuck at 50. Default is 50/50 with
+the seller; if the provider is not us, our remainder splits with them (50 of
+that remainder is 25/25 of the whole).
+
+The tab is gated like Finance. Money stays off `clientRevenueInRange` until the
+owner says otherwise.
+

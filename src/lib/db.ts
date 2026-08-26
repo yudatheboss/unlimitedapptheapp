@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 66;
+const SCHEMA_VERSION = 67;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -570,6 +570,127 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       created_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       used_at TEXT`),
+    /* v67 — consignment as its own books, not a second warehouse and not a
+       second Finance.
+
+       A placement is a manifest of goods already with a seller (VIP and the
+       like). It is not a truck (`shipments` is inbound) and it does not move
+       units: historical lots that already left through Clients are linked by
+       the optional bulk_move pair, and new lots typed in here stay off
+       `units` and off `bulkMoveToBuyer`. Sale prices from a seller's report
+       stay on the report lines; they are never written onto
+       `bulk_moves.sale_price`, and they stay off `clientRevenueInRange` until
+       the owner says otherwise.
+
+       The seller is a `buyers` row. The provider is who owned the goods —
+       us, or someone we are brokering for. Live outstanding is grouped by
+       provider. Splits live on the placement so a 50/50 with the seller, or
+       a brokered 25/25 of our half, is a fact about that lot rather than a
+       constant. */
+    t("consignment_providers", `
+      __ID__,
+      name TEXT NOT NULL,
+      /* 1 = the well-known row for us. There is exactly one, enforced by
+         index. Other rows are other corporations or people. */
+      is_us INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_at TEXT NOT NULL`),
+    t("consignment_placements", `
+      __ID__,
+      seller_id INTEGER NOT NULL REFERENCES buyers(id),
+      provider_id INTEGER NOT NULL REFERENCES consignment_providers(id),
+      placed_on TEXT NOT NULL,
+      freight DOUBLE PRECISION,
+      /* Optional link to a grouped Clients consignment that already left.
+         buyer_id + performed_at is how Clients groups a sale; we store the
+         same pair and never rewrite those rows. */
+      bulk_move_buyer_id INTEGER REFERENCES buyers(id),
+      bulk_move_at TEXT,
+      /* Seller's share of proceeds. 50 is fifty-fifty. */
+      seller_split_pct DOUBLE PRECISION NOT NULL DEFAULT 50,
+      /* Of OUR remainder after the seller, what the provider takes. 0 when
+         the provider is us (we keep the whole remainder). 50 on a brokered
+         lot means we take half of our half. */
+      provider_of_remainder_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+      note TEXT,
+      warehouse_id INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
+    t("consignment_placement_lines", `
+      __ID__,
+      placement_id INTEGER NOT NULL REFERENCES consignment_placements(id),
+      sku TEXT,
+      name TEXT NOT NULL,
+      model_number TEXT,
+      qty INTEGER NOT NULL,
+      cost DOUBLE PRECISION,
+      sort_order INTEGER NOT NULL DEFAULT 0`),
+    t("consignment_reports", `
+      __ID__,
+      seller_id INTEGER NOT NULL REFERENCES buyers(id),
+      period_start TEXT,
+      period_end TEXT,
+      reported_on TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft','confirmed')),
+      note TEXT,
+      warehouse_id INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
+    t("consignment_report_lines", `
+      __ID__,
+      report_id INTEGER NOT NULL REFERENCES consignment_reports(id),
+      sku TEXT,
+      name TEXT,
+      qty_sold INTEGER NOT NULL,
+      avg_price DOUBLE PRECISION,
+      /* NULL = unmatched. Unmatched stay visible; confirming never hides
+         them. */
+      placement_line_id INTEGER REFERENCES consignment_placement_lines(id),
+      match_confidence TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0`),
+    t("consignment_wires", `
+      __ID__,
+      /* Incoming is from a seller; outgoing (schema-ready, first UI is
+         incoming) is to a provider. Not 1:1 with a placement. */
+      seller_id INTEGER REFERENCES buyers(id),
+      provider_id INTEGER REFERENCES consignment_providers(id),
+      direction TEXT NOT NULL CHECK (direction IN ('in','out')),
+      amount DOUBLE PRECISION NOT NULL,
+      wired_on TEXT NOT NULL,
+      note TEXT,
+      warehouse_id INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL,
+      CHECK (
+        (direction = 'in' AND seller_id IS NOT NULL) OR
+        (direction = 'out' AND provider_id IS NOT NULL)
+      )`),
+    t("consignment_wire_allocations", `
+      __ID__,
+      wire_id INTEGER NOT NULL REFERENCES consignment_wires(id),
+      placement_id INTEGER NOT NULL REFERENCES consignment_placements(id),
+      amount DOUBLE PRECISION NOT NULL,
+      created_at TEXT NOT NULL`),
+    /* Same shape as invoice_files, own table so the expense/sale CHECK on
+       that one is not widened. A file belongs to exactly one parent. */
+    t("consignment_files", `
+      __ID__,
+      kind TEXT NOT NULL CHECK (kind IN ('placement','report','wire')),
+      placement_id INTEGER REFERENCES consignment_placements(id),
+      report_id INTEGER REFERENCES consignment_reports(id),
+      wire_id INTEGER REFERENCES consignment_wires(id),
+      storage_path TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      content_type TEXT,
+      size_bytes INTEGER,
+      uploaded_by INTEGER NOT NULL REFERENCES employees(id),
+      uploaded_at TEXT NOT NULL,
+      CHECK (
+        (CASE WHEN placement_id IS NOT NULL THEN 1 ELSE 0 END +
+         CASE WHEN report_id IS NOT NULL THEN 1 ELSE 0 END +
+         CASE WHEN wire_id IS NOT NULL THEN 1 ELSE 0 END) = 1
+      )`),
   ];
 })();
 
@@ -580,6 +701,20 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS idx_scans_employee ON scans(employee_id, scanned_at)",
   "CREATE INDEX IF NOT EXISTS idx_scans_serial ON scans(serial, scanned_at)",
   "CREATE INDEX IF NOT EXISTS idx_scans_time ON scans(scanned_at)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS consignment_providers_name ON consignment_providers (LOWER(TRIM(name)))",
+  "CREATE UNIQUE INDEX IF NOT EXISTS consignment_providers_us ON consignment_providers (is_us) WHERE is_us = 1",
+  "CREATE INDEX IF NOT EXISTS consignment_placements_provider ON consignment_placements (provider_id, warehouse_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_placements_seller ON consignment_placements (seller_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_placement_lines_placement ON consignment_placement_lines (placement_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_reports_seller ON consignment_reports (seller_id, warehouse_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_report_lines_report ON consignment_report_lines (report_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_report_lines_match ON consignment_report_lines (placement_line_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_wires_seller ON consignment_wires (seller_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_wire_alloc_wire ON consignment_wire_allocations (wire_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_wire_alloc_placement ON consignment_wire_allocations (placement_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_files_placement ON consignment_files (placement_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_files_report ON consignment_files (report_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_files_wire ON consignment_files (wire_id)",
 ];
 
 async function migrate(c: Conn) {
@@ -1671,6 +1806,38 @@ async function migrate(c: Conn) {
       // index already there
     }
   }
+
+  /* v67 — consignment books. Tables are created by TABLES above; this pass
+     only adds the indexes and the one well-known provider row (us). Bumped
+     even though 66 looks current: a migration added under a version
+     production has already reached never runs. Every statement is
+     idempotent.
+
+     Deliberately not here: no ALTER on bulk_moves, expenses, units, or
+     invoice_files. Wires are not expenses. Report prices are not sale_price.
+     Historical lots do not move machines. */
+  for (const ddl of [
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_providers_name ON consignment_providers (LOWER(TRIM(name)))",
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_providers_us ON consignment_providers (is_us) WHERE is_us = 1",
+    "CREATE INDEX IF NOT EXISTS consignment_placements_provider ON consignment_placements (provider_id, warehouse_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_placements_seller ON consignment_placements (seller_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_placement_lines_placement ON consignment_placement_lines (placement_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_reports_seller ON consignment_reports (seller_id, warehouse_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_report_lines_report ON consignment_report_lines (report_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_report_lines_match ON consignment_report_lines (placement_line_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_wires_seller ON consignment_wires (seller_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_wire_alloc_wire ON consignment_wire_allocations (wire_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_wire_alloc_placement ON consignment_wire_allocations (placement_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_files_placement ON consignment_files (placement_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_files_report ON consignment_files (report_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_files_wire ON consignment_files (wire_id)",
+  ]) {
+    try {
+      await c.run(ddl);
+    } catch {
+      // index already there, or SQLite mid-rebuild
+    }
+  }
 }
 
 async function bootstrap(c: Conn) {
@@ -1686,6 +1853,24 @@ async function bootstrap(c: Conn) {
   if (Number(reasons?.n ?? 0) === 0) {
     for (const r of ["Broken beyond repair", "Extremely dirty", "Missing parts"]) {
       await c.run("INSERT INTO trash_reasons (label, active) VALUES (?, 1)", [r]);
+    }
+  }
+  /* The well-known consignment provider is us. One row, not sample deals.
+     Name follows the company setting so the tab and the invoices agree. */
+  const us = await c.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM consignment_providers WHERE is_us = 1"
+  );
+  if (Number(us?.n ?? 0) === 0) {
+    const company = await c.get<{ value: string }>(
+      "SELECT value FROM settings WHERE key = 'company_name'"
+    );
+    try {
+      await c.run(
+        "INSERT INTO consignment_providers (name, is_us, created_at) VALUES (?, 1, ?)",
+        [company?.value?.trim() || "Unlimited Appliances Corp", nowIso()]
+      );
+    } catch {
+      // unique index already caught a concurrent insert
     }
   }
 }

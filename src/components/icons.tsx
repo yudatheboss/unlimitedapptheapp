@@ -92,3 +92,11 @@ export const IconQr = ({ className }: P) => (
     <path d="M14 14h3v3h-3zM20 14h1M14 20h3M20 20h1" />
   </svg>
 );
+
+export const IconSplit = ({ className }: P) => (
+  <svg {...base(className)}>
+    <circle cx="7" cy="8" r="3" />
+    <circle cx="17" cy="16" r="3" />
+    <path d="M10 8h4l3 8M14 8 7 16" />
+  </svg>
+);
