@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as XLSX from "@e965/xlsx";
 import { money2, todayKey } from "@/lib/format";
@@ -25,6 +25,15 @@ type PreviewLine = {
   placement_line_id: number | null;
   match_confidence: string | null;
 };
+
+const blankLine = (): PreviewLine => ({
+  sku: "",
+  name: "",
+  qty_sold: 0,
+  avg_price: null,
+  placement_line_id: null,
+  match_confidence: null,
+});
 
 function parseReport(buf: ArrayBuffer): { lines: PreviewLine[]; problem: string | null } {
   const wb = XLSX.read(buf, { type: "array", cellFormula: false });
@@ -100,7 +109,14 @@ export function ReportUpload({
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
   const [open, setOpen] = useState<OpenLine[]>([]);
-  const [lines, setLines] = useState<PreviewLine[] | null>(null);
+  /* What the sheet said, before anything was matched. The suggested matches are
+     DERIVED from this and the open lines, so a report parsed while the open
+     lines were still loading picks them up when they arrive, with no effect
+     writing state back into itself. */
+  const [parsed, setParsed] = useState<PreviewLine[] | null>(null);
+  /* A person's own choice for a row, which always beats the suggestion. Absent
+     means "no opinion yet"; present-and-null means "they said unmatched". */
+  const [chosen, setChosen] = useState<Record<number, number | null>>({});
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -118,28 +134,29 @@ export function ReportUpload({
     };
   }, [sellerId]);
 
-  useEffect(() => {
-    if (lines && open.length && !manual) {
-      setLines((rows) =>
-        rows
-          ? applyMatches(
-              rows.map((l) => ({ ...l, placement_line_id: null, match_confidence: null })),
-              open
-            )
-          : rows
-      );
-    }
-    // Only when the open-line list arrives for this seller, not on every line edit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  const lines: PreviewLine[] | null = useMemo(() => {
+    if (!parsed) return null;
+    const suggested = manual ? parsed : applyMatches(parsed, open);
+    return suggested.map((l, i) =>
+      i in chosen
+        ? { ...l, placement_line_id: chosen[i], match_confidence: chosen[i] == null ? null : "manual" }
+        : l
+    );
+  }, [parsed, open, chosen, manual]);
+
+  function startManual() {
+    setManual(true);
+    setChosen({});
+    setParsed([blankLine()]);
+  }
 
   async function onPick(f: File) {
     setFile(f);
     setFileName(f.name);
     setError(null);
+    setChosen({});
     if (!/\.(xlsx|xls|csv)$/i.test(f.name)) {
-      setManual(true);
-      setLines([{ sku: "", name: "", qty_sold: 0, avg_price: null, placement_line_id: null, match_confidence: null }]);
+      startManual();
       return;
     }
     setBusy("Reading…");
@@ -147,23 +164,25 @@ export function ReportUpload({
       const res = parseReport(await f.arrayBuffer());
       if (res.problem) {
         setError(res.problem);
-        setManual(true);
-        setLines([{ sku: "", name: "", qty_sold: 0, avg_price: null, placement_line_id: null, match_confidence: null }]);
+        startManual();
       } else {
-        setLines(applyMatches(res.lines, open));
         setManual(false);
+        setParsed(res.lines);
       }
     } catch {
       setError("That file could not be read. Enter the lines below.");
-      setManual(true);
-      setLines([{ sku: "", name: "", qty_sold: 0, avg_price: null, placement_line_id: null, match_confidence: null }]);
+      startManual();
     } finally {
       setBusy(null);
     }
   }
 
   function setLine(i: number, patch: Partial<PreviewLine>) {
-    setLines((rows) => (rows ?? []).map((r, n) => (n === i ? { ...r, ...patch } : r)));
+    setParsed((rows) => (rows ?? []).map((r, n) => (n === i ? { ...r, ...patch } : r)));
+  }
+
+  function chooseMatch(i: number, placementLineId: number | null) {
+    setChosen((prev) => ({ ...prev, [i]: placementLineId }));
   }
 
   async function confirm() {
@@ -201,7 +220,7 @@ export function ReportUpload({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Seller</span>
-          <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setLines(null); }} className={inputCls}>
+          <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setParsed(null); setChosen({}); }} className={inputCls}>
             {sellers.length === 0 && <option value="">Add a client first</option>}
             {sellers.map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
@@ -304,12 +323,7 @@ export function ReportUpload({
                     <td className={tdCls}>
                       <select
                         value={l.placement_line_id ?? ""}
-                        onChange={(e) =>
-                          setLine(i, {
-                            placement_line_id: e.target.value ? Number(e.target.value) : null,
-                            match_confidence: e.target.value ? "manual" : null,
-                          })
-                        }
+                        onChange={(e) => chooseMatch(i, e.target.value ? Number(e.target.value) : null)}
                         className={inputCls}
                       >
                         <option value="">Unmatched</option>
@@ -330,12 +344,7 @@ export function ReportUpload({
               <button
                 type="button"
                 className={btnSecondary}
-                onClick={() =>
-                  setLines((rows) => [
-                    ...(rows ?? []),
-                    { sku: "", name: "", qty_sold: 0, avg_price: null, placement_line_id: null, match_confidence: null },
-                  ])
-                }
+                onClick={() => setParsed((rows) => [...(rows ?? []), blankLine()])}
               >
                 Add line
               </button>
@@ -343,7 +352,7 @@ export function ReportUpload({
             <button type="button" className={btnCls} disabled={Boolean(busy)} onClick={confirm}>
               {busy ?? "Confirm matches"}
             </button>
-            <button type="button" className={btnSecondary} onClick={() => { setLines(null); setFile(null); setError(null); }}>
+            <button type="button" className={btnSecondary} onClick={() => { setParsed(null); setChosen({}); setFile(null); setError(null); }}>
               Cancel
             </button>
           </div>

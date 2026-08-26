@@ -1,0 +1,319 @@
+/**
+ * Consignment scaffold, exercised end to end against the LOCAL SQLITE SANDBOX.
+ *
+ * Never point this at production: it writes placements, reports and wires. It
+ * refuses to run when DATABASE_URL is set, for that reason.
+ *
+ *   node --experimental-strip-types scripts/consignment-smoke.mts
+ *
+ * What it proves, which reading the SQL cannot:
+ *   - the split arithmetic, on a 50/50 lot and on a brokered 25/25 one
+ *   - remaining is placed minus sold, with unmatched lines not reducing it
+ *   - a wire allocates onto sold-and-owed and leaves the rest unallocated
+ *   - `units` and `bulk_moves` are byte-identical afterwards
+ */
+
+import { db, nowIso } from "../src/lib/db.ts";
+import {
+  existingConsignmentMoves,
+  figuresByProvider,
+  insertPlacement,
+  insertReport,
+  insertIncomingWire,
+  linesFromBulkMoveGroup,
+  openLinesForSeller,
+  owedOnPlacements,
+  placementLines,
+  shares,
+} from "../src/lib/consignment.ts";
+import { allocateFifo, suggestMatch } from "../src/lib/consignment-match.ts";
+
+if (process.env.DATABASE_URL) {
+  console.error("REFUSING: DATABASE_URL is set. This writes rows; sandbox only.");
+  process.exit(1);
+}
+
+let failures = 0;
+function check(label: string, got: unknown, want: unknown) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) failures++;
+  console.log(`  ${ok ? "ok  " : "FAIL"}  ${label}: got ${JSON.stringify(got)}${ok ? "" : `, want ${JSON.stringify(want)}`}`);
+}
+
+const conn = await db();
+
+const fingerprint = async () => {
+  const u = await conn.get<{ n: number; cleaned: number; buyer: number }>(
+    `SELECT COUNT(*) AS n,
+            SUM(CASE WHEN state = 'CLEANED' THEN 1 ELSE 0 END) AS cleaned,
+            SUM(CASE WHEN state = 'BUYER' THEN 1 ELSE 0 END) AS buyer
+       FROM units`
+  );
+  const b = await conn.get<{ n: number; p: number }>(
+    "SELECT COUNT(*) AS n, COALESCE(SUM(sale_price),0) AS p FROM bulk_moves"
+  );
+  const e = await conn.get<{ n: number }>("SELECT COUNT(*) AS n FROM expenses");
+  const s = await conn.get<{ n: number }>("SELECT COUNT(*) AS n FROM scans");
+  return {
+    units: Number(u?.n ?? 0),
+    cleaned: Number(u?.cleaned ?? 0),
+    buyer: Number(u?.buyer ?? 0),
+    moves: Number(b?.n ?? 0),
+    salePrice: Number(b?.p ?? 0),
+    expenses: Number(e?.n ?? 0),
+    scans: Number(s?.n ?? 0),
+  };
+};
+
+// --- fixtures -------------------------------------------------------------
+const stamp = Date.now();
+const sellerName = `SmokeSeller ${stamp}`;
+await conn.run("INSERT INTO buyers (name, created_at) VALUES (?, ?)", [sellerName, nowIso()]);
+const seller = (await conn.get<{ id: number }>("SELECT id FROM buyers WHERE name = ?", [sellerName]))!;
+
+/* Real stock and a real Clients consignment, so "nothing moved" is a claim
+   about something rather than 0 === 0, and so the historical link has a lot to
+   point at. */
+const model = `SMOKE${stamp}`;
+await conn.run("INSERT INTO catalog (model_number, item_name, avg_price) VALUES (?, ?, 0)", [model, "Smoke Machine"]);
+await conn.run(
+  "INSERT INTO sources (name, track, kind, created_at, warehouse_id) VALUES (?, 'main', 'existing', ?, 1)",
+  [`SmokeBatch ${stamp}`, nowIso()]
+);
+const source = (await conn.get<{ id: number }>("SELECT id FROM sources WHERE name = ?", [`SmokeBatch ${stamp}`]))!;
+for (let i = 0; i < 5; i++) {
+  await conn.run(
+    "INSERT INTO units (serial, model_number, source_id, state, warehouse_id, created_at) VALUES (?, ?, ?, 'CLEANED', 1, ?)",
+    [`SMOKE-${stamp}-${i}`, model, source.id, nowIso()]
+  );
+}
+/* A consignment that already left through Clients: sale_price 0, which is what
+   consignment means there. The new tab must never rewrite it. */
+const movedAt = "2026-07-15T12:00:00.000Z";
+await conn.run(
+  `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, deal_kind, performed_by, performed_at, warehouse_id)
+   VALUES (?, ?, 6, 0, 'consignment', 1, ?, 1)`,
+  [seller.id, model, movedAt]
+);
+
+const before = await fingerprint();
+
+const usProvider = (await conn.get<{ id: number; name: string }>(
+  "SELECT id, name FROM consignment_providers WHERE is_us = 1"
+))!;
+
+const brokerName = `SmokeBroker ${stamp}`;
+await conn.run("INSERT INTO consignment_providers (name, is_us, created_at) VALUES (?, 0, ?)", [brokerName, nowIso()]);
+const broker = (await conn.get<{ id: number }>("SELECT id FROM consignment_providers WHERE name = ?", [brokerName]))!;
+
+console.log("\nsplit arithmetic");
+check("50/50, provider is us", shares(1000, 50, 0), { seller: 500, provider: 0, ours: 500 });
+check("brokered 25/25", shares(1000, 50, 50), { seller: 500, provider: 250, ours: 250 });
+check("70/30 seller heavy", shares(1000, 70, 0), { seller: 700, provider: 0, ours: 300 });
+
+// --- a placement, ours ----------------------------------------------------
+console.log("\nplacement (ours, 50/50)");
+const ourPlacement = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: usProvider.id,
+    placedOn: "2026-08-01",
+    freight: null,
+    bulkMoveBuyerId: null,
+    bulkMoveAt: null,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 0,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "ECAM29084", name: "Magnifica Evo", qty: 10 },
+      { sku: "EC885M", name: "Dedica", qty: 4 },
+    ],
+  })
+);
+let lines = await placementLines(ourPlacement);
+check("placed qty", lines.map((l) => l.qty), [10, 4]);
+check("sold before any report", lines.map((l) => Number(l.sold_qty)), [0, 0]);
+
+// --- a brokered placement -------------------------------------------------
+const brokerPlacement = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: broker.id,
+    placedOn: "2026-08-02",
+    freight: 250,
+    bulkMoveBuyerId: null,
+    bulkMoveAt: null,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 50,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [{ sku: "EN124S", name: "Pixie", qty: 20 }],
+  })
+);
+
+// --- the historical link --------------------------------------------------
+console.log("\nhistorical import (a Clients consignment that already left)");
+const offered = await existingConsignmentMoves(1);
+const mine = offered.find((m) => m.buyer_id === seller.id && m.performed_at === movedAt);
+check("the existing consignment is offered", Boolean(mine), true);
+check("its quantity is read off bulk_moves", Number(mine!.qty), 6);
+const drawn = await linesFromBulkMoveGroup(seller.id, movedAt);
+check("its lines come across", drawn.map((l) => [l.sku, Number(l.qty)]), [[model, 6]]);
+
+const historical = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: usProvider.id,
+    placedOn: "2026-07-15",
+    freight: null,
+    bulkMoveBuyerId: seller.id,
+    bulkMoveAt: movedAt,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 0,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: drawn.map((l) => ({ sku: l.sku, name: l.name, qty: Number(l.qty), model_number: l.model_number })),
+  })
+);
+check("the historical lot is placed", (await placementLines(historical)).map((l) => l.qty), [6]);
+check(
+  "and is not offered a second time",
+  (await existingConsignmentMoves(1)).some((m) => m.buyer_id === seller.id && m.performed_at === movedAt),
+  false
+);
+const linkedMove = await conn.get<{ sale_price: number; quantity: number }>(
+  "SELECT sale_price, quantity FROM bulk_moves WHERE buyer_id = ? AND performed_at = ?",
+  [seller.id, movedAt]
+);
+check("the linked sale still prices at 0", Number(linkedMove?.sale_price), 0);
+check("the linked sale still holds its quantity", Number(linkedMove?.quantity), 6);
+
+// --- matching -------------------------------------------------------------
+console.log("\nmatching");
+const open = await openLinesForSeller(seller.id, 1);
+check("open lines for seller", open.length, 4);
+const exact = suggestMatch({ sku: "ECAM29084", name: "whatever" }, open);
+check("exact sku matches, auto", exact.confidence, "auto");
+const byName = suggestMatch({ sku: "", name: "Magnifica Evo" }, open);
+check("name-only match finds the Magnifica", byName.targetId, open.find((o) => o.sku === "ECAM29084")!.id);
+const nonsense = suggestMatch({ sku: "ZZZ999", name: "Garden Hose" }, open);
+check("nonsense stays unmatched", nonsense.targetId, null);
+
+// --- a report: 3 sold at $200, plus one unmatched line ---------------------
+console.log("\nreport (3 Magnifica at $200, 1 unmatched)");
+const magLine = open.find((o) => o.sku === "ECAM29084")!;
+await conn.tx((c) =>
+  insertReport(c, {
+    sellerId: seller.id,
+    periodStart: null,
+    periodEnd: null,
+    reportedOn: "2026-08-20",
+    status: "confirmed",
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "ECAM29084", name: "Magnifica Evo", qty_sold: 3, avg_price: 200, placement_line_id: magLine.id, match_confidence: "auto" },
+      { sku: "MYSTERY", name: "Mystery", qty_sold: 1, avg_price: 50, placement_line_id: null, match_confidence: null },
+    ],
+  })
+);
+
+lines = await placementLines(ourPlacement);
+check("sold after report", lines.map((l) => Number(l.sold_qty)), [3, 0]);
+check("remaining is placed minus sold", lines.map((l) => Number(l.qty) - Number(l.sold_qty)), [7, 4]);
+
+let figs = await figuresByProvider(1);
+const ours = figs.find((f) => f.provider.id === usProvider.id)!;
+check("our still out (14 + 6 historical - 3 sold)", ours.stillOut, 17);
+check("our sold qty (unmatched not counted)", ours.soldQty, 3);
+check("our sold gross 3 x 200", ours.soldGross, 600);
+check("our share at 50/50", ours.ourShare, 300);
+check("owed to us before any wire", ours.owedToUs, 300);
+check("we never owe ourselves", ours.owedToThem, 0);
+
+// --- the brokered lot: 4 sold at $100 -------------------------------------
+console.log("\nbrokered report (4 Pixie at $100 -> 25/25)");
+const pixieLine = open.find((o) => o.sku === "EN124S")!;
+await conn.tx((c) =>
+  insertReport(c, {
+    sellerId: seller.id,
+    periodStart: null,
+    periodEnd: null,
+    reportedOn: "2026-08-21",
+    status: "confirmed",
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "EN124S", name: "Pixie", qty_sold: 4, avg_price: 100, placement_line_id: pixieLine.id, match_confidence: "auto" },
+    ],
+  })
+);
+figs = await figuresByProvider(1);
+const brk = figs.find((f) => f.provider.id === broker.id)!;
+check("broker still out (20 - 4)", brk.stillOut, 16);
+check("broker sold gross 4 x 100", brk.soldGross, 400);
+check("our quarter of the brokered lot", brk.ourShare, 100);
+check("broker's quarter", brk.providerShare, 100);
+check("owed to us on brokered", brk.owedToUs, 100);
+check("we owe the broker", brk.owedToThem, 100);
+
+// --- a wire, deliberately short -------------------------------------------
+console.log("\nwire ($250 against $400 owed across two placements)");
+const owed = await owedOnPlacements(seller.id, 1);
+check("two placements are owed", owed.map((o) => o.owed), [300, 100]);
+const plan = allocateFifo(250, owed);
+check("fifo fills the oldest first", plan, [{ placementId: ourPlacement, amount: 250 }]);
+await conn.tx((c) =>
+  insertIncomingWire(c, {
+    sellerId: seller.id,
+    amount: 250,
+    wiredOn: "2026-08-22",
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    allocations: plan,
+  })
+);
+figs = await figuresByProvider(1);
+check("our owed drops to 50", figs.find((f) => f.provider.id === usProvider.id)!.owedToUs, 50);
+check("our paid is 250", figs.find((f) => f.provider.id === usProvider.id)!.paidIn, 250);
+check("broker still owed 100", figs.find((f) => f.provider.id === broker.id)!.owedToUs, 100);
+
+// --- an overpayment leaves a remainder, never a negative ------------------
+console.log("\noverpayment");
+const owed2 = await owedOnPlacements(seller.id, 1);
+const plan2 = allocateFifo(1000, owed2);
+const allocated2 = plan2.reduce((a, p) => a + p.amount, 0);
+check("allocates only what is owed", allocated2, 150);
+check("leftover stays unallocated", 1000 - allocated2, 850);
+
+// --- the warehouse is untouched -------------------------------------------
+console.log("\nnothing in the warehouse moved");
+const after = await fingerprint();
+check("there was stock to move in the first place", before.units > 0 && before.moves > 0, true);
+check("units", after.units, before.units);
+check("no unit left CLEANED", after.cleaned, before.cleaned);
+check("no unit went to BUYER", after.buyer, 0);
+check("bulk_moves rows", after.moves, before.moves);
+check("bulk_moves sale_price total", after.salePrice, before.salePrice);
+check("expenses rows (a wire is not one)", after.expenses, before.expenses);
+check("no scan was written", after.scans, before.scans);
+
+// --- the combined view ----------------------------------------------------
+console.log("\ncombined view (warehouse 0)");
+const all = await figuresByProvider(0);
+check("scope 0 sees the same providers", all.length >= 2, true);
+check("scope 0 still-out matches scope 1", all.find((f) => f.provider.id === broker.id)!.stillOut, 16);
+
+console.log(failures === 0 ? "\nALL PASS\n" : `\n${failures} FAILED\n`);
+process.exit(failures === 0 ? 0 : 1);

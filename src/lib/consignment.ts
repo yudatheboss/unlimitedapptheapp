@@ -162,7 +162,7 @@ export async function figuresByProvider(scope: number): Promise<ProviderFigures[
            JOIN consignment_wires w ON w.id = a.wire_id
           GROUP BY a.placement_id
        ) pay ON pay.placement_id = p.id
-      WHERE p.${wh("p")}
+      WHERE ${wh("p")}
       GROUP BY p.provider_id`,
     [scope]
   );
@@ -223,7 +223,7 @@ export async function existingConsignmentMoves(
        FROM bulk_moves m
        JOIN buyers b ON b.id = m.buyer_id
       WHERE m.deal_kind = 'consignment'
-        AND m.${wh("m")}
+        AND ${wh("m")}
         AND NOT EXISTS (
           SELECT 1 FROM consignment_placements p
            WHERE p.bulk_move_buyer_id = m.buyer_id AND p.bulk_move_at = m.performed_at
@@ -284,7 +284,7 @@ export async function placementsForProvider(
        FROM consignment_placements p
        JOIN buyers b ON b.id = p.seller_id
        JOIN consignment_providers pr ON pr.id = p.provider_id
-      WHERE p.provider_id = ? AND p.${wh("p")}
+      WHERE p.provider_id = ? AND ${wh("p")}
       ORDER BY p.placed_on DESC, p.id DESC`,
     [providerId, scope]
   );
@@ -366,7 +366,7 @@ export async function openLinesForSeller(sellerId: number, scope: number): Promi
                        WHERE rl.placement_line_id = l.id), 0) AS sold_qty
        FROM consignment_placement_lines l
        JOIN consignment_placements p ON p.id = l.placement_id
-      WHERE p.seller_id = ? AND p.${wh("p")}
+      WHERE p.seller_id = ? AND ${wh("p")}
       ORDER BY p.placed_on, l.sort_order, l.id`,
     [sellerId, scope]
   );
@@ -389,7 +389,7 @@ export async function reportsForProvider(
        FROM consignment_reports r
        JOIN buyers b ON b.id = r.seller_id
        LEFT JOIN consignment_report_lines rl ON rl.report_id = r.id
-      WHERE r.${wh("r")}
+      WHERE ${wh("r")}
         AND r.seller_id IN (
           SELECT seller_id FROM consignment_placements WHERE provider_id = ?
         )
@@ -470,7 +470,7 @@ export async function wiresForProvider(
             COALESCE((SELECT SUM(a.amount) FROM consignment_wire_allocations a WHERE a.wire_id = w.id), 0) AS allocated
        FROM consignment_wires w
        LEFT JOIN buyers b ON b.id = w.seller_id
-      WHERE w.${wh("w")}
+      WHERE ${wh("w")}
         AND (
           w.provider_id = ?
           OR w.seller_id IN (SELECT seller_id FROM consignment_placements WHERE provider_id = ?)
@@ -494,7 +494,7 @@ export async function wiresIncoming(scope: number): Promise<
             COALESCE((SELECT SUM(a.amount) FROM consignment_wire_allocations a WHERE a.wire_id = w.id), 0) AS allocated
        FROM consignment_wires w
        JOIN buyers b ON b.id = w.seller_id
-      WHERE w.direction = 'in' AND w.${wh("w")}
+      WHERE w.direction = 'in' AND ${wh("w")}
       ORDER BY w.wired_on DESC, w.id DESC
       LIMIT 40`,
     [scope]
@@ -678,7 +678,7 @@ export async function owedOnPlacements(
                         JOIN consignment_wires w ON w.id = a.wire_id AND w.direction = 'in'
                        WHERE a.placement_id = p.id), 0) AS paid_in
        FROM consignment_placements p
-      WHERE p.seller_id = ? AND p.${wh("p")}
+      WHERE p.seller_id = ? AND ${wh("p")}
       ORDER BY p.placed_on, p.id`,
     [sellerId, scope]
   );
