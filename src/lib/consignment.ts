@@ -996,3 +996,94 @@ export async function insertIncomingWire(
   }
   return wire.id;
 }
+
+/* ---------------------------------------------------------------- home ----
+ * The three pillars, across every provider.
+ *
+ * The Consignment home used to show one table of providers and three buttons.
+ * Placements, settlements and payments — the three folders the real paperwork
+ * is kept in, and the three objects this whole tab is about — could not be seen
+ * from it at all. You had to know to click into a provider first.
+ *
+ * These are deliberately small and recent: the home answers "what is going on",
+ * and the provider page answers "everything about this one".
+ * ------------------------------------------------------------------------ */
+
+export async function recentPlacements(
+  scope: number,
+  limit = 6
+): Promise<(Placement & { placed_qty: number; sold_qty: number })[]> {
+  const conn = await db();
+  const rows = await conn.all<Placement>(
+    `SELECT p.id, p.seller_id, b.name AS seller_name, p.provider_id, pr.name AS provider_name,
+            pr.is_us AS provider_is_us, p.placed_on, p.terms, p.platform_fee_pct, p.order_number,
+            p.freight, p.bulk_move_buyer_id, p.bulk_move_at,
+            p.seller_split_pct, p.provider_of_remainder_pct, p.note, p.warehouse_id, p.created_at
+       FROM consignment_placements p
+       JOIN buyers b ON b.id = p.seller_id
+       JOIN consignment_providers pr ON pr.id = p.provider_id
+      WHERE ${wh("p")}
+      ORDER BY p.placed_on DESC, p.id DESC
+      LIMIT ${Number(limit)}`,
+    [scope]
+  );
+  /* Same book the provider totals come from, so a placement cannot read one way
+     here and another way one click deeper. */
+  const book = await loadBook(scope);
+  return rows.map((p) => ({
+    ...p,
+    placed_qty: book.placedByPlacement.get(p.id) ?? 0,
+    sold_qty: book.byPlacement.get(p.id)?.soldQty ?? 0,
+  }));
+}
+
+export async function recentReports(
+  scope: number,
+  limit = 6
+): Promise<{
+  id: number; seller_name: string; reported_on: string; status: string;
+  period_start: string | null; period_end: string | null;
+  refunds: number; lines: number; unmatched: number; sold_qty: number; gross: number;
+}[]> {
+  const conn = await db();
+  return conn.all(
+    `SELECT r.id, b.name AS seller_name, r.reported_on, r.status,
+            r.period_start, r.period_end, COALESCE(r.refunds, 0) AS refunds,
+            COUNT(rl.id) AS lines,
+            COALESCE(SUM(CASE WHEN rl.placement_line_id IS NULL THEN 1 ELSE 0 END), 0) AS unmatched,
+            COALESCE(SUM(rl.qty_sold), 0) AS sold_qty,
+            COALESCE(SUM(rl.qty_sold * rl.avg_price), 0) AS gross
+       FROM consignment_reports r
+       JOIN buyers b ON b.id = r.seller_id
+       LEFT JOIN consignment_report_lines rl ON rl.report_id = r.id
+      WHERE ${wh("r")}
+      GROUP BY r.id, b.name, r.reported_on, r.status, r.period_start, r.period_end, r.refunds
+      ORDER BY r.reported_on DESC, r.id DESC
+      LIMIT ${Number(limit)}`,
+    [scope]
+  );
+}
+
+export async function recentWires(
+  scope: number,
+  limit = 6
+): Promise<{
+  id: number; amount: number; wired_on: string; direction: string;
+  confirmation_no: string | null; seller_name: string; provider_name: string | null;
+  allocated: number;
+}[]> {
+  const conn = await db();
+  return conn.all(
+    `SELECT w.id, w.amount, w.wired_on, w.direction, w.confirmation_no,
+            b.name AS seller_name, pr.name AS provider_name,
+            COALESCE((SELECT SUM(a.amount) FROM consignment_wire_allocations a
+                       WHERE a.wire_id = w.id), 0) AS allocated
+       FROM consignment_wires w
+       JOIN buyers b ON b.id = w.seller_id
+       LEFT JOIN consignment_providers pr ON pr.id = w.provider_id
+      WHERE ${wh("w")}
+      ORDER BY w.wired_on DESC, w.id DESC
+      LIMIT ${Number(limit)}`,
+    [scope]
+  );
+}

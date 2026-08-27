@@ -2224,10 +2224,32 @@ rename UI to **Deal / Settlement / Payment**.
 
 ## 26 Aug 2026 — Consignment tab — LIVE
 
-**Where it is:** `/admin/consignment`, a top-level tab immediately left of
-Finance. Admin and partner can open it (the same money gate as Finance).
-Managers cannot see the tab and the route refuses them. Schema **v70**
-(`SCHEMA_VERSION` in `src/lib/db.ts`).
+**Where it is:** `/admin/consignment`, the **last** top-level tab, to the right
+of Finance and behind a divider, in violet rather than slate. It is a different
+part of the business — goods that are not ours, sold by somebody else, settled on
+paperwork rather than on our own scans — and sitting it between Team and Finance
+read as one more view of our own operation. Admin and partner can open it (the
+same money gate as Finance). Managers cannot see the tab and the route refuses
+them. Schema **v70** (`SCHEMA_VERSION` in `src/lib/db.ts`).
+
+**The home page is the three folders, left to right, in the order the money
+moves** (redesigned 27 Aug 2026). It used to be one table of providers and three
+buttons: with three placements, two settlements and two wires on file it showed
+none of them, and you had to know to click into a provider first. Now each folder
+is a column carrying its own recent list and its own add button —
+
+    1 Deals  →  2 Settlements  →  3 Payments
+    what went out   what sold        what was paid
+
+**Named as the Drive folders are named**, which was a standing request: Deal,
+Settlement, Payment — not Placement, Report, Wire. The tables and the code keep
+their own names; this is what the screen says.
+
+— above a money strip that says which total it is stating. "Paid in" counts wires
+**allocated to a settlement**, so an unallocated wire used to read $0.00 beside a
+column plainly showing the money; the tile now names the unallocated remainder,
+and "Owed to us" names the unmatched report lines when there are any. Two zeros
+that looked broken now say what to do next.
 
 Yehuda signed off; Head Developer owns the model.
 

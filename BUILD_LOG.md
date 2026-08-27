@@ -5866,3 +5866,48 @@ Stale fixes: HANDOFF admin login `Yehuda67`; top nav lists Consignment.
 **Not built (Claude's job):** Settings → Companies, real sellers vs clients,
 Deal/Settlement/Payment labels, simplify or collapse ingest paths.
 
+## 27 Aug 2026 — Consignment: the three folders are the page
+
+The owner, back from trying Cursor: the tab is right in substance and wrong to
+look at. *"It's just a really bad design. It's very not intuitive... There's
+three steps. There's three columns, three pillars. The placements, the reports,
+and the wires."*
+
+He is describing the model the docs already state — Deals, Settlements, Payments,
+the three folders of the real VIP Drive — and the home page was not showing it.
+**It was one table of providers and three buttons.** With three placements, two
+settlements and two wires on file, the page displayed not one of them: the three
+objects this entire tab exists to track appeared only as verbs in the top-right
+corner, and two thirds of the screen was empty. To see a placement you had to
+know to click a provider first.
+
+So the three are the page, laid out in the order the money actually moves: goods
+go out, a settlement says what sold, a wire pays for it. Each column carries its
+own recent list and its own add button, so the action sits with the thing it
+creates rather than in a row of three rival buttons where nothing said which came
+first. Numbered 1-2-3, because the order is the model.
+
+**The redesign exposed a real contradiction and it is now fixed.** "Paid in" read
+$0.00 while the Wires column beside it showed $3,498 and $3,045. Both were
+correct: `paidIn` counts what a wire has been **allocated to a settlement**, and
+neither had been. The tile was stating a total without saying which total. It now
+names the unallocated remainder, and "Owed to us" names the unmatched report
+lines. Two zeros that looked like a broken page now say what to do next.
+
+**The tab moved right of Finance, behind a divider, in violet.** Consignment is
+goods that are not ours, sold by somebody else, settled on paperwork rather than
+on our own scans. Between Team and Finance it read as one more view of our own
+operation. The divider is a hairline rather than a margin: this row scrolls
+sideways on a phone, where extra space just reads as the row having ended.
+
+`recentPlacements`, `recentReports` and `recentWires` are new in
+`lib/consignment.ts` — small, recent, every provider. Placement figures come from
+the same `loadBook` the provider totals do, so a placement cannot read one way on
+the home page and another way one click deeper.
+
+Nothing about the model, the arithmetic or the schema changed. This is the same
+book, shown as what it is.
+
+Opened at 1280 and 375 against seeded data — three placements, two settlements,
+two wires. Columns stack in pipeline order on a phone and nothing scrolls
+sideways.

@@ -13,6 +13,8 @@ const NAV: {
   match: (p: string) => boolean;
   adminOnly?: boolean;
   money?: boolean;
+  /** Its own section of the business: a divider before it, and its own colour. */
+  apart?: boolean;
 }[] = [
   { href: "/admin", label: "Dashboard", Icon: IconDashboard, match: (p: string) => p === "/admin" },
   {
@@ -35,14 +37,20 @@ const NAV: {
     // somebody has to be told about.
     match: (p: string) => p.startsWith("/admin/employees") || p.startsWith("/admin/kiosks"),
   },
+  { href: "/admin/finance", label: "Finance", Icon: IconCash, match: (p: string) => p.startsWith("/admin/finance"), money: true },
+  /* **Last, and set apart.** Consignment is a different part of the business:
+     goods that are not ours, sold by somebody else, settled on paperwork rather
+     than on our own scans. Sitting it between Team and Finance read as one more
+     view of our own operation, which it is not. It keeps a divider and its own
+     colour so the eye can see it is somewhere else before the label is read. */
   {
     href: "/admin/consignment",
     label: "Consignment",
     Icon: IconSplit,
     match: (p: string) => p.startsWith("/admin/consignment"),
     money: true,
+    apart: true,
   },
-  { href: "/admin/finance", label: "Finance", Icon: IconCash, match: (p: string) => p.startsWith("/admin/finance"), money: true },
 ];
 
 export default function AdminNav({
@@ -63,22 +71,30 @@ export default function AdminNav({
        on a phone this row scrolls sideways rather than wrapping into a stack
        that pushes the page down. */
     <nav className="flex items-center gap-1">
-      {items.map(({ href, label, Icon, match }) => {
+      {items.map(({ href, label, Icon, match, apart }) => {
         const active = match(pathname);
         return (
+          <div key={href} className="flex items-center gap-1">
+            {/* A hairline, not a gap: on a phone this row scrolls sideways and
+                a plain margin reads as the row simply having ended. */}
+            {apart && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-slate-700" />}
           <Link
-            key={href}
             href={href}
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition ${
               active
-                ? "bg-slate-800 text-white"
-                : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100"
+                ? apart
+                  ? "bg-violet-600 text-white"
+                  : "bg-slate-800 text-white"
+                : apart
+                  ? "text-violet-300 hover:bg-violet-600/20 hover:text-violet-100"
+                  : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100"
             }`}
           >
             <Icon className="h-4 w-4" />
             {label}
           </Link>
+          </div>
         );
       })}
     </nav>
