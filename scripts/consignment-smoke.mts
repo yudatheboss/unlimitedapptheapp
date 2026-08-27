@@ -1,0 +1,724 @@
+/**
+ * Consignment scaffold, exercised end to end against the LOCAL SQLITE SANDBOX.
+ *
+ * Never point this at production: it writes placements, reports and wires. It
+ * refuses to run when DATABASE_URL is set, for that reason.
+ *
+ *   node --experimental-strip-types scripts/consignment-smoke.mts
+ *
+ * What it proves, which reading the SQL cannot:
+ *   - the split arithmetic, on a 50/50 lot and on a brokered 25/25 one
+ *   - remaining is placed minus sold, with unmatched lines not reducing it
+ *   - a wire allocates onto sold-and-owed and leaves the rest unallocated
+ *   - `units` and `bulk_moves` are byte-identical afterwards
+ */
+
+import { db, nowIso } from "../src/lib/db.ts";
+import {
+  existingConsignmentMoves,
+  figuresByProvider,
+  filesFor,
+  getPlacement as getPlacementRow,
+  importedLotFor,
+  insertFile,
+  insertPlacement,
+  insertReport,
+  insertIncomingWire,
+  linesFromBulkMoveGroup,
+  openLinesForSeller,
+  placementLines,
+  owedOnReports,
+  recognizeOurSheet,
+} from "../src/lib/consignment.ts";
+import { allocateFifo, suggestMatch } from "../src/lib/consignment-match.ts";
+import { apportionRefunds, splitLine } from "../src/lib/consignment-math.ts";
+
+if (process.env.DATABASE_URL) {
+  console.error("REFUSING: DATABASE_URL is set. This writes rows; sandbox only.");
+  process.exit(1);
+}
+
+let failures = 0;
+function check(label: string, got: unknown, want: unknown) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) failures++;
+  console.log(`  ${ok ? "ok  " : "FAIL"}  ${label}: got ${JSON.stringify(got)}${ok ? "" : `, want ${JSON.stringify(want)}`}`);
+}
+
+const conn = await db();
+
+const fingerprint = async () => {
+  const u = await conn.get<{ n: number; cleaned: number; buyer: number }>(
+    `SELECT COUNT(*) AS n,
+            SUM(CASE WHEN state = 'CLEANED' THEN 1 ELSE 0 END) AS cleaned,
+            SUM(CASE WHEN state = 'BUYER' THEN 1 ELSE 0 END) AS buyer
+       FROM units`
+  );
+  const b = await conn.get<{ n: number; p: number }>(
+    "SELECT COUNT(*) AS n, COALESCE(SUM(sale_price),0) AS p FROM bulk_moves"
+  );
+  const e = await conn.get<{ n: number }>("SELECT COUNT(*) AS n FROM expenses");
+  const s = await conn.get<{ n: number }>("SELECT COUNT(*) AS n FROM scans");
+  return {
+    units: Number(u?.n ?? 0),
+    cleaned: Number(u?.cleaned ?? 0),
+    buyer: Number(u?.buyer ?? 0),
+    moves: Number(b?.n ?? 0),
+    salePrice: Number(b?.p ?? 0),
+    expenses: Number(e?.n ?? 0),
+    scans: Number(s?.n ?? 0),
+  };
+};
+
+// --- fixtures -------------------------------------------------------------
+const stamp = Date.now();
+const sellerName = `SmokeSeller ${stamp}`;
+await conn.run("INSERT INTO buyers (name, created_at) VALUES (?, ?)", [sellerName, nowIso()]);
+const seller = (await conn.get<{ id: number }>("SELECT id FROM buyers WHERE name = ?", [sellerName]))!;
+
+/* Real stock and a real Clients consignment, so "nothing moved" is a claim
+   about something rather than 0 === 0, and so the historical link has a lot to
+   point at. */
+const model = `SMOKE${stamp}`;
+await conn.run("INSERT INTO catalog (model_number, item_name, avg_price) VALUES (?, ?, 0)", [model, "Smoke Machine"]);
+await conn.run(
+  "INSERT INTO sources (name, track, kind, created_at, warehouse_id) VALUES (?, 'main', 'existing', ?, 1)",
+  [`SmokeBatch ${stamp}`, nowIso()]
+);
+const source = (await conn.get<{ id: number }>("SELECT id FROM sources WHERE name = ?", [`SmokeBatch ${stamp}`]))!;
+for (let i = 0; i < 5; i++) {
+  await conn.run(
+    "INSERT INTO units (serial, model_number, source_id, state, warehouse_id, created_at) VALUES (?, ?, ?, 'CLEANED', 1, ?)",
+    [`SMOKE-${stamp}-${i}`, model, source.id, nowIso()]
+  );
+}
+/* A consignment that already left through Clients: sale_price 0, which is what
+   consignment means there. The new tab must never rewrite it. */
+const movedAt = "2026-07-15T12:00:00.000Z";
+await conn.run(
+  `INSERT INTO bulk_moves (buyer_id, model_number, quantity, sale_price, deal_kind, order_number, split_pct, performed_by, performed_at, warehouse_id)
+   VALUES (?, ?, 6, 0, 'consignment', ?, 50, 1, ?, 1)`,
+  [seller.id, model, `SMOKE ORDER #${stamp}`, movedAt]
+);
+/* And its Sale & Profit-Share Agreement, exactly as Clients stores one. */
+const anchorMove = (await conn.get<{ id: number }>(
+  "SELECT id FROM bulk_moves WHERE buyer_id = ? AND performed_at = ? ORDER BY id LIMIT 1",
+  [seller.id, movedAt]
+))!;
+const sheetName = `SMOKE ORDER #${stamp}.pdf`;
+await conn.run(
+  `INSERT INTO invoice_files (bulk_move_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at, generated)
+   VALUES (?, ?, ?, 'application/pdf', 1024, 1, ?, 1)`,
+  [anchorMove.id, `documents/${stamp}-smoke.pdf`, sheetName, nowIso()]
+);
+
+/* Figures are asserted as DELTAS against whatever the sandbox already held.
+   Absolutes would pass once and then fail on the next run, which is how a test
+   ends up being deleted rather than believed. */
+const baseline = new Map(
+  (await figuresByProvider(1)).map((f) => [f.provider.id, f])
+);
+const delta = async (providerId: number, field: "stillOut" | "soldQty" | "soldGross" | "ourShare" | "providerShare" | "paidIn" | "owedToUs" | "owedToThem") => {
+  const now = (await figuresByProvider(1)).find((f) => f.provider.id === providerId);
+  const was = baseline.get(providerId);
+  return Number(now?.[field] ?? 0) - Number(was?.[field] ?? 0);
+};
+
+const before = await fingerprint();
+
+const usProvider = (await conn.get<{ id: number; name: string }>(
+  "SELECT id, name FROM consignment_providers WHERE is_us = 1"
+))!;
+
+const brokerName = `SmokeBroker ${stamp}`;
+await conn.run("INSERT INTO consignment_providers (name, is_us, created_at) VALUES (?, 0, ?)", [brokerName, nowIso()]);
+const broker = (await conn.get<{ id: number }>("SELECT id FROM consignment_providers WHERE name = ?", [brokerName]))!;
+
+console.log("\nsplit arithmetic");
+const straight = (sellerPct: number, providerPct = 0) => ({
+  terms: "straight" as const, sellerSplitPct: sellerPct, providerOfRemainderPct: providerPct, platformFeePct: 0,
+});
+const waterfall = (feePct: number, sellerPct = 50) => ({
+  terms: "waterfall" as const, sellerSplitPct: sellerPct, providerOfRemainderPct: 0, platformFeePct: feePct,
+});
+const plain = (gross: number, refund = 0, baseCost = 0) => ({ gross, refund, baseCost });
+
+let s = splitLine(plain(1000), straight(50));
+check("straight 50/50, provider is us", [s.sellerShare, s.ourShare, s.providerShare], [500, 500, 0]);
+s = splitLine(plain(1000), straight(50, 50));
+check("brokered 25/25", [s.sellerShare, s.ourShare, s.providerShare], [500, 250, 250]);
+s = splitLine(plain(1000), straight(70));
+check("70/30 seller heavy", [s.sellerShare, s.ourShare], [700, 300]);
+
+/* The settlement of 13-17 Jul, stated on the document: gross 8,766 less
+   refunds 2,676 is 6,090, and the supplier's half is 3,045. */
+s = splitLine(plain(8766, 2676), straight(50));
+check("refunds come off before the split", s.net, 6090);
+check("and the supplier's half is 3,045", s.ourShare, 3045);
+check("as is the seller's", s.sellerShare, 3045);
+
+/* Waterfall, the older deals: fee off the gross, base cost back, then split. */
+s = splitLine(plain(1000, 0, 400), waterfall(20));
+check("waterfall fee is 20% of gross", s.platformFee, 200);
+check("base cost is recovered whole", s.baseCostRecovered, 400);
+check("the remainder is split", [s.sellerShare, s.ourShare], [200, 600]);
+check("and ours includes the cost back", s.ourShare, 400 + 200);
+
+/* Loose pods carry no base cost, so the line simply splits. */
+s = splitLine(plain(1000, 0, 0), waterfall(20));
+check("sueltas recover nothing", s.baseCostRecovered, 0);
+check("and split what is left after the fee", [s.sellerShare, s.ourShare], [400, 400]);
+
+/* A line that did not earn its cost back cannot invent the difference. */
+s = splitLine(plain(100, 0, 500), waterfall(20));
+check("cost recovery is capped at what came in", s.baseCostRecovered, 80);
+check("nobody gets a negative share", [s.sellerShare, s.ourShare >= 0], [0, true]);
+s = splitLine(plain(100, 500), straight(50));
+check("refunds cannot exceed the gross", s.net, 0);
+
+check("refunds spread by what each line sold", apportionRefunds(100, [300, 100]), [75, 25]);
+check("no gross means nothing to apportion", apportionRefunds(100, [0, 0]), [0, 0]);
+
+// --- a placement, ours ----------------------------------------------------
+console.log("\nplacement (ours, 50/50)");
+const ourPlacement = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: usProvider.id,
+    placedOn: "2026-08-01",
+    terms: "straight",
+    platformFeePct: 0,
+    orderNumber: null,
+    freight: null,
+    bulkMoveBuyerId: null,
+    bulkMoveAt: null,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 0,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "ECAM29084", name: "Magnifica Evo", qty: 10 },
+      { sku: "EC885M", name: "Dedica", qty: 4 },
+    ],
+  })
+);
+let lines = await placementLines(ourPlacement);
+check("placed qty", lines.map((l) => l.qty), [10, 4]);
+check("sold before any report", lines.map((l) => Number(l.sold_qty)), [0, 0]);
+
+// --- a brokered placement -------------------------------------------------
+const brokerPlacement = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: broker.id,
+    placedOn: "2026-08-02",
+    terms: "straight",
+    platformFeePct: 0,
+    orderNumber: null,
+    freight: 250,
+    bulkMoveBuyerId: null,
+    bulkMoveAt: null,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 50,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [{ sku: "EN124S", name: "Pixie", qty: 20 }],
+  })
+);
+
+// --- the historical link --------------------------------------------------
+console.log("\nhistorical import (a Clients consignment that already left)");
+const offered = await existingConsignmentMoves(1);
+const mine = offered.find((m) => m.buyer_id === seller.id && m.performed_at === movedAt);
+check("the existing consignment is offered", Boolean(mine), true);
+check("its quantity is read off bulk_moves", Number(mine!.qty), 6);
+check("nobody re-keys the quantity", Number(mine!.models), 1);
+check("its own sheet is found, not a new one", mine!.doc_filename, sheetName);
+check("the anchor resolves the document route", Number(mine!.anchor_id), anchorMove.id);
+check("its split comes across", Number(mine!.split_pct), 50);
+const drawn = await linesFromBulkMoveGroup(seller.id, movedAt);
+check("its lines come across", drawn.map((l) => [l.sku, Number(l.qty)]), [[model, 6]]);
+
+/* He may download our sheet from Clients and upload it here instead. The lot
+   it describes is already in the database, so the answer is which lot. */
+check("our own sheet is recognised by filename", (await recognizeOurSheet(sheetName, 1))?.buyer_id, seller.id);
+check("a second saved copy is recognised too", (await recognizeOurSheet(`SMOKE ORDER #${stamp} (1).pdf`, 1))?.buyer_id, seller.id);
+check("a third-party manifest is not mistaken for ours", await recognizeOurSheet("vip-manifest-august.pdf", 1), null);
+
+const historical = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: usProvider.id,
+    placedOn: "2026-07-15",
+    terms: "straight",
+    platformFeePct: 0,
+    orderNumber: null,
+    freight: null,
+    bulkMoveBuyerId: seller.id,
+    bulkMoveAt: movedAt,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 0,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: drawn.map((l) => ({ sku: l.sku, name: l.name, qty: Number(l.qty), model_number: l.model_number })),
+  })
+);
+check("the historical lot is placed", (await placementLines(historical)).map((l) => l.qty), [6]);
+check(
+  "and is not offered a second time",
+  (await existingConsignmentMoves(1)).some((m) => m.buyer_id === seller.id && m.performed_at === movedAt),
+  false
+);
+const linkedMove = await conn.get<{ sale_price: number; quantity: number }>(
+  "SELECT sale_price, quantity FROM bulk_moves WHERE buyer_id = ? AND performed_at = ?",
+  [seller.id, movedAt]
+);
+check("the linked sale still prices at 0", Number(linkedMove?.sale_price), 0);
+check("the linked sale still holds its quantity", Number(linkedMove?.quantity), 6);
+
+/* The sheet is reused where it lies. One row, read twice. */
+const imported = await importedLotFor((await getPlacementRow(historical))!);
+check("the placement points at the Clients sheet", imported?.doc_filename, sheetName);
+check("and at the id the document route wants", Number(imported?.anchor_id), anchorMove.id);
+check("no copy was made in consignment_files", (await filesFor("placement", historical)).length, 0);
+
+/* Importing the same order twice would place the same machines twice. The
+   picker hides it, and the database refuses it. */
+let doubleImport = "allowed";
+try {
+  await conn.tx((c) =>
+    insertPlacement(c, {
+      sellerId: seller.id,
+      providerId: usProvider.id,
+      placedOn: "2026-07-15",
+      terms: "straight",
+      platformFeePct: 0,
+      orderNumber: null,
+      freight: null,
+      bulkMoveBuyerId: seller.id,
+      bulkMoveAt: movedAt,
+      sellerSplitPct: 50,
+      providerOfRemainderPct: 0,
+      note: null,
+      warehouseId: 1,
+      createdBy: 1,
+      createdAt: nowIso(),
+      lines: [{ sku: model, name: "Smoke Machine", qty: 6 }],
+    })
+  );
+} catch {
+  doubleImport = "refused";
+}
+check("a Clients order cannot be imported twice", doubleImport, "refused");
+check("and the first import is still the only one", (await placementLines(historical)).length, 1);
+
+// --- matching -------------------------------------------------------------
+console.log("\nmatching");
+const open = await openLinesForSeller(seller.id, 1);
+check("open lines for seller", open.length, 4);
+const exact = suggestMatch({ sku: "ECAM29084", name: "whatever" }, open);
+check("exact sku matches, auto", exact.confidence, "auto");
+const byName = suggestMatch({ sku: "", name: "Magnifica Evo" }, open);
+check("name-only match finds the Magnifica", byName.targetId, open.find((o) => o.sku === "ECAM29084")!.id);
+const nonsense = suggestMatch({ sku: "ZZZ999", name: "Garden Hose" }, open);
+check("nonsense stays unmatched", nonsense.targetId, null);
+
+// --- a report: 3 sold at $200, plus one unmatched line ---------------------
+console.log("\nreport (3 Magnifica at $200, 1 unmatched)");
+const magLine = open.find((o) => o.sku === "ECAM29084")!;
+await conn.tx((c) =>
+  insertReport(c, {
+    sellerId: seller.id,
+    periodStart: null,
+    periodEnd: null,
+    reportedOn: "2026-08-20",
+    status: "confirmed",
+    refunds: 0,
+    eventIds: null,
+    channel: null,
+    partial: false,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "ECAM29084", name: "Magnifica Evo", qty_sold: 3, avg_price: 200, placement_line_id: magLine.id, match_confidence: "auto" },
+      { sku: "MYSTERY", name: "Mystery", qty_sold: 1, avg_price: 50, placement_line_id: null, match_confidence: null },
+    ],
+  })
+);
+
+lines = await placementLines(ourPlacement);
+check("sold after report", lines.map((l) => Number(l.sold_qty)), [3, 0]);
+check("remaining is placed minus sold", lines.map((l) => Number(l.qty) - Number(l.sold_qty)), [7, 4]);
+
+check("our still out (14 + 6 historical - 3 sold)", await delta(usProvider.id, "stillOut"), 17);
+check("our sold qty (unmatched not counted)", await delta(usProvider.id, "soldQty"), 3);
+check("our sold gross 3 x 200", await delta(usProvider.id, "soldGross"), 600);
+check("our share at 50/50", await delta(usProvider.id, "ourShare"), 300);
+check("owed to us before any wire", await delta(usProvider.id, "owedToUs"), 300);
+check(
+  "we never owe ourselves",
+  (await figuresByProvider(1)).find((f) => f.provider.id === usProvider.id)!.owedToThem,
+  0
+);
+
+// --- the brokered lot: 4 sold at $100 -------------------------------------
+console.log("\nbrokered report (4 Pixie at $100 -> 25/25)");
+const pixieLine = open.find((o) => o.sku === "EN124S")!;
+await conn.tx((c) =>
+  insertReport(c, {
+    sellerId: seller.id,
+    periodStart: null,
+    periodEnd: null,
+    reportedOn: "2026-08-21",
+    status: "confirmed",
+    refunds: 0,
+    eventIds: null,
+    channel: null,
+    partial: false,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "EN124S", name: "Pixie", qty_sold: 4, avg_price: 100, placement_line_id: pixieLine.id, match_confidence: "auto" },
+    ],
+  })
+);
+/* The broker is created fresh each run, so absolutes are safe here. */
+const brk = (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!;
+check("broker still out (20 - 4)", brk.stillOut, 16);
+check("broker sold gross 4 x 100", brk.soldGross, 400);
+check("our quarter of the brokered lot", brk.ourShare, 100);
+check("broker's quarter", brk.providerShare, 100);
+check("owed to us on brokered", brk.owedToUs, 100);
+check("we owe the broker", brk.owedToThem, 100);
+
+// --- a wire settles a settlement, not a placement -------------------------
+/* Their memo is a date range, and the money matches a settlement's payout. */
+console.log("\nwire ($250 against settlements)");
+const owed = await owedOnReports(seller.id, 1);
+check("settlements are what is owed", owed.length >= 2, true);
+check("owed is per settlement, oldest first", owed.map((o) => o.owed), [300, 100]);
+const plan = allocateFifo(250, owed);
+check("it fills the oldest settlement first", plan, [{ reportId: owed[0].report_id, amount: 250 }]);
+await conn.tx((c) =>
+  insertIncomingWire(c, {
+    sellerId: seller.id,
+    amount: 250,
+    wiredOn: "2026-08-22",
+    note: "payment sales august 20 to 22",
+    confirmationNo: "CONF-12345",
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    allocations: plan,
+  })
+);
+check("our owed falls by the wire", await delta(usProvider.id, "owedToUs"), 50);
+check("our paid rises by the wire", await delta(usProvider.id, "paidIn"), 250);
+check(
+  "the broker is untouched by a payment on our settlement",
+  (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!.owedToUs,
+  100
+);
+
+// --- an overpayment leaves a remainder, never a negative ------------------
+console.log("\noverpayment");
+const owed2 = await owedOnReports(seller.id, 1);
+const plan2 = allocateFifo(1000, owed2);
+const allocated2 = plan2.reduce((a, p) => a + p.amount, 0);
+check("allocates only what is owed", allocated2, 150);
+check("leftover stays unallocated", 1000 - allocated2, 850);
+
+// --- the warehouse is untouched -------------------------------------------
+console.log("\nnothing in the warehouse moved");
+const after = await fingerprint();
+check("there was stock to move in the first place", before.units > 0 && before.moves > 0, true);
+check("units", after.units, before.units);
+check("no unit left CLEANED", after.cleaned, before.cleaned);
+check("no unit went to BUYER", after.buyer, 0);
+check("bulk_moves rows", after.moves, before.moves);
+check("bulk_moves sale_price total", after.salePrice, before.salePrice);
+check("expenses rows (a wire is not one)", after.expenses, before.expenses);
+check("no scan was written", after.scans, before.scans);
+
+// --- the recon key is a product and a quantity, never a serial ------------
+/* Yehuda, 26 Aug 2026: "we place 200 Nespresso, they report 200 Nespresso
+   sold. That is the match." Serials stop at the dock. These two checks are
+   here so a later change cannot quietly reintroduce a serial key. */
+console.log("\nrecon key (product and quantity, never a serial)");
+const consTables = await conn.all<{ name: string }>(
+  "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'consignment%' ORDER BY name"
+);
+const serialColumns: string[] = [];
+for (const t of consTables) {
+  const cols = await conn.all<{ name: string }>(`PRAGMA table_info(${t.name})`);
+  for (const c of cols) {
+    if (/serial/i.test(c.name)) serialColumns.push(`${t.name}.${c.name}`);
+  }
+}
+check("no consignment table keys on a serial", serialColumns, []);
+check("there are consignment tables to check", consTables.length >= 8, true);
+
+const nespresso = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: usProvider.id,
+    placedOn: "2026-08-03",
+    terms: "straight",
+    platformFeePct: 0,
+    orderNumber: null,
+    freight: null,
+    bulkMoveBuyerId: null,
+    bulkMoveAt: null,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 0,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [{ sku: "NESP200", name: "Nespresso Vertuo", qty: 200 }],
+  })
+);
+const nespLine = (await placementLines(nespresso))[0];
+check("200 placed as one product line", Number(nespLine.qty), 200);
+
+/* Reported in two goes, because a seller reports a period and not a pallet.
+   The product carries the count; nothing is reconciled per machine. */
+for (const [qty, price] of [[120, 90], [80, 95]] as [number, number][]) {
+  await conn.tx((c) =>
+    insertReport(c, {
+      sellerId: seller.id,
+      periodStart: null,
+      periodEnd: null,
+      reportedOn: "2026-08-25",
+      status: "confirmed",
+      refunds: 0,
+      eventIds: null,
+      channel: null,
+      partial: false,
+      warehouseId: 1,
+      createdBy: 1,
+      createdAt: nowIso(),
+      lines: [
+        { sku: "NESP200", name: "Nespresso Vertuo", qty_sold: qty, avg_price: price, placement_line_id: nespLine.id, match_confidence: "auto" },
+      ],
+    })
+  );
+}
+const nespAfter = (await placementLines(nespresso))[0];
+check("200 reported sold across two periods", Number(nespAfter.sold_qty), 200);
+check("remaining is zero, by quantity", Number(nespAfter.qty) - Number(nespAfter.sold_qty), 0);
+check("the product is closed out, not the serials", (await openLinesForSeller(seller.id, 1)).some((o) => o.id === nespLine.id), false);
+check("no machine was consumed doing it", (await fingerprint()).units, before.units);
+
+/* A match cannot take more of a product than is still out. Summed across the
+   submission, because two lines can each fit and still not fit together. The
+   action performs exactly this comparison before it writes. */
+const overshoot = (want: { placement_line_id: number | null; qty_sold: number }[], open: { id: number; name: string; remaining: number }[]) => {
+  const byId = new Map(open.map((o) => [o.id, o]));
+  const wanted = new Map<number, number>();
+  for (const l of want) {
+    if (l.placement_line_id) wanted.set(l.placement_line_id, (wanted.get(l.placement_line_id) ?? 0) + l.qty_sold);
+  }
+  return [...wanted.entries()]
+    .filter(([id, q]) => q > (byId.get(id)?.remaining ?? 0))
+    .map(([id, q]) => `${byId.get(id)?.name ?? "That product"} has ${byId.get(id)?.remaining ?? 0} still out, not ${q}`);
+};
+const stillOpen = await openLinesForSeller(seller.id, 1);
+const magOpen = stillOpen.find((o) => o.sku === "ECAM29084")!;
+check("a match within what is out is allowed", overshoot([{ placement_line_id: magOpen.id, qty_sold: magOpen.remaining }], stillOpen), []);
+check(
+  "a match beyond what is out is refused",
+  overshoot([{ placement_line_id: magOpen.id, qty_sold: magOpen.remaining + 50 }], stillOpen).length,
+  1
+);
+check(
+  "two lines that only overshoot together are refused",
+  overshoot(
+    [
+      { placement_line_id: magOpen.id, qty_sold: magOpen.remaining },
+      { placement_line_id: magOpen.id, qty_sold: 1 },
+    ],
+    stillOpen
+  ).length,
+  1
+);
+check(
+  "the excess left unmatched is allowed",
+  overshoot(
+    [
+      { placement_line_id: magOpen.id, qty_sold: magOpen.remaining },
+      { placement_line_id: null, qty_sold: 999 },
+    ],
+    stillOpen
+  ),
+  []
+);
+check("another seller's placement line is not matchable", overshoot([{ placement_line_id: 999999, qty_sold: 1 }], stillOpen).length, 1);
+
+// --- the terms and the refunds survive the round trip ---------------------
+/* The arithmetic is proved above as pure functions. This proves the columns
+   actually reach it: a waterfall deal read back from the database must still
+   recover its cost, and a settlement's refunds must still come off first. */
+console.log("\nwaterfall and refunds, end to end");
+const wfProviderName = `SmokeWaterfall ${stamp}`;
+await conn.run("INSERT INTO consignment_providers (name, is_us, created_at) VALUES (?, 0, ?)", [wfProviderName, nowIso()]);
+const wfProvider = (await conn.get<{ id: number }>("SELECT id FROM consignment_providers WHERE name = ?", [wfProviderName]))!;
+const wfPlacement = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: wfProvider.id,
+    placedOn: "2026-06-01",
+    terms: "waterfall",
+    platformFeePct: 20,
+    orderNumber: "Consignment Order #3",
+    freight: null,
+    bulkMoveBuyerId: null,
+    bulkMoveAt: null,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 0,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "WF-MACHINE", name: "Waterfall Machine", qty: 10, cost: 40 },
+      { sku: "WF-PODS", name: "Loose Pods", qty: 100, cost: null },
+    ],
+  })
+);
+const wfLines = await placementLines(wfPlacement);
+const wfMachine = wfLines.find((l) => l.sku === "WF-MACHINE")!;
+const wfPods = wfLines.find((l) => l.sku === "WF-PODS")!;
+await conn.tx((c) =>
+  insertReport(c, {
+    sellerId: seller.id,
+    periodStart: "2026-06-10",
+    periodEnd: "2026-06-14",
+    reportedOn: "2026-06-14",
+    status: "confirmed",
+    /* Gross is 10x100 + 100x5 = 1500. Refunds of 300 spread by line gross:
+       200 onto the machines, 100 onto the pods. */
+    refunds: 300,
+    eventIds: "live-abc12345",
+    channel: "Whatnot",
+    partial: false,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "WF-MACHINE", name: "Waterfall Machine", qty_sold: 10, avg_price: 100, placement_line_id: wfMachine.id, match_confidence: "auto" },
+      { sku: "WF-PODS", name: "Loose Pods", qty_sold: 100, avg_price: 5, placement_line_id: wfPods.id, match_confidence: "auto" },
+    ],
+  })
+);
+const wfFig = (await figuresByProvider(1)).find((f) => f.provider.id === wfProvider.id)!;
+/* Machines: gross 1000, refund 200, net 800, fee 200, cost back 400,
+   remainder 200 -> ours 400+100 = 500, seller 100.
+   Pods: gross 500, refund 100, net 400, fee 100, no cost, remainder 300
+   -> ours 150, seller 150. Ours across both = 650. */
+check("the waterfall terms survived the round trip", wfFig.ourShare, 650);
+check("gross is what sold, before refunds", wfFig.soldGross, 1500);
+check("still out is by quantity, untouched by the money", wfFig.stillOut, 0);
+const wfOwed = (await owedOnReports(seller.id, 1)).find((o) => o.reported_on === "2026-06-14");
+check("the settlement owes us that same figure", wfOwed?.owed, 650);
+
+// --- shipping is proof and a cost, never a recon leg ----------------------
+/* Yehuda's Drive has three folders that reconcile: Deals, Settlements,
+   Payments. Shipping invoices exist in real life and are not a fourth. They
+   hang off a placement as proof of what a brokered pickup cost. */
+console.log("\nshipping invoice (proof and cost, not a fourth leg)");
+const brokerBefore = (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!;
+await conn.tx(async (c) => {
+  await insertFile(c, "placement", brokerPlacement, { path: `documents/${stamp}-ship.pdf`, name: "pickup-invoice.pdf", type: "application/pdf", size: 2048 }, 1, nowIso(), "shipping_invoice");
+});
+const brokerFiles = await filesFor("placement", brokerPlacement);
+check("the shipping invoice is filed on the placement", brokerFiles.length, 1);
+check("and says what it is", brokerFiles[0].doc_type, "shipping_invoice");
+
+const brokerAfter = (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!;
+check("still out did not move", brokerAfter.stillOut, brokerBefore.stillOut);
+check("sold did not move", brokerAfter.soldQty, brokerBefore.soldQty);
+check("our share did not move", brokerAfter.ourShare, brokerBefore.ourShare);
+check("owed to us did not move", brokerAfter.owedToUs, brokerBefore.owedToUs);
+check("what we owe them did not move", brokerAfter.owedToThem, brokerBefore.owedToThem);
+
+/* The brokered placement carries freight of 250. It is recorded and it is not
+   netted off anybody's share, which is a decision the owner has not made. */
+const brokerPl = (await getPlacementRow(brokerPlacement))!;
+check("freight is recorded on the placement", Number(brokerPl.freight), 250);
+check("and is not deducted from our share", brokerAfter.ourShare, 100);
+check("nor from the provider's", brokerAfter.providerShare, 100);
+check("a shipping invoice is not an expense", (await fingerprint()).expenses, before.expenses);
+
+// --- the combined view ----------------------------------------------------
+console.log("\ncombined view (warehouse 0)");
+const all = await figuresByProvider(0);
+check("scope 0 sees the same providers", all.length >= 2, true);
+check("scope 0 still-out matches scope 1", all.find((f) => f.provider.id === broker.id)!.stillOut, 16);
+
+// --- put the sandbox back -------------------------------------------------
+/* So the run is repeatable, and so a failure to clean up shows as a figure
+   that did not return to where it started rather than as silent drift. */
+console.log("\ncleanup");
+const placements = [ourPlacement, brokerPlacement, historical, nespresso, wfPlacement];
+await conn.tx(async (c) => {
+  /* Allocations reference wires, settlements and placements, so they go
+     first; then the wires and settlements they pointed at. */
+  await c.run(
+    "DELETE FROM consignment_wire_allocations WHERE wire_id IN (SELECT id FROM consignment_wires WHERE seller_id = ?)",
+    [seller.id]
+  );
+  await c.run(
+    "DELETE FROM consignment_wire_allocations WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)",
+    [seller.id]
+  );
+  for (const p of placements) {
+    await c.run("DELETE FROM consignment_wire_allocations WHERE placement_id = ?", [p]);
+    await c.run(
+      `DELETE FROM consignment_report_lines
+        WHERE placement_line_id IN (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`,
+      [p]
+    );
+  }
+  await c.run("DELETE FROM consignment_wires WHERE seller_id = ?", [seller.id]);
+  await c.run("DELETE FROM consignment_report_lines WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
+  await c.run("DELETE FROM consignment_files WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
+  await c.run("DELETE FROM consignment_reports WHERE seller_id = ?", [seller.id]);
+  for (const p of placements) {
+    await c.run("DELETE FROM consignment_files WHERE placement_id = ?", [p]);
+    await c.run("DELETE FROM consignment_placement_lines WHERE placement_id = ?", [p]);
+    await c.run("DELETE FROM consignment_placements WHERE id = ?", [p]);
+  }
+  await c.run("DELETE FROM consignment_providers WHERE id = ?", [broker.id]);
+  await c.run("DELETE FROM consignment_providers WHERE id = ?", [wfProvider.id]);
+  /* The agreement hangs off the sale, so it goes before the sale does. */
+  await c.run(
+    "DELETE FROM invoice_files WHERE bulk_move_id IN (SELECT id FROM bulk_moves WHERE buyer_id = ?)",
+    [seller.id]
+  );
+  await c.run("DELETE FROM bulk_moves WHERE buyer_id = ?", [seller.id]);
+  await c.run("DELETE FROM units WHERE source_id = ?", [source.id]);
+  await c.run("DELETE FROM sources WHERE id = ?", [source.id]);
+  await c.run("DELETE FROM catalog WHERE model_number = ?", [model]);
+  await c.run("DELETE FROM buyers WHERE id = ?", [seller.id]);
+});
+
+const restored = await figuresByProvider(1);
+const oursNow = restored.find((f) => f.provider.id === usProvider.id);
+const oursWas = baseline.get(usProvider.id);
+check("our still out is back where it started", Number(oursNow?.stillOut ?? 0), Number(oursWas?.stillOut ?? 0));
+check("our owed is back where it started", Number(oursNow?.owedToUs ?? 0), Number(oursWas?.owedToUs ?? 0));
+check("the broker is gone", restored.some((f) => f.provider.id === broker.id), false);
+const finally_ = await fingerprint();
+check("the warehouse is exactly as found", finally_, { ...before, units: before.units - 5, cleaned: before.cleaned - 5, moves: before.moves - 1 });
+
+console.log(failures === 0 ? "\nALL PASS\n" : `\n${failures} FAILED\n`);
+process.exit(failures === 0 ? 0 : 1);

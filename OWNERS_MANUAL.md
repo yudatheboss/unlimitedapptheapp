@@ -113,8 +113,8 @@ Each signed-in person's role shows as a small **badge next to their name**
 
 **The Manager role — the important distinction: no money, ever.** A manager runs
 operations but never sees a single dollar figure. Every page that shows money is
-gated on `canSeeFinance()` (true only for admin and partner): the Finance tab is
-hidden and the route redirects them out (`requireFinanceView()`); wages, pay,
+gated on `canSeeFinance()` (true only for admin and partner): the Finance and
+Consignment tabs are hidden and those routes redirect them out (`requireFinanceView()`); wages, pay,
 "value produced," sale prices, inventory value, client revenue, losses in $, and
 catalog prices are all removed from their view. They still see the operational
 side of each page — unit counts, who did what, what shipped — just no money.
@@ -1309,6 +1309,68 @@ one it replaces is archived, never deleted.
 to a sale that has already shipped, because a note added later cannot be dated to
 what was agreed and never reaches the paperwork the client holds.
 
+### Consignment outstanding
+
+**Consignment** in the top nav is the books for goods already with a seller.
+It is not a second stock count and it is not on the Finance page.
+
+Open **Consignment**. Providers are the first cut (us, plus anyone we broker
+for). Click a provider to see placements, reports and wires.
+
+- **New placement** — two ways in, and the right one depends on where the goods
+  came from.
+
+  **From Clients** is the normal one for our own stock. The lot already shipped
+  from the Clients tab, so pick the order and everything comes across: the
+  models, the quantities, the date, the split, and the signed sheet. You do not
+  retype a single number and no machine moves. An order can only be imported
+  once, and it disappears from the list afterwards.
+
+  **Terms are set per deal**, because the older orders and the newer ones work
+  differently and both still matter. *Straight split of net* is the newer one:
+  everything left after refunds is split. *Cost back first* is the older
+  waterfall: the platform fee comes off, we take back what the goods cost us,
+  and the rest is split. Loose pods have no cost against them, so those lines
+  just split.
+
+  **Manifest** is for the other two cases: a lot that left before this software
+  existed, and goods somebody else owns. Type the lines or upload a sheet, and
+  pick whose goods they are. Nothing here touches warehouse stock.
+
+  If you download our own consignment sheet and upload it under Manifest, it
+  tells you which order it is and offers to import it properly instead.
+- **Upload report** — the seller's xlsx/csv. You see every parsed line and
+  suggested matches before anything is saved. Unmatched stay on the list.
+
+  Enter **refunds** from the settlement. They come off before anyone's split,
+  the way the document reads. If the settlement only covers some of the SKUs,
+  tick that, and the rest stays out with the seller rather than looking
+  unexplained. The date to use is the one on the filename, which is the show
+  date, not the "Generated" line inside.
+
+  **Matching is by product and quantity.** Place 200 Nespresso, they report 200
+  Nespresso sold, that is the match. Serial numbers play no part in it. If a
+  report says more sold than you have still out, the extra stays unmatched and
+  somebody works out whether a placement is missing or the seller's sheet is
+  wrong.
+- **Record wire** — incoming from a seller. Enter what **arrived**; their send
+  fee is not our money. It pays down settlements, oldest first, and the screen
+  shows which ones before you save. Anything left over stays unallocated rather
+  than being pushed onto a settlement it may not belong to. Their memo is
+  usually a date range, so keep it as written.
+
+Still out is placed minus sold. Owed to us is our share of sold minus what
+has been allocated from incoming wires.
+
+Those three are the whole reconciliation, and they line up with the three
+folders you keep: **Deals** are placements, **Settlements** are sales reports,
+**Payments** are wires.
+
+**A shipping invoice is not a fourth one.** When a pickup is brokered, attach
+the invoice to the placement and type what it cost. It is kept as proof and it
+changes no count and no share. Who ends up paying for freight is not decided in
+the software yet, so nothing is deducted for it.
+
 ### Cancelling a label printed by mistake
 
 About one label in twenty-five gets printed by accident. On the batch page —
@@ -1585,8 +1647,8 @@ scripts/             backup-local.js, restore-backup.js, download-backup.js,
                      com.unlimitedapp.backup.plist (the 4-hourly local backup)
 ```
 
-**Navigation (5 tabs):** Dashboard · Inventory (Stock/Intake/Returns) · Clients ·
-Team · Finance. **Managers don't see the Finance tab.** Scan log, Settings
+**Navigation:** Dashboard · Inventory (Stock/Intake/Returns) · Clients ·
+Team · Consignment · Finance. **Managers don't see Consignment or Finance.** Scan log, Settings
 (admin), Scanner (admin+manager) and Log out live in the account menu (top
 right); the signed-in role shows as a badge there. Losses and the stage
 drill-downs are reached from the dashboard.

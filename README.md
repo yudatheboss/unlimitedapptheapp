@@ -52,6 +52,9 @@ Machines leave by three routes, and only the first is automated end to end:
   buys it. See **`EBAY_RELISTER.md`**.
 - **Amazon** — orders and returns sync in; Goflow does labels and money.
 - **Client pallets** — bulk moves to a buyer, handled in the app.
+- **Consignment** — goods already with a seller. Placements, sales reports and
+  incoming wires live under the Consignment tab, grouped by who owned the goods.
+  That money is not on the Finance page yet.
 
 ## Accounts
 
@@ -61,10 +64,10 @@ Four account types (role shows as a badge next to the name, top-right):
   **moves** machines. EN/ES is set per account.
 - **Managers** run the floor: inventory, batches, QR labels, team roster, and a
   **verify-only** scanner (reads a unit's position, never moves it). They see
-  **no money or financials of any kind** — the Finance tab and every dollar
+  **no money or financials of any kind** — the Finance and Consignment tabs and every dollar
   figure are hidden.
 - **Partners** can view the whole admin area, money included, but cannot change data.
-- **Admins** manage everything — intake, inventory, clients, returns, catalog,
+- **Admins** manage everything — intake, inventory, clients, consignment, returns, catalog,
   team, finance, labels, backups. Their scanner is also **verify-only** (only
   workers move machines).
 

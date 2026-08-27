@@ -718,7 +718,11 @@ export async function payrollInRange(warehouseId: number, start: string, end: st
   return rows.sort((a, b) => b.total - a.total);
 }
 
-/** Revenue from bulk moves to clients (consignment + outright) in a date range. */
+/** Revenue from priced client sales in a date range.
+
+    Consignment outstanding from `/admin/consignment` is not in this figure.
+    Those lots keep `bulk_moves.sale_price` at 0 and their report prices live
+    on `consignment_report_lines` until the owner says otherwise. */
 export async function clientRevenueInRange(start: string, end: string, warehouseId?: number) {
   const conn = await db();
   const row = await conn.get<{ revenue: number; units: number }>(

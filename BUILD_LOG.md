@@ -5655,3 +5655,180 @@ We pay: no Shipping row, `TOTAL 32 $1,440.00`.
 Only affects documents generated from now on. Ones already stored are fixed
 files, which is the point of storing them; regenerate from the Clients page if an
 old one needs the line.
+
+## 26 Aug 2026 — Consignment tab (v67)
+
+The owner asked for a working scaffold, not a mock: outstanding for goods already
+with a seller, grouped by who owned them.
+
+The existing Clients "consignment" is a *document kind* on a pallet that already
+left (`deal_kind`, sale_price 0, `bulkMoveToBuyer` tagging units). That stays.
+What was missing is the books after: how many are still out, what the seller
+reported as sold, which wires came in, and what is still owed.
+
+New tables sit beside the old ones. `shipments` is inbound trucks. Wires are not
+expenses. Report prices are not written onto `bulk_moves.sale_price`. Creating a
+placement never calls `bulkMoveToBuyer` and never touches `units`. Remaining is
+placed minus sold, so there is no second "stock at VIP" counter.
+
+Splits live on the placement so we are not stuck at 50. Default is 50/50 with
+the seller; if the provider is not us, our remainder splits with them (50 of
+that remainder is 25/25 of the whole).
+
+The tab is gated like Finance. Money stays off `clientRevenueInRange` until the
+owner says otherwise.
+
+### The recon key, confirmed 26 Aug 2026
+
+The owner settled what a match is: *"We place 200 Nespresso, they report 200
+Nespresso sold. That is the match."* Product and quantity. Serials stop at the
+dock, which is the rule `AGENTS.md` already states for anything that has
+shipped, so nothing here pairs a machine to a sale and there is no
+one-serial-one-sale requirement to satisfy. That is how it was already built;
+what changed is that it is now written down and tested, and no `consignment_*`
+table may gain a serial column without the smoke test failing.
+
+The confirmation also exposed a bug, by making the question worth asking. If
+unmatched is leftover *quantity of a product*, then a match cannot consume more
+of a product than is still out. It could: 250 reported against 200 placed was
+accepted and left the placement reading **-50** remaining. Because a provider's
+headline sums its placements, that -50 came off genuinely outstanding stock on
+other placements, so the figure understated what was out and nothing errored.
+Refused now in `createReportAction`, summed across the whole submission because
+two lines can each fit and still not fit together, and shown in the preview
+before the click. The excess stays unmatched, which is exactly what the owner's
+sentence says it is.
+
+### Where a placement comes from, 26 Aug 2026
+
+The owner made the split explicit, and it turns the Clients link from an option
+into the main road: **our own product already has a path.** A lot shipped
+through Clients with `deal_kind = 'consignment'` has already moved its stock and
+already generated its Sale & Profit-Share Agreement. Importing it must read all
+of that, not ask him to re-key 535 quantities he has typed once already.
+
+So the form is now two paths rather than one form with a link buried among the
+fields, because the two must not be confused:
+
+- **From Clients** — provider forced to us (the goods were ours), seller and
+  quantities read off the `bulk_moves` group, the agreement linked where it
+  already sits on `invoice_files`. Not copied into `consignment_files`: two rows
+  for one document disagree the day one is regenerated, and the rule here has
+  always been one row read twice.
+- **Manifest** — pre-software lots and third-party goods. These have no Clients
+  order and **must never be given one**, so nothing on this path can reach
+  `bulkMoveToBuyer`.
+
+Importing is refused twice: the picker hides an imported lot, and a unique index
+on `(bulk_move_buyer_id, bulk_move_at)` (v68) catches the stale tab that never
+reads the picker again. Provider is decided server-side rather than trusted from
+the form, or a posted id would pay a third party a share of our own machines.
+
+He may also download our sheet and upload it. Parsing that PDF back into lines
+would be guessing at data we already hold exactly, so the filename is matched
+against the generated documents and the answer is *which lot it is*, with the
+import offered instead.
+
+### What the 20% actually is, 27 Aug 2026
+
+Worth writing down because the owner asked and did not know the answer himself:
+the 20% is **not a company fee and not new**. It is a term of the old VIP
+consignment orders, roughly #1 to #5, where Unlimited took the cost of the
+goods back first, a 20% selling and fulfilling fee came off for VIP doing the
+selling, and the remainder was split 50/50. Orders #6 onward dropped all of it
+for a straight 50/50 of gross.
+
+That is exactly why the number lives on the placement rather than in a config
+or a constant. It describes deals that were signed, not a rate the business
+charges, and a placement created today defaults to `straight` with a fee of 0.
+Anyone reading a 20% in the code and generalising it into a company-wide fee
+would be inventing a charge nobody agreed to.
+
+One thing recorded so it is not "fixed" later: the fee is a percentage of
+**gross**, so taking it before or after the cost recovery gives the same
+answer. The order in the code is not a claim about the order in the
+negotiation. Charging it on the post-cost figure instead of on gross *would*
+change the answer, and that is not what the deals say.
+
+### The real documents, 26 Aug 2026 (v70)
+
+Reading the actual VIP x Unlimited deals, settlements and bank receipts changed
+four things, and each one was a figure that would have been quietly wrong.
+
+**Two term regimes, both live.** Orders #1–5 are a waterfall: platform fee off
+the gross, our base cost back, then split. #6 onward are a straight split of
+the net, which is exactly what `generateDocument()` prints. A hardcoded 50/50
+would have overpaid or underpaid every older deal and errored on none of them.
+`terms` and `platform_fee_pct` live on the placement; the base cost is the
+per-line `cost` that already existed. Loose pods (*sueltas*) need no special
+case: a line with no cost recovers nothing and splits the rest, which falls out
+of the same formula.
+
+**Refunds come off before the split.** Stated on the settlement: 8,766 less
+2,676 is 6,090, and the supplier's half is 3,045. Splitting the gross would
+have paid out on money that went back to a customer. Apportioned across every
+line of the settlement by what it sold, matched or not, because a settlement
+can cover "5 selected SKUs of 83" and its refunds belong to the whole document.
+
+**A wire settles a settlement, not a placement.** Their memo is a date range,
+not an order number, and the 20 Jul wire of $3,045.00 is the 13–17 Jul payout
+exactly. One placement sells across several shows and one show sells from
+several placements, so a placement was the wrong thing for a payment to pay
+down. Allocations now carry `report_id`, and what a payment pays each provider
+follows that settlement's own split between them.
+
+**Names are evidence, not proof.** A deal says "Nespresso Vertuo (Chrome)"
+where the settlement says "Nespresso Vertuo Next (Machine Only)". The old
+scorer measured shared words against the *longer* name, so that real pair
+scored 22 out of 100 and was never even offered. It now scores against the
+shorter name and is capped below the auto threshold, so a name can only ever
+suggest and a person confirms.
+
+**The arithmetic left SQL.** With two regimes and an apportionment it could no
+longer be checked by eye, and the placement list held a second copy that would
+now disagree with the totals. It is one pure function in
+`consignment-math.ts`, tested against the figures printed on the real
+documents, and every screen reads one book.
+
+**Two leftovers from that move, both found by re-reading rather than by a
+failing test.** `shares()` was still exported from `consignment.ts`: dead, but
+a complete-looking split function that knew nothing about the fee, the cost
+recovery or refunds. Nobody called it, and the next person to need a split
+would have found it and believed it. Deleted.
+
+And the placement header printed `seller 50% · us 50%` for every deal. On a
+waterfall that is a description of splitting the whole gross, which is not what
+happens and not what was agreed: the fee and the cost recovery came first and
+the page said nothing about either. It now reads "20% fee, cost back, then
+split", with the percentages named as applying to what is left. **The figures
+were right the whole time; the sentence above them was wrong**, which is the
+harder kind to notice because nothing reconciles a caption.
+
+### The real Drive confirms the shape, 26 Aug 2026 (v69)
+
+The live VIP x Unlimited Drive has three folders: Deals (Consignment Orders),
+Settlements (Sales Breakdowns), Payments (Wires). They are the three objects
+already built, which is the strongest evidence so far that the model is the
+business's own and not one imposed on it.
+
+The one thing missing was the shipping invoice. It exists in real life on a
+brokered pickup, and the owner was explicit that it is **not** a fourth thing to
+reconcile. So it is proof and a cost on a placement: a `consignment_files` row
+carrying `doc_type = 'shipping_invoice'`, beside the manifest, appearing in no
+figure. `doc_type` exists because `kind` only says what a document hangs *off*,
+and a placement can now hold two documents that mean different things.
+
+Offered in both modes, because a brokered pickup happens whether the lot came
+from Clients or from a manifest.
+
+**Freight is recorded and not netted**, and that is a deliberate refusal rather
+than an omission. Whose cost a pickup is has not been decided, and deducting it
+would answer that question silently, in the owner's money. The placement page
+says the freight is not taken off any share, so the gap is visible rather than
+inferred. The smoke test asserts that filing a shipping invoice moves no figure.
+
+**Caught in review, worth recording:** the mode toggle was disabled when nothing
+was left to import. That produced a button that ignored the click with no way to
+say why, and it hid the one sentence that explained the situation. A control
+that cannot explain itself is worse than one that reports an empty list.
+

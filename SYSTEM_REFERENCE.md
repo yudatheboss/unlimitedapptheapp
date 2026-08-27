@@ -907,6 +907,58 @@ print_runs:     id PK, source_id, model_number, format, since, all_units, page,
 sessions:       token PK, employee_id, created_at, expires_at   (30-day cookie)
 password_resets: token_hash PK (sha256), employee_id, created_at, expires_at, used_at
 settings:       key PK, value                                    (demo seed flag)
+
+### consignment (v67)
+```
+consignment_providers: id PK, name, is_us (exactly one row with 1), notes, created_at
+consignment_placements: id PK, seller_id → buyers, provider_id, placed_on,
+  freight, bulk_move_buyer_id + bulk_move_at (optional link to a Clients
+  consignment that already left), seller_split_pct DEFAULT 50,
+  provider_of_remainder_pct DEFAULT 0, note, warehouse_id, created_by, created_at
+consignment_placement_lines: id PK, placement_id, sku, name, model_number, qty, cost
+consignment_reports: id PK, seller_id, period_start/end, reported_on,
+  status ('draft'|'confirmed'), warehouse_id, created_by, created_at
+consignment_report_lines: id PK, report_id, sku, name, qty_sold, avg_price,
+  placement_line_id (NULL = unmatched, stays visible), match_confidence
+consignment_wires: id PK, seller_id (incoming), provider_id (outgoing),
+  direction ('in'|'out'), amount, wired_on, warehouse_id, created_by, created_at
+consignment_wire_allocations: id PK, wire_id, placement_id, amount
+consignment_files: id PK, kind ('placement'|'report'|'wire'), exactly one parent
+  id, storage_path, filename, uploaded_by, uploaded_at
+```
+A placement is a manifest, not a truck and not a scan. Creating one never
+touches `units`. Report prices never land on `bulk_moves.sale_price`. Wires are
+not expenses. Live outstanding is grouped by provider.
+
+**Three things reconcile, matching the three folders in the live Drive:** Deals
+(Consignment Orders) are placements, Settlements (Sales Breakdowns) are reports,
+Payments (Wires) are wires. A shipping invoice is proof and a cost on a
+placement, never a fourth leg; `freight` is recorded and deliberately not netted
+off any share.
+
+**A placement arrives one of two ways.** *From Clients* imports a grouped
+`bulk_moves` consignment: quantities read off the group, provider forced to us,
+and the Sale & Profit-Share Agreement linked where it already lives on
+`invoice_files` rather than copied. `importedLotFor()` resolves the anchor line
+id that `/api/sale-document/[id]` wants. *Manifest* is for pre-software lots and
+third-party goods, which have no Clients order and must never be given one.
+`recognizeOurSheet()` matches an uploaded filename against generated documents
+so our own agreement, re-uploaded, offers the import instead of being parsed.
+
+**The money is computed in one place.** `src/lib/consignment-math.ts` holds
+`splitLine()` and `apportionRefunds()`, pure and tested; `loadBook()` fetches
+the rows in five sequential queries and applies them. Nothing computes a share
+in SQL any more, because the placement list held a second copy of that
+arithmetic and would now disagree with the totals on every waterfall deal.
+
+**Reconciliation is product against product, by quantity.** No `consignment_*`
+table holds a serial and none may gain one: a report line matches a placement
+line on sku / model / name, and consumes quantity. Unmatched is leftover
+quantity of a product. A match cannot exceed what is still out of that product
+(`createReportAction`), because the overshoot silently reduced other placements'
+outstanding stock. Owner's rule, 26 Aug 2026.
+
+---
 trash_reasons:  id PK, label NOT NULL, station, label_es, disposition,
                 employee_ids, active DEFAULT 1
                 -- Who may pick it, most specific first:
@@ -998,6 +1050,10 @@ also run manually against production and inspected before deploying.
 | v44 | `catalog.listing_title` — a second name, for the marketplace. `item_name` is the short name the floor reads ("Vertuo Next Chrome"); a listing needs the long keyword-heavy title that ranks in search. One column cannot be both, and the kiosk showing a 70-word Amazon title is what settled it. **Deliberately inert: nothing in this app reads it.** Written once from the model list, handed to the listing tool, and dropping it would break no query. 227 of 271 models filled from Amazon's own order data |
 | v43 | `'verify'` added to the `employees.station` CHECK. **Verify only became a station somebody holds** rather than the absence of one — it used to be inferred from having no station at all, which meant the rule lived in the UI and an account could not say what it was. Purely additive; no existing account changed |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
+| v70 | **The real documents.** `consignment_placements` gains `terms` (`straight`\|`waterfall`), `platform_fee_pct` and `order_number`: two regimes are live and neither may be assumed, so 50/50 is never hardcoded. `consignment_reports` gains `refunds` (taken off before any split, as the settlements state), `event_ids` (`live-xxxxxxxx`, one or several or none), `channel` (VIP / KEMAZ / Whatnot) and `partial` (a settlement can cover "5 selected SKUs of 83"). `consignment_wires` gains `confirmation_no`; the memo is a date range, not an order number. `consignment_wire_allocations` gains `report_id` and `placement_id` becomes nullable, because **a wire settles a settlement, not a placement**. All share arithmetic moved out of SQL into `src/lib/consignment-math.ts`, which is pure and tested |
+| v69 | `consignment_files.doc_type` (`manifest` \| `shipping_invoice` \| `report` \| `wire` \| `other`). `kind` says what a document hangs off; this says what it *is*, because a placement can carry both the goods manifest and, on a brokered pickup, the shipping invoice. Shipping is **not** a fourth reconciliation leg: it is proof and a cost, and it appears in no figure. Existing rows default to `other`, which is honest — nobody said what they were |
+| v68 | `consignment_placements_one_import` — a partial unique index on `(bulk_move_buyer_id, bulk_move_at)`. A Clients consignment is imported into the Consignment tab once. The picker already hides imported lots, but a stale tab or a double-clicked Save never reads the picker again, and a second import would place the same machines twice and double what is out. The import also forces `provider_id` to the `is_us` row server-side: the goods came off our own shelves, and a posted provider id would otherwise pay a third party a share of our own stock |
+| v67 | **Consignment books.** New tables beside the existing ones: `consignment_providers` (one well-known `is_us` row for the company), `consignment_placements` + lines, `consignment_reports` + lines, `consignment_wires` + allocations, `consignment_files`. Seller is a `buyers` row. Splits live on the placement (`seller_split_pct`, `provider_of_remainder_pct`). Optional link to a grouped Clients consignment is `bulk_move_buyer_id` + `bulk_move_at` and never rewrites those rows. **Does not move units, does not write report prices onto `bulk_moves.sale_price`, does not put wires in `expenses`, does not reuse `shipments`.** Remaining is placed minus sold. Consignment money stays off `clientRevenueInRange`. SCHEMA_VERSION bumped even though 66 looked current |
 
 ---
 
@@ -1473,6 +1529,12 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/admin/clients` | Clients, bulk move w/ price + date, history | admin, partner |
 | `/admin/employees` · `/[id]` | Team list; per-person timeline, hours, profit | admin, partner |
 | `/admin/finance` | Profit, the waterfall, one chart per line (`?line=`), expenses | admin, partner |
+| `/admin/consignment` | Consignment outstanding by provider | admin, partner |
+| `/admin/consignment/providers/[id]` | Placements, reports, wires for one provider | admin, partner |
+| `/admin/consignment/placements/new` · `/[id]` | Create / view a placement (manifest vs sold vs remaining) | admin (write), partner (view) |
+| `/admin/consignment/reports/new` · `/[id]` | Upload a seller report, preview matches, confirm | admin (write), partner (view) |
+| `/admin/consignment/wires/new` | Incoming wire, allocated onto sold-and-owed | admin (write), partner (view) |
+| `/api/consignment-files/[id]` | Signed download of a consignment PDF | admin, partner |
 | `/admin/scans` | Raw scan log, filterable | admin, partner |
 | `/admin/losses` | Loss per shipment + reasons | admin, partner |
 | `/admin/processed` | Stage drill-down per model / per person | admin, partner |
@@ -1489,13 +1551,16 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/reset/[token]` | set a new password from a link | one-time token |
 
 **Managers** (`requireView` admits them) have the same admin-area *view* access as
-partners on every row above **except `/admin/finance`, which redirects them out**
+partners on every row above **except `/admin/finance` and `/admin/consignment`,
+which redirect them out**
 (`requireFinanceView`) — and every dollar figure is stripped from the pages they
 can see (`canSeeFinance`). They also get `/scan` (verify-only) and can do batch
 intake writes (`requireInventoryWrite`). Partners get no `/scan`.
 
-Nav shows only 5: **Dashboard · Inventory · Clients · Team · Finance**.
-Scan log, Settings, Scanner and Log out live in the account menu.
+Nav shows **Dashboard · Inventory · Clients · Team · Consignment · Finance**.
+Consignment sits immediately left of Finance and is hidden from managers the
+same way Finance is (`canSeeFinance` / `requireFinanceView`). Scan log, Settings,
+Scanner and Log out live in the account menu.
 
 ---
 

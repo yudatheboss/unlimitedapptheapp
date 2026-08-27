@@ -317,8 +317,23 @@ change, and the section should be revisited when this ships.
   the ordinary run of them. We already hold expenses tied to shipments and client
   sales, so there is an argument for keeping them; Goflow may do it better.
   **Undecided — decide before building either.**
-- **Consignment.** It has no price per piece, so neither system models it today.
-  Needs a shape before it can be recorded anywhere.
+- **Consignment.** `SHIPPED 27 Aug 2026` — `/admin/consignment`, schema **v70**.
+  Outstanding by provider; placements (imported from a Clients lot, or typed and
+  uploaded as a manifest); sales reports parsed with a preview and human confirm;
+  incoming wires that settle a settlement. Both VIP term regimes are stored per
+  placement: the old waterfall (cost back, 20% fee, then 50/50) and the newer
+  straight 50/50. Matching is product and quantity, never serial.
+
+  **Still open on it, all deliberate:**
+  - Consignment money is **off** the Finance page (`clientRevenueInRange` does
+    not read it) until the owner says otherwise.
+  - **Freight is recorded and not netted** off any share. Whose cost a brokered
+    pickup is has not been decided.
+  - **Outgoing wires to providers** are schema-ready with no UI; the first one
+    built is incoming.
+  - The report parser keys on column headings, so real settlement files may need
+    it widened. The preview means a bad parse is visible before anything saves.
+  - A later AI pass can sit behind the same confirm UI without changing it.
 - **EDI** — Goflow has it. Worth understanding what it would let us reach.
 
 ## D. The warehouse itself

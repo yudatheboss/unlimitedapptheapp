@@ -2088,3 +2088,154 @@ price the top blanks → remove the duplicate Goflow store → bring ROADMAP.md
 current → warehouses screen → per-warehouse channel settings → roles as data.
 The last three touch schema and each needs an explicit decision.
 
+## 26 Aug 2026 — Consignment tab — LIVE
+
+**Where it is:** `/admin/consignment`, a top-level tab immediately left of
+Finance. Admin and partner can open it (the same money gate as Finance).
+Managers cannot see the tab and the route refuses them. Schema **v70**.
+
+Yehuda signed off; Head Developer owns the model.
+
+This is **not** a second warehouse, not a second stock counter, and not Finance.
+
+**It matches the shape of the real paperwork.** Yehuda's live VIP x Unlimited
+Drive has three folders, and they are the three objects here:
+
+| Drive folder | In the app | What it settles |
+|---|---|---|
+| Deals (Consignment Orders) | a **placement** | what went out |
+| Settlements (Sales Breakdowns) | a **sales report** | what sold |
+| Payments (Wires) | a **wire** | what was paid |
+
+**Two term regimes are live, and both are stored per placement.** The real
+agreements changed shape partway through, so nothing may assume 50/50:
+
+| | Waterfall (VIP #1–5) | Straight (VIP #6 on) |
+|---|---|---|
+| Platform fee | off the gross, 20% | none |
+| Base cost | ours back first, per line | not used |
+| Then | remainder split with the seller | the whole net split |
+| Loose pods (*sueltas*) | no base cost, so the line just splits | same |
+
+### What the 20% is, in plain language
+
+**It is not a company fee, and it is not new.** Nothing charges 20% of anything
+anywhere else in this system, and nothing should start.
+
+It is a term of the **old VIP consignment orders, roughly #1 to #5** — the
+"waterfall" ones. Those deals said, in order:
+
+1. **Unlimited gets the cost of the goods back first.** What we paid for the
+   machines comes off the top and returns to us.
+2. **A 20% selling and fulfilling fee** comes off, for VIP doing the selling.
+3. **What is left is split 50/50.**
+
+**The newer lots, #6 onward, dropped all of that.** They are a straight 50/50 of
+the gross. No cost recovery, no 20%, quantities only and no unit prices. That
+is exactly what the app's own Sale & Profit-Share Agreement prints today, which
+is why those import from the Clients tab.
+
+So the 20% is **history attached to particular old deals**. It lives on the
+placement it belongs to (`consignment_placements.platform_fee_pct`, with
+`terms = 'waterfall'`), and a placement created today defaults to `straight`
+with a fee of **0**. If those old orders are ever fully settled and closed, no
+row will carry a 20% again unless somebody signs another deal that says so.
+
+**A note for whoever edits the arithmetic:** the fee is a percentage of
+**gross**, so subtracting it before or after the cost recovery gives the same
+answer. The code takes the fee first. That is not a claim about which came
+first in the negotiation, and reordering it changes nothing. What *would*
+change the answer is charging the fee on the post-cost figure instead of on
+gross, and that is not what the deals say.
+
+`consignment_placements.terms` and `platform_fee_pct` (v70) carry it, and the
+per-line `cost` is the base cost.
+
+The placement page states the regime it is under. A waterfall reads "20% fee,
+cost back, then split" rather than a bare 50/50, which would describe a
+division of the whole gross that nobody agreed to.
+
+**Refunds come off before anybody's split**, stated on the settlements: gross
+8,766 less refunds 2,676 is 6,090, and the supplier's half is 3,045. Held on
+the report and apportioned across its lines by what each sold, matched or not,
+because a settlement can cover "5 selected SKUs of 83".
+
+**A wire settles a settlement, not a placement.** Their memo is a date range
+rather than an order number, and the money matches a payout: the 20 Jul wire of
+$3,045.00 is the 13–17 Jul settlement. One placement sells across several shows
+and one show sells from several placements, so the placement was the wrong unit
+for a payment. Their send fee is theirs; we record what arrived.
+
+**The filename date is the document date.** It is the show or transaction date,
+and it can differ from the "Generated:" line inside.
+
+**Shipping invoices are not a fourth leg.** They exist in real life on a
+brokered pickup, and they attach to a placement as optional proof and cost.
+Nothing about one touches placed, sold, remaining or anybody's share. Filed as
+a `consignment_files` row with `doc_type = 'shipping_invoice'` (v69) and, when
+the amount is typed, `placements.freight`.
+
+- **Provider** — who owned the goods. One well-known row is us (`is_us = 1`).
+  Other rows are other corporations or people. Live outstanding is grouped here.
+- **Seller** — a `buyers` row (VIPLiquidations and the rest). The client list is
+  not duplicated.
+- **Placement** — a manifest of goods delivered to a seller. It never moves
+  `units` and never calls `bulkMoveToBuyer`. Splits are stored on the placement:
+  seller default 50, then our remainder split with the provider (0 when the
+  provider is us).
+
+**A placement arrives one of two ways, and they are separate on purpose:**
+
+| | **From Clients** | **Manifest** |
+|---|---|---|
+| For | our own stock that already shipped through the Clients tab | lots that left before this software, and third-party goods |
+| Provider | forced to us | chosen |
+| Quantities | read off the `bulk_moves` group. Nobody re-keys them | typed, or parsed from a sheet |
+| Paperwork | the Sale & Profit-Share Agreement already on `invoice_files`, linked where it lies | uploaded here |
+| Stock | already left through that sale | never touched it |
+
+**The Clients import is the happy path for anything warehouse-originated**
+(owner, 26 Aug 2026). It links by `bulk_move_buyer_id` + `bulk_move_at`, forces
+the provider to us server-side, and is refused twice over: the picker hides an
+imported lot and a unique index (v68) stops a stale tab importing it again.
+**A historical or third-party lot must never be pushed through Clients or
+`bulkMoveToBuyer`.**
+
+He may also download our agreement from Clients and upload it here. Parsing that
+PDF back would be guessing at our own data, so the **filename is matched against
+the generated documents** and the answer is *which lot it is*, offering the
+import instead.
+- **Sales report** — upload xlsx/csv/pdf, preview parsed lines, fuzzy match to
+  placement lines, human confirm. Unmatched stay visible.
+
+**The recon key is a product and a quantity, never a serial** (owner, 26 Aug
+2026): *"We place 200 Nespresso, they report 200 Nespresso sold. That is the
+match."* Serials stop at the dock, exactly as `AGENTS.md` already says for
+anything that has shipped. Unmatched means leftover **quantity of a product**,
+so a match can only consume what is still out — 250 reported against 200 placed
+is 200 matched and 50 left to explain. See `GUARDRAILS.md`.
+- **Wire** — incoming from a seller, allocated onto sold-and-owed. Not 1:1 with
+  a placement. Not an expense. Outgoing is schema-ready; the first UI is incoming.
+
+Remaining is placed minus sold. Report prices stay on the report lines.
+`bulk_moves.sale_price` stays 0. Consignment money stays off
+`clientRevenueInRange` until Yehuda says otherwise.
+
+**Freight is recorded and not netted.** A placement stores what the pickup cost
+and shows it, but no share is reduced by it. Whose cost a brokered pickup is has
+not been settled, and a figure that quietly moved the split would be the wrong
+way to ask the question. Open, and marked as such on the placement page.
+
+Schema v70, and every ALTER in it is idempotent and additive.
+`src/lib/scan.ts` is untouched, no report price is written onto
+`bulk_moves.sale_price`, and no wire is an expense.
+
+**Conflict with existing Clients consignment.** HANDOFF §0-E and
+`bulk_moves.deal_kind = 'consignment'` already describe handing machines to a
+seller with no per-unit price, and `bulkMoveToBuyer` does move those units.
+That path is unchanged. The new tab is the books for what happens after: reports,
+wires, outstanding. A placement may *link* a Clients consignment; it must not
+rewrite it.
+
+---
+

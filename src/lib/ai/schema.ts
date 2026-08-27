@@ -81,6 +81,14 @@ sources (609) — intake batches. name, kind ('SHIPMENT' | 'RETURNS' |
 
 buyers (2) / bulk_moves (11) — trade clients and pallet sales.
   bulk_moves: buyer_id, model_number, quantity, sale_price, performed_at.
+  Consignment outstanding is NOT here. It lives in consignment_placements /
+  consignment_reports / consignment_wires and is off Finance until told
+  otherwise. Remaining = placed qty minus confirmed matched sold qty.
+
+consignment_providers — who owned the goods. is_us = 1 is us (one row).
+consignment_placements — seller_id (a buyer), provider_id, placed_on,
+  seller_split_pct, provider_of_remainder_pct, warehouse_id.
+consignment_report_lines — qty_sold, avg_price, placement_line_id (null = unmatched).
 
 auction_slots (17) / auction_listings (14) — eBay. A slot is a listing that
   relists automatically; a listing row with status IN ('live','sold') means that

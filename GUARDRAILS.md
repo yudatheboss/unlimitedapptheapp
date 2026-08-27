@@ -669,3 +669,201 @@ database does, in front of whoever was trying to work.
 normal and correct. Statements built with `${...}` are skipped — their shape
 cannot be known without running them. Verified by reintroducing the original bug
 and confirming the build refuses.
+
+## Consignment money stays off Finance
+
+**Refuses:** counting consignment report prices as client revenue, writing those
+prices onto `bulk_moves.sale_price`, filing a consignment wire as an `expenses`
+row, or treating a placement as a truck (`shipments`).
+
+**Why:** Clients consignment already left through `bulkMoveToBuyer` with
+`sale_price = 0`. The Consignment tab is the books for what happens after. Mixing
+the two would either invent revenue Finance never collected or double-count it
+the day someone later says to include it.
+
+**Where:** `src/lib/consignment.ts`, `/admin/consignment`. `clientRevenueInRange`
+still reads only `bulk_moves.sale_price`. Wires live in `consignment_wires`.
+Creating a placement inserts consignment rows only.
+
+## A historical consignment placement does not move machines
+
+**Refuses:** calling `bulkMoveToBuyer` or writing `units` from the Consignment
+tab.
+
+**Why:** lots already at VIP already left. Importing the manifest as a placement
+is recording what is out, not shipping it again. A second "stock at VIP" counter
+that could disagree with placed-minus-sold is the same class of bug as a stored
+available column.
+
+**Where:** `createPlacementAction`. The optional Clients link is
+`bulk_move_buyer_id` + `bulk_move_at` and does not rewrite those rows.
+
+## Consignment is a money page
+
+**Refuses:** a manager opening `/admin/consignment`, and a partner writing to it.
+
+**Why:** the same rule as Finance. A manager never sees money, including
+outstanding owed. Partners read; only admins write. Hidden tab is not the guard:
+`requireFinanceView` on the page, `requireAdmin` on every write.
+
+**Where:** `AdminNav` (`money: true`), `src/app/admin/consignment/**`,
+`src/app/admin/consignment/actions.ts`.
+
+## Consignment reconciles a product and a quantity, never a serial
+
+**Refuses:** a serial as the consignment recon key, and a match that consumes
+more of a product than is still out.
+
+**Why:** stated by the owner, 26 Aug 2026. *"We place 200 Nespresso, they report
+200 Nespresso sold. That is the match."* Serials stop at the dock — the same rule
+`AGENTS.md` already states for anything that has shipped. So a placement line is
+a product and a count, a report line is a product and a count, and matching is
+one against the other. Nothing pairs a machine to a sale, and there is no
+one-serial-one-sale rule to satisfy.
+
+**Unmatched is leftover quantity of a product, not leftover serials.** That is
+what makes the second refusal follow from the first: 250 reported against 200
+placed is a match for 200 and a leftover 50, never a match for 250. Allowing the
+overshoot made a placement read **-50** remaining, and because a provider's
+figure sums its placements, that 50 came off genuinely outstanding stock on
+*other* placements. Nothing errored; the headline simply understated what was
+out.
+
+**Where:** no `consignment_*` table has a serial column, and
+`scripts/consignment-smoke.mts` fails if one is ever added. The overshoot is
+refused in `createReportAction`, summed across the whole submission because two
+lines can each fit and still not fit together, and shown in the preview before
+the click. A line matched to another seller's placement is not in the open list
+at all, so the same check refuses that too.
+
+## A Clients consignment is imported once, and it is ours
+
+**Refuses:** importing the same Clients order twice, importing it under a
+provider that is not us, importing it against a different seller, and importing
+a Clients order that is not a consignment.
+
+**Why:** a lot shipped through the Clients tab has already left the building —
+`bulkMoveToBuyer` moved the stock and the Sale & Profit-Share Agreement already
+exists. Importing it records what is out; it must not re-key a quantity or move
+a machine a second time. Importing twice would place the same 535 machines
+twice and double what is out, and the picker hiding an imported lot is not a
+guard: a stale tab or a double click never reads the picker again.
+
+**Ours by definition.** The goods came off our own shelves, so the provider is
+the company. Decided in `createPlacementAction` rather than trusted from the
+form, because a posted provider id would otherwise pay a third party a share of
+our own machines.
+
+**Where:** `createPlacementAction`, plus
+`consignment_placements_one_import`, a unique index on
+`(bulk_move_buyer_id, bulk_move_at)` (v68). The linked sale is never written to:
+a test asserts it keeps its `sale_price` of 0 and its quantity.
+
+**The related rule:** pre-software lots and third-party manifests have no
+Clients order behind them and must never be given one. They are typed or
+uploaded under Manifest, and nothing about them touches the warehouse. The two
+paths are separate controls on the form for exactly this reason.
+
+## The terms of a deal are stored, never assumed
+
+**Refuses:** hardcoding 50/50, and computing a share anywhere but
+`consignment-math.ts`.
+
+**Why:** the real agreements run under two regimes and both are live. The older
+ones recover our base cost and take a platform fee off the gross before
+splitting; the newer ones split the net outright. A constant 50/50 would have
+silently overpaid or underpaid on every older deal, and nothing would have
+errored.
+
+**One implementation.** The split used to be arithmetic inside a SQL statement,
+and the placement list held a second copy of it. Two copies of a money rule is
+how a page is right in one place and wrong in another, which this codebase has
+already paid for once with the dashboard. It is now one pure function that can
+be read and tested, and every screen reads the same book.
+
+**Where:** `consignment_placements.terms` / `platform_fee_pct` (v70),
+`consignment_placement_lines.cost` for the base cost, and `splitLine()` in
+`src/lib/consignment-math.ts`. Every step floors at zero, so a line that
+refunded more than it sold cannot hand somebody a negative share or recover a
+cost that was never earned.
+
+**And a screen must not state terms the money does not follow.** The placement
+header printed "seller 50% · us 50%" whatever the regime, which on a waterfall
+deal describes a split of the whole gross that nobody agreed to and hides the
+fee and the cost recovery entirely. A waterfall now reads "20% fee, cost back,
+then split", with the percentages named as applying to what is left.
+
+## Refunds come off before anybody's split
+
+**Refuses:** splitting a gross figure, and letting matched lines absorb refunds
+that belong to the whole settlement.
+
+**Why:** the settlements state it: 8,766 gross less 2,676 refunds is 6,090, and
+the supplier's half is 3,045. Splitting the gross would have paid out on money
+that went back to a customer. And a settlement can cover "5 selected SKUs of
+83", so its refund total belongs to the whole document. Apportioning it over
+only the matched lines would load them with refunds that were not theirs and
+read our share low.
+
+**Where:** `consignment_reports.refunds` (v70) and `apportionRefunds()`, which
+spreads across every line of the settlement in proportion to what each sold.
+
+## A wire settles a settlement, not a placement
+
+**Refuses:** tying a payment to one placement.
+
+**Why:** their memo is a date range and not an order number, and the money
+matches what a settlement said was owed. One placement sells across several
+shows and one show sells from several placements, so a placement cannot be the
+unit a payment pays down. Their send fee is theirs and is not recorded as our
+money; we record what arrived.
+
+**Where:** `consignment_wire_allocations.report_id` (v70), `owedOnReports()`,
+and `allocateFifo()` filling the oldest settlement first with any excess shown
+as unallocated rather than forced onto a settlement it may not belong to. What
+a payment pays each provider follows that settlement's own split between them.
+
+## A name suggests a match; only a SKU makes one
+
+**Refuses:** auto-matching on a product name.
+
+**Why:** the two systems do not name the same thing the same way. A deal says
+"Nespresso Vertuo (Chrome)" where the settlement says "Nespresso Vertuo Next
+(Machine Only)". A name is evidence and never proof, so it is offered and a
+person confirms it. Only an exact SKU or model number fills itself in.
+
+**Where:** `nameScore()` is capped at 79, below the 80 that auto-matches.
+Scored against the shorter name, because settlements add qualifiers the
+manifest never had: measured the other way that real pair scored 22 and was not
+even offered.
+
+## Shipping is proof and a cost, never a thing to reconcile
+
+**Refuses:** a shipping invoice becoming a fourth reconciliation leg, and
+freight quietly moving a share.
+
+**Why:** three things reconcile, and they are the three folders in the real
+Drive: what went out (a placement), what sold (a report), what was paid (a
+wire). A brokered pickup also produces a shipping invoice, and it is tempting to
+treat that as a fourth. It is not one: it proves a cost and settles nothing
+about how many machines are with the seller or what is owed on them. Wiring it
+into the recon would make a freight document able to change a stock count.
+
+**Freight is recorded, not netted.** It is stored on the placement and shown,
+and no share is reduced by it, because whose cost the pickup is has not been
+decided. Deducting it would answer that question silently and in the owner's
+money. The placement page says so in a sentence rather than leaving the reader
+to infer it.
+
+**Where:** `consignment_files.doc_type = 'shipping_invoice'` (v69) and
+`consignment_placements.freight`. Neither appears in `figuresByProvider`,
+`placementLines` or `owedOnPlacements`, and the smoke test asserts that filing
+one moves no figure. It is also **not an expense** — the same rule as wires.
+
+## A consignment file has exactly one parent
+
+**Refuses:** a `consignment_files` row with more than one of
+`placement_id` / `report_id` / `wire_id`, or with none.
+
+**Why:** same as GUARDRAILS 8d for `invoice_files`. Own table so that CHECK is
+not widened. Same private bucket, same signed download.
