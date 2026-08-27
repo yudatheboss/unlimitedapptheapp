@@ -6073,3 +6073,35 @@ signed URL and opens: 12,943 bytes, `%PDF-`, matching the row.
 the document in the browser's own viewer and downloading is the viewer's own
 button. No separate download route, and nothing that hands you a file when you
 asked to look at one.
+
+## The Ship button did nothing when a line asked for more than the shelf (27 Aug 2026)
+
+Reported as "I'm selecting consignment, I'm clicking it and nothing happens". It
+is not about consignment. It happens whenever a line asks for more units than are
+on that shelf, which is exactly what you are doing when you are short.
+
+The quantity cell carried `max={r.have}`. Three other things in the same form say
+over-asking is fine:
+
+- the total clamps with `Math.min(n, r.have)`, so the button already reads
+  "Ship 8 units" when you typed 20;
+- the amber banner says **"One line asks for more than is on the shelf — only
+  what's there will move"**;
+- `bulkMoveToBuyer` moves what it has and reports the rest, which is how the
+  "1 is on an eBay auction right now" message exists at all.
+
+`max` disagreed with all three. The browser refused to submit, and because the
+invalid cell sits in a table that scrolls itself on a phone, the validation bubble
+had nothing on screen to point at. No message, no submit, dead button.
+
+`max` is gone. `min="0"` stays. Nothing on the write path changed: the server was
+always the thing deciding how many actually move.
+
+Reproduced before the fix (`formValid: false`, *"Value must be less than or equal
+to 8"*), and after it a real submit of 20 against a shelf of 8 shipped 7 and said
+why: **"Only 7 were available on that shelf (20 requested). 1 is on an eBay
+auction right now and cannot be sold twice."**
+
+**The rule this bought: a limit the page has already talked you out of must never
+also be enforced silently.** If a form explains that it will do something
+sensible with your input, it has to accept the input.

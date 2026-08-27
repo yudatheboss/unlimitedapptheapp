@@ -299,11 +299,22 @@ export default function ClientMoveForm({
                     </td>
                     <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{r.have}</td>
                     <td className={`${tdCls} text-right`}>
+                      {/* No `max`. Asking for more than is on the shelf is
+                          allowed on purpose: the banner above says "only what's
+                          there will move", the total clamps with `Math.min`, and
+                          the server moves what it has and reports the rest.
+
+                          `max={r.have}` contradicted all three. The browser
+                          refused to submit the form, and because the invalid
+                          cell is inside a table that scrolls itself on a phone,
+                          the validation bubble had nothing on screen to point
+                          at — so the button simply did nothing, with no message.
+                          A rule the page has already talked you out of must not
+                          also be enforced silently. */}
                       <input
                         name={`qty__${r.key}`}
                         type="number"
                         min="0"
-                        max={r.have}
                         inputMode="numeric"
                         placeholder="0"
                         value={qty[r.key] ?? ""}
