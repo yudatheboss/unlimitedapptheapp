@@ -1123,9 +1123,11 @@ export type TallyDoc = {
   label: string;
   units: number;
   money: number;
-  /* The document itself, so a row can open it. A count answered "is there
-     one?" and nothing else, which left every figure on the tab unopenable. */
-  fileId: number | null;
+  /* Where the document is, so a row can open it. A count answered "is there
+     one?" and nothing else, which left every figure on the tab unopenable.
+     A link rather than an id because a deal's proof lives in one of two
+     places — see `consignmentTally`. */
+  fileHref: string | null;
 };
 
 export type Tally = {
@@ -1195,7 +1197,26 @@ export async function consignmentTally(
             COALESCE(p.order_number, 'Deal ' || p.id) AS label,
             COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS units,
             COALESCE((SELECT SUM(l.qty * l.cost) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS money,
-            (SELECT MIN(f.id) FROM consignment_files f WHERE f.placement_id = p.id) AS "fileId"
+            /* A deal's proof is in one of two places, and it is the same
+               document either way.
+
+               An uploaded original wins: that is the signed agreement. Failing
+               that, a deal imported from a client sale already HAS a document —
+               the sale generated one — and the import never carried it across,
+               so the tab said "no PDF" about paperwork that existed. It is not
+               copied into consignment_files: the row already exists, and two
+               rows for one document is two things to keep in step. It is read
+               through the sale, which also means regenerating the sale document
+               changes what this opens, with nothing to sync. */
+            COALESCE(
+              (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
+                 FROM consignment_files f WHERE f.placement_id = p.id),
+              (SELECT '/api/sale-document/' || CAST(MIN(f.bulk_move_id) AS TEXT)
+                 FROM invoice_files f JOIN bulk_moves m ON m.id = f.bulk_move_id
+                WHERE f.generated = 1 AND f.archived_at IS NULL
+                  AND m.buyer_id = p.bulk_move_buyer_id
+                  AND m.performed_at = p.bulk_move_at)
+            ) AS "fileHref"
        FROM consignment_placements p
       WHERE p.seller_id = ?
         AND p.provider_id = COALESCE(NULLIF(?,0), p.provider_id)
@@ -1211,7 +1232,8 @@ export async function consignmentTally(
             COALESCE((SELECT SUM(l.qty_sold) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS units,
             COALESCE((SELECT SUM(l.qty_sold * l.avg_price) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS money,
             COALESCE(r.refunds, 0) AS refunds,
-            (SELECT MIN(f.id) FROM consignment_files f WHERE f.report_id = r.id) AS "fileId"
+            (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
+               FROM consignment_files f WHERE f.report_id = r.id) AS "fileHref"
        FROM consignment_reports r
       WHERE r.seller_id = ? AND ${wh("r")}
       ORDER BY r.period_start DESC, r.id DESC`,
@@ -1222,7 +1244,8 @@ export async function consignmentTally(
     `SELECT w.id, w.wired_on AS date,
             COALESCE(w.confirmation_no, 'Payment ' || w.id) AS label,
             0 AS units, w.amount AS money,
-            (SELECT MIN(f.id) FROM consignment_files f WHERE f.wire_id = w.id) AS "fileId"
+            (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
+               FROM consignment_files f WHERE f.wire_id = w.id) AS "fileHref"
        FROM consignment_wires w
       WHERE w.seller_id = ? AND w.direction = 'in' AND ${wh("w")}
       ORDER BY w.wired_on DESC, w.id DESC`,

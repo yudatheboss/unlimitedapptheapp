@@ -6181,3 +6181,37 @@ and doubling it would be noise. Deals still show only an order number, which has
 the same weakness, but that was not what was asked.
 
 Checked at 375px: the longer label does not clip and nothing scrolls sideways.
+
+## A deal imported from Clients already had its document (27 Aug 2026)
+
+`VIP ORDER #010` was created as a client sale, which generated its agreement, and
+then imported into Consignment. The tab said **no PDF** about a document that had
+existed since the moment the sale was made.
+
+The import carries `bulk_move_buyer_id` and `bulk_move_at`, which is the sale.
+The sale's document is an `invoice_files` row against one of that sale's
+`bulk_moves`. Nothing joined the two, so the proof was one hop away and invisible.
+
+**It is not copied into `consignment_files`.** The row already exists, and two
+rows for one document is two things to keep in step — the trap this codebase
+names as "if the same fact can be reached from two screens, it must be one row.
+Not two rows kept in step, one row, read twice." A deal now resolves its document
+in order:
+
+1. an uploaded original, which is the signed agreement and wins;
+2. failing that, the current generated document of the sale it was imported from.
+
+Filtering on `archived_at IS NULL` means **regenerating the sale document changes
+what the Consignment tab opens**, with nothing to synchronise. That mattered
+immediately: #010's document was regenerated from 802 units to 421 an hour
+earlier, and the tab follows it.
+
+`TallyDoc.fileId` became `fileHref`, because a deal's proof now lives at one of
+two routes and an id could no longer say which.
+
+Checked against production: all ten placements resolve to a document, none to
+none. #010 resolves to `/api/sale-document/17`.
+
+A backtick inside the SQL comment broke the template literal on the first
+attempt. Fourth time on this codebase. **No backticks inside a template literal,
+including in comments.**

@@ -119,7 +119,7 @@ export default async function ConsignmentHome({
           {docs.map((d) => {
             /* The row opens the record. Failing that it opens the document,
                so a row is never a dead end when there is something to see. */
-            const to = recordHref?.(d) ?? (d.fileId ? `/api/consignment-files/${d.fileId}` : null);
+            const to = recordHref?.(d) ?? d.fileHref;
             /* The date leads, because that is what anyone scanning this list is
                looking for. It is part of the link, not a separate note beside
                it, so the whole thing is one target on a phone. */
@@ -134,9 +134,9 @@ export default async function ConsignmentHome({
                   {/* The PDF is the proof, so it is a link to the PDF. A row
                       without one is a figure nobody can check, and that is
                       stated rather than implied. */}
-                  {d.fileId ? (
+                  {d.fileHref ? (
                     <a
-                      href={`/api/consignment-files/${d.fileId}`}
+                      href={d.fileHref}
                       target="_blank"
                       rel="noopener"
                       className="ml-1.5 rounded border border-emerald-200 bg-emerald-50 px-1 py-px text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100"
