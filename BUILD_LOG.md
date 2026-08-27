@@ -6165,3 +6165,19 @@ now reads 421 units across 21 lines, VIP holds 956, and `npm run audit` passes
 every invariant including "an accepted scan actually moved the machine".
 
 Backups: `2026-08-27-vip010-duplicate-presses-{units,scans,bulkmoves}.json`.
+
+## A payment says when, not just which (27 Aug 2026)
+
+The Payments rows were labelled with the bank confirmation number alone —
+`TZ2J53AER`, `T4CHSN8R8`, `xmx2t02gw`. That identifies a wire and says nothing
+about it. Nine of them in a list is unreadable, and the one thing anybody is
+scanning for, the date, was the one thing missing.
+
+The date now leads the label: **`2026-06-10 · TZ2J53AER`**. It is inside the
+link rather than beside it, so the whole thing is one target on a phone.
+
+Deals and settlements are untouched. A settlement's label already *is* its date,
+and doubling it would be noise. Deals still show only an order number, which has
+the same weakness, but that was not what was asked.
+
+Checked at 375px: the longer label does not clip and nothing scrolls sideways.

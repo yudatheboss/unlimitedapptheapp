@@ -70,13 +70,18 @@ export default async function ConsignmentHome({
      page — there will be hundreds of these. */
   const Section = ({
     step, title, question, total, totalLabel, sub, docs, unit, href, action,
-    recordHref, note, showMoney = true,
+    recordHref, dated, note, showMoney = true,
   }: {
     step: number; title: string; question: string; total: string; totalLabel: string;
     sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string;
     /* Where a row goes when clicked. Payments have no page of their own, so
        they pass nothing and the document itself is the only destination. */
     recordHref?: (d: TallyDoc) => string;
+    /* Put the date in front of the label. A payment is labelled with its bank
+       confirmation number — "TZ2J53AER" — which identifies it and says nothing
+       about when it landed, so a list of them is unreadable and unsearchable.
+       Settlements do not set this: their label already is the date. */
+    dated?: boolean;
     note?: string; showMoney?: boolean;
   }) => (
     <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -115,9 +120,13 @@ export default async function ConsignmentHome({
             /* The row opens the record. Failing that it opens the document,
                so a row is never a dead end when there is something to see. */
             const to = recordHref?.(d) ?? (d.fileId ? `/api/consignment-files/${d.fileId}` : null);
+            /* The date leads, because that is what anyone scanning this list is
+               looking for. It is part of the link, not a separate note beside
+               it, so the whole thing is one target on a phone. */
+            const text = dated && d.date ? `${d.date} · ${d.label}` : d.label;
             const label = to
-              ? <Link href={to} className="font-medium text-sky-700 hover:underline">{d.label}</Link>
-              : <span className="text-slate-700">{d.label}</span>;
+              ? <Link href={to} className="font-medium text-sky-700 hover:underline">{text}</Link>
+              : <span className="text-slate-700">{text}</span>;
             return (
               <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
                 <span className="min-w-0 truncate text-[12px]">
@@ -262,7 +271,7 @@ export default async function ConsignmentHome({
               step={3} title="Payments" question="What they have actually paid."
               total={money2(t.paid)} totalLabel="received, lifetime"
               sub={`across ${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`}
-              docs={t.payments} href="/admin/consignment/wires/new" action="+ Record"
+              docs={t.payments} href="/admin/consignment/wires/new" action="+ Record" dated
               note={t.provider ? "Not narrowed by provider. A wire does not say whose goods it paid for." : undefined}
             />
           </div>
