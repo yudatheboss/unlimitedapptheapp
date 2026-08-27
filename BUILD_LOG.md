@@ -5941,3 +5941,36 @@ can do is say who has done this before and put them where the eye lands.
 from clients, Settings → Companies with several addresses each, and collapsing or
 explaining the two ingest paths. Those are in the handoff and are not attempted
 here.
+
+## 27 Aug 2026 — Consignment is a tally, not a feed
+
+The owner, on the version that listed recent documents in three columns:
+*"everything should be tallied up. We're not here to show individuals unless you
+click open."* He is right, and it is the same point he made about the money:
+what he opens this tab for is what a counterparty is holding and what they have
+paid, **lifetime**. What happened on the 22nd is proof, and proof belongs behind
+a disclosure.
+
+So the page is now one counterparty's running total. A **seller selector** picks
+who — two sellers' books added together is a number that describes nobody — and
+whoever has actually taken goods leads the list.
+
+**"Unallocated" is gone, and it should never come back.** It came from
+allocating a payment to a settlement, which the owner had already ruled out:
+*"they might send one wire for two shows or half a show's wire and half a show's
+wire. The money's not gonna add up. It's about the items adding up."* A figure
+computed from a rule nobody follows reads as an error in the data when it is an
+error in the screen. **"Unmatched" is gone too** — it named a problem and offered
+no way to fix it, which is worse than silence.
+
+**The layout states which things relate.** Deals and settlements are stacked on
+the left because they reconcile against each other by item; the difference
+between them is what is still out. Payments sit alone on the right because they
+are a separate reckoning that only accumulates. Every list scrolls inside its own
+256px box, because there will be hundreds of these and the page must not grow
+with the paperwork.
+
+Each row says whether its PDF is filed. A figure with no document behind it is
+one nobody can check, so its absence is stated rather than implied.
+
+`consignmentTally(scope, sellerId)` is the one query behind it.

@@ -2,120 +2,148 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { money2 } from "@/lib/format";
-import { Card, inputCls, tdCls, thCls } from "@/components/ui";
+import { Card, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
-import {
-  figuresByProvider, recentPlacements, recentReports, recentWires,
-} from "@/lib/consignment";
+import { consignmentTally, listSellers, type TallyDoc } from "@/lib/consignment";
 import { createProviderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Consignment home — the three folders, in the order the money moves.
+ * Consignment home — **a tally for one counterparty**.
  *
- * **It used to be one table of providers and three buttons.** Placements,
- * settlements and payments — the three things this entire tab exists to track,
- * and the three folders the real paperwork lives in — could not be seen from
- * here at all. With three placements, two settlements and two wires on file the
- * page showed none of them: you had to already know to click a provider first,
- * and the rest of the screen was empty.
+ * Two rebuilds got this wrong before landing here, and both errors are worth
+ * naming so nobody reinstates them.
  *
- * So the three are the page, laid out left to right in the order they happen:
+ * **It listed individual documents.** Three columns of recent deals,
+ * settlements and payments. The owner, 27 Aug 2026: *"everything should be
+ * tallied up. We're not here to show individuals unless you click open."* What
+ * he opens this tab to learn is what a counterparty is holding and what they
+ * have paid, lifetime — not what happened on the 22nd. Individual documents are
+ * proof, and proof belongs behind a disclosure.
  *
- *     goods go out  →  a settlement says what sold  →  a payment arrives
+ * **It said "unallocated" against payments.** That came from allocating a
+ * payment to a settlement, a model he had already rejected: *"they might send
+ * one wire for two shows or half a show's wire and half a show's wire. The
+ * money's not gonna add up. It's about the items adding up."* A figure computed
+ * from a rule nobody follows reads as an error in the data when it is an error
+ * in the screen. It is gone, and so is "unmatched", which named a problem and
+ * offered no way to fix it.
  *
- * **The columns are named as the Drive folders are named** — Deal, Settlement,
- * Payment — which was a standing request and kept being missed. The tables and
- * the code still say placement, report and wire; this is what the screen says,
- * and the screen is what the owner reads.
- *
- * That order is the whole model and it is now the layout. Each column owns its
- * own "add" button, so the action sits with the thing it creates rather than in
- * a row of three rival buttons at the top where nothing says which comes first.
- *
- * **The money summary stays above them**, because "who owes whom" is the one
- * number somebody opens this tab to read. It is money only. Quantities belong
- * to the placements column, where a count of machines means something.
+ * **The layout says which things relate.** Deals and settlements sit together on
+ * the left because they reconcile against each other by item — placed against
+ * sold, and the difference is what is still out there. Payments sit alone on the
+ * right because they are a separate reckoning that only accumulates.
  */
 export default async function ConsignmentHome({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; seller?: string }>;
 }) {
   const me = await requireFinanceView();
   const writable = canWrite(me);
-  const { error } = await searchParams;
+  const { error, seller: sellerParam } = await searchParams;
   const here = await currentWarehouse(me);
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
 
-  const providers = await figuresByProvider(scope);
-  const placements = await recentPlacements(scope);
-  const reports = await recentReports(scope);
-  const wires = await recentWires(scope);
+  const sellers = await listSellers();
+  /* Whoever has actually taken goods leads, so the default is the real
+     counterparty rather than the first client alphabetically. */
+  const chosen = Number(sellerParam) || sellers.find((s) => s.deals > 0)?.id || sellers[0]?.id;
+  const t = chosen ? await consignmentTally(scope, chosen) : null;
 
-  const stillOut = providers.reduce((a, p) => a + p.stillOut, 0);
-  const owedToUs = providers.reduce((a, p) => a + p.owedToUs, 0);
-  const owedToThem = providers.reduce((a, p) => a + p.owedToThem, 0);
-  const paidIn = providers.reduce((a, p) => a + p.paidIn, 0);
-  /* **Money that has arrived but has not been told what it is for.**
-     `paidIn` counts what a wire has been allocated to a settlement, so a wire
-     recorded and not yet allocated makes the tile read $0.00 while the Wires
-     column beside it plainly shows the money. That contradiction is the tile's
-     fault, not the wire's: it was stating a total without saying which total.
-     Now it says both. */
-  const unallocated = wires.reduce((a, w) => a + Math.max(0, w.amount - w.allocated), 0);
-  const unmatchedLines = reports.reduce((a, r) => a + r.unmatched, 0);
-
-  /* One column of the pipeline. The heading carries the step number and the
-     plain-English question the column answers, because "Placements" alone does
-     not tell somebody opening this for the first time what it is. */
-  const Pillar = ({
-    step, title, question, count, action, href, children,
+  /* A tallied section: the total is the headline, the documents sit behind a
+     disclosure, and the list scrolls inside its own box rather than growing the
+     page — there will be hundreds of these. */
+  const Section = ({
+    step, title, question, total, totalLabel, sub, docs, unit, href, action, showMoney = true,
   }: {
-    step: number; title: string; question: string; count: number;
-    action: string; href: string; children: React.ReactNode;
+    step: number; title: string; question: string; total: string; totalLabel: string;
+    sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string; showMoney?: boolean;
   }) => (
-    <section className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-start justify-between gap-2 border-b border-slate-100 px-4 py-3">
+    <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[11px] font-bold text-violet-700">
               {step}
             </span>
-            <h2 className="truncate text-sm font-bold text-slate-900">{title}</h2>
-            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-              {count}
-            </span>
+            <h2 className="text-sm font-bold text-slate-900">{title}</h2>
           </div>
-          <p className="mt-1 text-[11px] leading-snug text-slate-500">{question}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">{question}</p>
         </div>
         {writable && (
-          <Link
-            href={href}
-            className="shrink-0 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100"
-          >
+          <Link href={href} className="shrink-0 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100">
             {action}
           </Link>
         )}
       </header>
-      <div className="flex-1">{children}</div>
-    </section>
-  );
 
-  const Empty = ({ children }: { children: React.ReactNode }) => (
-    <p className="px-4 py-6 text-center text-xs text-slate-400">{children}</p>
+      <div className="px-4 py-3">
+        <div className="text-3xl font-bold tabular-nums text-slate-900">{total}</div>
+        <div className="text-[11px] font-medium text-slate-500">{totalLabel}</div>
+        {sub && <div className="mt-0.5 text-[11px] text-slate-400">{sub}</div>}
+      </div>
+
+      <details className="border-t border-slate-100">
+        <summary className="cursor-pointer list-none px-4 py-2 text-[11px] font-semibold text-sky-700 hover:bg-slate-50">
+          {docs.length} document{docs.length === 1 ? "" : "s"} — open to see each one
+        </summary>
+        {/* Its own scrolling box: the page must not grow with the paperwork. */}
+        <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
+          {docs.length === 0 && <li className="px-4 py-4 text-center text-xs text-slate-400">Nothing yet.</li>}
+          {docs.map((d) => (
+            <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
+              <span className="min-w-0 truncate text-[12px] text-slate-700">
+                {d.label}
+                {/* The PDF is the proof. A row without one is a figure nobody
+                    can check, so its absence is stated rather than implied. */}
+                {d.files > 0 ? (
+                  <span className="ml-1.5 text-[10px] font-semibold text-emerald-700">PDF</span>
+                ) : (
+                  <span className="ml-1.5 text-[10px] text-amber-700">no PDF</span>
+                )}
+              </span>
+              <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
+                {unit ? <b className="text-slate-900">{d.units}</b> : null}
+                {unit ? ` ${unit}` : ""}
+                {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
   );
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-xl font-bold">Consignment</h1>
-        <p className="mt-1 max-w-3xl text-sm text-slate-500">
-          Goods placed with a seller, what they report sold, and what they pay. This is the book
-          for those three things. It never moves stock and it is not Finance.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold">Consignment</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">
+            Goods placed with a seller, what they report sold, and what they pay. Lifetime totals.
+            It never moves stock and it is not Finance.
+          </p>
+        </div>
+        {/* One counterparty at a time. Two sellers' books added together is a
+            number that describes nobody. */}
+        {sellers.length > 0 && (
+          <form className="flex items-end gap-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold text-slate-500">Seller</span>
+              <select name="seller" defaultValue={String(chosen ?? "")} className={inputCls}>
+                {sellers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.deals > 0 ? `${s.name} — ${s.deals} deal${s.deals === 1 ? "" : "s"}` : s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <SubmitButton pendingLabel="…">Show</SubmitButton>
+          </form>
+        )}
       </div>
 
       {error === "provider" && (
@@ -124,201 +152,71 @@ export default async function ConsignmentHome({
         </div>
       )}
 
-      {/* ---- the bottom line, money only ---- */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          { label: "Still out", value: String(stillOut), sub: "machines with sellers", tone: "text-slate-900" },
-          {
-            label: "Paid in", value: money2(paidIn), tone: "text-slate-900",
-            sub: unallocated > 0
-              ? `${money2(unallocated)} more arrived, not yet allocated`
-              : "wires allocated to settlements",
-          },
-          {
-            label: "Owed to us", value: money2(owedToUs), tone: "text-emerald-700",
-            sub: unmatchedLines > 0
-              ? `${unmatchedLines} report line${unmatchedLines === 1 ? "" : "s"} still unmatched`
-              : "sold, not yet paid",
-          },
-          { label: "We owe providers", value: money2(owedToThem), sub: "their share of what sold", tone: "text-amber-800" },
-        ].map((s) => (
-          <div key={s.label} className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{s.label}</div>
-            <div className={`mt-0.5 text-xl font-bold tabular-nums ${s.tone}`}>{s.value}</div>
-            <div className="text-[11px] text-slate-400">{s.sub}</div>
+      {!t ? (
+        <Card title="No sellers yet">
+          <p className="text-sm text-slate-500">Add a client first, then place goods with them.</p>
+        </Card>
+      ) : (
+        <>
+          {/* ---- the one number this tab exists for ---- */}
+          <div className="rounded-xl border border-violet-200 bg-violet-50 px-5 py-4">
+            <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
+                  Still out with {t.seller?.name}
+                </div>
+                <div className="text-4xl font-bold tabular-nums text-violet-900">{t.stillOut}</div>
+                <div className="text-[11px] text-violet-700">units they are still holding</div>
+              </div>
+              <div className="text-sm tabular-nums text-violet-900">
+                <div><b>{t.placedUnits}</b> placed</div>
+                <div className="text-violet-700">less <b>{t.soldUnits}</b> sold</div>
+              </div>
+              <div className="text-sm tabular-nums text-violet-900">
+                <div><b>{money2(t.gross)}</b> reported sold</div>
+                <div className="text-violet-700"><b>{money2(t.paid)}</b> received</div>
+              </div>
+            </div>
           </div>
-        ))}
-      </div>
 
-      {/* ---- the three folders, in the order the money moves ---- */}
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Pillar
-          step={1} title="Deals" question="What went out, and to whom."
-          count={placements.length} action="+ New" href="/admin/consignment/placements/new"
-        >
-          {placements.length === 0 ? (
-            <Empty>No deals yet.</Empty>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {placements.map((p) => {
-                const left = Math.max(0, p.placed_qty - p.sold_qty);
-                return (
-                  <li key={p.id} className="px-4 py-2.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <Link href={`/admin/consignment/placements/${p.id}`} className="truncate text-[13px] font-semibold text-sky-700 hover:underline">
-                        {p.order_number || `Placement ${p.id}`}
-                      </Link>
-                      <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
-                        <b className="text-slate-900">{left}</b> of {p.placed_qty} left
-                      </span>
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
-                      <span className="truncate">{p.seller_name}</span>
-                      <span className="text-slate-300">·</span>
-                      <span>{String(p.placed_on).slice(0, 10)}</span>
-                      {p.terms === "waterfall" && (
-                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                          {p.platform_fee_pct}% + cost back
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </Pillar>
+          {/* ---- deals and settlements reconcile to each other; payments stand alone ---- */}
+          <div className="grid items-start gap-4 lg:grid-cols-3">
+            <div className="flex flex-col gap-4 lg:col-span-2">
+              <Section
+                step={1} title="Deals" question="What we placed with them."
+                total={String(t.placedUnits)} totalLabel="units placed, lifetime"
+                sub={t.baseCost > 0 ? `${money2(t.baseCost)} base cost across ${t.deals.length} deals` : undefined}
+                docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New deal"
+              />
+              <Section
+                step={2} title="Settlements" question="What they report sold."
+                total={String(t.soldUnits)} totalLabel="units sold, lifetime"
+                sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}`}
+                docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
+              />
+            </div>
 
-        <Pillar
-          step={2} title="Settlements" question="What the seller reports sold."
-          count={reports.length} action="+ Upload" href="/admin/consignment/reports/new"
-        >
-          {reports.length === 0 ? (
-            <Empty>No settlements yet.</Empty>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {reports.map((r) => (
-                <li key={r.id} className="px-4 py-2.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <Link href={`/admin/consignment/reports/${r.id}`} className="truncate text-[13px] font-semibold text-sky-700 hover:underline">
-                      {r.period_start && r.period_end
-                        ? `${String(r.period_start).slice(5, 10)} – ${String(r.period_end).slice(5, 10)}`
-                        : String(r.reported_on).slice(0, 10)}
-                    </Link>
-                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-900">
-                      {money2(r.gross)}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
-                    <span className="truncate">{r.seller_name}</span>
-                    <span className="text-slate-300">·</span>
-                    <span className="tabular-nums">{r.sold_qty} sold</span>
-                    {r.refunds > 0 && (
-                      <span className="tabular-nums text-slate-400">less {money2(r.refunds)} refunds</span>
-                    )}
-                    {/* Unmatched is the one thing on this card that needs doing. */}
-                    {r.unmatched > 0 && (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                        {r.unmatched} unmatched
-                      </span>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Pillar>
+            <Section
+              step={3} title="Payments" question="What they have actually paid."
+              total={money2(t.paid)} totalLabel="received, lifetime"
+              sub={`across ${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`}
+              docs={t.payments} href="/admin/consignment/wires/new" action="+ Record"
+            />
+          </div>
+        </>
+      )}
 
-        <Pillar
-          step={3} title="Payments" question="What actually arrived."
-          count={wires.length} action="+ Record" href="/admin/consignment/wires/new"
-        >
-          {wires.length === 0 ? (
-            <Empty>No payments yet.</Empty>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {wires.map((w) => (
-                <li key={w.id} className="px-4 py-2.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-[13px] font-semibold text-slate-900">
-                      {String(w.wired_on).slice(0, 10)}
-                    </span>
-                    <span className="shrink-0 text-[13px] font-bold tabular-nums text-emerald-700">
-                      {money2(w.amount)}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
-                    <span className="truncate">{w.seller_name}</span>
-                    {w.confirmation_no && (
-                      <>
-                        <span className="text-slate-300">·</span>
-                        <span className="font-mono text-[10px]">{w.confirmation_no}</span>
-                      </>
-                    )}
-                    {/* A wire that is not fully allocated is money nobody has
-                        told the book what to do with. */}
-                    {w.allocated < w.amount && (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                        {money2(w.amount - w.allocated)} unallocated
-                      </span>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Pillar>
-      </div>
-
-      {/* ---- who owes whom, per provider ---- */}
-      <Card title="By provider">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th className={thCls}>Provider</th>
-                <th className={thCls}>Still out</th>
-                <th className={thCls}>Sold</th>
-                <th className={thCls}>Paid</th>
-                <th className={thCls}>Owed to us</th>
-                <th className={thCls}>We owe them</th>
-              </tr>
-            </thead>
-            <tbody>
-              {providers.length === 0 && (
-                <tr><td colSpan={6} className={tdCls}>No providers yet.</td></tr>
-              )}
-              {providers.map((r) => (
-                <tr key={r.provider.id} className="border-b border-slate-100">
-                  <td className={`${tdCls} font-medium`}>
-                    <Link href={`/admin/consignment/providers/${r.provider.id}`} className="text-sky-700 hover:underline">
-                      {r.provider.name}
-                    </Link>
-                    {r.provider.is_us ? (
-                      <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">US</span>
-                    ) : null}
-                  </td>
-                  <td className={`${tdCls} font-bold tabular-nums`}>{r.stillOut}</td>
-                  <td className={`${tdCls} tabular-nums`}>{r.soldQty}</td>
-                  <td className={`${tdCls} tabular-nums`}>{money2(r.paidIn)}</td>
-                  <td className={`${tdCls} font-semibold tabular-nums text-emerald-700`}>{money2(r.owedToUs)}</td>
-                  <td className={`${tdCls} tabular-nums ${r.owedToThem > 0 ? "text-amber-800" : "text-slate-400"}`}>
-                    {r.provider.is_us ? "—" : money2(r.owedToThem)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {/* Setup, not reading. Kept quiet and last so it stops competing with
-            the figures above it, which is what a bare input under a table did. */}
-        {writable && (
-          <form action={createProviderAction} className="mt-4 flex max-w-md gap-2 border-t border-slate-100 pt-4">
-            <input name="name" placeholder="Add a provider — whose goods these are" required className={inputCls} />
+      {writable && (
+        <Card title="Providers">
+          <p className="-mt-1 mb-3 text-xs text-slate-500">
+            Whose goods these are. Ours for our own stock, or another company for a third-party lot.
+          </p>
+          <form action={createProviderAction} className="flex max-w-md gap-2">
+            <input name="name" placeholder="Add a provider" required className={inputCls} />
             <SubmitButton pendingLabel="Adding…">Add</SubmitButton>
           </form>
-        )}
-      </Card>
+        </Card>
+      )}
     </div>
   );
 }

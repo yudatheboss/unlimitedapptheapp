@@ -1099,3 +1099,106 @@ export async function recentWires(
     [scope]
   );
 }
+
+
+/* ------------------------------------------------------------- tally ------
+ * **The Consignment home is a tally, not a feed.**
+ *
+ * It used to list recent deals, settlements and payments as three columns of
+ * individual documents. The owner, 27 Aug 2026: *"everything should be tallied
+ * up. We're not here to show individuals unless you click open."* He is right,
+ * and it is the same point he made about the money: what matters is the
+ * lifetime total per counterparty, because one payment can cover half a show or
+ * two shows and nothing lines up one-to-one.
+ *
+ * So this returns the running totals for ONE counterparty, with the documents
+ * behind them for whoever opens the drawer. Everything is scoped by seller,
+ * because there can be more than one and their books must never be added
+ * together.
+ * ------------------------------------------------------------------------ */
+
+export type TallyDoc = {
+  id: number;
+  date: string;
+  label: string;
+  units: number;
+  money: number;
+  files: number;
+};
+
+export type Tally = {
+  seller: { id: number; name: string } | null;
+  placedUnits: number;
+  soldUnits: number;
+  stillOut: number;
+  baseCost: number;
+  gross: number;
+  refunds: number;
+  paid: number;
+  deals: TallyDoc[];
+  settlements: TallyDoc[];
+  payments: TallyDoc[];
+};
+
+export async function consignmentTally(scope: number, sellerId: number): Promise<Tally> {
+  const conn = await db();
+  const seller = (await conn.get<{ id: number; name: string }>(
+    "SELECT id, name FROM buyers WHERE id = ?", [sellerId]
+  )) ?? null;
+
+  const deals = await conn.all<TallyDoc>(
+    `SELECT p.id, p.placed_on AS date,
+            COALESCE(p.order_number, 'Deal ' || p.id) AS label,
+            COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS units,
+            COALESCE((SELECT SUM(l.qty * l.cost) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS money,
+            COALESCE((SELECT COUNT(*) FROM consignment_files f WHERE f.placement_id = p.id), 0) AS files
+       FROM consignment_placements p
+      WHERE p.seller_id = ? AND ${wh("p")}
+      ORDER BY p.placed_on DESC, p.id DESC`,
+    [sellerId, scope]
+  );
+
+  const settlements = await conn.all<TallyDoc & { refunds: number }>(
+    `SELECT r.id, r.period_start AS date,
+            CASE WHEN r.period_end IS NOT NULL AND r.period_end <> r.period_start
+                 THEN r.period_start || ' to ' || r.period_end ELSE r.period_start END AS label,
+            COALESCE((SELECT SUM(l.qty_sold) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS units,
+            COALESCE((SELECT SUM(l.qty_sold * l.avg_price) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS money,
+            COALESCE(r.refunds, 0) AS refunds,
+            COALESCE((SELECT COUNT(*) FROM consignment_files f WHERE f.report_id = r.id), 0) AS files
+       FROM consignment_reports r
+      WHERE r.seller_id = ? AND ${wh("r")}
+      ORDER BY r.period_start DESC, r.id DESC`,
+    [sellerId, scope]
+  );
+
+  const payments = await conn.all<TallyDoc>(
+    `SELECT w.id, w.wired_on AS date,
+            COALESCE(w.confirmation_no, 'Payment ' || w.id) AS label,
+            0 AS units, w.amount AS money,
+            COALESCE((SELECT COUNT(*) FROM consignment_files f WHERE f.wire_id = w.id), 0) AS files
+       FROM consignment_wires w
+      WHERE w.seller_id = ? AND w.direction = 'in' AND ${wh("w")}
+      ORDER BY w.wired_on DESC, w.id DESC`,
+    [sellerId, scope]
+  );
+
+  const sum = (xs: { units?: number; money?: number }[], k: "units" | "money") =>
+    xs.reduce((a, x) => a + Number(x[k] ?? 0), 0);
+  const placedUnits = sum(deals, "units");
+  const soldUnits = sum(settlements, "units");
+
+  return {
+    seller,
+    placedUnits,
+    soldUnits,
+    /* What they are still holding. This is the number the whole tab exists for,
+       and it is the one the owner checks: placed minus sold, lifetime. */
+    stillOut: placedUnits - soldUnits,
+    baseCost: money(sum(deals, "money")),
+    gross: money(sum(settlements, "money")),
+    refunds: money(settlements.reduce((a, r) => a + Number(r.refunds ?? 0), 0)),
+    paid: money(sum(payments, "money")),
+    deals, settlements, payments,
+  };
+}
