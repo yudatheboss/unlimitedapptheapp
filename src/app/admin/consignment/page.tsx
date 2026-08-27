@@ -4,7 +4,9 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { money2 } from "@/lib/format";
 import { Card, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
-import { consignmentTally, listSellers, type TallyDoc } from "@/lib/consignment";
+import {
+  consignmentSeller, consignmentTally, listProviders, type TallyDoc,
+} from "@/lib/consignment";
 import { createProviderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +14,7 @@ export const dynamic = "force-dynamic";
 /**
  * Consignment home — **a tally for one counterparty**.
  *
- * Two rebuilds got this wrong before landing here, and both errors are worth
+ * Three rebuilds got this wrong before landing here, and every error is worth
  * naming so nobody reinstates them.
  *
  * **It listed individual documents.** Three columns of recent deals,
@@ -30,6 +32,16 @@ export const dynamic = "force-dynamic";
  * in the screen. It is gone, and so is "unmatched", which named a problem and
  * offered no way to fix it.
  *
+ * **Nothing opened.** Every row said whether its PDF was filed and then refused
+ * to show it, which made the badge a taunt rather than proof. *"When I click the
+ * PDF, it should open. When I click the order, it should open."* The label opens
+ * the record and the badge opens the document; both are plain links.
+ *
+ * **The seller was a control and the provider was not.** Backwards. There is one
+ * seller and the owner does not expect a second: *"the seller's never gonna
+ * change... the providers will change."* So the seller is stated and the
+ * provider is chosen. Only deals carry a provider, so only deals narrow.
+ *
  * **The layout says which things relate.** Deals and settlements sit together on
  * the left because they reconcile against each other by item — placed against
  * sold, and the difference is what is still out there. Payments sit alone on the
@@ -38,29 +50,34 @@ export const dynamic = "force-dynamic";
 export default async function ConsignmentHome({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; seller?: string }>;
+  searchParams: Promise<{ error?: string; provider?: string }>;
 }) {
   const me = await requireFinanceView();
   const writable = canWrite(me);
-  const { error, seller: sellerParam } = await searchParams;
+  const { error, provider: providerParam } = await searchParams;
   const here = await currentWarehouse(me);
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
 
-  const sellers = await listSellers();
-  /* Whoever has actually taken goods leads, so the default is the real
-     counterparty rather than the first client alphabetically. */
-  const chosen = Number(sellerParam) || sellers.find((s) => s.deals > 0)?.id || sellers[0]?.id;
-  const t = chosen ? await consignmentTally(scope, chosen) : null;
+  const seller = await consignmentSeller();
+  const providers = await listProviders();
+  /* 0 is every provider, the same token the warehouse scope uses. */
+  const chosenProvider = Number(providerParam) || 0;
+  const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
 
   /* A tallied section: the total is the headline, the documents sit behind a
      disclosure, and the list scrolls inside its own box rather than growing the
      page — there will be hundreds of these. */
   const Section = ({
-    step, title, question, total, totalLabel, sub, docs, unit, href, action, showMoney = true,
+    step, title, question, total, totalLabel, sub, docs, unit, href, action,
+    recordHref, note, showMoney = true,
   }: {
     step: number; title: string; question: string; total: string; totalLabel: string;
-    sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string; showMoney?: boolean;
+    sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string;
+    /* Where a row goes when clicked. Payments have no page of their own, so
+       they pass nothing and the document itself is the only destination. */
+    recordHref?: (d: TallyDoc) => string;
+    note?: string; showMoney?: boolean;
   }) => (
     <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
@@ -84,6 +101,7 @@ export default async function ConsignmentHome({
         <div className="text-3xl font-bold tabular-nums text-slate-900">{total}</div>
         <div className="text-[11px] font-medium text-slate-500">{totalLabel}</div>
         {sub && <div className="mt-0.5 text-[11px] text-slate-400">{sub}</div>}
+        {note && <div className="mt-1.5 text-[11px] text-amber-700">{note}</div>}
       </div>
 
       <details className="border-t border-slate-100">
@@ -93,29 +111,50 @@ export default async function ConsignmentHome({
         {/* Its own scrolling box: the page must not grow with the paperwork. */}
         <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
           {docs.length === 0 && <li className="px-4 py-4 text-center text-xs text-slate-400">Nothing yet.</li>}
-          {docs.map((d) => (
-            <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
-              <span className="min-w-0 truncate text-[12px] text-slate-700">
-                {d.label}
-                {/* The PDF is the proof. A row without one is a figure nobody
-                    can check, so its absence is stated rather than implied. */}
-                {d.files > 0 ? (
-                  <span className="ml-1.5 text-[10px] font-semibold text-emerald-700">PDF</span>
-                ) : (
-                  <span className="ml-1.5 text-[10px] text-amber-700">no PDF</span>
-                )}
-              </span>
-              <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
-                {unit ? <b className="text-slate-900">{d.units}</b> : null}
-                {unit ? ` ${unit}` : ""}
-                {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
-              </span>
-            </li>
-          ))}
+          {docs.map((d) => {
+            /* The row opens the record. Failing that it opens the document,
+               so a row is never a dead end when there is something to see. */
+            const to = recordHref?.(d) ?? (d.fileId ? `/api/consignment-files/${d.fileId}` : null);
+            const label = to
+              ? <Link href={to} className="font-medium text-sky-700 hover:underline">{d.label}</Link>
+              : <span className="text-slate-700">{d.label}</span>;
+            return (
+              <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
+                <span className="min-w-0 truncate text-[12px]">
+                  {label}
+                  {/* The PDF is the proof, so it is a link to the PDF. A row
+                      without one is a figure nobody can check, and that is
+                      stated rather than implied. */}
+                  {d.fileId ? (
+                    <a
+                      href={`/api/consignment-files/${d.fileId}`}
+                      target="_blank"
+                      rel="noopener"
+                      className="ml-1.5 rounded border border-emerald-200 bg-emerald-50 px-1 py-px text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      PDF
+                    </a>
+                  ) : (
+                    <span className="ml-1.5 text-[10px] text-amber-700">no PDF</span>
+                  )}
+                </span>
+                <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
+                  {unit ? <b className="text-slate-900">{d.units}</b> : null}
+                  {unit ? ` ${unit}` : ""}
+                  {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       </details>
     </section>
   );
+
+  /* Said once, on both sections a provider cannot narrow. */
+  const wholeBook = t?.provider
+    ? "Not narrowed by provider. A settlement does not say whose goods sold."
+    : undefined;
 
   return (
     <div className="flex flex-col gap-5">
@@ -123,20 +162,20 @@ export default async function ConsignmentHome({
         <div>
           <h1 className="text-xl font-bold">Consignment</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Goods placed with a seller, what they report sold, and what they pay. Lifetime totals.
-            It never moves stock and it is not Finance.
+            Goods placed with {seller?.name ?? "a seller"}, what they report sold, and what they pay.
+            Lifetime totals. It never moves stock and it is not Finance.
           </p>
         </div>
-        {/* One counterparty at a time. Two sellers' books added together is a
-            number that describes nobody. */}
-        {sellers.length > 0 && (
+        {/* Whose goods, not who is selling them. The seller does not change. */}
+        {providers.length > 0 && (
           <form className="flex items-end gap-2">
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-500">Seller</span>
-              <select name="seller" defaultValue={String(chosen ?? "")} className={inputCls}>
-                {sellers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.deals > 0 ? `${s.name} — ${s.deals} deal${s.deals === 1 ? "" : "s"}` : s.name}
+              <span className="text-[11px] font-semibold text-slate-500">Provider</span>
+              <select name="provider" defaultValue={String(chosenProvider)} className={inputCls}>
+                <option value="0">All providers</option>
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.is_us ? `${p.name} (us)` : p.name}
                   </option>
                 ))}
               </select>
@@ -153,8 +192,8 @@ export default async function ConsignmentHome({
       )}
 
       {!t ? (
-        <Card title="No sellers yet">
-          <p className="text-sm text-slate-500">Add a client first, then place goods with them.</p>
+        <Card title="No deals yet">
+          <p className="text-sm text-slate-500">Place goods with a client and they appear here.</p>
         </Card>
       ) : (
         <>
@@ -164,17 +203,37 @@ export default async function ConsignmentHome({
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
                   Still out with {t.seller?.name}
+                  {t.provider ? ` · ${t.provider.name}` : ""}
                 </div>
-                <div className="text-4xl font-bold tabular-nums text-violet-900">{t.stillOut}</div>
-                <div className="text-[11px] text-violet-700">units they are still holding</div>
+                {t.stillOut === null ? (
+                  <>
+                    <div className="text-2xl font-bold text-violet-900">Not known yet</div>
+                    <div className="text-[11px] text-violet-700">
+                      Settlements are not matched to deals, so what has sold of one provider&apos;s
+                      goods cannot be worked out. Choose all providers for the lifetime figure.
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-4xl font-bold tabular-nums text-violet-900">{t.stillOut}</div>
+                    <div className="text-[11px] text-violet-700">units they are still holding</div>
+                  </>
+                )}
               </div>
               <div className="text-sm tabular-nums text-violet-900">
                 <div><b>{t.placedUnits}</b> placed</div>
-                <div className="text-violet-700">less <b>{t.soldUnits}</b> sold</div>
+                <div className="text-violet-700">
+                  less <b>{t.soldUnits ?? "?"}</b> sold
+                </div>
               </div>
+              {/* Money is never narrowed by provider, so beside a narrowed
+                  unit count it has to say whose money it is. */}
               <div className="text-sm tabular-nums text-violet-900">
                 <div><b>{money2(t.gross)}</b> reported sold</div>
                 <div className="text-violet-700"><b>{money2(t.paid)}</b> received</div>
+                {t.provider && (
+                  <div className="text-[11px] text-violet-700">whole book, every provider</div>
+                )}
               </div>
             </div>
           </div>
@@ -187,12 +246,15 @@ export default async function ConsignmentHome({
                 total={String(t.placedUnits)} totalLabel="units placed, lifetime"
                 sub={t.baseCost > 0 ? `${money2(t.baseCost)} base cost across ${t.deals.length} deals` : undefined}
                 docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New deal"
+                recordHref={(d) => `/admin/consignment/placements/${d.id}`}
               />
               <Section
                 step={2} title="Settlements" question="What they report sold."
-                total={String(t.soldUnits)} totalLabel="units sold, lifetime"
-                sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}`}
+                total={String(t.soldUnits ?? "?")} totalLabel="units sold, lifetime"
+                sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}${t.provider ? " · whole book" : ""}`}
                 docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
+                recordHref={(d) => `/admin/consignment/reports/${d.id}`}
+                note={wholeBook}
               />
             </div>
 
@@ -201,6 +263,7 @@ export default async function ConsignmentHome({
               total={money2(t.paid)} totalLabel="received, lifetime"
               sub={`across ${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`}
               docs={t.payments} href="/admin/consignment/wires/new" action="+ Record"
+              note={t.provider ? "Not narrowed by provider. A wire does not say whose goods it paid for." : undefined}
             />
           </div>
         </>

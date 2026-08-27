@@ -350,6 +350,16 @@ it.
   `src/app/admin/clients/[id]/actions.ts` with no form calling it. The values are
   seeded (`company_*` in `settings`) and correct, so documents are right — they
   just cannot be changed from the UI yet.
+- **The tally opens what it names.** A row's label opens the record and its
+  green PDF badge opens the document; payments have no page, so their label
+  opens the document. `TallyDoc.fileId` is what makes that possible — it used to
+  be a count, which could say a document existed but not where.
+- **The provider is the selector; the seller is stated.** There is one seller and
+  it is not expected to change. Only `consignment_placements` carries
+  `provider_id`, so only deals narrow — settlements and payments say on the card
+  that they are the whole book. Per-provider "still out" reads **"Not known yet"**
+  rather than 0, because sold reaches a provider only through a matched report
+  line and none are matched yet.
 - **Nothing renders the document inline.** The link opens the stored PDF via a
   five-minute signed URL, which is right for a private bucket but means the link
   cannot be forwarded.

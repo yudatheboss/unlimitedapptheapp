@@ -1123,14 +1123,20 @@ export type TallyDoc = {
   label: string;
   units: number;
   money: number;
-  files: number;
+  /* The document itself, so a row can open it. A count answered "is there
+     one?" and nothing else, which left every figure on the tab unopenable. */
+  fileId: number | null;
 };
 
 export type Tally = {
   seller: { id: number; name: string } | null;
+  provider: { id: number; name: string } | null;
   placedUnits: number;
-  soldUnits: number;
-  stillOut: number;
+  /* `null` means **not known**, never zero. Sold reaches a provider only
+     through a report line matched to a placement line; with none matched,
+     one provider's sold figure has no answer, and 0 would be an answer. */
+  soldUnits: number | null;
+  stillOut: number | null;
   baseCost: number;
   gross: number;
   refunds: number;
@@ -1140,22 +1146,62 @@ export type Tally = {
   payments: TallyDoc[];
 };
 
-export async function consignmentTally(scope: number, sellerId: number): Promise<Tally> {
+/**
+ * The counterparty this tab is about.
+ *
+ * There is one, and the owner does not expect that to change: *"the only seller
+ * is really VIP Liquidations... the seller's never gonna change."* So it is not
+ * a control on the screen, and it is not a constant in the code either — it is
+ * whoever has actually taken goods, which stays right if a second one ever
+ * appears and never invents one if the table is empty.
+ */
+export async function consignmentSeller(): Promise<{ id: number; name: string } | null> {
+  const conn = await db();
+  /* scope-ok: sellers are buyers, and a client belongs to no one building. */
+  return (await conn.get<{ id: number; name: string }>(
+    `SELECT b.id, b.name FROM buyers b
+      WHERE EXISTS (SELECT 1 FROM consignment_placements p WHERE p.seller_id = b.id)
+      ORDER BY (SELECT COUNT(*) FROM consignment_placements p WHERE p.seller_id = b.id) DESC, b.name
+      LIMIT 1`
+  )) ?? null;
+}
+
+/**
+ * One counterparty's book, optionally narrowed to one provider's goods.
+ *
+ * `providerId` 0 is every provider, the same `COALESCE(NULLIF(?,0), col)` token
+ * the warehouse scope uses — one parameter, one shape, no second query.
+ *
+ * **Only deals carry a provider.** A settlement says what sold and a wire says
+ * what arrived; neither names whose goods they were. So those two are the whole
+ * book whatever is selected, and the screen says so rather than dividing a
+ * number it cannot divide.
+ */
+export async function consignmentTally(
+  scope: number, sellerId: number, providerId = 0
+): Promise<Tally> {
   const conn = await db();
   const seller = (await conn.get<{ id: number; name: string }>(
     "SELECT id, name FROM buyers WHERE id = ?", [sellerId]
   )) ?? null;
+  const provider = providerId
+    ? (await conn.get<{ id: number; name: string }>(
+        "SELECT id, name FROM consignment_providers WHERE id = ?", [providerId]
+      )) ?? null
+    : null;
 
   const deals = await conn.all<TallyDoc>(
     `SELECT p.id, p.placed_on AS date,
             COALESCE(p.order_number, 'Deal ' || p.id) AS label,
             COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS units,
             COALESCE((SELECT SUM(l.qty * l.cost) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS money,
-            COALESCE((SELECT COUNT(*) FROM consignment_files f WHERE f.placement_id = p.id), 0) AS files
+            (SELECT MIN(f.id) FROM consignment_files f WHERE f.placement_id = p.id) AS "fileId"
        FROM consignment_placements p
-      WHERE p.seller_id = ? AND ${wh("p")}
+      WHERE p.seller_id = ?
+        AND p.provider_id = COALESCE(NULLIF(?,0), p.provider_id)
+        AND ${wh("p")}
       ORDER BY p.placed_on DESC, p.id DESC`,
-    [sellerId, scope]
+    [sellerId, providerId, scope]
   );
 
   const settlements = await conn.all<TallyDoc & { refunds: number }>(
@@ -1165,7 +1211,7 @@ export async function consignmentTally(scope: number, sellerId: number): Promise
             COALESCE((SELECT SUM(l.qty_sold) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS units,
             COALESCE((SELECT SUM(l.qty_sold * l.avg_price) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS money,
             COALESCE(r.refunds, 0) AS refunds,
-            COALESCE((SELECT COUNT(*) FROM consignment_files f WHERE f.report_id = r.id), 0) AS files
+            (SELECT MIN(f.id) FROM consignment_files f WHERE f.report_id = r.id) AS "fileId"
        FROM consignment_reports r
       WHERE r.seller_id = ? AND ${wh("r")}
       ORDER BY r.period_start DESC, r.id DESC`,
@@ -1176,7 +1222,7 @@ export async function consignmentTally(scope: number, sellerId: number): Promise
     `SELECT w.id, w.wired_on AS date,
             COALESCE(w.confirmation_no, 'Payment ' || w.id) AS label,
             0 AS units, w.amount AS money,
-            COALESCE((SELECT COUNT(*) FROM consignment_files f WHERE f.wire_id = w.id), 0) AS files
+            (SELECT MIN(f.id) FROM consignment_files f WHERE f.wire_id = w.id) AS "fileId"
        FROM consignment_wires w
       WHERE w.seller_id = ? AND w.direction = 'in' AND ${wh("w")}
       ORDER BY w.wired_on DESC, w.id DESC`,
@@ -1186,15 +1232,38 @@ export async function consignmentTally(scope: number, sellerId: number): Promise
   const sum = (xs: { units?: number; money?: number }[], k: "units" | "money") =>
     xs.reduce((a, x) => a + Number(x[k] ?? 0), 0);
   const placedUnits = sum(deals, "units");
-  const soldUnits = sum(settlements, "units");
+
+  /* Sold, for the provider that was asked about.
+     Across the whole book it is simply what the settlements say. Narrowed to
+     one provider it has to travel report line -> placement line -> placement,
+     and that first hop is a human match that has not been made for any line
+     yet. So the honest answer is `null`, which the screen prints as "not known
+     yet". Printing 0 against a provider whose goods plainly sold is not a
+     smaller version of the truth, it is a different claim. The day the lines
+     are matched this starts answering on its own. */
+  let soldUnits: number | null = sum(settlements, "units");
+  if (providerId) {
+    const matched = await conn.get<{ lines: number; units: number }>(
+      `SELECT COUNT(rl.id) AS lines,
+              COALESCE(SUM(CASE WHEN p.provider_id = ? THEN rl.qty_sold ELSE 0 END), 0) AS units
+         FROM consignment_report_lines rl
+         JOIN consignment_reports r ON r.id = rl.report_id
+         LEFT JOIN consignment_placement_lines pl ON pl.id = rl.placement_line_id
+         LEFT JOIN consignment_placements p ON p.id = pl.placement_id
+        WHERE rl.placement_line_id IS NOT NULL AND r.seller_id = ? AND ${wh("r")}`,
+      [providerId, sellerId, scope]
+    );
+    soldUnits = Number(matched?.lines ?? 0) > 0 ? Number(matched?.units ?? 0) : null;
+  }
 
   return {
     seller,
+    provider,
     placedUnits,
     soldUnits,
     /* What they are still holding. This is the number the whole tab exists for,
        and it is the one the owner checks: placed minus sold, lifetime. */
-    stillOut: placedUnits - soldUnits,
+    stillOut: soldUnits === null ? null : placedUnits - soldUnits,
     baseCost: money(sum(deals, "money")),
     gross: money(sum(settlements, "money")),
     refunds: money(settlements.reduce((a, r) => a + Number(r.refunds ?? 0), 0)),

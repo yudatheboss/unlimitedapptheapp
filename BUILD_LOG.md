@@ -6009,3 +6009,46 @@ and their byte counts compared against the row. 46 fetched, 0 wrong.
 
 The book itself is unchanged: 2,946 units placed, 2,093 sold, $86,044.91 gross,
 $44,647.65 received.
+
+## The tally opens its documents, and the provider is the control (27 Aug 2026)
+
+Two things were wrong with the consignment tally, and the owner named both.
+
+**Nothing opened.** *"When I click the PDF, it should open. When I click the
+order, it should open."* Every row carried a badge saying whether its document
+was filed and then refused to show it, which made the badge a taunt: the whole
+point of attaching 46 originals is that a figure can be checked. `TallyDoc`
+carried `files: number`, a count, which could answer "is there one?" and nothing
+else. It now carries `fileId`, so the row can go there.
+
+The row label opens the record (`placements/[id]`, `reports/[id]`) and the badge
+opens the document at `/api/consignment-files/[id]`. Payments have no page of
+their own, so the label opens the document directly rather than being a dead end.
+
+**The seller was the control and the provider was not.** Backwards. *"The only
+seller is really VIP Liquidations... the seller's never gonna change. The
+providers will change."* So the seller is stated in the sentence under the
+heading and the provider is the `<select>`. `consignmentSeller()` reads whoever
+has actually taken goods rather than hardcoding an id, so it stays right if a
+second one ever appears and invents nothing if the table is empty.
+
+**Only deals carry a provider, and the screen says so.** `consignment_placements`
+has `provider_id`; a settlement says what sold and a wire says what arrived, and
+neither names whose goods they were. Deals narrow with the same
+`COALESCE(NULLIF(?,0), col)` token the warehouse scope uses. Settlements and
+payments stay the whole book, and say that where the number is, not in a footnote.
+
+**"Still out" per provider is `null`, not 0.** Sold reaches a provider only
+through a report line matched to a placement line, and **no line is matched
+today** (0 of 175). Printing 0 sold against a provider whose goods plainly sold
+is not a smaller truth, it is a different claim. So the band reads "Not known
+yet" and says why. The day the lines are matched it starts answering on its own,
+with no code change.
+
+Verified on the sandbox at 1440px and at 375px (no sideways scroll), with a
+second and third provider present so the narrowing was actually exercised. The
+signed-URL path was proved separately against production: six files sampled
+across all three kinds, every one signed, fetched and opened. A further check
+confirmed **every one of the 46 documents sits on the record its own title
+names** — order number for deals, date for settlements, date and amount for
+wires.
