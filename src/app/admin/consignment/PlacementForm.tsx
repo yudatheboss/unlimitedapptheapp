@@ -106,6 +106,10 @@ export function PlacementForm({
   const [providerSplit, setProviderSplit] = useState("0");
   const [lines, setLines] = useState<Line[]>([empty()]);
   const [file, setFile] = useState<File | null>(null);
+  /* Offered in both modes. A brokered pickup produces a shipping invoice
+     whether the lot came from Clients or from a manifest, and it is proof and
+     a cost rather than something to reconcile. */
+  const [shippingFile, setShippingFile] = useState<File | null>(null);
   const [recognized, setRecognized] = useState<{ buyer_id: number; performed_at: string; buyer_name: string; qty: number; order_number: string | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -195,6 +199,11 @@ export function PlacementForm({
         setBusy("Uploading…");
         uploaded = await uploadFile(file);
       }
+      let shipping = null;
+      if (shippingFile && canUpload) {
+        setBusy("Uploading the shipping invoice…");
+        shipping = await uploadFile(shippingFile);
+      }
       setBusy("Saving…");
       const res = await createPlacementAction({
         sellerId: Number(sellerId),
@@ -208,6 +217,7 @@ export function PlacementForm({
         note: null,
         lines: draft,
         file: uploaded,
+        shippingFile: shipping,
       });
       if ("error" in res) throw new Error(res.error);
       router.push(`/admin/consignment/placements/${res.id}`);
@@ -363,6 +373,21 @@ export function PlacementForm({
           />
         </label>
       )}
+
+      <label className="flex flex-col gap-1">
+        <span className="text-xs font-medium text-slate-500">
+          Shipping invoice <span className="font-normal text-slate-400">optional</span>
+        </span>
+        <input
+          type="file"
+          accept="application/pdf,image/jpeg,image/png,image/heic"
+          onChange={(e) => setShippingFile(e.target.files?.[0] ?? null)}
+          className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700"
+        />
+        <span className="text-[11px] text-slate-400">
+          Proof of what the pickup cost. It is filed against this placement and changes no count.
+        </span>
+      </label>
 
       {recognized && (
         <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">

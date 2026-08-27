@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 68;
+const SCHEMA_VERSION = 69;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -677,6 +677,13 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     t("consignment_files", `
       __ID__,
       kind TEXT NOT NULL CHECK (kind IN ('placement','report','wire')),
+      /* v69 — what the document IS, where kind says what it hangs off.
+         A placement can carry the goods manifest and, on a brokered pickup,
+         the shipping invoice. Both are proof; only the manifest describes
+         what was placed. Shipping is deliberately NOT a fourth thing to
+         reconcile: it never touches placed, sold or remaining. */
+      doc_type TEXT NOT NULL DEFAULT 'other'
+        CHECK (doc_type IN ('manifest','shipping_invoice','report','wire','other')),
       placement_id INTEGER REFERENCES consignment_placements(id),
       report_id INTEGER REFERENCES consignment_reports(id),
       wire_id INTEGER REFERENCES consignment_wires(id),
@@ -1847,6 +1854,26 @@ async function migrate(c: Conn) {
     } catch {
       // index already there, or SQLite mid-rebuild
     }
+  }
+
+  /* v69 — a consignment document says what it is.
+     A brokered pickup produces a shipping invoice alongside the manifest, and
+     the two are not the same kind of proof. Existing rows keep 'other', which
+     is honest: nobody said what they were. */
+  try {
+    await c.run(
+      "ALTER TABLE consignment_files ADD COLUMN doc_type TEXT NOT NULL DEFAULT 'other'"
+    );
+  } catch {
+    // column already exists
+  }
+  try {
+    await c.run(
+      `ALTER TABLE consignment_files ADD CONSTRAINT consignment_files_doc_type_check
+       CHECK (doc_type IN ('manifest','shipping_invoice','report','wire','other'))`
+    );
+  } catch {
+    // already constrained, or SQLite
   }
 }
 

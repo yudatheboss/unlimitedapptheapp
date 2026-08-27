@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireFinanceView } from "@/lib/auth";
 import { money2 } from "@/lib/format";
 import { Card, tdCls, thCls } from "@/components/ui";
-import { filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
+import { DOC_LABEL, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
 
 export const dynamic = "force-dynamic";
 
@@ -37,30 +37,47 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             : ` · us ${usPct}% · ${placement.provider_name} ${themPct}%`}
           {placement.freight ? ` · freight ${money2(Number(placement.freight))}` : ""}
         </p>
+        {placement.freight ? (
+          /* Recorded against the lot, not netted off anybody's share. Whose
+             cost the pickup is has not been settled, and a figure that quietly
+             moved the split would be the wrong way to ask. */
+          <p className="mt-0.5 text-xs text-slate-500">
+            Freight is recorded on this placement. It is not taken off any share.
+          </p>
+        ) : null}
         {(files.length > 0 || lot) && (
-          <p className="mt-1 text-sm">
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {lot && (
-              <a
-                href={`/api/sale-document/${lot.anchor_id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mr-3 font-semibold text-sky-700 hover:underline"
-              >
-                {lot.doc_filename ?? "Sale & Profit-Share Agreement"}
-              </a>
+              <li>
+                <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  Agreement
+                </span>
+                <a
+                  href={`/api/sale-document/${lot.anchor_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-sky-700 hover:underline"
+                >
+                  {lot.doc_filename ?? "Sale & Profit-Share Agreement"}
+                </a>
+              </li>
             )}
             {files.map((f) => (
-              <a
-                key={f.id}
-                href={`/api/consignment-files/${f.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mr-3 font-semibold text-sky-700 hover:underline"
-              >
-                {f.filename}
-              </a>
+              <li key={f.id}>
+                <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  {DOC_LABEL[f.doc_type] ?? DOC_LABEL.other}
+                </span>
+                <a
+                  href={`/api/consignment-files/${f.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-sky-700 hover:underline"
+                >
+                  {f.filename}
+                </a>
+              </li>
             ))}
-          </p>
+          </ul>
         )}
         {lot && (
           <p className="mt-1 text-xs text-slate-500">

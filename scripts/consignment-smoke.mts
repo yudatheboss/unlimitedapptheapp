@@ -20,6 +20,7 @@ import {
   filesFor,
   getPlacement as getPlacementRow,
   importedLotFor,
+  insertFile,
   insertPlacement,
   insertReport,
   insertIncomingWire,
@@ -492,6 +493,34 @@ check(
 );
 check("another seller's placement line is not matchable", overshoot([{ placement_line_id: 999999, qty_sold: 1 }], stillOpen).length, 1);
 
+// --- shipping is proof and a cost, never a recon leg ----------------------
+/* Yehuda's Drive has three folders that reconcile: Deals, Settlements,
+   Payments. Shipping invoices exist in real life and are not a fourth. They
+   hang off a placement as proof of what a brokered pickup cost. */
+console.log("\nshipping invoice (proof and cost, not a fourth leg)");
+const brokerBefore = (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!;
+await conn.tx(async (c) => {
+  await insertFile(c, "placement", brokerPlacement, { path: `documents/${stamp}-ship.pdf`, name: "pickup-invoice.pdf", type: "application/pdf", size: 2048 }, 1, nowIso(), "shipping_invoice");
+});
+const brokerFiles = await filesFor("placement", brokerPlacement);
+check("the shipping invoice is filed on the placement", brokerFiles.length, 1);
+check("and says what it is", brokerFiles[0].doc_type, "shipping_invoice");
+
+const brokerAfter = (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!;
+check("still out did not move", brokerAfter.stillOut, brokerBefore.stillOut);
+check("sold did not move", brokerAfter.soldQty, brokerBefore.soldQty);
+check("our share did not move", brokerAfter.ourShare, brokerBefore.ourShare);
+check("owed to us did not move", brokerAfter.owedToUs, brokerBefore.owedToUs);
+check("what we owe them did not move", brokerAfter.owedToThem, brokerBefore.owedToThem);
+
+/* The brokered placement carries freight of 250. It is recorded and it is not
+   netted off anybody's share, which is a decision the owner has not made. */
+const brokerPl = (await getPlacementRow(brokerPlacement))!;
+check("freight is recorded on the placement", Number(brokerPl.freight), 250);
+check("and is not deducted from our share", brokerAfter.ourShare, 100);
+check("nor from the provider's", brokerAfter.providerShare, 100);
+check("a shipping invoice is not an expense", (await fingerprint()).expenses, before.expenses);
+
 // --- the combined view ----------------------------------------------------
 console.log("\ncombined view (warehouse 0)");
 const all = await figuresByProvider(0);
@@ -519,6 +548,7 @@ await conn.tx(async (c) => {
   await c.run("DELETE FROM consignment_wire_allocations WHERE wire_id IN (SELECT id FROM consignment_wires WHERE seller_id = ?)", [seller.id]);
   await c.run("DELETE FROM consignment_wires WHERE seller_id = ?", [seller.id]);
   for (const p of placements) {
+    await c.run("DELETE FROM consignment_files WHERE placement_id = ?", [p]);
     await c.run("DELETE FROM consignment_placement_lines WHERE placement_id = ?", [p]);
     await c.run("DELETE FROM consignment_placements WHERE id = ?", [p]);
   }

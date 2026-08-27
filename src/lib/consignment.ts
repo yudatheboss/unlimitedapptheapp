@@ -67,9 +67,21 @@ export type ReportLine = {
   sort_order: number;
 };
 
+/** What a document is. `kind` says what it hangs off; this says what it is. */
+export type DocType = "manifest" | "shipping_invoice" | "report" | "wire" | "other";
+
+export const DOC_LABEL: Record<DocType, string> = {
+  manifest: "Manifest",
+  shipping_invoice: "Shipping invoice",
+  report: "Sales breakdown",
+  wire: "Wire proof",
+  other: "Document",
+};
+
 export type ConsignmentFile = {
   id: number;
   kind: string;
+  doc_type: DocType;
   filename: string;
   storage_path: string;
   uploaded_at: string;
@@ -410,7 +422,7 @@ export async function filesFor(
   const conn = await db();
   const col = kind === "placement" ? "placement_id" : kind === "report" ? "report_id" : "wire_id";
   return conn.all<ConsignmentFile>(
-    `SELECT id, kind, filename, storage_path, uploaded_at
+    `SELECT id, kind, doc_type, filename, storage_path, uploaded_at
        FROM consignment_files WHERE ${col} = ? ORDER BY id`,
     [id]
   );
@@ -658,17 +670,19 @@ export async function insertFile(
   parentId: number,
   file: { path: string; name: string; type: string; size: number },
   uploadedBy: number,
-  uploadedAt: string
+  uploadedAt: string,
+  docType: DocType = "other"
 ): Promise<void> {
   const placementId = kind === "placement" ? parentId : null;
   const reportId = kind === "report" ? parentId : null;
   const wireId = kind === "wire" ? parentId : null;
   await c.run(
     `INSERT INTO consignment_files
-       (kind, placement_id, report_id, wire_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (kind, doc_type, placement_id, report_id, wire_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       kind,
+      docType,
       placementId,
       reportId,
       wireId,

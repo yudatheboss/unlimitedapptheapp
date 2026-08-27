@@ -5729,6 +5729,29 @@ would be guessing at data we already hold exactly, so the filename is matched
 against the generated documents and the answer is *which lot it is*, with the
 import offered instead.
 
+### The real Drive confirms the shape, 26 Aug 2026 (v69)
+
+The live VIP x Unlimited Drive has three folders: Deals (Consignment Orders),
+Settlements (Sales Breakdowns), Payments (Wires). They are the three objects
+already built, which is the strongest evidence so far that the model is the
+business's own and not one imposed on it.
+
+The one thing missing was the shipping invoice. It exists in real life on a
+brokered pickup, and the owner was explicit that it is **not** a fourth thing to
+reconcile. So it is proof and a cost on a placement: a `consignment_files` row
+carrying `doc_type = 'shipping_invoice'`, beside the manifest, appearing in no
+figure. `doc_type` exists because `kind` only says what a document hangs *off*,
+and a placement can now hold two documents that mean different things.
+
+Offered in both modes, because a brokered pickup happens whether the lot came
+from Clients or from a manifest.
+
+**Freight is recorded and not netted**, and that is a deliberate refusal rather
+than an omission. Whose cost a pickup is has not been decided, and deducting it
+would answer that question silently, in the owner's money. The placement page
+says the freight is not taken off any share, so the gap is visible rather than
+inferred. The smoke test asserts that filing a shipping invoice moves no figure.
+
 **Caught in review, worth recording:** the mode toggle was disabled when nothing
 was left to import. That produced a button that ignored the click with no way to
 say why, and it hid the one sentence that explained the situation. A control

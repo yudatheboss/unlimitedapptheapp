@@ -764,6 +764,29 @@ Clients order behind them and must never be given one. They are typed or
 uploaded under Manifest, and nothing about them touches the warehouse. The two
 paths are separate controls on the form for exactly this reason.
 
+## Shipping is proof and a cost, never a thing to reconcile
+
+**Refuses:** a shipping invoice becoming a fourth reconciliation leg, and
+freight quietly moving a share.
+
+**Why:** three things reconcile, and they are the three folders in the real
+Drive: what went out (a placement), what sold (a report), what was paid (a
+wire). A brokered pickup also produces a shipping invoice, and it is tempting to
+treat that as a fourth. It is not one: it proves a cost and settles nothing
+about how many machines are with the seller or what is owed on them. Wiring it
+into the recon would make a freight document able to change a stock count.
+
+**Freight is recorded, not netted.** It is stored on the placement and shown,
+and no share is reduced by it, because whose cost the pickup is has not been
+decided. Deducting it would answer that question silently and in the owner's
+money. The placement page says so in a sentence rather than leaving the reader
+to infer it.
+
+**Where:** `consignment_files.doc_type = 'shipping_invoice'` (v69) and
+`consignment_placements.freight`. Neither appears in `figuresByProvider`,
+`placementLines` or `owedOnPlacements`, and the smoke test asserts that filing
+one moves no figure. It is also **not an expense** — the same rule as wires.
+
 ## A consignment file has exactly one parent
 
 **Refuses:** a `consignment_files` row with more than one of

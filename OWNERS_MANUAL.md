@@ -1346,6 +1346,15 @@ for). Click a provider to see placements, reports and wires.
 Still out is placed minus sold. Owed to us is our share of sold minus what
 has been allocated from incoming wires.
 
+Those three are the whole reconciliation, and they line up with the three
+folders you keep: **Deals** are placements, **Settlements** are sales reports,
+**Payments** are wires.
+
+**A shipping invoice is not a fourth one.** When a pickup is brokered, attach
+the invoice to the placement and type what it cost. It is kept as proof and it
+changes no count and no share. Who ends up paying for freight is not decided in
+the software yet, so nothing is deducted for it.
+
 ### Cancelling a label printed by mistake
 
 About one label in twenty-five gets printed by accident. On the batch page —

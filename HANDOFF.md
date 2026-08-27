@@ -2096,6 +2096,21 @@ gate as Finance). Managers cannot see it and cannot see money there.
 
 This is **not** a second warehouse, not a second stock counter, and not Finance.
 
+**It matches the shape of the real paperwork.** Yehuda's live VIP x Unlimited
+Drive has three folders, and they are the three objects here:
+
+| Drive folder | In the app | What it settles |
+|---|---|---|
+| Deals (Consignment Orders) | a **placement** | what went out |
+| Settlements (Sales Breakdowns) | a **sales report** | what sold |
+| Payments (Wires) | a **wire** | what was paid |
+
+**Shipping invoices are not a fourth leg.** They exist in real life on a
+brokered pickup, and they attach to a placement as optional proof and cost.
+Nothing about one touches placed, sold, remaining or anybody's share. Filed as
+a `consignment_files` row with `doc_type = 'shipping_invoice'` (v69) and, when
+the amount is typed, `placements.freight`.
+
 - **Provider** — who owned the goods. One well-known row is us (`is_us = 1`).
   Other rows are other corporations or people. Live outstanding is grouped here.
 - **Seller** — a `buyers` row (VIPLiquidations and the rest). The client list is
@@ -2141,6 +2156,11 @@ is 200 matched and 50 left to explain. See `GUARDRAILS.md`.
 Remaining is placed minus sold. Report prices stay on the report lines.
 `bulk_moves.sale_price` stays 0. Consignment money stays off
 `clientRevenueInRange` until Yehuda says otherwise.
+
+**Freight is recorded and not netted.** A placement stores what the pickup cost
+and shows it, but no share is reduced by it. Whose cost a brokered pickup is has
+not been settled, and a figure that quietly moved the split would be the wrong
+way to ask the question. Open, and marked as such on the placement page.
 
 Schema v67. `src/lib/scan.ts` is untouched.
 

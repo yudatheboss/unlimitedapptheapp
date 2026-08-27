@@ -126,6 +126,9 @@ export async function createPlacementAction(payload: {
   note: string | null;
   lines: DraftLine[];
   file: Uploaded | null;
+  /* A brokered pickup produces one. It is proof and a cost, never a fourth
+     thing to reconcile: it does not touch placed, sold or remaining. */
+  shippingFile: Uploaded | null;
 }): Promise<{ error: string } | { id: number }> {
   const me = await requireAdmin();
   const here = await currentWarehouse(me);
@@ -197,7 +200,10 @@ export async function createPlacementAction(payload: {
         lines,
       });
       if (payload.file) {
-        await insertFile(c, "placement", placementId, payload.file, me.id, nowIso());
+        await insertFile(c, "placement", placementId, payload.file, me.id, nowIso(), "manifest");
+      }
+      if (payload.shippingFile) {
+        await insertFile(c, "placement", placementId, payload.shippingFile, me.id, nowIso(), "shipping_invoice");
       }
       return placementId;
     });
@@ -205,6 +211,7 @@ export async function createPlacementAction(payload: {
     return { id };
   } catch {
     if (payload.file) await deleteOrphan(payload.file.path);
+    if (payload.shippingFile) await deleteOrphan(payload.shippingFile.path);
     /* The unique index catches an import the SELECT above could not see: two
        requests in flight at once, which is what a double-clicked Save is. */
     return {
@@ -298,7 +305,7 @@ export async function createReportAction(payload: {
         lines,
       });
       if (payload.file) {
-        await insertFile(c, "report", reportId, payload.file, me.id, nowIso());
+        await insertFile(c, "report", reportId, payload.file, me.id, nowIso(), "report");
       }
       return reportId;
     });
@@ -341,7 +348,7 @@ export async function createWireAction(payload: {
         allocations,
       });
       if (payload.file) {
-        await insertFile(c, "wire", wireId, payload.file, me.id, nowIso());
+        await insertFile(c, "wire", wireId, payload.file, me.id, nowIso(), "wire");
       }
       return wireId;
     });
