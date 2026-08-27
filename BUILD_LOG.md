@@ -5832,3 +5832,16 @@ was left to import. That produced a button that ignored the click with no way to
 say why, and it hid the one sentence that explained the situation. A control
 that cannot explain itself is worse than one that reports an empty list.
 
+## Delete an unmatched consignment placement (27 Aug 2026)
+
+Yehuda imported VIP ORDER #009 as placement id 1 by accident. Production had no
+way to remove it, and the unique index on `(bulk_move_buyer_id, bulk_move_at)`
+blocked a second import.
+
+**Admin-only delete on the placement detail page**, with a two-step confirm and
+danger styling. Refused when any line has `sold_qty > 0`, when a wire is
+allocated to the placement, or when a report still references its lines. Deletes
+`consignment_placements`, its lines, `consignment_files`, and storage objects.
+Does not touch `bulk_moves`, `units`, Clients sales, or `sale_price`, so the
+Clients lot stays and can be imported again.
+
