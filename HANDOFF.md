@@ -1486,10 +1486,11 @@ the Mac is on.
 
 ## 9. Getting in
 
-Admin at `unlimitedapp.net` → username **`admin`**. Forgot password → link on
-login (needs **Resend** connected to actually send). Locked out with email down:
-a developer mints a one-time link into `password_resets` — see the manual.
-Workers only ever see the scanner. **Change the admin password if you haven't.**
+Admin at `unlimitedapp.net` → username **`Yehuda67`** (renamed from the day-one
+`admin`). Forgot password → link on login (needs **Resend** connected to actually
+send). Locked out with email down: a developer mints a one-time link into
+`password_resets`, or runs the recovery SQL in OWNERS_MANUAL §3 — see that
+section for the exact `WHERE` clause. Workers only ever see the scanner.
 
 ---
 

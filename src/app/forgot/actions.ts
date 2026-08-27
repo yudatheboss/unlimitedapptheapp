@@ -4,7 +4,7 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { createResetToken } from "@/lib/auth";
+import { createResetToken, normaliseUsername, isActiveEmployee } from "@/lib/auth";
 import { mailConfigured, sendMail, resetEmail } from "@/lib/email";
 import type { Employee } from "@/lib/types";
 
@@ -25,16 +25,16 @@ async function baseUrl(): Promise<string> {
  * be used to discover who has an account here.
  */
 export async function requestResetAction(formData: FormData) {
-  const who = String(formData.get("who") ?? "").trim();
+  const who = normaliseUsername(String(formData.get("who") ?? ""));
   if (!who) redirect("/forgot");
 
   const conn = await db();
   const user = await conn.get<Employee>(
-    "SELECT * FROM employees WHERE lower(username) = lower(?) OR lower(email) = lower(?)",
+    "SELECT * FROM employees WHERE lower(trim(username)) = ? OR lower(trim(email)) = ?",
     [who, who]
   );
 
-  if (user && user.active && user.email && mailConfigured()) {
+  if (user && isActiveEmployee(user) && user.email && mailConfigured()) {
     const token = await createResetToken(user.id);
     if (token) {
       const url = `${await baseUrl()}/reset/${token}`;

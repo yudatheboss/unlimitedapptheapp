@@ -14,8 +14,20 @@ export function hashPassword(pw: string): string {
   return bcrypt.hashSync(pw, 10);
 }
 
+/** Trim and lowercase, matching how accounts are created on the Team page. */
+export function normaliseUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+/** Active is stored as 0/1. Be explicit so a driver quirk cannot treat "0" as truthy. */
+export function isActiveEmployee(user: { active: unknown }): boolean {
+  return Number(user.active) === 1;
+}
+
 export function verifyPassword(pw: string, hash: string): boolean {
-  return bcrypt.compareSync(pw, hash);
+  const h = hash.trim();
+  if (!h) return false;
+  return bcrypt.compareSync(pw, h);
 }
 
 /**
@@ -66,7 +78,7 @@ export async function getCurrentUser(): Promise<Employee | null> {
      WHERE s.token = ? AND s.expires_at > ?`,
     [token, nowIso()]
   );
-  if (!row || !row.active) return null;
+  if (!row || !isActiveEmployee(row)) return null;
   return row;
 }
 
@@ -227,7 +239,7 @@ export async function employeeForResetToken(token: string): Promise<Employee | n
      WHERE r.token_hash = ? AND r.used_at IS NULL AND r.expires_at > ?`,
     [hashToken(token), nowIso()]
   );
-  if (!row || !row.active) return null;
+  if (!row || !isActiveEmployee(row)) return null;
   return row;
 }
 
