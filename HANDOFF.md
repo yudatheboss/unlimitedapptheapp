@@ -2088,11 +2088,13 @@ price the top blanks → remove the duplicate Goflow store → bring ROADMAP.md
 current → warehouses screen → per-warehouse channel settings → roles as data.
 The last three touch schema and each needs an explicit decision.
 
-## 26 Aug 2026 — Consignment tab (scaffold)
+## 26 Aug 2026 — Consignment tab — LIVE
 
-Yehuda signed off; Head Developer owns the model. A new top-level **Consignment**
-tab sits immediately left of Finance. Admin and partner can open it (same money
-gate as Finance). Managers cannot see it and cannot see money there.
+**Where it is:** `/admin/consignment`, a top-level tab immediately left of
+Finance. Admin and partner can open it (the same money gate as Finance).
+Managers cannot see the tab and the route refuses them. Schema **v70**.
+
+Yehuda signed off; Head Developer owns the model.
 
 This is **not** a second warehouse, not a second stock counter, and not Finance.
 
@@ -2115,9 +2117,39 @@ agreements changed shape partway through, so nothing may assume 50/50:
 | Then | remainder split with the seller | the whole net split |
 | Loose pods (*sueltas*) | no base cost, so the line just splits | same |
 
+### What the 20% is, in plain language
+
+**It is not a company fee, and it is not new.** Nothing charges 20% of anything
+anywhere else in this system, and nothing should start.
+
+It is a term of the **old VIP consignment orders, roughly #1 to #5** — the
+"waterfall" ones. Those deals said, in order:
+
+1. **Unlimited gets the cost of the goods back first.** What we paid for the
+   machines comes off the top and returns to us.
+2. **A 20% selling and fulfilling fee** comes off, for VIP doing the selling.
+3. **What is left is split 50/50.**
+
+**The newer lots, #6 onward, dropped all of that.** They are a straight 50/50 of
+the gross. No cost recovery, no 20%, quantities only and no unit prices. That
+is exactly what the app's own Sale & Profit-Share Agreement prints today, which
+is why those import from the Clients tab.
+
+So the 20% is **history attached to particular old deals**. It lives on the
+placement it belongs to (`consignment_placements.platform_fee_pct`, with
+`terms = 'waterfall'`), and a placement created today defaults to `straight`
+with a fee of **0**. If those old orders are ever fully settled and closed, no
+row will carry a 20% again unless somebody signs another deal that says so.
+
+**A note for whoever edits the arithmetic:** the fee is a percentage of
+**gross**, so subtracting it before or after the cost recovery gives the same
+answer. The code takes the fee first. That is not a claim about which came
+first in the negotiation, and reordering it changes nothing. What *would*
+change the answer is charging the fee on the post-cost figure instead of on
+gross, and that is not what the deals say.
+
 `consignment_placements.terms` and `platform_fee_pct` (v70) carry it, and the
-per-line `cost` is the base cost. A newer deal is exactly what
-`generateDocument()` already prints, which is why those import from Clients.
+per-line `cost` is the base cost.
 
 The placement page states the regime it is under. A waterfall reads "20% fee,
 cost back, then split" rather than a bare 50/50, which would describe a
@@ -2194,7 +2226,9 @@ and shows it, but no share is reduced by it. Whose cost a brokered pickup is has
 not been settled, and a figure that quietly moved the split would be the wrong
 way to ask the question. Open, and marked as such on the placement page.
 
-Schema v67. `src/lib/scan.ts` is untouched.
+Schema v70, and every ALTER in it is idempotent and additive.
+`src/lib/scan.ts` is untouched, no report price is written onto
+`bulk_moves.sale_price`, and no wire is an expense.
 
 **Conflict with existing Clients consignment.** HANDOFF §0-E and
 `bulk_moves.deal_kind = 'consignment'` already describe handing machines to a

@@ -5729,6 +5729,27 @@ would be guessing at data we already hold exactly, so the filename is matched
 against the generated documents and the answer is *which lot it is*, with the
 import offered instead.
 
+### What the 20% actually is, 27 Aug 2026
+
+Worth writing down because the owner asked and did not know the answer himself:
+the 20% is **not a company fee and not new**. It is a term of the old VIP
+consignment orders, roughly #1 to #5, where Unlimited took the cost of the
+goods back first, a 20% selling and fulfilling fee came off for VIP doing the
+selling, and the remainder was split 50/50. Orders #6 onward dropped all of it
+for a straight 50/50 of gross.
+
+That is exactly why the number lives on the placement rather than in a config
+or a constant. It describes deals that were signed, not a rate the business
+charges, and a placement created today defaults to `straight` with a fee of 0.
+Anyone reading a 20% in the code and generalising it into a company-wide fee
+would be inventing a charge nobody agreed to.
+
+One thing recorded so it is not "fixed" later: the fee is a percentage of
+**gross**, so taking it before or after the cost recovery gives the same
+answer. The order in the code is not a claim about the order in the
+negotiation. Charging it on the post-cost figure instead of on gross *would*
+change the answer, and that is not what the deals say.
+
 ### The real documents, 26 Aug 2026 (v70)
 
 Reading the actual VIP x Unlimited deals, settlements and bank receipts changed
