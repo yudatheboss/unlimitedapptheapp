@@ -22,15 +22,18 @@ export function SubmitButton({
   children,
   pendingLabel,
   className,
+  disabled,
 }: {
   children: React.ReactNode;
   /** Shown while the action runs. Defaults to "Saving…". */
   pendingLabel?: string;
   className?: string;
+  /** Refuse for a reason of the form's own, on top of the pending guard. */
+  disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className={className ?? btnCls}>
+    <button type="submit" disabled={pending || disabled} className={className ?? btnCls}>
       {pending ? pendingLabel ?? "Saving…" : children}
     </button>
   );

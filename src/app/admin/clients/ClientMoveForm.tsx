@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { bulkMoveAction } from "./actions";
-import { inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { inputCls, tdCls, thCls } from "@/components/ui";
+import { SubmitButton } from "@/components/SubmitButton";
 import { todayKey, money2 } from "@/lib/format";
 import { STOCK_POOLS, type StockPool } from "@/lib/types";
 
@@ -524,14 +525,26 @@ export default function ClientMoveForm({
         purchase that already happened.
       </p>
 
+      {/* `SubmitButton`, not a plain button, and for the reason written on that
+          component: a button that still looks clickable while a server action is
+          in flight invites a second click.
+
+          This is the form where that costs the most. Moving a pallet is hundreds
+          of round trips and takes real seconds, and the page says nothing while
+          it works. On 27 Aug VIP Order #010 was pressed four times: 421 units
+          were meant to go and 802 went, because every press moved whatever was
+          still on the shelf. The document was right; the shelf was not.
+
+          The same mistake had already been made and fixed once on the Add Client
+          form. It was never carried to the one that moves stock. */}
       <div>
-        <button className={btnCls} disabled={totalUnits === 0}>
+        <SubmitButton pendingLabel="Shipping…" disabled={totalUnits === 0}>
           {totalUnits === 0
             ? "Nothing selected"
             : `Ship ${totalUnits} unit${totalUnits === 1 ? "" : "s"}${
                 lineCount > 1 ? ` · ${lineCount} lines` : ""
               }`}
-        </button>
+        </SubmitButton>
       </div>
     </form>
   );

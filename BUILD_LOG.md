@@ -6105,3 +6105,41 @@ auction right now and cannot be sold twice."**
 **The rule this bought: a limit the page has already talked you out of must never
 also be enforced silently.** If a form explains that it will do something
 sensible with your input, it has to accept the input.
+
+## Ship was pressed four times and moved 802 machines instead of 421 (27 Aug 2026)
+
+Reported as "the PDF total is double". The PDF is right. The shelf was not.
+
+`VIP ORDER #010` has 31 `bulk_moves` rows at one moment. Run-length encoding the
+1,337 bulk-move scans shows why: the same models repeat, in the same order, four
+times over, each run smaller than the last.
+
+```
+ 1. ENV120C ×101 | 2. ENV120B ×33 | ... | 21. EC9255M ×48     <- press 1, 421 units
+22. ENV120C ×101 | 23. ENV120B ×1  | ... | 26. EC9255M ×48     <- press 2
+27. ENV120C ×101 | 28. ECAM29084SB ×4 | ... | 30. EC9255M ×38  <- press 3
+31. ENV120C ×31                                                <- press 4
+```
+
+Models that had run out simply produced no row, because `bulkMoveToBuyer` only
+writes one when `moved > 0`. Each press took whatever was still on the shelf.
+421 were meant to go. 802 went. `bulk_moves` and `units` agree exactly on 1,337,
+so nothing is double-counted anywhere — the machines really moved.
+
+**The cause was a plain `<button>`.** `SubmitButton` has existed for exactly this
+since the day the client "Dan Heisler" was created twice 1.26 seconds apart, and
+its own comment says so. It was never carried to the one form that moves stock,
+which is the form where an extra press is most expensive: a pallet is hundreds of
+round trips and takes real seconds, and the page said nothing while it worked.
+
+`SubmitButton` gained an optional `disabled` so it could take over from the
+hand-rolled `disabled={totalUnits === 0}`, and the Ship button now uses it.
+Verified in the browser by sampling the button every 25ms across a press:
+`Shipping…|disabled=true` on the first frame, and the sale completed.
+
+**The rule: any button that starts a server action disables itself.** Not the
+small ones, not the ones that felt fast in dev. If it writes, it guards.
+
+Still open, and worth its own decision: `performed_at` is noon of the chosen
+date, so a *genuine* second shipment to the same client on the same day also
+merges into one document. The browser guard does nothing about that.

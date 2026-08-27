@@ -321,6 +321,20 @@ are one client and a rule that a trailing space defeats is not a rule.
 save would: the client the person wanted exists, which is the outcome they were
 after. Shouting about it would only teach people to ignore the message.
 
+**The lesson was not carried, and it cost a pallet.** The Ship button on the same
+page stayed a plain `<button>`. On 27 Aug 2026 it was pressed four times while a
+shipment was in flight: 421 machines were meant to go to VIP and **802 went**,
+because each press moved whatever was still on the shelf. It now uses
+`SubmitButton` too.
+
+**So: any button that starts a server action disables itself.** Not only the ones
+that felt slow. The button that moves a pallet is the one where an extra press is
+most expensive, and it was the one left unguarded.
+
+Note what this layer still does *not* cover here. There is no unique index behind
+a bulk move, because a second shipment to the same client is legitimate. The only
+thing stopping a duplicate pallet is the browser.
+
 ---
 
 ## 8d. A document belongs to exactly one thing
