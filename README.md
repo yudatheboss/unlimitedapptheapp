@@ -52,9 +52,10 @@ Machines leave by three routes, and only the first is automated end to end:
   buys it. See **`EBAY_RELISTER.md`**.
 - **Amazon** — orders and returns sync in; Goflow does labels and money.
 - **Client pallets** — bulk moves to a buyer, handled in the app.
-- **Consignment** — goods already with a seller. Placements, sales reports and
-  incoming wires live under the Consignment tab, grouped by who owned the goods.
-  That money is not on the Finance page yet.
+- **Consignment** — goods already with a seller. Deals (placements), settlements
+  (sales reports), and payments (incoming wires) live under the Consignment tab,
+  grouped by who owned the goods. That money is not on the Finance page yet.
+  **UX rebuild open** — see `HANDOFF.md` (OPEN section + file map).
 
 ## Accounts
 

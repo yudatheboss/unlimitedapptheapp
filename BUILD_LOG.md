@@ -5845,3 +5845,24 @@ allocated to the placement, or when a report still references its lines. Deletes
 Does not touch `bulk_moves`, `units`, Clients sales, or `sale_price`, so the
 Clients lot stays and can be imported again.
 
+## Document the Consignment tab + UX rebuild brief (27 Aug 2026)
+
+Docs-only PR. No product code.
+
+**HANDOFF.md** now carries: how the live tab works (VIPLiquidations, Drive
+read-only, two ingest paths, terms, settlements, wires, delete, historical
+ingest plan); **OPEN — Consignment UX rebuild** quoting Yehuda's 26 Aug night
+complaint (Dan Heisler default, From Clients vs Manifest confusion, Placement
+wording, split terms); and **Where the Consignment tab lives** — verified file
+map for Claude in Cursor.
+
+**OWNERS_MANUAL.md** — operational consignment section expanded; admin recovery
+SQL fixed to `Yehuda67`; schema version corrected to 70.
+
+**ROADMAP.md** — pointer to the open UX work.
+
+Stale fixes: HANDOFF admin login `Yehuda67`; top nav lists Consignment.
+
+**Not built (Claude's job):** Settings → Companies, real sellers vs clients,
+Deal/Settlement/Payment labels, simplify or collapse ingest paths.
+
