@@ -6215,3 +6215,46 @@ none. #010 resolves to `/api/sale-document/17`.
 A backtick inside the SQL comment broke the template literal on the first
 attempt. Fourth time on this codebase. **No backticks inside a template literal,
 including in comments.**
+
+## The Jul 28 - Aug 21 gap, filled (27 Aug 2026)
+
+Four settlements and three wires, from the documents Kevin sent. The last
+settlement on file was 24 Jul and the last wire 28 Jul, so a month was missing.
+
+| Settlement | Units | Gross | Deducted | Payout |
+|---|---|---|---|---|
+| 28-31 Jul | 189 | $6,349.34 | — | $3,174.67 |
+| 3-7 Aug | 188 | $4,808.61 | — | $2,404.31 |
+| 10-14 Aug | 398 | $16,256.15 | $482.10 refunds | $7,887.03 |
+| 17-21 Aug | 473 | $21,565.24 | $640.00 allowance | $10,462.62 |
+
+The wires tie to them to the cent, and not one to one: **11 Aug ($5,578.98)
+covers two settlements at once** — 28-31 Jul plus 3-7 Aug — which is the pattern
+the owner described in the first place. 17 Aug pays 10-14 Aug, 25 Aug pays
+17-21 Aug.
+
+**17-21 Aug needed a decision.** It carries two deductions the schema has one
+field for. The 70-unit Vertuo Next reversal is already inside the product lines
+("Product figures reflect the 70-unit adjustment"), so the ADJUSTED quantities
+are what was recorded: 473 units, $21,565.24. The $2.00-per-unit machine
+allowance ($640.00) went in `refunds`, because that is what the field means —
+money off the gross before anybody's split. Together they reproduce $10,462.62
+exactly.
+
+**Wires record the transfer amount, not the total.** KEMAZ adds a $1.00 send
+fee; it is their money and never arrives, and the schema says so.
+
+The script refused to write unless every payout fell out of its own lines, and
+unless no period or confirmation number was already present. Verified afterwards
+by recomputing each payout from the stored rows.
+
+### Two things found while verifying
+
+**The smoke test had a check that could never pass.** `check("no unit went to
+BUYER", after.buyer, 0)` compared against a literal 0 while every check around it
+compared against the starting fingerprint. Any sandbox that had ever sold to a
+client failed it forever. What is being asserted is that consignment moved
+nothing, which is `before.buyer`. Fixed; `check:consignment` is ALL PASS again.
+
+**Placed is 3,902, not the 3,367 predicted.** The 2,946 quoted earlier covered
+orders #001-#008 and did not include #009's 535. Still out is **561**.

@@ -442,7 +442,12 @@ const after = await fingerprint();
 check("there was stock to move in the first place", before.units > 0 && before.moves > 0, true);
 check("units", after.units, before.units);
 check("no unit left CLEANED", after.cleaned, before.cleaned);
-check("no unit went to BUYER", after.buyer, 0);
+/* Against the fingerprint, like every check around it. Comparing to a literal
+   0 assumed a sandbox that had never sold anything to a client, so the moment
+   one existed this went red and stayed red — and a check that always fails is
+   one nobody reads, which is worse than not having it. What is being asserted
+   is that consignment moved nothing, not that the warehouse is empty. */
+check("no unit went to BUYER", after.buyer, before.buyer);
 check("bulk_moves rows", after.moves, before.moves);
 check("bulk_moves sale_price total", after.salePrice, before.salePrice);
 check("expenses rows (a wire is not one)", after.expenses, before.expenses);
