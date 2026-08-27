@@ -334,6 +334,16 @@ change, and the section should be revisited when this ships.
   - The report parser keys on column headings, so real settlement files may need
     it widened. The preview means a bad parse is visible before anything saves.
   - A later AI pass can sit behind the same confirm UI without changing it.
+
+  **`OPEN — Consignment UX rebuild` (26 Aug 2026 night).** Yehuda cancelled
+  Head Developer's redesign and handed the screen to **Claude in Cursor**. The
+  tab ships and reconciles correctly; the UI does not. Pain: Seller defaults to
+  Dan Heisler (clients list reused as sellers); From Clients vs Manifest is
+  unclear; Placement/report/wire wording vs Drive Deal/Settlement/Payment;
+  split terms not taught on screen. Direction: real seller entity, Settings →
+  Companies with multiple addresses, clients stay clients, simplify ingest UX.
+  **File map and hard nos:** `HANDOFF.md` → OPEN + "Where the Consignment tab
+  lives". **Do not implement in a docs PR.**
 - **EDI** — Goflow has it. Worth understanding what it would let us reach.
 
 ## D. The warehouse itself

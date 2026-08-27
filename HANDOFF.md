@@ -1205,9 +1205,10 @@ every guardrail sits.
 
 ## 4. Features, screen by screen
 
-Top nav: **Dashboard · Inventory · Clients · Team · Finance** (**managers don't
-see Finance**). Account menu: **Scans · Settings** (admin) **· Scanner**
-(admin/manager) — plus a role badge by the name.
+Top nav: **Dashboard · Inventory · Clients · Team · Consignment · Finance**
+(**managers don't see Consignment or Finance**). Account menu: **Scans ·
+Settings** (admin) **· Scanner** (admin/manager) — plus a role badge by the
+name.
 
 - **Dashboard** (`/admin`) — throughput charts, tiles, quick links. Every tile
   and the date picker share one range; the tiles drill into the same window they
@@ -1486,10 +1487,11 @@ the Mac is on.
 
 ## 9. Getting in
 
-Admin at `unlimitedapp.net` → username **`admin`**. Forgot password → link on
-login (needs **Resend** connected to actually send). Locked out with email down:
-a developer mints a one-time link into `password_resets` — see the manual.
-Workers only ever see the scanner. **Change the admin password if you haven't.**
+Admin at `unlimitedapp.net` → username **`Yehuda67`**. (A fresh database still
+bootstraps `admin` / `admin123`; rename it immediately.) Forgot password → link
+on login (needs **Resend** connected to actually send). Locked out with email
+down: a developer mints a one-time link into `password_resets` — see the manual.
+Workers only ever see the scanner.
 
 ---
 
@@ -2088,20 +2090,172 @@ price the top blanks → remove the duplicate Goflow store → bring ROADMAP.md
 current → warehouses screen → per-warehouse channel settings → roles as data.
 The last three touch schema and each needs an explicit decision.
 
+## OPEN — Consignment UX rebuild (26 Aug 2026 night) `NEXT BOT: CLAUDE`
+
+**Do not build this in a docs PR. Do not merge a redesign without Yehuda's eyes
+on it.** This section is the handoff for Claude in Cursor, who owns the actual
+Consignment UX. Head Developer's redesign was cancelled the same night.
+
+### What Yehuda said
+
+> The Consignment tab looks like crap and I do not understand it. I am handing
+> the rebuild to Claude.
+
+Specific pain, quoted honestly:
+
+- **New placement → Seller defaults to Dan Heisler.** Wrong. Dan is a **client**
+  (bulk buyer), not a consignee/seller. The dropdown is the `buyers` table
+  (Clients list) reused as "seller" because VIPLiquidations lives in that same
+  table. Today it defaults to `sellers[0]` — first row by `ORDER BY name`, which
+  is Dan alphabetically. Nonsense on open.
+- **From Clients vs Manifest** — too many doors. He does not know what the tab is
+  for or which path to take.
+- **Placement / Upload report / Record wire** — he hates "Placement" and wants
+  **Deal / Settlement / Payment** to match the Drive folders. Standing request.
+- **Split terms were not obvious** — waterfall (#1–5) vs straight 50/50 (#6+).
+  The form labels *Cost back first, then split* and *Straight split of net* exist
+  but the overall screen did not teach why.
+
+### Direction he sketched (not built — Claude's job)
+
+- A real **seller** concept. Not "pick a client and call them seller."
+- **Settings → Companies** (not just "company details"): every company grouped,
+  **multiple addresses per company**, then pick sellers (or person details) from
+  that company.
+- **Clients** (Jeremy, Dan Heisler) stay clients. **VIPLiquidations** is a
+  consignee/seller in the recon sense. Those are different roles and the UI must
+  stop conflating them.
+- **Simplify the tab.** Two ingest paths exist for a reason (our lots already left
+  via Clients vs historical/third-party Drive PDFs) but the current UI failed to
+  explain that. Make it obvious or collapse it — without ever calling
+  `bulkMoveToBuyer` for historical Drive files and without draining stock.
+
+### Hard nos for any redesign (unchanged)
+
+| Rule | Why |
+|---|---|
+| `scan.ts` untouched | live warehouse |
+| No `sale_price` from consignment reports | consignment money ≠ Finance revenue |
+| No wires in `expenses` | wires live in `consignment_wires` |
+| Drive folder **read-only** | shared with Kevin/VIP; never mutate |
+| Historical manifest **never** `bulkMoveToBuyer` | stock already left or never ours |
+| Delete unmatched only (PR #5) | admin, two-step confirm; frees import key |
+| Admin login **Yehuda67** | not `admin` |
+
+Read **§ Consignment tab — LIVE** below for how the tab works today. Read
+**OWNERS_MANUAL § Consignment outstanding** for day-to-day operation. The math
+and guardrails are in `GUARDRAILS.md` and `src/lib/consignment-math.ts`.
+
+### Where the Consignment tab lives (open these first)
+
+Paths verified on `main` after PR #5 (`ce864ca`). **Do not touch**
+`src/lib/scan.ts`, `bulk_moves.sale_price`, `expenses` for wires, or the VIP
+Drive folder (read-only).
+
+**UI** (`src/app/admin/consignment/`)
+
+| File | Role |
+|---|---|
+| `page.tsx` | Home — outstanding **by provider** (`figuresByProvider`) |
+| `placements/new/page.tsx` + `PlacementForm.tsx` | New deal — **From Clients** vs **Manifest** toggle, terms, lines |
+| `placements/[id]/page.tsx` | Deal detail — lines, sold/remaining, files, freight note |
+| `placements/[id]/page.tsx` + `DeletePlacementButton.tsx` | PR #5 admin delete (two-step confirm) |
+| `reports/new/page.tsx` + `ReportUpload.tsx` | Settlement upload, parse preview, hybrid match UI, confirm |
+| `reports/[id]/page.tsx` | Confirmed settlement detail |
+| `wires/new/page.tsx` + `WireForm.tsx` | Incoming payment — amount received, FIFO preview, save |
+| `providers/[id]/page.tsx` | One provider's placements, reports, wires |
+| `actions.ts` | All server writes — see list below |
+| `loading.tsx` | Route loading shell |
+
+`src/components/AdminNav.tsx` — **Consignment** tab sits immediately **left of
+Finance** (`money: true`, hidden from managers like Finance).
+
+**Server actions** (`actions.ts`)
+
+| Action | What it does |
+|---|---|
+| `createPlacementAction` | From Clients import or Manifest; forces provider=us on import |
+| `createReportAction` | Confirm settlement; refuses over-match (sold > remaining) |
+| `createWireAction` | Incoming wire + `allocateFifo` onto owed settlements |
+| `deletePlacementAction` | PR #5 unmatched delete only |
+| `recognizeSheetAction` | Manifest upload matched to our generated sheet → offer Clients import |
+| `bulkMoveLinesAction` | Lines for a Clients lot (`linesFromBulkMoveGroup`) |
+| `openLinesAction` | Open placement lines for a seller (report matching) |
+| `owedAction` | Settlements still owed (wire form preview) |
+| `signConsignmentUploadAction` | Signed upload URL for consignment bucket |
+| `createProviderAction` | Add a `consignment_providers` row |
+
+**Domain**
+
+| File | Role |
+|---|---|
+| `src/lib/consignment.ts` | Placements, lines, reports, wires, files; `figuresByProvider`, `existingConsignmentMoves`, `linesFromBulkMoveGroup`, `insertPlacement`, `insertReport`, `insertIncomingWire`, `owedOnReports`, `listSellers` (reads `buyers`) |
+| `src/lib/consignment-match.ts` | `suggestMatch` (exact SKU auto, fuzzy name below threshold), `allocateFifo`, parsers |
+| `src/lib/consignment-math.ts` | `splitLine`, `apportionRefunds` — only place share arithmetic lives |
+| `src/lib/storage.ts` | `signedUploadUrl(filename, "consignment")` |
+| `src/lib/db.ts` | `SCHEMA_VERSION` (**70**); tables `consignment_providers`, `consignment_placements`, `consignment_placement_lines`, `consignment_reports`, `consignment_report_lines`, `consignment_wires`, `consignment_wire_allocations`, `consignment_files`; unique index `consignment_placements_one_import` on `(bulk_move_buyer_id, bulk_move_at)` |
+| `src/app/api/consignment-files/[id]/route.ts` | Signed download of uploaded/generated consignment PDFs |
+
+Over-match refusal lives in **`createReportAction`** and the **`ReportUpload`**
+preview (not only in `consignment-match.ts`).
+
+**Data model in one paragraph.** The **`buyers`** table is the Clients list and
+is **reused as "seller"** in consignment (`consignment_placements.seller_id` →
+`buyers.id`). That is why **Dan Heisler** appears in the Seller dropdown: he is
+a client row, and `listSellers()` returns all non-demo buyers ordered by name —
+Dan is first alphabetically, not because he is the consignee. The live consignee
+is **VIPLiquidations** (`buyers` id **2**). **`consignment_providers`** holds
+who owned the goods (`is_us = 1` for Unlimited Appliances Corp). A
+**placement** (`consignment_placements` + `consignment_placement_lines`) is what
+went out. A **report** (`consignment_reports` + `consignment_report_lines`)
+records what sold; each report line may link to a `placement_line_id`.
+**Incoming wires** (`consignment_wires` + `consignment_wire_allocations`) record
+what arrived and allocate **FIFO onto reports** (`report_id`), not placements.
+**Clients lots** that already left as consignment are `bulk_moves` with
+`deal_kind = 'consignment'`, grouped by `(buyer_id, performed_at)`; import
+links via `bulk_move_buyer_id` + `bulk_move_at` without rewriting those rows.
+
+**Claude's next job (do not implement in a docs PR):** Settings → **Companies**
+(grouped, multiple addresses), real **sellers** vs **clients**, kill the Dan
+Heisler default, make **From Clients** vs **Manifest** obvious or collapse it,
+rename UI to **Deal / Settlement / Payment**.
+
+---
+
 ## 26 Aug 2026 — Consignment tab — LIVE
 
 **Where it is:** `/admin/consignment`, a top-level tab immediately left of
 Finance. Admin and partner can open it (the same money gate as Finance).
-Managers cannot see the tab and the route refuses them. Schema **v70**.
+Managers cannot see the tab and the route refuses them. Schema **v70**
+(`SCHEMA_VERSION` in `src/lib/db.ts`).
 
 Yehuda signed off; Head Developer owns the model.
 
 This is **not** a second warehouse, not a second stock counter, and not Finance.
 
-**It matches the shape of the real paperwork.** Yehuda's live VIP x Unlimited
-Drive has three folders, and they are the three objects here:
+**The live consignee is VIPLiquidations** — `buyers` id **2**, Orlando. The
+real paperwork lives in the shared Google Drive folder **"VIP Liquidations x
+Unlimited Appliances"**. That folder is **read-only** for us: never create,
+edit, rename, upload, or regenerate PDFs there. Kevin and VIP share it; our
+copies are generated in the app and stored in Supabase. Filename pattern:
+`YYYY-MM-DD — Type.pdf` — the date in the filename is the **show or transaction
+date**, not necessarily the "Generated:" line inside the PDF.
 
-| Drive folder | In the app | What it settles |
+**Terminology lag.** Yehuda wants user-facing copy to say **Deal / Settlement /
+Payment** to match the Drive folders. The live UI still says **Placement**,
+**Upload report**, and **Record wire** — code wins until Claude's redesign
+lands. In docs, "placement" means the same thing as a Drive Deal. See **OPEN**
+above.
+
+**What the tab is for, in one sentence.** Goods are already with a seller
+(VIPLiquidations today). This tab reconciles three facts: what went out (deal),
+what they reported sold (settlement), what they wired (payment). It is **not**
+Finance revenue, **not** a stock count, and **not** where you ship from Clients.
+
+**It matches the shape of the real paperwork.** The Drive has three folders, and
+they are the three objects here:
+
+| Drive folder | In the app (today) | What it settles |
 |---|---|---|
 | Deals (Consignment Orders) | a **placement** | what went out |
 | Settlements (Sales Breakdowns) | a **sales report** | what sold |
@@ -2110,12 +2264,12 @@ Drive has three folders, and they are the three objects here:
 **Two term regimes are live, and both are stored per placement.** The real
 agreements changed shape partway through, so nothing may assume 50/50:
 
-| | Waterfall (VIP #1–5) | Straight (VIP #6 on) |
+| UI label (form) | `terms` value | VIP orders |
 |---|---|---|
-| Platform fee | off the gross, 20% | none |
-| Base cost | ours back first, per line | not used |
-| Then | remainder split with the seller | the whole net split |
-| Loose pods (*sueltas*) | no base cost, so the line just splits | same |
+| Straight split of net | `straight` | **#6 onward** (incl. #9), fee 0 |
+| Cost back first, then split | `waterfall` | **#1–5**, 20% fee on gross |
+
+New deals default **straight**, platform fee **0**.
 
 ### What the 20% is, in plain language
 
@@ -2201,11 +2355,26 @@ imported lot and a unique index (v68) stops a stale tab importing it again.
 **A historical or third-party lot must never be pushed through Clients or
 `bulkMoveToBuyer`.**
 
-**An admin can delete a placement that has never matched a sale** from its
-detail page. Matched lines refuse with a clear error. The linked Clients lot,
-`bulk_moves`, and `units` are not touched, so a mistaken import can be undone
-and imported again. Uploaded consignment files and their storage objects are
-removed with the placement.
+**An admin can delete a placement that has never matched a sale** (PR #5, merged
+`ce864ca`). Admin-only, two-step danger confirm on the placement detail page.
+Refused when any line has `sold_qty > 0`, when a wire is allocated to the
+placement, or when a report still references its lines. Deletes
+`consignment_placements`, lines, `consignment_files`, and storage objects.
+Does **not** touch `bulk_moves`, `units`, `scan.ts`, Clients, or `sale_price`.
+Frees the unique import key `(bulk_move_buyer_id, bulk_move_at)` so the Clients
+lot can be imported again.
+
+**Head Developer imported VIP ORDER #009 as placement id 1, then deleted it at
+Yehuda's request after PR #5.** The Clients lot remains: VIPLiquidations ·
+2026-08-13 · 535 units · VIP ORDER #009. It can be imported again via **From
+Clients**.
+
+**Drive inventory (read-only reference — do not copy files into the repo).**
+Deals: orders 1–8 PDFs (Jun 8–Jul 14 2026). Settlements: ~29 sales settlement
+PDFs (Jun 9–Jul 24). Payments: 9 wires (amounts in filenames, one jpeg).
+**Historical ingest is still Yehuda's to enter** — Head Developer started then
+stopped at his request. Intended path: **Manifest** for deals 1–8, **From
+Clients** for #9, then settlements, then wires. Do not drain shelf.
 
 He may also download our agreement from Clients and upload it here. Parsing that
 PDF back would be guessing at our own data, so the **filename is matched against

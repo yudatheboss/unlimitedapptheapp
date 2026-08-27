@@ -43,7 +43,7 @@ a sale at 6pm files under that day rather than the next one.
 
 ### Tables
 
-Current schema version: **22** (stored in `settings.schema_version`; bumped
+Current schema version: **70** (stored in `settings.schema_version`; bumped
 whenever `migrate()` gains a step — see §6).
 
 | Table | What it holds |
@@ -64,6 +64,11 @@ whenever `migrate()` gains a step — see §6).
 | `password_resets` | one-time reset tokens (hashed), expiry |
 | `sessions` | login sessions |
 | `settings` | key/value (schema_version, demo seed flag, returns_import_at). The `fee_pct_*` rows survive but are read by nothing |
+| `consignment_providers` | who owned the goods (`is_us` marks Unlimited Appliances Corp) |
+| `consignment_placements` + `consignment_placement_lines` | deals — what went out to a seller |
+| `consignment_reports` + `consignment_report_lines` | settlements — what the seller reported sold |
+| `consignment_wires` + `consignment_wire_allocations` | payments — incoming wires, FIFO onto settlements |
+| `consignment_files` | PDFs attached to a placement, report, or wire |
 
 ---
 
@@ -90,9 +95,9 @@ All secrets live in **`.env.local`** in the project folder. It is git-ignored
 - `VERCEL_TOKEN`: vercel.com → Account Settings → Tokens → create new.
 
 **App admin login:** created automatically as `admin` / `admin123` on first boot.
-The live account has been renamed **Yehuda67**. If you are ever locked out, have
-a developer bcrypt-hash a new password and run
-`UPDATE employees SET password_hash='...' WHERE username='admin'` in the
+The live account is **Yehuda67**. If you are ever locked out, have a developer
+bcrypt-hash a new password and run
+`UPDATE employees SET password_hash='...' WHERE username='Yehuda67'` in the
 Supabase SQL Editor.
 
 ---
@@ -1312,64 +1317,93 @@ what was agreed and never reaches the paperwork the client holds.
 ### Consignment outstanding
 
 **Consignment** in the top nav is the books for goods already with a seller.
-It is not a second stock count and it is not on the Finance page.
+It is not a second stock count and it is not on the Finance page. Managers
+cannot see the tab.
+
+**Live consignee:** VIPLiquidations (`buyers` id **2**, Orlando). The shared
+Google Drive folder **"VIP Liquidations x Unlimited Appliances"** is **read
+only**. Never create, edit, rename, upload, or regenerate PDFs there. Filename
+pattern: `YYYY-MM-DD — Type.pdf` is the show or transaction date.
+
+**UX rebuild is open.** Yehuda handed the Consignment screen to Claude in Cursor
+(26 Aug 2026 night). See **HANDOFF.md → OPEN — Consignment UX rebuild** and
+**Where the Consignment tab lives** for file paths and what not to touch. The
+notes below describe the **current** tab.
+
+**Terminology lag.** Drive folders say Deals / Settlements / Payments. The app
+still says **Placement**, **Upload report**, and **Record wire**. A placement
+is a deal; a report is a settlement; a wire is a payment.
+
+**What the tab reconciles.** Three facts, matching three Drive folders:
+
+| Drive | App (today) | Question |
+|---|---|---|
+| Deals | placement | What went out? |
+| Settlements | sales report | What sold? |
+| Payments | wire | What was paid? |
 
 Open **Consignment**. Providers are the first cut (us, plus anyone we broker
 for). Click a provider to see placements, reports and wires.
 
-- **New placement** — two ways in, and the right one depends on where the goods
-  came from.
+- **New placement** — two ways in. The UI does not explain this well today; both
+  exist for good reasons.
 
-  **From Clients** is the normal one for our own stock. The lot already shipped
-  from the Clients tab, so pick the order and everything comes across: the
-  models, the quantities, the date, the split, and the signed sheet. You do not
-  retype a single number and no machine moves. An order can only be imported
-  once, and it disappears from the list afterwards.
+  **From Clients** — our own warehouse lots that already left via Clients with
+  `deal_kind = consignment`. Pick the lot; models, quantities, date, split, and
+  the Sale & Profit-Share Agreement come across. You do not retype qty. No machine
+  moves again. Provider is forced to us (Unlimited Appliances Corp). Unique on
+  `(bulk_move_buyer_id, bulk_move_at)` — one import per Clients lot.
 
-  **Terms are set per deal**, because the older orders and the newer ones work
-  differently and both still matter. *Straight split of net* is the newer one:
-  everything left after refunds is split. *Cost back first* is the older
-  waterfall: the platform fee comes off, we take back what the goods cost us,
-  and the rest is split. Loose pods have no cost against them, so those lines
-  just split.
+  **Manifest** — historical lots and third-party goods. Type lines or upload a
+  spreadsheet. Pick whose goods they are. **Never** goes through `bulkMoveToBuyer`.
+  Does not touch `units`.
 
-  **Manifest** is for the other two cases: a lot that left before this software
-  existed, and goods somebody else owns. Type the lines or upload a sheet, and
-  pick whose goods they are. Nothing here touches warehouse stock.
+  **Waiting to import:** VIPLiquidations · 2026-08-13 · 535 units · VIP ORDER
+  #009. Head Developer imported it as placement 1, deleted it after PR #5; the
+  Clients lot remains and can be imported again.
 
-  If you download our own consignment sheet and upload it under Manifest, it
-  tells you which order it is and offers to import it properly instead.
-- **Upload report** — the seller's xlsx/csv. You see every parsed line and
-  suggested matches before anything is saved. Unmatched stay on the list.
+  If you download our consignment sheet and upload it under Manifest, the app
+  recognizes the filename and offers **From Clients** instead of parsing it.
 
-  Enter **refunds** from the settlement. They come off before anyone's split,
-  the way the document reads. If the settlement only covers some of the SKUs,
-  tick that, and the rest stays out with the seller rather than looking
-  unexplained. The date to use is the one on the filename, which is the show
-  date, not the "Generated" line inside.
+  **Seller dropdown bug (known):** Seller is the `buyers` table. It defaults to
+  the first name alphabetically (**Dan Heisler**), who is a **client**, not the
+  consignee. Pick **VIPLiquidations** manually until the redesign fixes this.
 
-  **Matching is by product and quantity.** Place 200 Nespresso, they report 200
-  Nespresso sold, that is the match. Serial numbers play no part in it. If a
-  report says more sold than you have still out, the extra stays unmatched and
-  somebody works out whether a placement is missing or the seller's sheet is
-  wrong.
-- **Record wire** — incoming from a seller. Enter what **arrived**; their send
-  fee is not our money. It pays down settlements, oldest first, and the screen
-  shows which ones before you save. Anything left over stays unallocated rather
-  than being pushed onto a settlement it may not belong to. Their memo is
-  usually a date range, so keep it as written.
+  **Terms are per deal**, not hardcoded:
+  - VIP orders **1–5**: waterfall — *Cost back first, then split* (20% fee on
+    gross is historical VIP paperwork; ignore unless opening an old waterfall
+    deal). Base cost back, then split remainder. Loose Nespresso pods: no base cost.
+  - VIP orders **6 onward** (including #9): straight 50/50 of gross — *Straight
+    split of net*, platform fee 0.
+  - New deals default straight, fee 0.
 
-Still out is placed minus sold. Owed to us is our share of sold minus what
-has been allocated from incoming wires.
+- **Upload report** — Whatnot live-event sales PDFs from Drive Settlements.
+  Upload xlsx/csv/pdf. Every parsed line is shown with suggested matches before
+  save. Exact SKU can auto-match; fuzzy names (e.g. Vertuo Chrome vs Vertuo Next
+  Machine Only) need human confirm. Unmatched qty stays visible. **Over-match**
+  (sold more than still out) is refused. Enter **refunds** from the settlement;
+  they come off gross before the split. Use the **filename date** as the show
+  date, not "Generated" inside the PDF. Consignment money is **not** Finance
+  revenue; report prices are not written to `bulk_moves.sale_price`.
 
-Those three are the whole reconciliation, and they line up with the three
-folders you keep: **Deals** are placements, **Settlements** are sales reports,
-**Payments** are wires.
+- **Record wire** — incoming from the seller. Enter what **arrived**; their
+  ~$30 send fee stays on their side. Allocates **FIFO onto settlements** (oldest
+  owed first). One wire often covers a date range, not one deal. Example: Jul 20
+  wire $3,045.00 = Jul 13–17 settlement net after refunds. **Not** an expense.
 
-**A shipping invoice is not a fourth one.** When a pickup is brokered, attach
-the invoice to the placement and type what it cost. It is kept as proof and it
-changes no count and no share. Who ends up paying for freight is not decided in
-the software yet, so nothing is deducted for it.
+Still out = placed minus sold. Owed to us = our share of sold minus wire
+allocations.
+
+**Shipping invoices** attach to a placement as proof/cost. They are not a fourth
+recon leg and change no count or share.
+
+**Delete a mistaken deal (admin only, PR #5).** On the placement detail page,
+two-step confirm. Only when every line has `sold_qty = 0` and no wire or report
+references it. Frees the Clients import key; does not touch `bulk_moves`,
+`units`, or `sale_price`.
+
+**Historical Drive ingest (not done).** Deals 1–8 → Manifest. Order #9 → From
+Clients. Then settlements, then wires. Yehuda enters these; do not drain shelf.
 
 ### Cancelling a label printed by mistake
 
@@ -1637,7 +1671,7 @@ src/lib/format.ts    money/date/duration helpers, periodRange(), ET day helpers
 
 src/app/scan/        the phone scanner (workers move; admin+manager verify-only, locked)
 src/app/admin/       dashboard, inventory, intake, clients, employees, finance,
-                     catalog, trash-reasons, scans, losses, processed, test, settings
+                     consignment, catalog, trash-reasons, scans, losses, processed, test, settings
 src/app/api/scan     workers' move endpoint (rejects admin+manager)
 src/app/api/verify   read-only lookup — position/status, no write (admin+manager)
 src/app/api/backup   the nightly backup job

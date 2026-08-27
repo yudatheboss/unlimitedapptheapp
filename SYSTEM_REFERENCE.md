@@ -1531,7 +1531,7 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/admin/finance` | Profit, the waterfall, one chart per line (`?line=`), expenses | admin, partner |
 | `/admin/consignment` | Consignment outstanding by provider | admin, partner |
 | `/admin/consignment/providers/[id]` | Placements, reports, wires for one provider | admin, partner |
-| `/admin/consignment/placements/new` · `/[id]` | Create / view a placement (manifest vs sold vs remaining) | admin (write), partner (view) |
+| `/admin/consignment/placements/new` · `/[id]` | Create / view a placement (manifest vs sold vs remaining); **delete** on `[id]` if unmatched (PR #5) | admin (write), partner (view) |
 | `/admin/consignment/reports/new` · `/[id]` | Upload a seller report, preview matches, confirm | admin (write), partner (view) |
 | `/admin/consignment/wires/new` | Incoming wire, allocated onto sold-and-owed | admin (write), partner (view) |
 | `/api/consignment-files/[id]` | Signed download of a consignment PDF | admin, partner |
