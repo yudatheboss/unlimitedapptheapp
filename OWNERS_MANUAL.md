@@ -89,11 +89,35 @@ All secrets live in **`.env.local`** in the project folder. It is git-ignored
 - `CRON_SECRET`: any random string; update it in `.env.local` *and* Vercel.
 - `VERCEL_TOKEN`: vercel.com → Account Settings → Tokens → create new.
 
-**App admin login:** created automatically as `admin` / `admin123` on first boot.
-The live account has been renamed **Yehuda67**. If you are ever locked out, have
-a developer bcrypt-hash a new password and run
-`UPDATE employees SET password_hash='...' WHERE username='admin'` in the
-Supabase SQL Editor.
+**App admin login:** created automatically as `admin` / `admin123` on first boot
+only. The live account has been renamed **`Yehuda67`**. If you are ever locked
+out, have a developer bcrypt-hash a new password and run this in the Supabase
+SQL Editor (replace `<bcrypt_hash>` with the output of
+`node -e "console.log(require('bcryptjs').hashSync('NEW_PASSWORD', 10))"` —
+never store a plaintext password in the row):
+
+```sql
+UPDATE employees
+SET password_hash = '<bcrypt_hash>'
+WHERE lower(trim(username)) = 'yehuda67';
+```
+
+To check whether the account exists, is active, and has a bcrypt hash before
+changing anything:
+
+```sql
+SELECT id, name, username, role, active,
+       length(trim(username)) AS username_len,
+       left(password_hash, 4) AS hash_prefix
+FROM employees
+WHERE role = 'admin';
+```
+
+If `active` is `0`, reactivate with
+`UPDATE employees SET active = 1 WHERE role = 'admin';` (only when you intend
+to turn that account back on). If `username` has stray spaces,
+`UPDATE employees SET username = trim(username) WHERE username <> trim(username);`
+fixes the lookup without touching the password.
 
 ---
 

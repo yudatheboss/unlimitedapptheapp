@@ -5832,3 +5832,31 @@ was left to import. That produced a button that ignored the click with no way to
 say why, and it hid the one sentence that explained the situation. A control
 that cannot explain itself is worse than one that reports an empty list.
 
+---
+
+## 27 Aug 2026 — login refused the admin, but the form was fine
+
+Production was not a 500. The real browser form submitted cleanly and landed on
+`/login?error=1` with the usual red banner. A malformed Next-Action POST can
+return a digest and look like an outage; it is not what the floor uses.
+
+Three things were wrong at once, and only one of them is code:
+
+1. **Docs disagreed on the username.** `HANDOFF.md` still said `admin`; the live
+   row was renamed **`Yehuda67`** long ago (`OWNERS_MANUAL.md` had it right).
+   Typing `admin` is a clean miss: the lookup finds nobody, bcrypt runs against
+   the dummy hash, and the same banner appears as for a wrong password.
+
+2. **Lookup did not trim the stored username.** Accounts are created with
+   `.trim().toLowerCase()`, but sign-in compared `lower(username)` to
+   `lower(typed)` only. A rename done in SQL with a stray space on the row
+   would refuse the correct password forever with no other symptom.
+
+3. **`active` was read as truthy, not as `=== 1`.** Unlikely on Postgres, but
+   `!"0"` is false in JavaScript, so a deactivated account stored as the string
+   `"0"` could have slipped through. Sign-in and session reads now call
+   `isActiveEmployee()` (`Number(active) === 1`). Password hashes are trimmed
+   before compare in case a SQL paste left whitespace on the row.
+
+Recovery SQL (diagnostic, reactivate, trim username, set a new bcrypt hash) is
+written in `OWNERS_MANUAL.md` §3. No password belongs in the repo or a PR.

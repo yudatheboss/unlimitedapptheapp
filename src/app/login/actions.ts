@@ -4,7 +4,15 @@
    is read off that row afterwards. */
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { createSession, setSessionCookie, verifyPassword, clearSession, DUMMY_HASH } from "@/lib/auth";
+import {
+  createSession,
+  setSessionCookie,
+  verifyPassword,
+  clearSession,
+  DUMMY_HASH,
+  normaliseUsername,
+  isActiveEmployee,
+} from "@/lib/auth";
 import type { Employee } from "@/lib/types";
 import { signInKiosk } from "@/lib/kiosk";
 
@@ -42,15 +50,16 @@ function noteFailure(key: string) {
 }
 
 export async function loginAction(formData: FormData) {
-  const username = String(formData.get("username") ?? "").trim();
+  const username = normaliseUsername(String(formData.get("username") ?? ""));
   const password = String(formData.get("password") ?? "");
-  const key = username.toLowerCase();
+  const key = username;
+  if (!username) redirect("/login?error=1");
   if (tooManyAttempts(key)) {
     redirect("/login?error=locked");
   }
   const conn = await db();
   const user = await conn.get<Employee>(
-    "SELECT * FROM employees WHERE lower(username) = lower(?)",
+    "SELECT * FROM employees WHERE lower(trim(username)) = ?",
     [username]
   );
 
@@ -69,7 +78,7 @@ export async function loginAction(formData: FormData) {
      is never slowed or altered by this — and the same failure counter covers
      both, so a station's password cannot be guessed any faster than a
      person's. */
-  if (!user || !user.active || !passwordOk) {
+  if (!user || !isActiveEmployee(user) || !passwordOk) {
     const kiosk = await signInKiosk(username, password);
     if (kiosk) {
       attempts.delete(key);

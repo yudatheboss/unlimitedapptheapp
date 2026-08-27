@@ -2,7 +2,9 @@
    on that row and travels with it into the scan. */
 import { cookies } from "next/headers";
 import { db, nowIso } from "./db";
-import { hashPassword, verifyPassword } from "./auth";
+import { hashPassword, verifyPassword, normaliseUsername } from "./auth";
+
+export { normaliseUsername };
 
 /**
  * A kiosk is a station, not a person.
@@ -62,17 +64,12 @@ export function can(k: { capabilities: string | null } | null, c: Capability): b
   return k ? capabilitiesOf(k).includes(c) : false;
 }
 
-/** Usernames are matched without case or stray spaces, as everywhere else. */
-export function normaliseUsername(raw: string): string {
-  return raw.trim().toLowerCase();
-}
-
 export async function signInKiosk(rawUser: string, password: string): Promise<Kiosk | null> {
   const username = normaliseUsername(rawUser);
   if (!username || !password) return null;
   const conn = await db();
   const k = await conn.get<Kiosk>(
-    "SELECT * FROM kiosks WHERE LOWER(username) = ? AND active = 1",
+    "SELECT * FROM kiosks WHERE lower(trim(username)) = ? AND active = 1",
     [username]
   );
   if (!k || !verifyPassword(password, k.password_hash)) return null;
