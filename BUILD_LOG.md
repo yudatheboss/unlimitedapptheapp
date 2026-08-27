@@ -6143,3 +6143,25 @@ small ones, not the ones that felt fast in dev. If it writes, it guards.
 Still open, and worth its own decision: `performed_at` is noon of the chosen
 date, so a *genuine* second shipment to the same client on the same day also
 merges into one document. The browser guard does nothing about that.
+
+### Undone, 27 Aug 2026
+
+The owner's pallet sheet totals **421**, which is press 1 exactly. Presses 2-4
+were reversed: 381 units returned to the shelf, the 10 duplicate `bulk_moves`
+rows deleted, and the 381 bulk-move scans deleted with them.
+
+**The scans had to go, not just the rows.** They carried `accepted = 1` and
+`bookkeeping = 0`, so they counted as work somebody did, and `npm run audit`
+asserts that an accepted scan actually moved a machine. Left behind they would
+have credited 381 machines of work that never happened — the same failure as 18
+Aug. They are preserved in the backup file, which is where a retired row belongs.
+
+**Each unit went back to the state its own scan recorded**, read from
+`scans.from_state` per serial rather than assumed — some were CLEANED and some
+NEW, and guessing one for all would have quietly promoted 100-odd machines.
+
+Verified: 381 restored, every other column byte-identical, drift 0. Order #010
+now reads 421 units across 21 lines, VIP holds 956, and `npm run audit` passes
+every invariant including "an accepted scan actually moved the machine".
+
+Backups: `2026-08-27-vip010-duplicate-presses-{units,scans,bulkmoves}.json`.
