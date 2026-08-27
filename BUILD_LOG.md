@@ -6052,3 +6052,24 @@ across all three kinds, every one signed, fetched and opened. A further check
 confirmed **every one of the 46 documents sits on the record its own title
 names** — order number for deals, date for settlements, date and amount for
 wires.
+
+## Order #9 gets its document, and the sweep learns to read it (27 Aug 2026)
+
+Order #9 came in through Manifest without its PDF, so it was the one deal on the
+tab with nothing behind it. Its document was in Drive all along, in the drive
+root rather than the Deals folder, which is why the sweep never saw it.
+
+It was also named differently. Every other deal is `Consignment Order #7.pdf`;
+this one is `2026-08-13___Consignment_Order__9.pdf`, with no `#`. `harvest.py`
+read the order number with a pattern anchored on `#`, so even handed the file it
+would have filed it against nothing. It now reads `(?:order|deal)\D*(\d+)`,
+which handles both spellings. A plain `(\d+)` would have matched the year.
+
+47 documents, 47 records, none doubled. The file was fetched back through a
+signed URL and opens: 12,943 bytes, `%PDF-`, matching the row.
+
+**They open inline, which is the whole point.** The stored objects carry
+`Content-Type: application/pdf` and no `Content-Disposition`, so the link opens
+the document in the browser's own viewer and downloading is the viewer's own
+button. No separate download route, and nothing that hands you a file when you
+asked to look at one.

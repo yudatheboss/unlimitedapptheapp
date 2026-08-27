@@ -2406,9 +2406,11 @@ Deals: orders 1–8 PDFs (Jun 8–Jul 14 2026). Settlements: 29 sales settlement
 PDFs (Jun 9–Jul 24). Payments: 9 wires (amounts in filenames, one jpeg).
 
 **The historical ingest is done (27 Aug 2026).** The whole VIP Liquidations book
-is in production — 8 deals (2,946 units), 29 settlements (2,093 units sold,
-$86,044.91 gross), 9 wires ($44,647.65) — and **all 46 Drive originals are
-attached to their records, byte for byte**. Nothing on the tally reads "no PDF".
+is in production — 9 deals, 29 settlements (2,093 units sold, $86,044.91 gross),
+9 wires ($44,647.65) — and **all 47 Drive originals are attached to their
+records, byte for byte**. Nothing on the tally reads "no PDF". Order #9's
+document lives in the drive root, not the Deals folder, and is named
+`Consignment_Order__9.pdf` with no `#`; both are why the first sweep missed it.
 Shelf was not drained; consignment never moves stock.
 
 He may also download our agreement from Clients and upload it here. Parsing that
