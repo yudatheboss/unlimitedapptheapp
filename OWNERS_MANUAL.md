@@ -1326,6 +1326,13 @@ for). Click a provider to see placements, reports and wires.
   retype a single number and no machine moves. An order can only be imported
   once, and it disappears from the list afterwards.
 
+  **Terms are set per deal**, because the older orders and the newer ones work
+  differently and both still matter. *Straight split of net* is the newer one:
+  everything left after refunds is split. *Cost back first* is the older
+  waterfall: the platform fee comes off, we take back what the goods cost us,
+  and the rest is split. Loose pods have no cost against them, so those lines
+  just split.
+
   **Manifest** is for the other two cases: a lot that left before this software
   existed, and goods somebody else owns. Type the lines or upload a sheet, and
   pick whose goods they are. Nothing here touches warehouse stock.
@@ -1335,13 +1342,22 @@ for). Click a provider to see placements, reports and wires.
 - **Upload report** — the seller's xlsx/csv. You see every parsed line and
   suggested matches before anything is saved. Unmatched stay on the list.
 
+  Enter **refunds** from the settlement. They come off before anyone's split,
+  the way the document reads. If the settlement only covers some of the SKUs,
+  tick that, and the rest stays out with the seller rather than looking
+  unexplained. The date to use is the one on the filename, which is the show
+  date, not the "Generated" line inside.
+
   **Matching is by product and quantity.** Place 200 Nespresso, they report 200
   Nespresso sold, that is the match. Serial numbers play no part in it. If a
   report says more sold than you have still out, the extra stays unmatched and
   somebody works out whether a placement is missing or the seller's sheet is
   wrong.
-- **Record wire** — incoming from a seller. One wire can cover two placements.
-  Leftover stays unallocated.
+- **Record wire** — incoming from a seller. Enter what **arrived**; their send
+  fee is not our money. It pays down settlements, oldest first, and the screen
+  shows which ones before you save. Anything left over stays unallocated rather
+  than being pushed onto a settlement it may not belong to. Their memo is
+  usually a date range, so keep it as written.
 
 Still out is placed minus sold. Owed to us is our share of sold minus what
 has been allocated from incoming wires.

@@ -5729,6 +5729,46 @@ would be guessing at data we already hold exactly, so the filename is matched
 against the generated documents and the answer is *which lot it is*, with the
 import offered instead.
 
+### The real documents, 26 Aug 2026 (v70)
+
+Reading the actual VIP x Unlimited deals, settlements and bank receipts changed
+four things, and each one was a figure that would have been quietly wrong.
+
+**Two term regimes, both live.** Orders #1–5 are a waterfall: platform fee off
+the gross, our base cost back, then split. #6 onward are a straight split of
+the net, which is exactly what `generateDocument()` prints. A hardcoded 50/50
+would have overpaid or underpaid every older deal and errored on none of them.
+`terms` and `platform_fee_pct` live on the placement; the base cost is the
+per-line `cost` that already existed. Loose pods (*sueltas*) need no special
+case: a line with no cost recovers nothing and splits the rest, which falls out
+of the same formula.
+
+**Refunds come off before the split.** Stated on the settlement: 8,766 less
+2,676 is 6,090, and the supplier's half is 3,045. Splitting the gross would
+have paid out on money that went back to a customer. Apportioned across every
+line of the settlement by what it sold, matched or not, because a settlement
+can cover "5 selected SKUs of 83" and its refunds belong to the whole document.
+
+**A wire settles a settlement, not a placement.** Their memo is a date range,
+not an order number, and the 20 Jul wire of $3,045.00 is the 13–17 Jul payout
+exactly. One placement sells across several shows and one show sells from
+several placements, so a placement was the wrong thing for a payment to pay
+down. Allocations now carry `report_id`, and what a payment pays each provider
+follows that settlement's own split between them.
+
+**Names are evidence, not proof.** A deal says "Nespresso Vertuo (Chrome)"
+where the settlement says "Nespresso Vertuo Next (Machine Only)". The old
+scorer measured shared words against the *longer* name, so that real pair
+scored 22 out of 100 and was never even offered. It now scores against the
+shorter name and is capped below the auto threshold, so a name can only ever
+suggest and a person confirms.
+
+**The arithmetic left SQL.** With two regimes and an apportionment it could no
+longer be checked by eye, and the placement list held a second copy that would
+now disagree with the totals. It is one pure function in
+`consignment-math.ts`, tested against the figures printed on the real
+documents, and every screen reads one book.
+
 ### The real Drive confirms the shape, 26 Aug 2026 (v69)
 
 The live VIP x Unlimited Drive has three folders: Deals (Consignment Orders),

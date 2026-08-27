@@ -26,12 +26,12 @@ import {
   insertIncomingWire,
   linesFromBulkMoveGroup,
   openLinesForSeller,
-  owedOnPlacements,
   placementLines,
+  owedOnReports,
   recognizeOurSheet,
-  shares,
 } from "../src/lib/consignment.ts";
 import { allocateFifo, suggestMatch } from "../src/lib/consignment-match.ts";
+import { apportionRefunds, splitLine } from "../src/lib/consignment-math.ts";
 
 if (process.env.DATABASE_URL) {
   console.error("REFUSING: DATABASE_URL is set. This writes rows; sandbox only.");
@@ -135,9 +135,49 @@ await conn.run("INSERT INTO consignment_providers (name, is_us, created_at) VALU
 const broker = (await conn.get<{ id: number }>("SELECT id FROM consignment_providers WHERE name = ?", [brokerName]))!;
 
 console.log("\nsplit arithmetic");
-check("50/50, provider is us", shares(1000, 50, 0), { seller: 500, provider: 0, ours: 500 });
-check("brokered 25/25", shares(1000, 50, 50), { seller: 500, provider: 250, ours: 250 });
-check("70/30 seller heavy", shares(1000, 70, 0), { seller: 700, provider: 0, ours: 300 });
+const straight = (sellerPct: number, providerPct = 0) => ({
+  terms: "straight" as const, sellerSplitPct: sellerPct, providerOfRemainderPct: providerPct, platformFeePct: 0,
+});
+const waterfall = (feePct: number, sellerPct = 50) => ({
+  terms: "waterfall" as const, sellerSplitPct: sellerPct, providerOfRemainderPct: 0, platformFeePct: feePct,
+});
+const plain = (gross: number, refund = 0, baseCost = 0) => ({ gross, refund, baseCost });
+
+let s = splitLine(plain(1000), straight(50));
+check("straight 50/50, provider is us", [s.sellerShare, s.ourShare, s.providerShare], [500, 500, 0]);
+s = splitLine(plain(1000), straight(50, 50));
+check("brokered 25/25", [s.sellerShare, s.ourShare, s.providerShare], [500, 250, 250]);
+s = splitLine(plain(1000), straight(70));
+check("70/30 seller heavy", [s.sellerShare, s.ourShare], [700, 300]);
+
+/* The settlement of 13-17 Jul, stated on the document: gross 8,766 less
+   refunds 2,676 is 6,090, and the supplier's half is 3,045. */
+s = splitLine(plain(8766, 2676), straight(50));
+check("refunds come off before the split", s.net, 6090);
+check("and the supplier's half is 3,045", s.ourShare, 3045);
+check("as is the seller's", s.sellerShare, 3045);
+
+/* Waterfall, the older deals: fee off the gross, base cost back, then split. */
+s = splitLine(plain(1000, 0, 400), waterfall(20));
+check("waterfall fee is 20% of gross", s.platformFee, 200);
+check("base cost is recovered whole", s.baseCostRecovered, 400);
+check("the remainder is split", [s.sellerShare, s.ourShare], [200, 600]);
+check("and ours includes the cost back", s.ourShare, 400 + 200);
+
+/* Loose pods carry no base cost, so the line simply splits. */
+s = splitLine(plain(1000, 0, 0), waterfall(20));
+check("sueltas recover nothing", s.baseCostRecovered, 0);
+check("and split what is left after the fee", [s.sellerShare, s.ourShare], [400, 400]);
+
+/* A line that did not earn its cost back cannot invent the difference. */
+s = splitLine(plain(100, 0, 500), waterfall(20));
+check("cost recovery is capped at what came in", s.baseCostRecovered, 80);
+check("nobody gets a negative share", [s.sellerShare, s.ourShare >= 0], [0, true]);
+s = splitLine(plain(100, 500), straight(50));
+check("refunds cannot exceed the gross", s.net, 0);
+
+check("refunds spread by what each line sold", apportionRefunds(100, [300, 100]), [75, 25]);
+check("no gross means nothing to apportion", apportionRefunds(100, [0, 0]), [0, 0]);
 
 // --- a placement, ours ----------------------------------------------------
 console.log("\nplacement (ours, 50/50)");
@@ -146,6 +186,9 @@ const ourPlacement = await conn.tx((c) =>
     sellerId: seller.id,
     providerId: usProvider.id,
     placedOn: "2026-08-01",
+    terms: "straight",
+    platformFeePct: 0,
+    orderNumber: null,
     freight: null,
     bulkMoveBuyerId: null,
     bulkMoveAt: null,
@@ -171,6 +214,9 @@ const brokerPlacement = await conn.tx((c) =>
     sellerId: seller.id,
     providerId: broker.id,
     placedOn: "2026-08-02",
+    terms: "straight",
+    platformFeePct: 0,
+    orderNumber: null,
     freight: 250,
     bulkMoveBuyerId: null,
     bulkMoveAt: null,
@@ -208,6 +254,9 @@ const historical = await conn.tx((c) =>
     sellerId: seller.id,
     providerId: usProvider.id,
     placedOn: "2026-07-15",
+    terms: "straight",
+    platformFeePct: 0,
+    orderNumber: null,
     freight: null,
     bulkMoveBuyerId: seller.id,
     bulkMoveAt: movedAt,
@@ -248,6 +297,9 @@ try {
       sellerId: seller.id,
       providerId: usProvider.id,
       placedOn: "2026-07-15",
+      terms: "straight",
+      platformFeePct: 0,
+      orderNumber: null,
       freight: null,
       bulkMoveBuyerId: seller.id,
       bulkMoveAt: movedAt,
@@ -287,6 +339,10 @@ await conn.tx((c) =>
     periodEnd: null,
     reportedOn: "2026-08-20",
     status: "confirmed",
+    refunds: 0,
+    eventIds: null,
+    channel: null,
+    partial: false,
     warehouseId: 1,
     createdBy: 1,
     createdAt: nowIso(),
@@ -322,6 +378,10 @@ await conn.tx((c) =>
     periodEnd: null,
     reportedOn: "2026-08-21",
     status: "confirmed",
+    refunds: 0,
+    eventIds: null,
+    channel: null,
+    partial: false,
     warehouseId: 1,
     createdBy: 1,
     createdAt: nowIso(),
@@ -339,18 +399,21 @@ check("broker's quarter", brk.providerShare, 100);
 check("owed to us on brokered", brk.owedToUs, 100);
 check("we owe the broker", brk.owedToThem, 100);
 
-// --- a wire, deliberately short -------------------------------------------
-console.log("\nwire ($250 against $400 owed across two placements)");
-const owed = await owedOnPlacements(seller.id, 1);
-check("two placements are owed", owed.map((o) => o.owed), [300, 100]);
+// --- a wire settles a settlement, not a placement -------------------------
+/* Their memo is a date range, and the money matches a settlement's payout. */
+console.log("\nwire ($250 against settlements)");
+const owed = await owedOnReports(seller.id, 1);
+check("settlements are what is owed", owed.length >= 2, true);
+check("owed is per settlement, oldest first", owed.map((o) => o.owed), [300, 100]);
 const plan = allocateFifo(250, owed);
-check("fifo fills the oldest first", plan, [{ placementId: ourPlacement, amount: 250 }]);
+check("it fills the oldest settlement first", plan, [{ reportId: owed[0].report_id, amount: 250 }]);
 await conn.tx((c) =>
   insertIncomingWire(c, {
     sellerId: seller.id,
     amount: 250,
     wiredOn: "2026-08-22",
-    note: null,
+    note: "payment sales august 20 to 22",
+    confirmationNo: "CONF-12345",
     warehouseId: 1,
     createdBy: 1,
     createdAt: nowIso(),
@@ -360,14 +423,14 @@ await conn.tx((c) =>
 check("our owed falls by the wire", await delta(usProvider.id, "owedToUs"), 50);
 check("our paid rises by the wire", await delta(usProvider.id, "paidIn"), 250);
 check(
-  "broker untouched by a wire allocated elsewhere",
+  "the broker is untouched by a payment on our settlement",
   (await figuresByProvider(1)).find((f) => f.provider.id === broker.id)!.owedToUs,
   100
 );
 
 // --- an overpayment leaves a remainder, never a negative ------------------
 console.log("\noverpayment");
-const owed2 = await owedOnPlacements(seller.id, 1);
+const owed2 = await owedOnReports(seller.id, 1);
 const plan2 = allocateFifo(1000, owed2);
 const allocated2 = plan2.reduce((a, p) => a + p.amount, 0);
 check("allocates only what is owed", allocated2, 150);
@@ -408,6 +471,9 @@ const nespresso = await conn.tx((c) =>
     sellerId: seller.id,
     providerId: usProvider.id,
     placedOn: "2026-08-03",
+    terms: "straight",
+    platformFeePct: 0,
+    orderNumber: null,
     freight: null,
     bulkMoveBuyerId: null,
     bulkMoveAt: null,
@@ -433,6 +499,10 @@ for (const [qty, price] of [[120, 90], [80, 95]] as [number, number][]) {
       periodEnd: null,
       reportedOn: "2026-08-25",
       status: "confirmed",
+      refunds: 0,
+      eventIds: null,
+      channel: null,
+      partial: false,
       warehouseId: 1,
       createdBy: 1,
       createdAt: nowIso(),
@@ -493,6 +563,73 @@ check(
 );
 check("another seller's placement line is not matchable", overshoot([{ placement_line_id: 999999, qty_sold: 1 }], stillOpen).length, 1);
 
+// --- the terms and the refunds survive the round trip ---------------------
+/* The arithmetic is proved above as pure functions. This proves the columns
+   actually reach it: a waterfall deal read back from the database must still
+   recover its cost, and a settlement's refunds must still come off first. */
+console.log("\nwaterfall and refunds, end to end");
+const wfProviderName = `SmokeWaterfall ${stamp}`;
+await conn.run("INSERT INTO consignment_providers (name, is_us, created_at) VALUES (?, 0, ?)", [wfProviderName, nowIso()]);
+const wfProvider = (await conn.get<{ id: number }>("SELECT id FROM consignment_providers WHERE name = ?", [wfProviderName]))!;
+const wfPlacement = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id,
+    providerId: wfProvider.id,
+    placedOn: "2026-06-01",
+    terms: "waterfall",
+    platformFeePct: 20,
+    orderNumber: "Consignment Order #3",
+    freight: null,
+    bulkMoveBuyerId: null,
+    bulkMoveAt: null,
+    sellerSplitPct: 50,
+    providerOfRemainderPct: 0,
+    note: null,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "WF-MACHINE", name: "Waterfall Machine", qty: 10, cost: 40 },
+      { sku: "WF-PODS", name: "Loose Pods", qty: 100, cost: null },
+    ],
+  })
+);
+const wfLines = await placementLines(wfPlacement);
+const wfMachine = wfLines.find((l) => l.sku === "WF-MACHINE")!;
+const wfPods = wfLines.find((l) => l.sku === "WF-PODS")!;
+await conn.tx((c) =>
+  insertReport(c, {
+    sellerId: seller.id,
+    periodStart: "2026-06-10",
+    periodEnd: "2026-06-14",
+    reportedOn: "2026-06-14",
+    status: "confirmed",
+    /* Gross is 10x100 + 100x5 = 1500. Refunds of 300 spread by line gross:
+       200 onto the machines, 100 onto the pods. */
+    refunds: 300,
+    eventIds: "live-abc12345",
+    channel: "Whatnot",
+    partial: false,
+    warehouseId: 1,
+    createdBy: 1,
+    createdAt: nowIso(),
+    lines: [
+      { sku: "WF-MACHINE", name: "Waterfall Machine", qty_sold: 10, avg_price: 100, placement_line_id: wfMachine.id, match_confidence: "auto" },
+      { sku: "WF-PODS", name: "Loose Pods", qty_sold: 100, avg_price: 5, placement_line_id: wfPods.id, match_confidence: "auto" },
+    ],
+  })
+);
+const wfFig = (await figuresByProvider(1)).find((f) => f.provider.id === wfProvider.id)!;
+/* Machines: gross 1000, refund 200, net 800, fee 200, cost back 400,
+   remainder 200 -> ours 400+100 = 500, seller 100.
+   Pods: gross 500, refund 100, net 400, fee 100, no cost, remainder 300
+   -> ours 150, seller 150. Ours across both = 650. */
+check("the waterfall terms survived the round trip", wfFig.ourShare, 650);
+check("gross is what sold, before refunds", wfFig.soldGross, 1500);
+check("still out is by quantity, untouched by the money", wfFig.stillOut, 0);
+const wfOwed = (await owedOnReports(seller.id, 1)).find((o) => o.reported_on === "2026-06-14");
+check("the settlement owes us that same figure", wfOwed?.owed, 650);
+
 // --- shipping is proof and a cost, never a recon leg ----------------------
 /* Yehuda's Drive has three folders that reconcile: Deals, Settlements,
    Payments. Shipping invoices exist in real life and are not a fourth. They
@@ -531,28 +668,37 @@ check("scope 0 still-out matches scope 1", all.find((f) => f.provider.id === bro
 /* So the run is repeatable, and so a failure to clean up shows as a figure
    that did not return to where it started rather than as silent drift. */
 console.log("\ncleanup");
-const placements = [ourPlacement, brokerPlacement, historical, nespresso];
+const placements = [ourPlacement, brokerPlacement, historical, nespresso, wfPlacement];
 await conn.tx(async (c) => {
+  /* Allocations reference wires, settlements and placements, so they go
+     first; then the wires and settlements they pointed at. */
+  await c.run(
+    "DELETE FROM consignment_wire_allocations WHERE wire_id IN (SELECT id FROM consignment_wires WHERE seller_id = ?)",
+    [seller.id]
+  );
+  await c.run(
+    "DELETE FROM consignment_wire_allocations WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)",
+    [seller.id]
+  );
   for (const p of placements) {
-    await c.run(
-      `DELETE FROM consignment_wire_allocations WHERE placement_id = ?`, [p]
-    );
+    await c.run("DELETE FROM consignment_wire_allocations WHERE placement_id = ?", [p]);
     await c.run(
       `DELETE FROM consignment_report_lines
         WHERE placement_line_id IN (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`,
       [p]
     );
   }
-  await c.run("DELETE FROM consignment_report_lines WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
-  await c.run("DELETE FROM consignment_reports WHERE seller_id = ?", [seller.id]);
-  await c.run("DELETE FROM consignment_wire_allocations WHERE wire_id IN (SELECT id FROM consignment_wires WHERE seller_id = ?)", [seller.id]);
   await c.run("DELETE FROM consignment_wires WHERE seller_id = ?", [seller.id]);
+  await c.run("DELETE FROM consignment_report_lines WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
+  await c.run("DELETE FROM consignment_files WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
+  await c.run("DELETE FROM consignment_reports WHERE seller_id = ?", [seller.id]);
   for (const p of placements) {
     await c.run("DELETE FROM consignment_files WHERE placement_id = ?", [p]);
     await c.run("DELETE FROM consignment_placement_lines WHERE placement_id = ?", [p]);
     await c.run("DELETE FROM consignment_placements WHERE id = ?", [p]);
   }
   await c.run("DELETE FROM consignment_providers WHERE id = ?", [broker.id]);
+  await c.run("DELETE FROM consignment_providers WHERE id = ?", [wfProvider.id]);
   /* The agreement hangs off the sale, so it goes before the sale does. */
   await c.run(
     "DELETE FROM invoice_files WHERE bulk_move_id IN (SELECT id FROM bulk_moves WHERE buyer_id = ?)",

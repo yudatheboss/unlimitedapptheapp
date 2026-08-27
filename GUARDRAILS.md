@@ -764,6 +764,73 @@ Clients order behind them and must never be given one. They are typed or
 uploaded under Manifest, and nothing about them touches the warehouse. The two
 paths are separate controls on the form for exactly this reason.
 
+## The terms of a deal are stored, never assumed
+
+**Refuses:** hardcoding 50/50, and computing a share anywhere but
+`consignment-math.ts`.
+
+**Why:** the real agreements run under two regimes and both are live. The older
+ones recover our base cost and take a platform fee off the gross before
+splitting; the newer ones split the net outright. A constant 50/50 would have
+silently overpaid or underpaid on every older deal, and nothing would have
+errored.
+
+**One implementation.** The split used to be arithmetic inside a SQL statement,
+and the placement list held a second copy of it. Two copies of a money rule is
+how a page is right in one place and wrong in another, which this codebase has
+already paid for once with the dashboard. It is now one pure function that can
+be read and tested, and every screen reads the same book.
+
+**Where:** `consignment_placements.terms` / `platform_fee_pct` (v70),
+`consignment_placement_lines.cost` for the base cost, and `splitLine()` in
+`src/lib/consignment-math.ts`. Every step floors at zero, so a line that
+refunded more than it sold cannot hand somebody a negative share or recover a
+cost that was never earned.
+
+## Refunds come off before anybody's split
+
+**Refuses:** splitting a gross figure, and letting matched lines absorb refunds
+that belong to the whole settlement.
+
+**Why:** the settlements state it: 8,766 gross less 2,676 refunds is 6,090, and
+the supplier's half is 3,045. Splitting the gross would have paid out on money
+that went back to a customer. And a settlement can cover "5 selected SKUs of
+83", so its refund total belongs to the whole document. Apportioning it over
+only the matched lines would load them with refunds that were not theirs and
+read our share low.
+
+**Where:** `consignment_reports.refunds` (v70) and `apportionRefunds()`, which
+spreads across every line of the settlement in proportion to what each sold.
+
+## A wire settles a settlement, not a placement
+
+**Refuses:** tying a payment to one placement.
+
+**Why:** their memo is a date range and not an order number, and the money
+matches what a settlement said was owed. One placement sells across several
+shows and one show sells from several placements, so a placement cannot be the
+unit a payment pays down. Their send fee is theirs and is not recorded as our
+money; we record what arrived.
+
+**Where:** `consignment_wire_allocations.report_id` (v70), `owedOnReports()`,
+and `allocateFifo()` filling the oldest settlement first with any excess shown
+as unallocated rather than forced onto a settlement it may not belong to. What
+a payment pays each provider follows that settlement's own split between them.
+
+## A name suggests a match; only a SKU makes one
+
+**Refuses:** auto-matching on a product name.
+
+**Why:** the two systems do not name the same thing the same way. A deal says
+"Nespresso Vertuo (Chrome)" where the settlement says "Nespresso Vertuo Next
+(Machine Only)". A name is evidence and never proof, so it is offered and a
+person confirms it. Only an exact SKU or model number fills itself in.
+
+**Where:** `nameScore()` is capped at 79, below the 80 that auto-matches.
+Scored against the shorter name, because settlements add qualifiers the
+manifest never had: measured the other way that real pair scored 22 and was not
+even offered.
+
 ## Shipping is proof and a cost, never a thing to reconcile
 
 **Refuses:** a shipping invoice becoming a fourth reconciliation leg, and

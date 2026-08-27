@@ -19,7 +19,7 @@ import {
   insertReport,
   linesFromBulkMoveGroup,
   openLinesForSeller,
-  owedOnPlacements,
+  owedOnReports,
   recognizeOurSheet,
   type DraftLine,
   type IncomingReportLine,
@@ -101,15 +101,18 @@ export async function openLinesAction(sellerId: number): Promise<
   }));
 }
 
+/** What each settlement still owes us, which is what a wire pays down. */
 export async function owedAction(
   sellerId: number
-): Promise<{ placement_id: number; placed_on: string; owed: number }[]> {
+): Promise<
+  { report_id: number; reported_on: string; period_start: string | null; period_end: string | null; owed: number }[]
+> {
   const me = await requireFinanceView();
   const here = await currentWarehouse(me);
   const view = await currentView(me);
   const scope = view.all ? 0 : here.id;
   if (!sellerId) return [];
-  return owedOnPlacements(sellerId, scope);
+  return owedOnReports(sellerId, scope);
 }
 
 type Uploaded = { path: string; name: string; type: string; size: number };
@@ -118,6 +121,11 @@ export async function createPlacementAction(payload: {
   sellerId: number;
   providerId: number;
   placedOn: string;
+  /* Which agreement this deal was written under. Both regimes are live, so
+     it is stored and never assumed. */
+  terms: "straight" | "waterfall";
+  platformFeePct: number;
+  orderNumber: string | null;
   freight: number | null;
   bulkMoveBuyerId: number | null;
   bulkMoveAt: string | null;
@@ -188,6 +196,11 @@ export async function createPlacementAction(payload: {
         sellerId: payload.sellerId,
         providerId,
         placedOn: validDay(payload.placedOn),
+        terms: payload.terms === "waterfall" ? "waterfall" : "straight",
+        /* A fee only exists under the waterfall. Storing one on a straight
+           deal would sit there waiting for somebody to start applying it. */
+        platformFeePct: payload.terms === "waterfall" ? pct(payload.platformFeePct, 20) : 0,
+        orderNumber: payload.orderNumber,
         freight: payload.freight != null && payload.freight > 0 ? payload.freight : null,
         bulkMoveBuyerId: payload.bulkMoveBuyerId,
         bulkMoveAt: payload.bulkMoveAt,
@@ -246,6 +259,11 @@ export async function createReportAction(payload: {
   periodStart: string | null;
   periodEnd: string | null;
   reportedOn: string;
+  /* Off the gross before anybody's split, exactly as the settlement states. */
+  refunds: number;
+  eventIds: string | null;
+  channel: string | null;
+  partial: boolean;
   lines: IncomingReportLine[];
   file: Uploaded | null;
 }): Promise<{ error: string } | { id: number }> {
@@ -299,6 +317,10 @@ export async function createReportAction(payload: {
         periodEnd: payload.periodEnd,
         reportedOn: validDay(payload.reportedOn),
         status: "confirmed",
+        refunds: Number.isFinite(payload.refunds) && payload.refunds > 0 ? payload.refunds : 0,
+        eventIds: payload.eventIds,
+        channel: payload.channel,
+        partial: Boolean(payload.partial),
         warehouseId: here.id,
         createdBy: me.id,
         createdAt: nowIso(),
@@ -322,6 +344,7 @@ export async function createWireAction(payload: {
   amount: number;
   wiredOn: string;
   note: string | null;
+  confirmationNo: string | null;
   file: Uploaded | null;
 }): Promise<{ error: string } | { id: number }> {
   const me = await requireAdmin();
@@ -331,7 +354,9 @@ export async function createWireAction(payload: {
   }
   const view = await currentView(me);
   const scope = view.all ? 0 : here.id;
-  const owed = await owedOnPlacements(payload.sellerId, scope);
+  /* Onto settlements, oldest first. Their memo is a date range, so a payment
+     usually matches one settlement's payout exactly. */
+  const owed = await owedOnReports(payload.sellerId, scope);
   const allocations = allocateFifo(payload.amount, owed);
 
   const conn = await db();
@@ -342,6 +367,7 @@ export async function createWireAction(payload: {
         amount: payload.amount,
         wiredOn: validDay(payload.wiredOn),
         note: payload.note,
+        confirmationNo: payload.confirmationNo,
         warehouseId: here.id,
         createdBy: me.id,
         createdAt: nowIso(),

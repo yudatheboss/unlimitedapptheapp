@@ -104,6 +104,11 @@ export function PlacementForm({
   const [freight, setFreight] = useState("");
   const [sellerSplit, setSellerSplit] = useState("50");
   const [providerSplit, setProviderSplit] = useState("0");
+  /* Both regimes are live. The older deals recover our base cost and take a
+     platform fee before splitting; the newer ones split the net outright. */
+  const [terms, setTerms] = useState<"straight" | "waterfall">("straight");
+  const [platformFee, setPlatformFee] = useState("20");
+  const [orderNumber, setOrderNumber] = useState("");
   const [lines, setLines] = useState<Line[]>([empty()]);
   const [file, setFile] = useState<File | null>(null);
   /* Offered in both modes. A brokered pickup produces a shipping invoice
@@ -133,6 +138,10 @@ export function PlacementForm({
       setSellerId(String(hit.buyer_id));
       setPlacedOn(hit.performed_at.slice(0, 10));
       if (hit.split_pct != null) setSellerSplit(String(hit.split_pct));
+      if (hit.order_number) setOrderNumber(hit.order_number);
+      /* Anything the app generated is a straight split. The waterfall deals
+         predate it and arrive as manifests. */
+      setTerms("straight");
       setLines(rows.map((r) => ({ sku: r.sku, name: r.name, qty: String(r.qty), cost: "" })));
     } catch {
       setError("That order could not be read.");
@@ -209,6 +218,9 @@ export function PlacementForm({
         sellerId: Number(sellerId),
         providerId: mode === "clients" ? Number(us?.id ?? providerId) : Number(providerId),
         placedOn,
+        terms,
+        platformFeePct: Number(platformFee || "0"),
+        orderNumber: orderNumber.trim() || null,
         freight: freight ? Number(freight) : null,
         bulkMoveBuyerId: mode === "clients" && lot ? lot.buyer_id : null,
         bulkMoveAt: mode === "clients" && lot ? lot.performed_at : null,
@@ -347,6 +359,27 @@ export function PlacementForm({
           <input type="number" min="0" step="0.01" value={freight} onChange={(e) => setFreight(e.target.value)} placeholder="optional" className={inputCls} />
         </label>
         <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Order #</span>
+          <input value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} placeholder="e.g. Consignment Order #6" className={inputCls} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Terms</span>
+          <select
+            value={terms}
+            onChange={(e) => setTerms(e.target.value as "straight" | "waterfall")}
+            className={inputCls}
+          >
+            <option value="straight">Straight split of net</option>
+            <option value="waterfall">Cost back first, then split</option>
+          </select>
+        </label>
+        {terms === "waterfall" && (
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">Platform fee %</span>
+            <input type="number" min="0" max="100" step="1" value={platformFee} onChange={(e) => setPlatformFee(e.target.value)} className={inputCls} />
+          </label>
+        )}
+        <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Seller split %</span>
           <input type="number" min="0" max="100" step="1" value={sellerSplit} onChange={(e) => setSellerSplit(e.target.value)} className={inputCls} />
         </label>
@@ -403,13 +436,20 @@ export function PlacementForm({
         </div>
       )}
 
+      {terms === "waterfall" && (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          We take the platform fee off the gross, recover the base cost of each line, and split what
+          is left. A line with no base cost, which is how loose pods are written, simply splits.
+        </p>
+      )}
+
       <table className="w-full">
         <thead>
           <tr className="border-b border-slate-200">
             <th className={thCls}>SKU</th>
             <th className={thCls}>Name</th>
             <th className={thCls}>Qty</th>
-            <th className={thCls}>Cost</th>
+            <th className={thCls}>{terms === "waterfall" ? "Base cost" : "Cost"}</th>
             <th className={thCls} />
           </tr>
         </thead>

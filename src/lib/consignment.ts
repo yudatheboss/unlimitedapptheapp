@@ -13,6 +13,15 @@
 
 import type { Conn } from "./db";
 import { db } from "./db";
+import {
+  addSplit,
+  apportionRefunds,
+  emptySplit,
+  money,
+  splitLine,
+  type Split,
+  type Terms,
+} from "./consignment-math";
 
 function wh(alias: string): string {
   return `${alias}.warehouse_id = COALESCE(NULLIF(?,0), ${alias}.warehouse_id)`;
@@ -45,6 +54,9 @@ export type Placement = {
   provider_name: string;
   provider_is_us: number;
   placed_on: string;
+  terms: Terms;
+  platform_fee_pct: number;
+  order_number: string | null;
   freight: number | null;
   bulk_move_buyer_id: number | null;
   bulk_move_at: string | null;
@@ -113,6 +125,198 @@ export function shares(
 }
 
 /**
+ * Everything the figures are computed from, fetched once.
+ *
+ * Five sequential queries, deliberately not wrapped in `Promise.all`: the pool
+ * is small and a page already runs several of these. The arithmetic then
+ * happens in `consignment-math.ts`, which can be read and tested, rather than
+ * inside a SQL statement that had grown two term regimes and a refund
+ * apportionment and could no longer be checked by eye.
+ */
+type BookRow = {
+  placementId: number;
+  providerId: number;
+  reportId: number;
+  split: Split;
+  soldQty: number;
+};
+
+type Totals = Split & { soldQty: number };
+
+export type Book = {
+  byPlacement: Map<number, Totals>;
+  byProvider: Map<number, Totals & { placedQty: number }>;
+  byReport: Map<number, Totals>;
+  /** Our share of a settlement, per provider, for apportioning a payment. */
+  reportProviderShare: Map<number, Map<number, number>>;
+  paidByReport: Map<number, number>;
+  paidByPlacement: Map<number, number>;
+  placedByPlacement: Map<number, number>;
+  soldByPlacementLine: Map<number, number>;
+};
+
+export async function loadBook(scope: number): Promise<Book> {
+  const conn = await db();
+  const placements = await conn.all<{
+    id: number; provider_id: number; terms: Terms; platform_fee_pct: number;
+    seller_split_pct: number; provider_of_remainder_pct: number;
+  }>(
+    `SELECT id, provider_id, terms, platform_fee_pct, seller_split_pct, provider_of_remainder_pct
+       FROM consignment_placements WHERE ${wh("consignment_placements")}`,
+    [scope]
+  );
+  const pLines = await conn.all<{ id: number; placement_id: number; qty: number; cost: number | null }>(
+    `SELECT l.id, l.placement_id, l.qty, l.cost
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE ${wh("p")}`,
+    [scope]
+  );
+  const reports = await conn.all<{ id: number; refunds: number }>(
+    `SELECT id, refunds FROM consignment_reports
+      WHERE status = 'confirmed' AND ${wh("consignment_reports")}`,
+    [scope]
+  );
+  const rLines = await conn.all<{
+    id: number; report_id: number; placement_line_id: number | null; qty_sold: number; avg_price: number | null;
+  }>(
+    `SELECT rl.id, rl.report_id, rl.placement_line_id, rl.qty_sold, rl.avg_price
+       FROM consignment_report_lines rl
+       JOIN consignment_reports r ON r.id = rl.report_id AND r.status = 'confirmed'
+      WHERE ${wh("r")}`,
+    [scope]
+  );
+  const allocs = await conn.all<{ report_id: number | null; placement_id: number | null; amount: number }>(
+    `SELECT a.report_id, a.placement_id, a.amount
+       FROM consignment_wire_allocations a
+       JOIN consignment_wires w ON w.id = a.wire_id AND w.direction = 'in'
+      WHERE ${wh("w")}`,
+    [scope]
+  );
+
+  const placementById = new Map(placements.map((p) => [p.id, p]));
+  const pLineById = new Map(pLines.map((l) => [l.id, l]));
+
+  /* Refunds are spread across EVERY line of their settlement, matched or not.
+     A settlement can cover "5 selected SKUs of 83"; making the matched lines
+     absorb refunds belonging to the whole document would read our share low. */
+  const linesByReport = new Map<number, typeof rLines>();
+  for (const l of rLines) {
+    const list = linesByReport.get(l.report_id) ?? [];
+    list.push(l);
+    linesByReport.set(l.report_id, list);
+  }
+  const refundByLine = new Map<number, number>();
+  for (const r of reports) {
+    const list = linesByReport.get(r.id) ?? [];
+    const gross = list.map((l) => Number(l.qty_sold) * Number(l.avg_price ?? 0));
+    const spread = apportionRefunds(Number(r.refunds ?? 0), gross);
+    list.forEach((l, i) => refundByLine.set(l.id, spread[i]));
+  }
+
+  const rows: BookRow[] = [];
+  const soldByPlacementLine = new Map<number, number>();
+  for (const l of rLines) {
+    if (!l.placement_line_id) continue;
+    const pl = pLineById.get(l.placement_line_id);
+    if (!pl) continue;
+    const placement = placementById.get(pl.placement_id);
+    if (!placement) continue;
+    const qty = Number(l.qty_sold);
+    soldByPlacementLine.set(pl.id, (soldByPlacementLine.get(pl.id) ?? 0) + qty);
+    const split = splitLine(
+      {
+        gross: qty * Number(l.avg_price ?? 0),
+        refund: refundByLine.get(l.id) ?? 0,
+        /* Base cost is per unit on the manifest, recovered on what sold. */
+        baseCost: qty * Number(pl.cost ?? 0),
+      },
+      {
+        terms: placement.terms,
+        sellerSplitPct: Number(placement.seller_split_pct),
+        providerOfRemainderPct: Number(placement.provider_of_remainder_pct),
+        platformFeePct: Number(placement.platform_fee_pct),
+      }
+    );
+    rows.push({
+      placementId: pl.placement_id,
+      providerId: placement.provider_id,
+      reportId: l.report_id,
+      split,
+      soldQty: qty,
+    });
+  }
+
+  const byPlacement = new Map<number, Totals>();
+  const byReport = new Map<number, Totals>();
+  const byProvider = new Map<number, Totals & { placedQty: number }>();
+  const reportProviderShare = new Map<number, Map<number, number>>();
+  for (const r of rows) {
+    const p = byPlacement.get(r.placementId) ?? { ...emptySplit(), soldQty: 0 };
+    byPlacement.set(r.placementId, { ...addSplit(p, r.split), soldQty: p.soldQty + r.soldQty });
+
+    const rep = byReport.get(r.reportId) ?? { ...emptySplit(), soldQty: 0 };
+    byReport.set(r.reportId, { ...addSplit(rep, r.split), soldQty: rep.soldQty + r.soldQty });
+
+    const prov = byProvider.get(r.providerId) ?? { ...emptySplit(), soldQty: 0, placedQty: 0 };
+    byProvider.set(r.providerId, {
+      ...addSplit(prov, r.split),
+      soldQty: prov.soldQty + r.soldQty,
+      placedQty: prov.placedQty,
+    });
+
+    const perProvider = reportProviderShare.get(r.reportId) ?? new Map<number, number>();
+    perProvider.set(r.providerId, (perProvider.get(r.providerId) ?? 0) + r.split.ourShare);
+    reportProviderShare.set(r.reportId, perProvider);
+  }
+
+  const placedByPlacement = new Map<number, number>();
+  for (const l of pLines) {
+    placedByPlacement.set(l.placement_id, (placedByPlacement.get(l.placement_id) ?? 0) + Number(l.qty));
+  }
+  for (const p of placements) {
+    const cur = byProvider.get(p.provider_id) ?? { ...emptySplit(), soldQty: 0, placedQty: 0 };
+    cur.placedQty += placedByPlacement.get(p.id) ?? 0;
+    byProvider.set(p.provider_id, cur);
+  }
+
+  const paidByReport = new Map<number, number>();
+  const paidByPlacement = new Map<number, number>();
+  for (const a of allocs) {
+    if (a.report_id) paidByReport.set(a.report_id, (paidByReport.get(a.report_id) ?? 0) + Number(a.amount));
+    else if (a.placement_id) {
+      paidByPlacement.set(a.placement_id, (paidByPlacement.get(a.placement_id) ?? 0) + Number(a.amount));
+    }
+  }
+
+  return {
+    byPlacement, byProvider, byReport, reportProviderShare,
+    paidByReport, paidByPlacement, placedByPlacement, soldByPlacementLine,
+  };
+}
+
+/**
+ * What each provider has been paid.
+ *
+ * A payment lands on a settlement, so what it pays each provider follows that
+ * settlement's own split between them. Anything allocated straight to a
+ * placement before wires settled settlements is added on as it stands.
+ */
+export function paidByProvider(book: Book): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const [reportId, paid] of book.paidByReport) {
+    const shares = book.reportProviderShare.get(reportId);
+    if (!shares) continue;
+    const total = [...shares.values()].reduce((a, n) => a + n, 0);
+    if (total <= 0) continue;
+    for (const [providerId, share] of shares) {
+      out.set(providerId, (out.get(providerId) ?? 0) + (paid * share) / total);
+    }
+  }
+  return out;
+}
+
+/**
  * Live outstanding, one row per provider.
  *
  * Sold is confirmed matched report lines only. Unmatched do not reduce
@@ -123,79 +327,27 @@ export async function figuresByProvider(scope: number): Promise<ProviderFigures[
   const providers = await conn.all<Provider>(
     "SELECT id, name, is_us, notes FROM consignment_providers ORDER BY is_us DESC, name"
   );
-  const rows = await conn.all<{
-    provider_id: number;
-    placed_qty: number;
-    sold_qty: number;
-    sold_gross: number;
-    our_share: number;
-    provider_share: number;
-    paid_in: number;
-    paid_out: number;
-  }>(
-    /* Each side is aggregated to a placement before the join, so a three-line
-       lot cannot triple its wire and a two-line report cannot double its
-       remaining. */
-    `SELECT p.provider_id,
-            COALESCE(SUM(placed.qty), 0) AS placed_qty,
-            COALESCE(SUM(sold.qty_sold), 0) AS sold_qty,
-            COALESCE(SUM(sold.gross), 0) AS sold_gross,
-            COALESCE(SUM(sold.our_share), 0) AS our_share,
-            COALESCE(SUM(sold.provider_share), 0) AS provider_share,
-            COALESCE(SUM(pay.paid_in), 0) AS paid_in,
-            COALESCE(SUM(pay.paid_out), 0) AS paid_out
-       FROM consignment_placements p
-       LEFT JOIN (
-         SELECT placement_id, SUM(qty) AS qty
-           FROM consignment_placement_lines
-          GROUP BY placement_id
-       ) placed ON placed.placement_id = p.id
-       LEFT JOIN (
-         SELECT l.placement_id,
-                SUM(rl.qty_sold) AS qty_sold,
-                SUM(rl.qty_sold * COALESCE(rl.avg_price, 0)) AS gross,
-                SUM(rl.qty_sold * COALESCE(rl.avg_price, 0)
-                    * (100 - p2.seller_split_pct) / 100
-                    * (100 - p2.provider_of_remainder_pct) / 100) AS our_share,
-                SUM(rl.qty_sold * COALESCE(rl.avg_price, 0)
-                    * (100 - p2.seller_split_pct) / 100
-                    * p2.provider_of_remainder_pct / 100) AS provider_share
-           FROM consignment_report_lines rl
-           JOIN consignment_reports r ON r.id = rl.report_id AND r.status = 'confirmed'
-           JOIN consignment_placement_lines l ON l.id = rl.placement_line_id
-           JOIN consignment_placements p2 ON p2.id = l.placement_id
-          GROUP BY l.placement_id, p2.seller_split_pct, p2.provider_of_remainder_pct
-       ) sold ON sold.placement_id = p.id
-       LEFT JOIN (
-         SELECT a.placement_id,
-                SUM(CASE WHEN w.direction = 'in' THEN a.amount ELSE 0 END) AS paid_in,
-                SUM(CASE WHEN w.direction = 'out' THEN a.amount ELSE 0 END) AS paid_out
-           FROM consignment_wire_allocations a
-           JOIN consignment_wires w ON w.id = a.wire_id
-          GROUP BY a.placement_id
-       ) pay ON pay.placement_id = p.id
-      WHERE ${wh("p")}
-      GROUP BY p.provider_id`,
-    [scope]
-  );
-  const byId = new Map(rows.map((r) => [r.provider_id, r]));
+  const book = await loadBook(scope);
+  const paid = paidByProvider(book);
+
   return providers.map((provider) => {
-    const r = byId.get(provider.id);
-    const ourShare = Number(r?.our_share ?? 0);
-    const providerShare = Number(r?.provider_share ?? 0);
-    const paidIn = Number(r?.paid_in ?? 0);
-    const paidOut = Number(r?.paid_out ?? 0);
+    const t = book.byProvider.get(provider.id);
+    const ourShare = money(t?.ourShare ?? 0);
+    const providerShare = money(t?.providerShare ?? 0);
+    const paidIn = money(paid.get(provider.id) ?? 0);
     return {
       provider,
-      stillOut: Number(r?.placed_qty ?? 0) - Number(r?.sold_qty ?? 0),
-      soldQty: Number(r?.sold_qty ?? 0),
-      soldGross: Number(r?.sold_gross ?? 0),
+      stillOut: Number(t?.placedQty ?? 0) - Number(t?.soldQty ?? 0),
+      soldQty: Number(t?.soldQty ?? 0),
+      soldGross: money(t?.gross ?? 0),
       ourShare,
       providerShare,
       paidIn,
-      paidOut,
-      owedToUs: Math.max(0, ourShare - paidIn),
-      owedToThem: provider.is_us ? 0 : Math.max(0, providerShare - paidOut),
+      /* Outgoing wires to providers are schema-ready and have no UI yet, so
+         nothing has been paid out and this is 0 rather than a guess. */
+      paidOut: 0,
+      owedToUs: money(Math.max(0, ourShare - paidIn)),
+      owedToThem: provider.is_us ? 0 : money(Math.max(0, providerShare)),
     };
   });
 }
@@ -356,27 +508,16 @@ export async function placementsForProvider(
   scope: number
 ): Promise<(Placement & { placed_qty: number; sold_qty: number; our_share: number; paid_in: number })[]> {
   const conn = await db();
-  return conn.all(
+  /* The figures come from the same book the provider totals come from. They
+     used to be a second copy of the split arithmetic in SQL, which would now
+     disagree with it on every waterfall deal and every refunded settlement:
+     two implementations of one rule are how a page ends up right in one place
+     and wrong in another. */
+  const rows = await conn.all<Placement>(
     `SELECT p.id, p.seller_id, b.name AS seller_name, p.provider_id, pr.name AS provider_name,
-            pr.is_us AS provider_is_us, p.placed_on, p.freight, p.bulk_move_buyer_id, p.bulk_move_at,
-            p.seller_split_pct, p.provider_of_remainder_pct, p.note, p.warehouse_id, p.created_at,
-            COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS placed_qty,
-            COALESCE((SELECT SUM(rl.qty_sold)
-                        FROM consignment_report_lines rl
-                        JOIN consignment_reports r ON r.id = rl.report_id AND r.status = 'confirmed'
-                        JOIN consignment_placement_lines l ON l.id = rl.placement_line_id
-                       WHERE l.placement_id = p.id), 0) AS sold_qty,
-            COALESCE((SELECT SUM(rl.qty_sold * COALESCE(rl.avg_price, 0)
-                                 * (100 - p.seller_split_pct) / 100
-                                 * (100 - p.provider_of_remainder_pct) / 100)
-                        FROM consignment_report_lines rl
-                        JOIN consignment_reports r ON r.id = rl.report_id AND r.status = 'confirmed'
-                        JOIN consignment_placement_lines l ON l.id = rl.placement_line_id
-                       WHERE l.placement_id = p.id), 0) AS our_share,
-            COALESCE((SELECT SUM(a.amount)
-                        FROM consignment_wire_allocations a
-                        JOIN consignment_wires w ON w.id = a.wire_id AND w.direction = 'in'
-                       WHERE a.placement_id = p.id), 0) AS paid_in
+            pr.is_us AS provider_is_us, p.placed_on, p.terms, p.platform_fee_pct, p.order_number,
+            p.freight, p.bulk_move_buyer_id, p.bulk_move_at,
+            p.seller_split_pct, p.provider_of_remainder_pct, p.note, p.warehouse_id, p.created_at
        FROM consignment_placements p
        JOIN buyers b ON b.id = p.seller_id
        JOIN consignment_providers pr ON pr.id = p.provider_id
@@ -384,13 +525,28 @@ export async function placementsForProvider(
       ORDER BY p.placed_on DESC, p.id DESC`,
     [providerId, scope]
   );
+  const book = await loadBook(scope);
+  return rows.map((p) => {
+    const t = book.byPlacement.get(p.id);
+    return {
+      ...p,
+      placed_qty: book.placedByPlacement.get(p.id) ?? 0,
+      sold_qty: t?.soldQty ?? 0,
+      our_share: money(t?.ourShare ?? 0),
+      /* Payment lands on a settlement now, so what a placement has been paid
+         is not a figure this row can state on its own. Owed per settlement is
+         on the wire screen. */
+      paid_in: money(book.paidByPlacement.get(p.id) ?? 0),
+    };
+  });
 }
 
 export async function getPlacement(id: number): Promise<Placement | undefined> {
   const conn = await db();
   return conn.get<Placement>(
     `SELECT p.id, p.seller_id, b.name AS seller_name, p.provider_id, pr.name AS provider_name,
-            pr.is_us AS provider_is_us, p.placed_on, p.freight, p.bulk_move_buyer_id, p.bulk_move_at,
+            pr.is_us AS provider_is_us, p.placed_on, p.terms, p.platform_fee_pct, p.order_number,
+            p.freight, p.bulk_move_buyer_id, p.bulk_move_at,
             p.seller_split_pct, p.provider_of_remainder_pct, p.note, p.warehouse_id, p.created_at
        FROM consignment_placements p
        JOIN buyers b ON b.id = p.seller_id
@@ -611,6 +767,9 @@ export async function insertPlacement(
     sellerId: number;
     providerId: number;
     placedOn: string;
+    terms: Terms;
+    platformFeePct: number;
+    orderNumber: string | null;
     freight: number | null;
     bulkMoveBuyerId: number | null;
     bulkMoveAt: string | null;
@@ -625,13 +784,17 @@ export async function insertPlacement(
 ): Promise<number> {
   const placed = await c.get<{ id: number }>(
     `INSERT INTO consignment_placements
-       (seller_id, provider_id, placed_on, freight, bulk_move_buyer_id, bulk_move_at,
+       (seller_id, provider_id, placed_on, terms, platform_fee_pct, order_number,
+        freight, bulk_move_buyer_id, bulk_move_at,
         seller_split_pct, provider_of_remainder_pct, note, warehouse_id, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       row.sellerId,
       row.providerId,
       row.placedOn,
+      row.terms,
+      row.platformFeePct,
+      row.orderNumber,
       row.freight,
       row.bulkMoveBuyerId,
       row.bulkMoveAt,
@@ -713,6 +876,10 @@ export async function insertReport(
     periodEnd: string | null;
     reportedOn: string;
     status: "draft" | "confirmed";
+    refunds: number;
+    eventIds: string | null;
+    channel: string | null;
+    partial: boolean;
     warehouseId: number;
     createdBy: number;
     createdAt: string;
@@ -721,14 +888,19 @@ export async function insertReport(
 ): Promise<number> {
   const report = await c.get<{ id: number }>(
     `INSERT INTO consignment_reports
-       (seller_id, period_start, period_end, reported_on, status, warehouse_id, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+       (seller_id, period_start, period_end, reported_on, status, refunds, event_ids,
+        channel, partial, warehouse_id, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       row.sellerId,
       row.periodStart,
       row.periodEnd,
       row.reportedOn,
       row.status,
+      row.refunds,
+      row.eventIds,
+      row.channel,
+      row.partial ? 1 : 0,
       row.warehouseId,
       row.createdBy,
       row.createdAt,
@@ -756,35 +928,41 @@ export async function insertReport(
   return report.id;
 }
 
-/** Owed to us on a placement, for allocating an incoming wire. */
-export async function owedOnPlacements(
+/**
+ * What each settlement still owes us, oldest first.
+ *
+ * **A wire settles a settlement, not a placement.** Their memo is a date range
+ * rather than an order number, and the money matches what a settlement said:
+ * the 20 Jul wire of $3,045.00 is exactly the 13-17 Jul payout. A placement is
+ * the wrong unit for it, because one placement sells across several shows and
+ * one show sells from several placements.
+ */
+export async function owedOnReports(
   sellerId: number,
   scope: number
-): Promise<{ placement_id: number; placed_on: string; owed: number }[]> {
+): Promise<
+  { report_id: number; reported_on: string; period_start: string | null; period_end: string | null; owed: number }[]
+> {
   const conn = await db();
-  const rows = await conn.all<{ placement_id: number; placed_on: string; our_share: number; paid_in: number }>(
-    `SELECT p.id AS placement_id, p.placed_on,
-            COALESCE((SELECT SUM(rl.qty_sold * COALESCE(rl.avg_price, 0)
-                                 * (100 - p.seller_split_pct) / 100
-                                 * (100 - p.provider_of_remainder_pct) / 100)
-                        FROM consignment_report_lines rl
-                        JOIN consignment_reports r ON r.id = rl.report_id AND r.status = 'confirmed'
-                        JOIN consignment_placement_lines l ON l.id = rl.placement_line_id
-                       WHERE l.placement_id = p.id), 0) AS our_share,
-            COALESCE((SELECT SUM(a.amount)
-                        FROM consignment_wire_allocations a
-                        JOIN consignment_wires w ON w.id = a.wire_id AND w.direction = 'in'
-                       WHERE a.placement_id = p.id), 0) AS paid_in
-       FROM consignment_placements p
-      WHERE p.seller_id = ? AND ${wh("p")}
-      ORDER BY p.placed_on, p.id`,
+  const reports = await conn.all<{
+    id: number; reported_on: string; period_start: string | null; period_end: string | null;
+  }>(
+    `SELECT id, reported_on, period_start, period_end
+       FROM consignment_reports
+      WHERE seller_id = ? AND status = 'confirmed' AND ${wh("consignment_reports")}
+      ORDER BY reported_on, id`,
     [sellerId, scope]
   );
-  return rows
+  const book = await loadBook(scope);
+  return reports
     .map((r) => ({
-      placement_id: r.placement_id,
-      placed_on: r.placed_on,
-      owed: Math.max(0, Number(r.our_share) - Number(r.paid_in)),
+      report_id: r.id,
+      reported_on: r.reported_on,
+      period_start: r.period_start,
+      period_end: r.period_end,
+      owed: money(
+        Math.max(0, (book.byReport.get(r.id)?.ourShare ?? 0) - (book.paidByReport.get(r.id) ?? 0))
+      ),
     }))
     .filter((r) => r.owed > 0);
 }
@@ -796,25 +974,29 @@ export async function insertIncomingWire(
     amount: number;
     wiredOn: string;
     note: string | null;
+    confirmationNo: string | null;
     warehouseId: number;
     createdBy: number;
     createdAt: string;
-    allocations: { placementId: number; amount: number }[];
+    allocations: { reportId: number; amount: number }[];
   }
 ): Promise<number> {
   const wire = await c.get<{ id: number }>(
     `INSERT INTO consignment_wires
-       (seller_id, direction, amount, wired_on, note, warehouse_id, created_by, created_at)
-     VALUES (?, 'in', ?, ?, ?, ?, ?, ?) RETURNING id`,
-    [row.sellerId, row.amount, row.wiredOn, row.note, row.warehouseId, row.createdBy, row.createdAt]
+       (seller_id, direction, amount, wired_on, note, confirmation_no, warehouse_id, created_by, created_at)
+     VALUES (?, 'in', ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    [
+      row.sellerId, row.amount, row.wiredOn, row.note, row.confirmationNo,
+      row.warehouseId, row.createdBy, row.createdAt,
+    ]
   );
   if (!wire?.id) throw new Error("wire id missing");
   for (const a of row.allocations) {
     if (a.amount <= 0) continue;
     await c.run(
-      `INSERT INTO consignment_wire_allocations (wire_id, placement_id, amount, created_at)
+      `INSERT INTO consignment_wire_allocations (wire_id, report_id, amount, created_at)
        VALUES (?, ?, ?, ?)`,
-      [wire.id, a.placementId, a.amount, row.createdAt]
+      [wire.id, a.reportId, a.amount, row.createdAt]
     );
   }
   return wire.id;

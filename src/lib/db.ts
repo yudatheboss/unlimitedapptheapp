@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 69;
+const SCHEMA_VERSION = 70;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -606,6 +606,20 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          same pair and never rewrite those rows. */
       bulk_move_buyer_id INTEGER REFERENCES buyers(id),
       bulk_move_at TEXT,
+      /* v70 — which terms this deal was written under. The real agreements
+         changed shape partway through and BOTH are live, so this is stored
+         per placement and never assumed.
+
+         'waterfall' (VIP #1-5): we recover the base cost of the goods first,
+         a platform fee comes off the gross, the rest is split. A line with no
+         base cost, which is how loose pods are written, recovers nothing and
+         splits the rest.
+         'straight' (VIP #6 on): the whole net is split. Quantities only. */
+      terms TEXT NOT NULL DEFAULT 'straight' CHECK (terms IN ('straight','waterfall')),
+      /* Waterfall only. Off the gross, before cost recovery. */
+      platform_fee_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+      /* The number the deal is known by, off the document title. */
+      order_number TEXT,
       /* Seller's share of proceeds. 50 is fifty-fifty. */
       seller_split_pct DOUBLE PRECISION NOT NULL DEFAULT 50,
       /* Of OUR remainder after the seller, what the provider takes. 0 when
@@ -630,6 +644,24 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       seller_id INTEGER NOT NULL REFERENCES buyers(id),
       period_start TEXT,
       period_end TEXT,
+      /* v70 — refunds come off the gross before anybody's split. The
+         settlements state it plainly: 8,766 gross less 2,676 refunds is
+         6,090, and the supplier's half is 3,045. Held on the document
+         because that is where it is stated; apportioned across the lines
+         in proportion to what each sold. */
+      refunds DOUBLE PRECISION NOT NULL DEFAULT 0,
+      /* Which show(s) this settles. A settlement can be one event, several
+         merged, or a plain date range, so this is free text ('live-xxxxxxxx')
+         rather than a second table pretending it is always one. */
+      event_ids TEXT,
+      /* Who sold it. VIP, KEMAZ and Whatnot all issue settlements. */
+      channel TEXT,
+      /* A settlement can cover "5 selected SKUs of 83". Recorded so the
+         leftover is understood as out of scope rather than unexplained. */
+      partial INTEGER NOT NULL DEFAULT 0,
+      /* The date on the document title, which is the show date. It can differ
+         from the "Generated:" line inside, and the show date is the one the
+         business means. */
       reported_on TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'draft'
         CHECK (status IN ('draft','confirmed')),
@@ -656,8 +688,15 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       seller_id INTEGER REFERENCES buyers(id),
       provider_id INTEGER REFERENCES consignment_providers(id),
       direction TEXT NOT NULL CHECK (direction IN ('in','out')),
+      /* What ARRIVED. Their send fee is theirs and is not our money, so it is
+         not recorded as one of ours. */
       amount DOUBLE PRECISION NOT NULL,
       wired_on TEXT NOT NULL,
+      /* Off the bank receipt, which is how a payment is identified. */
+      confirmation_no TEXT,
+      /* Their memo, which is a DATE RANGE and not an order number: "06/29
+         07/03", "payment sales july 06 to 10". Kept verbatim, because it is
+         the only thing tying the money to a period. */
       note TEXT,
       warehouse_id INTEGER NOT NULL DEFAULT 1,
       created_by INTEGER NOT NULL REFERENCES employees(id),
@@ -666,10 +705,18 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
         (direction = 'in' AND seller_id IS NOT NULL) OR
         (direction = 'out' AND provider_id IS NOT NULL)
       )`),
+    /* v70 — a wire settles a SETTLEMENT, not a placement.
+       Their memo is a date range, and the money matches what a settlement
+       said was owed: the 20 Jul wire of 3,045.00 is exactly the 13-17 Jul
+       payout. Tying payment to a placement was wrong in the same way tying it
+       to one order would be, because a placement can be sold across several
+       shows and a show can sell from several placements. `placement_id` stays
+       nullable for anything allocated before this. */
     t("consignment_wire_allocations", `
       __ID__,
       wire_id INTEGER NOT NULL REFERENCES consignment_wires(id),
-      placement_id INTEGER NOT NULL REFERENCES consignment_placements(id),
+      report_id INTEGER REFERENCES consignment_reports(id),
+      placement_id INTEGER REFERENCES consignment_placements(id),
       amount DOUBLE PRECISION NOT NULL,
       created_at TEXT NOT NULL`),
     /* Same shape as invoice_files, own table so the expense/sale CHECK on
@@ -1874,6 +1921,39 @@ async function migrate(c: Conn) {
     );
   } catch {
     // already constrained, or SQLite
+  }
+
+  /* v70 — the real documents, and the two term regimes that are both live.
+
+     Every column is additive with a default that preserves what the scaffold
+     already did: `terms` defaults to 'straight' with a 0% platform fee, which
+     is the arithmetic that ran before this existed. */
+  for (const ddl of [
+    "ALTER TABLE consignment_placements ADD COLUMN terms TEXT NOT NULL DEFAULT 'straight'",
+    "ALTER TABLE consignment_placements ADD COLUMN platform_fee_pct DOUBLE PRECISION NOT NULL DEFAULT 0",
+    "ALTER TABLE consignment_placements ADD COLUMN order_number TEXT",
+    "ALTER TABLE consignment_reports ADD COLUMN refunds DOUBLE PRECISION NOT NULL DEFAULT 0",
+    "ALTER TABLE consignment_reports ADD COLUMN event_ids TEXT",
+    "ALTER TABLE consignment_reports ADD COLUMN channel TEXT",
+    "ALTER TABLE consignment_reports ADD COLUMN partial INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE consignment_wires ADD COLUMN confirmation_no TEXT",
+    "ALTER TABLE consignment_wire_allocations ADD COLUMN report_id INTEGER REFERENCES consignment_reports(id)",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  try {
+    await c.run(
+      `ALTER TABLE consignment_placements ADD CONSTRAINT consignment_placements_terms_check
+       CHECK (terms IN ('straight','waterfall'))`
+    );
+  } catch {
+    // already constrained, or SQLite
+  }
+  /* A wire allocated to a settlement no longer needs a placement. */
+  try {
+    await c.run("ALTER TABLE consignment_wire_allocations ALTER COLUMN placement_id DROP NOT NULL");
+  } catch {
+    // SQLite rebuilds from the table definition above; nothing to alter
   }
 }
 

@@ -2105,6 +2105,34 @@ Drive has three folders, and they are the three objects here:
 | Settlements (Sales Breakdowns) | a **sales report** | what sold |
 | Payments (Wires) | a **wire** | what was paid |
 
+**Two term regimes are live, and both are stored per placement.** The real
+agreements changed shape partway through, so nothing may assume 50/50:
+
+| | Waterfall (VIP #1–5) | Straight (VIP #6 on) |
+|---|---|---|
+| Platform fee | off the gross, 20% | none |
+| Base cost | ours back first, per line | not used |
+| Then | remainder split with the seller | the whole net split |
+| Loose pods (*sueltas*) | no base cost, so the line just splits | same |
+
+`consignment_placements.terms` and `platform_fee_pct` (v70) carry it, and the
+per-line `cost` is the base cost. A newer deal is exactly what
+`generateDocument()` already prints, which is why those import from Clients.
+
+**Refunds come off before anybody's split**, stated on the settlements: gross
+8,766 less refunds 2,676 is 6,090, and the supplier's half is 3,045. Held on
+the report and apportioned across its lines by what each sold, matched or not,
+because a settlement can cover "5 selected SKUs of 83".
+
+**A wire settles a settlement, not a placement.** Their memo is a date range
+rather than an order number, and the money matches a payout: the 20 Jul wire of
+$3,045.00 is the 13–17 Jul settlement. One placement sells across several shows
+and one show sells from several placements, so the placement was the wrong unit
+for a payment. Their send fee is theirs; we record what arrived.
+
+**The filename date is the document date.** It is the show or transaction date,
+and it can differ from the "Generated:" line inside.
+
 **Shipping invoices are not a fourth leg.** They exist in real life on a
 brokered pickup, and they attach to a placement as optional proof and cost.
 Nothing about one touches placed, sold, remaining or anybody's share. Filed as

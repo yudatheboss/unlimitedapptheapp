@@ -108,6 +108,12 @@ export function ReportUpload({
   const [reportedOn, setReportedOn] = useState(todayKey());
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
+  /* Off the gross before anybody's split, which is how the settlements read:
+     8,766 less 2,676 is 6,090, and the supplier's half is 3,045. */
+  const [refunds, setRefunds] = useState("");
+  const [eventIds, setEventIds] = useState("");
+  const [channel, setChannel] = useState("");
+  const [partial, setPartial] = useState(false);
   const [open, setOpen] = useState<OpenLine[]>([]);
   /* What the sheet said, before anything was matched. The suggested matches are
      DERIVED from this and the open lines, so a report parsed while the open
@@ -202,6 +208,10 @@ export function ReportUpload({
         periodStart: periodStart || null,
         periodEnd: periodEnd || null,
         reportedOn,
+        refunds: Number(refunds || "0"),
+        eventIds: eventIds.trim() || null,
+        channel: channel.trim() || null,
+        partial,
         lines: ready,
         file: uploaded,
       });
@@ -244,8 +254,9 @@ export function ReportUpload({
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">Report date</span>
+          <span className="text-xs font-medium text-slate-500">Show date</span>
           <input type="date" value={reportedOn} onChange={(e) => setReportedOn(e.target.value)} className={inputCls} />
+          <span className="text-[11px] text-slate-400">The date on the filename, not the generated date.</span>
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Period from</span>
@@ -254,6 +265,30 @@ export function ReportUpload({
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Period to</span>
           <input type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} className={inputCls} />
+        </label>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Refunds</span>
+          <input type="number" min="0" step="0.01" value={refunds} onChange={(e) => setRefunds(e.target.value)} placeholder="0.00" className={inputCls} />
+          <span className="text-[11px] text-slate-400">Taken off before the split.</span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Sold by</span>
+          <input value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="VIP, KEMAZ, Whatnot" className={inputCls} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Event</span>
+          <input value={eventIds} onChange={(e) => setEventIds(e.target.value)} placeholder="live-xxxxxxxx" className={inputCls} />
+          <span className="text-[11px] text-slate-400">One, several, or blank for a date range.</span>
+        </label>
+        <label className="flex items-start gap-2 pt-5">
+          <input type="checkbox" checked={partial} onChange={(e) => setPartial(e.target.checked)} className="mt-0.5" />
+          <span className="text-xs text-slate-600">
+            Covers only some SKUs
+            <span className="block text-[11px] text-slate-400">The rest stays out with the seller.</span>
+          </span>
         </label>
       </div>
 
