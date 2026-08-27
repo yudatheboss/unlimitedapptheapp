@@ -2119,6 +2119,10 @@ agreements changed shape partway through, so nothing may assume 50/50:
 per-line `cost` is the base cost. A newer deal is exactly what
 `generateDocument()` already prints, which is why those import from Clients.
 
+The placement page states the regime it is under. A waterfall reads "20% fee,
+cost back, then split" rather than a bare 50/50, which would describe a
+division of the whole gross that nobody agreed to.
+
 **Refunds come off before anybody's split**, stated on the settlements: gross
 8,766 less refunds 2,676 is 6,090, and the supplier's half is 3,045. Held on
 the report and apportioned across its lines by what each sold, matched or not,

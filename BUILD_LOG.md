@@ -5769,6 +5769,20 @@ now disagree with the totals. It is one pure function in
 `consignment-math.ts`, tested against the figures printed on the real
 documents, and every screen reads one book.
 
+**Two leftovers from that move, both found by re-reading rather than by a
+failing test.** `shares()` was still exported from `consignment.ts`: dead, but
+a complete-looking split function that knew nothing about the fee, the cost
+recovery or refunds. Nobody called it, and the next person to need a split
+would have found it and believed it. Deleted.
+
+And the placement header printed `seller 50% · us 50%` for every deal. On a
+waterfall that is a description of splitting the whole gross, which is not what
+happens and not what was agreed: the fee and the cost recovery came first and
+the page said nothing about either. It now reads "20% fee, cost back, then
+split", with the percentages named as applying to what is left. **The figures
+were right the whole time; the sentence above them was wrong**, which is the
+harder kind to notice because nothing reconciles a caption.
+
 ### The real Drive confirms the shape, 26 Aug 2026 (v69)
 
 The live VIP x Unlimited Drive has three folders: Deals (Consignment Orders),

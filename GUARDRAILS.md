@@ -787,6 +787,12 @@ be read and tested, and every screen reads the same book.
 refunded more than it sold cannot hand somebody a negative share or recover a
 cost that was never earned.
 
+**And a screen must not state terms the money does not follow.** The placement
+header printed "seller 50% · us 50%" whatever the regime, which on a waterfall
+deal describes a split of the whole gross that nobody agreed to and hides the
+fee and the cost recovery entirely. A waterfall now reads "20% fee, cost back,
+then split", with the percentages named as applying to what is left.
+
 ## Refunds come off before anybody's split
 
 **Refuses:** splitting a gross figure, and letting matched lines absorb refunds

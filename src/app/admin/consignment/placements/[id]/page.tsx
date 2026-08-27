@@ -20,6 +20,13 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
   const lot = await importedLotFor(placement);
   const usPct = ((100 - placement.seller_split_pct) * (100 - placement.provider_of_remainder_pct)) / 100;
   const themPct = ((100 - placement.seller_split_pct) * placement.provider_of_remainder_pct) / 100;
+  /* **A waterfall deal must not print as a flat 50/50.**
+     Those percentages are only the last step of it. On the older agreements a
+     platform fee comes off the gross and our base cost is recovered before
+     anything is divided, so "seller 50% · us 50%" would describe a split of
+     the whole gross that nobody agreed to, and the page would be stating a
+     term the money does not follow. */
+  const waterfall = placement.terms === "waterfall";
 
   return (
     <div className="flex flex-col gap-6">
@@ -30,13 +37,27 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
         <h1 className="text-xl font-bold">{placement.seller_name}</h1>
         <p className="mt-1 text-sm text-slate-500">
           {placement.placed_on}
+          {placement.order_number ? ` · ${placement.order_number}` : ""}
+          {waterfall ? (
+            <>
+              {" · "}
+              {placement.platform_fee_pct}% fee, cost back, then split
+            </>
+          ) : null}
           {" · "}
+          {waterfall ? "of what is left, " : ""}
           seller {placement.seller_split_pct}%
           {placement.provider_is_us
             ? ` · us ${100 - placement.seller_split_pct}%`
             : ` · us ${usPct}% · ${placement.provider_name} ${themPct}%`}
           {placement.freight ? ` · freight ${money2(Number(placement.freight))}` : ""}
         </p>
+        {waterfall && (
+          <p className="mt-0.5 text-xs text-slate-500">
+            The platform fee comes off the gross and the base cost of each line is recovered before
+            anything is split. A line with no base cost is split whole.
+          </p>
+        )}
         {placement.freight ? (
           /* Recorded against the lot, not netted off anybody's share. Whose
              cost the pickup is has not been settled, and a figure that quietly

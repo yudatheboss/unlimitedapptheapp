@@ -112,17 +112,12 @@ export type ProviderFigures = {
   owedToThem: number;
 };
 
-/** Seller take, provider take of our remainder, what we keep. */
-export function shares(
-  gross: number,
-  sellerPct: number,
-  providerOfRemainderPct: number
-): { seller: number; provider: number; ours: number } {
-  const seller = (gross * sellerPct) / 100;
-  const remainder = gross - seller;
-  const provider = (remainder * providerOfRemainderPct) / 100;
-  return { seller, provider, ours: remainder - provider };
-}
+/* `shares()` used to live here: a second implementation of the split, from
+   before the waterfall existed. It knew nothing about the platform fee, base
+   cost recovery or refunds, so it would have disagreed with the figures on
+   every older deal. Deleted rather than left unused, because the next person
+   to need a split would have found it and believed it. The one implementation
+   is `splitLine()` in `consignment-math.ts`. */
 
 /**
  * Everything the figures are computed from, fetched once.
