@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireFinanceView } from "@/lib/auth";
+import { requireFinanceView, canWrite } from "@/lib/auth";
 import { money2 } from "@/lib/format";
 import { Card, tdCls, thCls } from "@/components/ui";
 import { DOC_LABEL, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
+import { DeletePlacementButton } from "../../DeletePlacementButton";
 
 export const dynamic = "force-dynamic";
 
 export default async function PlacementPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireFinanceView();
+  const me = await requireFinanceView();
   const { id } = await params;
   const placement = await getPlacement(Number(id));
   if (!placement) notFound();
@@ -27,6 +28,8 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
      the whole gross that nobody agreed to, and the page would be stating a
      term the money does not follow. */
   const waterfall = placement.terms === "waterfall";
+  const deletable = canWrite(me) && lines.every((l) => Number(l.sold_qty) === 0);
+  const deleteLabel = placement.order_number?.trim() || placement.seller_name;
 
   return (
     <div className="flex flex-col gap-6">
@@ -173,6 +176,14 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
           </table>
         </Card>
       </div>
+
+      {deletable ? (
+        <DeletePlacementButton
+          placementId={placement.id}
+          label={deleteLabel}
+          providerId={placement.provider_id}
+        />
+      ) : null}
     </div>
   );
 }

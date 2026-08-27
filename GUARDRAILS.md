@@ -860,6 +860,21 @@ to infer it.
 `placementLines` or `owedOnPlacements`, and the smoke test asserts that filing
 one moves no figure. It is also **not an expense** — the same rule as wires.
 
+## An unmatched consignment placement may be deleted
+
+**Refuses:** deleting when any line has matched sales (`sold_qty > 0`), when an
+incoming wire is allocated to the placement, or when a report still references
+its lines. Partners and managers cannot reach the action.
+
+**Why:** a mistaken Clients import blocks the unique index and doubles what is
+out if somebody works around it. The linked `bulk_moves` group must stay intact
+so the lot can be imported again; only the consignment bookkeeping rows go away.
+
+**Where:** `deletePlacementAction` in `src/app/admin/consignment/actions.ts`,
+`DeletePlacementButton` on `/admin/consignment/placements/[id]`. Touches only
+`consignment_placements`, `consignment_placement_lines`, `consignment_files`,
+and uploaded storage objects.
+
 ## A consignment file has exactly one parent
 
 **Refuses:** a `consignment_files` row with more than one of

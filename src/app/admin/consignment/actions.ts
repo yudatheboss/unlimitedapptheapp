@@ -339,6 +339,83 @@ export async function createReportAction(payload: {
   }
 }
 
+/**
+ * Remove a placement that has never matched a sale.
+ *
+ * The linked Clients lot, if any, is left exactly as it is so the import can
+ * be tried again. Only consignment rows and any uploaded files go away.
+ */
+export async function deletePlacementAction(
+  placementId: number
+): Promise<{ error: string } | { ok: true }> {
+  await requireAdmin();
+  if (!placementId) return { error: "That placement does not exist." };
+
+  const conn = await db();
+  const placement = await conn.get<{ id: number; provider_id: number }>(
+    "SELECT id, provider_id FROM consignment_placements WHERE id = ?",
+    [placementId]
+  );
+  if (!placement) return { error: "That placement does not exist." };
+
+  const lines = await conn.all<{ sold_qty: number }>(
+    `SELECT COALESCE((SELECT SUM(rl.qty_sold)
+                        FROM consignment_report_lines rl
+                        JOIN consignment_reports r ON r.id = rl.report_id AND r.status = 'confirmed'
+                       WHERE rl.placement_line_id = l.id), 0) AS sold_qty
+       FROM consignment_placement_lines l
+      WHERE l.placement_id = ?`,
+    [placementId]
+  );
+  if (lines.some((l) => Number(l.sold_qty) > 0)) {
+    return { error: "This placement has matched sales and cannot be deleted." };
+  }
+
+  const wireAlloc = await conn.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM consignment_wire_allocations WHERE placement_id = ?",
+    [placementId]
+  );
+  if (Number(wireAlloc?.n ?? 0) > 0) {
+    return { error: "An incoming wire is allocated to this placement and it cannot be deleted." };
+  }
+
+  const reportRefs = await conn.get<{ n: number }>(
+    `SELECT COUNT(*) AS n
+       FROM consignment_report_lines rl
+       JOIN consignment_placement_lines pl ON pl.id = rl.placement_line_id
+      WHERE pl.placement_id = ?`,
+    [placementId]
+  );
+  if (Number(reportRefs?.n ?? 0) > 0) {
+    return { error: "A report still references this placement and it cannot be deleted." };
+  }
+
+  const files = await conn.all<{ storage_path: string }>(
+    "SELECT storage_path FROM consignment_files WHERE placement_id = ?",
+    [placementId]
+  );
+
+  try {
+    await conn.tx(async (c) => {
+      await c.run("DELETE FROM consignment_files WHERE placement_id = ?", [placementId]);
+      await c.run("DELETE FROM consignment_placement_lines WHERE placement_id = ?", [placementId]);
+      const removed = await c.run("DELETE FROM consignment_placements WHERE id = ?", [placementId]);
+      if (!removed.changes) throw new Error("placement missing");
+    });
+  } catch {
+    return { error: "The placement was not deleted." };
+  }
+
+  for (const f of files) {
+    await deleteOrphan(f.storage_path);
+  }
+
+  revalidateAll();
+  revalidatePath(`/admin/consignment/placements/${placementId}`);
+  revalidatePath(`/admin/consignment/providers/${placement.provider_id}`);
+  return { ok: true };
+}
+
 export async function createWireAction(payload: {
   sellerId: number;
   amount: number;

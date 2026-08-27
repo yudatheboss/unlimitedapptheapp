@@ -2201,6 +2201,12 @@ imported lot and a unique index (v68) stops a stale tab importing it again.
 **A historical or third-party lot must never be pushed through Clients or
 `bulkMoveToBuyer`.**
 
+**An admin can delete a placement that has never matched a sale** from its
+detail page. Matched lines refuse with a clear error. The linked Clients lot,
+`bulk_moves`, and `units` are not touched, so a mistaken import can be undone
+and imported again. Uploaded consignment files and their storage objects are
+removed with the placement.
+
 He may also download our agreement from Clients and upload it here. Parsing that
 PDF back would be guessing at our own data, so the **filename is matched against
 the generated documents** and the answer is *which lot it is*, offering the
