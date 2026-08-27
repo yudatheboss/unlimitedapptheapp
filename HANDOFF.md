@@ -2392,11 +2392,14 @@ Yehuda's request after PR #5.** The Clients lot remains: VIPLiquidations ·
 Clients**.
 
 **Drive inventory (read-only reference — do not copy files into the repo).**
-Deals: orders 1–8 PDFs (Jun 8–Jul 14 2026). Settlements: ~29 sales settlement
+Deals: orders 1–8 PDFs (Jun 8–Jul 14 2026). Settlements: 29 sales settlement
 PDFs (Jun 9–Jul 24). Payments: 9 wires (amounts in filenames, one jpeg).
-**Historical ingest is still Yehuda's to enter** — Head Developer started then
-stopped at his request. Intended path: **Manifest** for deals 1–8, **From
-Clients** for #9, then settlements, then wires. Do not drain shelf.
+
+**The historical ingest is done (27 Aug 2026).** The whole VIP Liquidations book
+is in production — 8 deals (2,946 units), 29 settlements (2,093 units sold,
+$86,044.91 gross), 9 wires ($44,647.65) — and **all 46 Drive originals are
+attached to their records, byte for byte**. Nothing on the tally reads "no PDF".
+Shelf was not drained; consignment never moves stock.
 
 He may also download our agreement from Clients and upload it here. Parsing that
 PDF back would be guessing at our own data, so the **filename is matched against

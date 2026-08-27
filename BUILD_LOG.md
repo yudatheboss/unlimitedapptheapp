@@ -5974,3 +5974,38 @@ Each row says whether its PDF is filed. A figure with no document behind it is
 one nobody can check, so its absence is stated rather than implied.
 
 `consignmentTally(scope, sellerId)` is the one query behind it.
+
+## Every consignment figure now has its document behind it (27 Aug 2026)
+
+The VIP Liquidations book was already complete and reconciled — 8 deals, 29
+settlements, 9 wires. What was missing was the proof: 16 of the 46 originals
+were filed, so most rows on the tally read "no PDF".
+
+All 46 are now attached. **Every deal, settlement and wire has its Drive original
+against it, byte for byte** — nothing was regenerated, because the Drive rule
+sheet forbids rebuilding a document and the original is what makes the figure
+checkable.
+
+**The bug that made this take two passes was a title spelled two ways.** The same
+PDF arrives from Drive with a real em-dash in its name, or with the mojibake a
+UTF-8 title read as latin-1 produces. `_files.mjs` de-duplicated on the filename,
+so those were two documents to it: 26 rows got filed against 16 documents, and
+ten had to be deleted from the table and from the bucket afterwards.
+
+Two changes so it cannot happen again:
+
+- **`_files.mjs` keys on the record, not the filename.** One placement, one
+  document. A record already carrying a file is skipped whatever the incoming
+  file is called.
+- **`harvest.py` normalises the title before using it as an identity.** Every
+  dash variant, and the mojibake triple, collapse to a plain hyphen. It collapses
+  whitespace and nothing else — padding the hyphens spaces out the leading ISO
+  date and the date stops being readable at all, which is a different way to lose
+  every document.
+
+Verified against production afterwards, not against expectation: every record has
+exactly one file and none has two, and all 46 stored objects were fetched back
+and their byte counts compared against the row. 46 fetched, 0 wrong.
+
+The book itself is unchanged: 2,946 units placed, 2,093 sold, $86,044.91 gross,
+$44,647.65 received.
