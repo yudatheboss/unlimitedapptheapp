@@ -23,7 +23,12 @@ export const dynamic = "force-dynamic";
  *
  * So the three are the page, laid out left to right in the order they happen:
  *
- *     goods go out  →  a settlement says what sold  →  a wire pays for it
+ *     goods go out  →  a settlement says what sold  →  a payment arrives
+ *
+ * **The columns are named as the Drive folders are named** — Deal, Settlement,
+ * Payment — which was a standing request and kept being missed. The tables and
+ * the code still say placement, report and wire; this is what the screen says,
+ * and the screen is what the owner reads.
  *
  * That order is the whole model and it is now the layout. Each column owns its
  * own "add" button, so the action sits with the thing it creates rather than in
@@ -148,11 +153,11 @@ export default async function ConsignmentHome({
       {/* ---- the three folders, in the order the money moves ---- */}
       <div className="grid gap-4 xl:grid-cols-3">
         <Pillar
-          step={1} title="Placements" question="What went out, and to whom."
+          step={1} title="Deals" question="What went out, and to whom."
           count={placements.length} action="+ New" href="/admin/consignment/placements/new"
         >
           {placements.length === 0 ? (
-            <Empty>Nothing placed yet.</Empty>
+            <Empty>No deals yet.</Empty>
           ) : (
             <ul className="divide-y divide-slate-100">
               {placements.map((p) => {
@@ -225,11 +230,11 @@ export default async function ConsignmentHome({
         </Pillar>
 
         <Pillar
-          step={3} title="Wires" question="What actually arrived."
+          step={3} title="Payments" question="What actually arrived."
           count={wires.length} action="+ Record" href="/admin/consignment/wires/new"
         >
           {wires.length === 0 ? (
-            <Empty>No wires yet.</Empty>
+            <Empty>No payments yet.</Empty>
           ) : (
             <ul className="divide-y divide-slate-100">
               {wires.map((w) => (

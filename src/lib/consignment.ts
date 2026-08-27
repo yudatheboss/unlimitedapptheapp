@@ -355,12 +355,24 @@ export async function getProvider(id: number): Promise<Provider | undefined> {
   );
 }
 
-export async function listSellers(): Promise<{ id: number; name: string }[]> {
+export async function listSellers(): Promise<{ id: number; name: string; deals: number }[]> {
   const conn = await db();
   /* scope-ok: sellers are buyers. A client is not a building's client; the
      same company takes goods from both docks. */
-  return conn.all<{ id: number; name: string }>(
-    "SELECT id, name FROM buyers WHERE is_demo = 0 ORDER BY name"
+  /* **Whoever has actually taken goods on consignment comes first.**
+     Plain `ORDER BY name` put Dan Heisler at the top and the form pre-selected
+     him — a bulk buyer silently proposed as the consignee, on a screen about
+     somebody else's goods, because D sorts before V. He is a client and has
+     never taken a consignment in his life.
+     `buyers` genuinely is both lists today, so this cannot tell a client from a
+     consignee by type. What it can do is say who has done this before, and put
+     them where the eye lands. The form still refuses to choose for you. */
+  return conn.all<{ id: number; name: string; deals: number }>(
+    `SELECT b.id, b.name,
+            (SELECT COUNT(*) FROM consignment_placements p WHERE p.seller_id = b.id) AS deals
+       FROM buyers b
+      WHERE b.is_demo = 0
+      ORDER BY deals DESC, b.name`
   );
 }
 

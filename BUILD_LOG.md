@@ -5911,3 +5911,33 @@ book, shown as what it is.
 Opened at 1280 and 375 against seeded data — three placements, two settlements,
 two wires. Columns stack in pipeline order on a phone and nothing scrolls
 sideways.
+
+### Two of the owner's four complaints, from the handoff that landed mid-rebuild
+
+The Cursor agent's `OPEN — Consignment UX rebuild` section reached `main` while
+this was being built, and it carries the complaints in the owner's own words.
+Two are fixed here.
+
+**"Placement / Upload report / Record wire — he hates Placement and wants Deal /
+Settlement / Payment to match the Drive folders. Standing request."** The columns
+now say Deal, Settlement, Payment. The tables and the code still say placement,
+report and wire, and should: renaming a schema to follow a label is how a
+migration gets written for a word. **The screen is what he reads.**
+
+**"New placement → Seller defaults to Dan Heisler. Nonsense on open."** It did.
+`listSellers()` was `ORDER BY name` and the form took `sellers[0]`, so the first
+client alphabetically was silently proposed as the consignee of somebody else's
+goods. Dan is a bulk buyer who has never taken a consignment.
+
+Nobody is pre-selected now — the field opens on "Who is selling these?", because
+a form that opens with the wrong answer already filled in is worse than one that
+opens empty: a wrong default looks like a decision somebody made. And
+`listSellers()` orders by how many deals each has actually taken, so
+**VIPLiquidations — 3 deals** leads and the clients follow. `buyers` really is
+both lists today, so this cannot tell a client from a consignee by type; what it
+can do is say who has done this before and put them where the eye lands.
+
+**Still open, and larger than a layout pass** — a real seller concept separate
+from clients, Settings → Companies with several addresses each, and collapsing or
+explaining the two ingest paths. Those are in the handoff and are not attempted
+here.

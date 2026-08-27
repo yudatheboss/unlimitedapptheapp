@@ -88,7 +88,7 @@ export function PlacementForm({
   defaultProviderId,
   canUpload,
 }: {
-  sellers: { id: number; name: string }[];
+  sellers: { id: number; name: string; deals: number }[];
   providers: { id: number; name: string; is_us: number }[];
   existingMoves: ClientsLot[];
   defaultProviderId: number | null;
@@ -99,7 +99,12 @@ export function PlacementForm({
   const [mode, setMode] = useState<Mode>(existingMoves.length > 0 ? "clients" : "manifest");
   const [lot, setLot] = useState<ClientsLot | null>(null);
   const [providerId, setProviderId] = useState(String(defaultProviderId ?? us?.id ?? providers[0]?.id ?? ""));
-  const [sellerId, setSellerId] = useState(String(sellers[0]?.id ?? ""));
+  /* **Nobody is pre-selected.** This used to default to `sellers[0]`, which is
+     the first client alphabetically — Dan Heisler, a bulk buyer who has never
+     taken a consignment. A form that opens with the wrong answer already filled
+     in is worse than one that opens empty: the wrong answer looks like a
+     decision somebody made. Empty asks the question. */
+  const [sellerId, setSellerId] = useState("");
   const [placedOn, setPlacedOn] = useState(todayKey());
   const [freight, setFreight] = useState("");
   const [sellerSplit, setSellerSplit] = useState("50");
@@ -324,9 +329,17 @@ export function PlacementForm({
             disabled={mode === "clients"}
             className={`${inputCls} disabled:bg-slate-100 disabled:text-slate-500`}
           >
-            {sellers.length === 0 && <option value="">Add a client first</option>}
+            {sellers.length === 0 ? (
+              <option value="">Add a client first</option>
+            ) : (
+              <option value="">Who is selling these?</option>
+            )}
             {sellers.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
+              <option key={s.id} value={s.id}>
+                {/* Says who has done this before, so the list reads as more than
+                    an alphabetical dump of every client on file. */}
+                {s.deals > 0 ? `${s.name} — ${s.deals} deal${s.deals === 1 ? "" : "s"}` : s.name}
+              </option>
             ))}
           </select>
         </label>
