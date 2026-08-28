@@ -1342,6 +1342,27 @@ is a deal; a report is a settlement; a wire is a payment.
 | Settlements | sales report | What sold? |
 | Payments | wire | What was paid? |
 
+**Two levels of opening.** The tab shows lifetime totals. Open a section to list
+its documents; open a document to list the items inside it. A deal's items show
+what was placed and how much of each has sold; a settlement's items show what
+sold and which deal it came from. That last column is the matching, and today it
+reads **"not linked"** on all 199 settlement lines, because nothing has ever
+been matched. That is the true state, not a bug in the screen.
+
+A payment usually opens to nothing. Wires are not allocated onto settlements
+here, on purpose, because one wire can cover two shows and half of a third.
+
+**What the unit counts do not mean.** Placed and sold are added up from two
+different documents that do not share a vocabulary, so the difference is
+approximate and always will be. Two known reasons it cannot close:
+
+- **Pods are not units.** A deal counts a box or a sleeve as one; a settlement
+  counts a 10-pack or a 30-pack as one. Nobody recorded how many pods were in a
+  box, so no conversion exists. Pods are honest in dollars only.
+- **Replacements and write-offs are not recorded.** Defective units replaced
+  without paperwork raise what the seller was really given; units the seller
+  scrapped lower what they still hold. Neither has anywhere to go yet.
+
 Open **Consignment**. Providers are the first cut (us, plus anyone we broker
 for). Click a provider to see placements, reports and wires.
 

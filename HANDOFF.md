@@ -2100,6 +2100,34 @@ price the top blanks → remove the duplicate Goflow store → bring ROADMAP.md
 current → warehouses screen → per-warehouse channel settings → roles as data.
 The last three touch schema and each needs an explicit decision.
 
+## OPEN — Consignment reconciliation (28 Aug 2026) `NEXT: NEEDS YEHUDA`
+
+The tab now opens twice: a section lists its documents, a document lists its
+items. A deal item shows what was placed and how much has sold; a settlement
+item shows what sold and which deal it came from. That last column is the
+matching, visible for the first time, and it reads **"not linked"** on all 199
+settlement lines because nothing has ever been matched.
+
+**Three things are blocked on Yehuda, in order.** Full audit and reasoning in
+`BUILD_LOG.md` (28 Aug 2026); live defects in `KNOWN_ISSUES.md`.
+
+1. **Product buckets.** Every deal line and settlement line tagged into a bucket
+   he names, so "Braun (assorted models) - 67" can legitimately absorb several
+   models. Schema change, so it needs an explicit yes. Nothing else works
+   without it: a draft of ~34 buckets built from the real line names reconciles
+   31 of them.
+2. **Pods out of the unit count.** A bucket needs a unit mode. Machines subtract;
+   pods show revenue and no holding figure, because 762 pod bundles were sold
+   against boxes nobody counted and the conversion does not exist. This is what
+   makes the headline number wrong today (561 printed, ~1,148 machines real).
+3. **Write-offs and unrecorded replacements.** Two dated adjustments against a
+   bucket. This is where the inexactness gets booked instead of drifting.
+
+**Do not** backfill `consignment_wire_allocations` to make payments open. Empty
+is deliberate — see `KNOWN_ISSUES.md`.
+
+---
+
 ## OPEN — Consignment UX rebuild (26 Aug 2026 night) `NEXT BOT: CLAUDE`
 
 **Do not build this in a docs PR. Do not merge a redesign without Yehuda's eyes

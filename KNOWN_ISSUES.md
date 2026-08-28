@@ -10,7 +10,7 @@ Rules for this file:
 - **When something is fixed, delete the row** and say so in `BUILD_LOG.md`. A
   list of things that are no longer true is worse than no list.
 
-Last swept 17 Aug 2026.
+Last swept 28 Aug 2026.
 
 ---
 
@@ -20,6 +20,67 @@ Answers stay in that browser's storage under the signed-in employee's id. A
 different laptop starts empty, and clearing browser data clears it. This is on
 purpose: a question is not a record. If the questions asked ever need auditing,
 that is a table and a decision, not a side effect of this.
+
+## Consignment "still out" counts pods as units, and is understated by ~587
+
+The tab prints **561 units still out with VIPLiquidations**. That figure adds
+machines and pods together on both sides of a subtraction, and the two sides do
+not count pods the same way. A deal writes `Box of loose pods - 1` or
+`Pod sleeves - 58`; a settlement writes `10 CT Nespresso Vertuo Pods Assorted -
+453`. Split apart, as at 28 Aug 2026:
+
+| | placed | sold | difference |
+|---|---|---|---|
+| machines | 3,696 | 2,548 | **1,148** |
+| pods, sleeves, samplers | 206 | 793 | **-587** |
+| combined, what the tab prints | 3,902 | 3,341 | 561 |
+
+The impossible -587 is cancelling 587 real machines. **The believable number is
+about 1,148 machines**, and even that is approximate: 762 Vertuo pod bundles
+were sold and no Vertuo pods were ever placed as a line, so there is no
+conversion factor to recover.
+
+**What sets it off:** trusting the headline number for anything, or reconciling
+it against what the seller says he is holding.
+
+**Not fixed because** the fix needs product buckets and a unit mode per bucket,
+which is a schema change waiting on the owner. Design and audit are in
+`BUILD_LOG.md` (28 Aug 2026).
+
+## Nothing has ever been matched: 0 of 199 settlement lines
+
+`consignment_report_lines.placement_line_id` is NULL on every row. It is not
+neglect. `suggestMatch` auto-fills only when a SKU or model number agrees, and
+**not one of VIP's settlement lines carries a SKU**, so every line falls to the
+name score, which is capped at 79 below the auto threshold on purpose and waits
+for a person. Since 28 Aug the tab shows this: open a document and every item
+reads "not linked".
+
+Matching does **not** feed placed, sold or still-out, which are plain sums over
+the two document types. It only drives the per-provider figure, which is why
+choosing a provider prints "not known yet".
+
+**What sets it off:** assuming unmatched product is missing from the totals. It
+is fully counted in both.
+
+## No record of write-offs or unrecorded replacements
+
+The seller scraps units that arrive defective, and we have sent replacements
+without writing them down. Both push the count and neither has anywhere to go,
+so "still out" drifts and cannot be corrected. Owner, 28 Aug 2026: *"a few
+washers and pops were defective and we sent him more without recording them...
+those got thrown out so it won't be exact."*
+
+**What sets it off:** any attempt to make the consignment count tie exactly.
+
+## Consignment wires are not allocated to settlements, on purpose
+
+`consignment_wire_allocations` is empty for all 12 wires, so a payment on the
+tab opens to nothing. **Leave it.** The owner rejected tying money to
+settlements: *"they might send one wire for two shows or half a show's wire and
+half a show's wire. The money's not gonna add up. It's about the items adding
+up."* The screen reads allocations where a person has recorded one and never
+derives one.
 
 ## Waiting to bite
 

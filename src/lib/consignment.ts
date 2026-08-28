@@ -1117,6 +1117,32 @@ export async function recentWires(
  * together.
  * ------------------------------------------------------------------------ */
 
+/**
+ * One item inside a document.
+ *
+ * The owner, 28 Aug 2026, on being shown a product-by-product table sitting on
+ * the front page: *"why am I seeing these microstages on the main page they
+ * must be within their respective stage."* He is right. A product breakdown is
+ * not a fourth thing beside deals, settlements and payments — it is what each
+ * of those three is **made of**, so it lives inside the row it belongs to.
+ *
+ * `linked` is the whole matching feature, shown where it happens. On a deal
+ * line it names how much of that line has sold; on a settlement line it names
+ * the deal the sale draws from. `null` means nobody has said yet, which is the
+ * honest answer for all 199 settlement lines today and is printed as such
+ * rather than as a zero.
+ */
+export type TallyLine = {
+  parentId: number;
+  label: string;
+  /* Payments allocate money, not units, so a payment line has no quantity. */
+  qty: number | null;
+  /* Per unit: cost on a deal, sale price on a settlement. */
+  each: number | null;
+  total: number;
+  linked: string | null;
+};
+
 export type TallyDoc = {
   id: number;
   date: string;
@@ -1128,6 +1154,10 @@ export type TallyDoc = {
      A link rather than an id because a deal's proof lives in one of two
      places — see `consignmentTally`. */
   fileHref: string | null;
+  /* What is inside it. Loaded with the document rather than on demand: the
+     whole book is 87 deal lines, 199 settlement lines and a handful of
+     allocations, which is one small query each and no click that waits. */
+  lines: TallyLine[];
 };
 
 export type Tally = {
@@ -1192,7 +1222,7 @@ export async function consignmentTally(
       )) ?? null
     : null;
 
-  const deals = await conn.all<TallyDoc>(
+  const deals = await conn.all<Omit<TallyDoc, "lines">>(
     `SELECT p.id, p.placed_on AS date,
             COALESCE(p.order_number, 'Deal ' || p.id) AS label,
             COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS units,
@@ -1225,7 +1255,7 @@ export async function consignmentTally(
     [sellerId, providerId, scope]
   );
 
-  const settlements = await conn.all<TallyDoc & { refunds: number }>(
+  const settlements = await conn.all<Omit<TallyDoc, "lines"> & { refunds: number }>(
     `SELECT r.id, r.period_start AS date,
             CASE WHEN r.period_end IS NOT NULL AND r.period_end <> r.period_start
                  THEN r.period_start || ' to ' || r.period_end ELSE r.period_start END AS label,
@@ -1240,7 +1270,7 @@ export async function consignmentTally(
     [sellerId, scope]
   );
 
-  const payments = await conn.all<TallyDoc>(
+  const payments = await conn.all<Omit<TallyDoc, "lines">>(
     `SELECT w.id, w.wired_on AS date,
             COALESCE(w.confirmation_no, 'Payment ' || w.id) AS label,
             0 AS units, w.amount AS money,
@@ -1251,6 +1281,79 @@ export async function consignmentTally(
       ORDER BY w.wired_on DESC, w.id DESC`,
     [sellerId, scope]
   );
+
+  /* ---- what each document is made of ----
+     Three flat queries, one per kind, grouped in memory afterwards. One query
+     per document would be 55 round trips today and hundreds later; running them
+     concurrently would nest Promise.all across the pool, which is what took the
+     dashboard down on 17 Aug. Sequential and flat is neither. */
+
+  const dealLines = await conn.all<TallyLine>(
+    `SELECT l.placement_id AS "parentId", l.name AS label, l.qty,
+            l.cost AS each, l.qty * COALESCE(l.cost, 0) AS total,
+            /* How much of this line has come back as sold. A count, not a
+               name, because a deal line sells across many settlements. */
+            (SELECT CASE WHEN COALESCE(SUM(rl.qty_sold), 0) > 0
+                         THEN CAST(SUM(rl.qty_sold) AS TEXT) || ' sold'
+                    END
+               FROM consignment_report_lines rl
+              WHERE rl.placement_line_id = l.id) AS linked
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE p.seller_id = ?
+        AND p.provider_id = COALESCE(NULLIF(?,0), p.provider_id)
+        AND ${wh("p")}
+      ORDER BY l.placement_id, l.sort_order, l.id`,
+    [sellerId, providerId, scope]
+  );
+
+  const settlementLines = await conn.all<TallyLine>(
+    `SELECT l.report_id AS "parentId", l.name AS label, l.qty_sold AS qty,
+            l.avg_price AS each, l.qty_sold * COALESCE(l.avg_price, 0) AS total,
+            /* The deal this sale draws from. NULL until somebody says, and the
+               screen prints that rather than inventing a link. */
+            pl.name AS linked
+       FROM consignment_report_lines l
+       JOIN consignment_reports r ON r.id = l.report_id
+       LEFT JOIN consignment_placement_lines pl ON pl.id = l.placement_line_id
+      WHERE r.seller_id = ? AND ${wh("r")}
+      ORDER BY l.report_id, l.sort_order, l.id`,
+    [sellerId, scope]
+  );
+
+  /* A payment is made of the settlements it cleared, which is the only sense in
+     which it has parts. */
+  const paymentLines = await conn.all<TallyLine>(
+    `SELECT a.wire_id AS "parentId",
+            COALESCE(
+              CASE WHEN rr.period_end IS NOT NULL AND rr.period_end <> rr.period_start
+                   THEN rr.period_start || ' to ' || rr.period_end
+                   ELSE rr.period_start END,
+              'Settlement ' || CAST(a.report_id AS TEXT),
+              'Unallocated'
+            ) AS label,
+            NULL AS qty, NULL AS each, a.amount AS total, NULL AS linked
+       FROM consignment_wire_allocations a
+       JOIN consignment_wires w ON w.id = a.wire_id
+       LEFT JOIN consignment_reports rr ON rr.id = a.report_id
+      WHERE w.seller_id = ? AND w.direction = 'in' AND ${wh("w")}
+      ORDER BY a.wire_id, a.id`,
+    [sellerId, scope]
+  );
+
+  const attach = <T extends { id: number }>(docs: T[], lines: TallyLine[]): (T & { lines: TallyLine[] })[] => {
+    const by = new Map<number, TallyLine[]>();
+    for (const l of lines) {
+      const at = by.get(Number(l.parentId));
+      if (at) at.push(l);
+      else by.set(Number(l.parentId), [l]);
+    }
+    return docs.map((d) => ({ ...d, lines: by.get(Number(d.id)) ?? [] }));
+  };
+
+  const dealDocs = attach(deals, dealLines);
+  const settlementDocs = attach(settlements, settlementLines);
+  const paymentDocs = attach(payments, paymentLines);
 
   const sum = (xs: { units?: number; money?: number }[], k: "units" | "money") =>
     xs.reduce((a, x) => a + Number(x[k] ?? 0), 0);
@@ -1291,6 +1394,6 @@ export async function consignmentTally(
     gross: money(sum(settlements, "money")),
     refunds: money(settlements.reduce((a, r) => a + Number(r.refunds ?? 0), 0)),
     paid: money(sum(payments, "money")),
-    deals, settlements, payments,
+    deals: dealDocs, settlements: settlementDocs, payments: paymentDocs,
   };
 }

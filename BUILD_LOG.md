@@ -6320,3 +6320,80 @@ Byte counts on Drive match the originals exactly: 39,737 / 38,535 / 56,280.
 blob and find the path that moves bytes instead.** The first synthetic
 drag-and-drop attempt failed too — Drive ignores an untrusted `drop`; using its
 own upload input is what worked.
+
+## 28 Aug 2026 — the consignment tab learns to open twice, and the 561 turns out to be wrong
+
+Two things happened in one sitting: an audit of the matching, and a rebuild of
+how the tab discloses.
+
+### The audit
+
+`0 of 199` settlement lines are matched to a deal line. Not "few" — none, ever.
+The reason is structural rather than neglect: `suggestMatch` auto-matches only
+on a SKU or model number agreeing (score 80+), and a name resemblance is capped
+at 79 on purpose, because a deal saying "Nespresso Vertuo (Chrome)" against a
+settlement saying "Nespresso Vertuo Next (Machine Only)" is evidence and not
+proof. **Not one of VIP's 199 settlement lines carries a SKU.** So nothing can
+ever reach the threshold, every line falls to the name score, and every line
+waits for a human confirmation. There was also no screen anywhere that showed a
+match, which is why nobody knew.
+
+Matching does not feed the headline numbers at all. Placed is every deal line
+summed, sold is every settlement line summed, still-out is the subtraction.
+Unmatched product is fully counted in both. Matching only drives the
+per-provider figure, which is why choosing a provider prints "not known yet".
+
+**And the still-out number is wrong.** Pods are counted as units on both sides
+and do not mean the same thing:
+
+| | placed | sold | difference |
+|---|---|---|---|
+| machines | 3,696 | 2,548 | **1,148** |
+| pods, sleeves, samplers | 206 | 793 | **-587** |
+| combined, which is what the tab prints | 3,902 | 3,341 | 561 |
+
+Minus 587 is impossible, and the impossible number is cancelling 587 real
+machines. A deal writes "Box of loose pods - 1" and "Pod sleeves - 58"; a
+settlement writes "10 CT Nespresso Vertuo Pods Assorted - 453". 762 Vertuo pod
+bundles were sold and no Vertuo pods were ever placed as a line, so there is no
+conversion factor to recover, now or later. Pods reconcile in dollars or not at
+all.
+
+Grouped by product, 31 of 34 groups reconcile. The three that do not are worth
+keeping written down: **Braun small appliances** is 32 short because "Braun
+(assorted models) - 67" is a bucket that has to cover several models at once;
+**Hoover** is 8 short (10 "washers" placed against 18 carpet cleaners sold); a
+**Triforce blender** sold once on the 20 Jul settlement and appears on no deal.
+
+### The rebuild
+
+A product-by-product table was proposed for the front page and rejected the same
+hour. The owner: *"why am I seeing these microstages on the main page they must
+be within their respective stage."* He is right, and it is the same lens rule
+this codebase already runs on. A product breakdown is not a fourth thing beside
+deals, settlements and payments. It is what each of those three is made of.
+
+So the tab now opens twice. A section opens to its documents; a document opens
+to its items. `TallyDoc` grew a `lines: TallyLine[]`, filled by three flat
+queries — one for deal lines, one for settlement lines, one for wire
+allocations — grouped in memory afterwards. One query per document would be 55
+round trips today and hundreds later, and running them concurrently would nest
+`Promise.all` across the pool, which is what took the dashboard down on 17 Aug.
+Sequential and flat is neither.
+
+The last column of an opened document is the matching, shown where it happens
+rather than on a page of its own. A deal line says how much of it has sold; a
+settlement line says which deal it draws from. Today every one of them reads
+**"not linked"**, and printing that is the whole point: the state was previously
+invisible, and invisible is why it stayed at zero for three months.
+
+Payments open to the settlements they cleared, where somebody has recorded that.
+Nobody has: `consignment_wire_allocations` is empty for all 12 wires. That is
+deliberate and is not to be backfilled — *"they might send one wire for two
+shows or half a show's wire and half a show's wire. The money's not gonna add
+up. It's about the items adding up."* The section reads allocations and never
+derives one.
+
+**Still open, in order:** pods out of the unit count; a place to record what the
+seller wrote off and what we replaced without paperwork; and the buckets
+themselves, so "Braun assorted" can legitimately absorb several models.

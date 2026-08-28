@@ -5,7 +5,8 @@ import { money2 } from "@/lib/format";
 import { Card, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
-  consignmentSeller, consignmentTally, listProviders, type TallyDoc,
+  consignmentSeller, consignmentTally, listProviders,
+  type TallyDoc, type TallyLine,
 } from "@/lib/consignment";
 import { createProviderAction } from "./actions";
 
@@ -65,15 +66,70 @@ export default async function ConsignmentHome({
   const chosenProvider = Number(providerParam) || 0;
   const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
 
+  /**
+   * The items inside one document.
+   *
+   * The owner, 28 Aug 2026, on a product-by-product table proposed for the
+   * front page: *"why am I seeing these microstages on the main page they must
+   * be within their respective stage."* So the breakdown is not a fourth
+   * section. It is a second disclosure, one level further in: the tab lists
+   * documents, a document lists its items.
+   *
+   * The last column is the matching, and it is the first place on this tab it
+   * has ever been visible. A deal line says how much of it has sold; a
+   * settlement line says which deal it came from. Neither guesses: "not linked"
+   * is what 199 of 199 settlement lines say today, and saying so is the point.
+   *
+   * **A payment usually has no items**, because `consignment_wire_allocations`
+   * is empty for every wire on the book. That is not an oversight to backfill.
+   * The owner rejected tying money to settlements: *"they might send one wire
+   * for two shows or half a show's wire and half a show's wire. The money's not
+   * gonna add up. It's about the items adding up."* So this reads allocations
+   * where somebody has recorded them and shows nothing where nobody has. It
+   * never derives one, which is the thing that was thrown out.
+   */
+  const Lines = ({ kind, lines }: { kind: "deal" | "settlement" | "payment"; lines: TallyLine[] }) => (
+    <table className="mt-1 w-full text-[11px]">
+      <thead>
+        <tr className="text-left text-[10px] uppercase tracking-wide text-slate-400">
+          <th className="py-1 pr-2 font-semibold">{kind === "payment" ? "Settlement" : "Item"}</th>
+          {kind !== "payment" && <th className="py-1 px-2 text-right font-semibold">{kind === "deal" ? "Placed" : "Sold"}</th>}
+          {kind !== "payment" && <th className="py-1 px-2 text-right font-semibold">Each</th>}
+          <th className="py-1 px-2 text-right font-semibold">{kind === "deal" ? "Cost" : "Amount"}</th>
+          {kind !== "payment" && <th className="py-1 pl-2 font-semibold">{kind === "deal" ? "Sold so far" : "From deal"}</th>}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        {lines.map((l, i) => (
+          <tr key={i} className="align-baseline">
+            <td className="py-1 pr-2 text-slate-700">{l.label}</td>
+            {kind !== "payment" && <td className="py-1 px-2 text-right font-semibold tabular-nums text-slate-900">{l.qty}</td>}
+            {kind !== "payment" && <td className="py-1 px-2 text-right tabular-nums text-slate-500">{l.each == null ? "—" : money2(l.each)}</td>}
+            <td className="py-1 px-2 text-right tabular-nums text-slate-700">{money2(l.total)}</td>
+            {kind !== "payment" && (
+              <td className="py-1 pl-2">
+                {l.linked
+                  ? <span className="text-slate-700">{l.linked}</span>
+                  : <span className="text-slate-400">not linked</span>}
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
   /* A tallied section: the total is the headline, the documents sit behind a
      disclosure, and the list scrolls inside its own box rather than growing the
      page — there will be hundreds of these. */
   const Section = ({
     step, title, question, total, totalLabel, sub, docs, unit, href, action,
-    recordHref, dated, note, showMoney = true,
+    recordHref, dated, note, lineKind, showMoney = true,
   }: {
     step: number; title: string; question: string; total: string; totalLabel: string;
     sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string;
+    /* Which shape the items inside a document take. */
+    lineKind: "deal" | "settlement" | "payment";
     /* Where a row goes when clicked. Payments have no page of their own, so
        they pass nothing and the document itself is the only destination. */
     recordHref?: (d: TallyDoc) => string;
@@ -127,8 +183,14 @@ export default async function ConsignmentHome({
             const label = to
               ? <Link href={to} className="font-medium text-sky-700 hover:underline">{text}</Link>
               : <span className="text-slate-700">{text}</span>;
+            /* Both forms written out. Appending an "s" gave "2 item solds". */
+            const [one, many] =
+              lineKind === "deal" ? ["item", "items"]
+              : lineKind === "settlement" ? ["item sold", "items sold"]
+              : ["settlement paid", "settlements paid"];
             return (
-              <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
+              <li key={d.id} className="px-4 py-2">
+                <div className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 truncate text-[12px]">
                   {label}
                   {/* The PDF is the proof, so it is a link to the PDF. A row
@@ -152,6 +214,19 @@ export default async function ConsignmentHome({
                   {unit ? ` ${unit}` : ""}
                   {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
                 </span>
+                </div>
+                {/* One level further in: what this document is made of. Its own
+                    toggle rather than the row itself, because the row is
+                    already two links and a third target on top of them would
+                    make none of the three reliable on a phone. */}
+                {d.lines.length > 0 && (
+                  <details className="mt-0.5">
+                    <summary className="cursor-pointer list-none text-[10px] font-semibold text-slate-400 hover:text-sky-700">
+                      {d.lines.length} {d.lines.length === 1 ? one : many}
+                    </summary>
+                    <Lines kind={lineKind} lines={d.lines} />
+                  </details>
+                )}
               </li>
             );
           })}
@@ -254,14 +329,14 @@ export default async function ConsignmentHome({
                 step={1} title="Deals" question="What we placed with them."
                 total={String(t.placedUnits)} totalLabel="units placed, lifetime"
                 sub={t.baseCost > 0 ? `${money2(t.baseCost)} base cost across ${t.deals.length} deals` : undefined}
-                docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New deal"
+                docs={t.deals} unit="units" lineKind="deal" href="/admin/consignment/placements/new" action="+ New deal"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
               />
               <Section
                 step={2} title="Settlements" question="What they report sold."
                 total={String(t.soldUnits ?? "?")} totalLabel="units sold, lifetime"
                 sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}${t.provider ? " · whole book" : ""}`}
-                docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
+                docs={t.settlements} unit="sold" lineKind="settlement" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}
                 note={wholeBook}
               />
@@ -271,7 +346,7 @@ export default async function ConsignmentHome({
               step={3} title="Payments" question="What they have actually paid."
               total={money2(t.paid)} totalLabel="received, lifetime"
               sub={`across ${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`}
-              docs={t.payments} href="/admin/consignment/wires/new" action="+ Record" dated
+              docs={t.payments} lineKind="payment" href="/admin/consignment/wires/new" action="+ Record" dated
               note={t.provider ? "Not narrowed by provider. A wire does not say whose goods it paid for." : undefined}
             />
           </div>
