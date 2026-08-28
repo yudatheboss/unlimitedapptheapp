@@ -21,47 +21,43 @@ different laptop starts empty, and clearing browser data clears it. This is on
 purpose: a question is not a record. If the questions asked ever need auditing,
 that is a table and a decision, not a side effect of this.
 
-## Consignment "still out" counts pods as units, and is understated by ~587
+## Line-level consignment matching is dead code, deliberately
 
-The tab prints **561 units still out with VIPLiquidations**. That figure adds
-machines and pods together on both sides of a subtraction, and the two sides do
-not count pods the same way. A deal writes `Box of loose pods - 1` or
-`Pod sleeves - 58`; a settlement writes `10 CT Nespresso Vertuo Pods Assorted -
-453`. Split apart, as at 28 Aug 2026:
+`consignment_report_lines.placement_line_id` is NULL on all 199 rows and will
+stay that way. It never worked: `suggestMatch` auto-fills only when a SKU or
+model number agrees and **not one of VIP's settlement lines carries a SKU**, so
+every line fell to a name score capped below the auto threshold and waited for a
+person. The only screen that could set one was the upload wizard, which shuts
+behind each settlement.
 
-| | placed | sold | difference |
-|---|---|---|---|
-| machines | 3,696 | 2,548 | **1,148** |
-| pods, sleeves, samplers | 206 | 793 | **-587** |
-| combined, what the tab prints | 3,902 | 3,341 | 561 |
+Reconciliation now runs on **buckets** (`consignment_bucket_names`, v71), which
+map the product NAME rather than the line. The column and the dropdown inside
+`ReportUpload.tsx` are left alone rather than ripped out, because a settlement
+that genuinely does line up is still allowed to say so and the opened-document
+view on the tab prints it when it does.
 
-The impossible -587 is cancelling 587 real machines. **The believable number is
-about 1,148 machines**, and even that is approximate: 762 Vertuo pod bundles
-were sold and no Vertuo pods were ever placed as a line, so there is no
-conversion factor to recover.
+**What sets it off:** reading "not linked" on the consignment tab as a fault.
+It is the truth about line-level matching and the bucket figures do not depend
+on it.
 
-**What sets it off:** trusting the headline number for anything, or reconciling
-it against what the seller says he is holding.
+## scripts/scope-audit.js cannot see files whose comments contain apostrophes
 
-**Not fixed because** the fix needs product buckets and a unit mode per bucket,
-which is a schema change waiting on the owner. Design and audit are in
-`BUILD_LOG.md` (28 Aug 2026).
+Its statement extractor treats `'` as a string delimiter, so a doc comment
+saying "VIP's" or "De'Longhi" scrambles the quote pairing and every query in
+that file stops being examined. Found on 28 Aug 2026 by deleting a `wh()` call
+from `src/lib/consignment-buckets.ts` and watching the audit still report zero
+unreviewed.
 
-## Nothing has ever been matched: 0 of 199 settlement lines
+This matters because AGENTS.md treats a zero from this script as proof. It is
+proof only for files the parser actually parsed.
 
-`consignment_report_lines.placement_line_id` is NULL on every row. It is not
-neglect. `suggestMatch` auto-fills only when a SKU or model number agrees, and
-**not one of VIP's settlement lines carries a SKU**, so every line falls to the
-name score, which is capped at 79 below the auto threshold on purpose and waits
-for a person. Since 28 Aug the tab shows this: open a document and every item
-reads "not linked".
+**Worked around, not fixed:** `consignment-buckets.ts` carries a `scope-ok:`
+note at the top naming its two scoped queries, so it is accounted for by the
+documented mechanism instead of passing by accident. Other files may be in the
+same position and have not been checked.
 
-Matching does **not** feed placed, sold or still-out, which are plain sums over
-the two document types. It only drives the per-provider figure, which is why
-choosing a provider prints "not known yet".
-
-**What sets it off:** assuming unmatched product is missing from the totals. It
-is fully counted in both.
+**What sets it off:** trusting "NOT scoped, NOT reviewed ..... 0" for a file
+with prose comments.
 
 ## No record of write-offs or unrecorded replacements
 

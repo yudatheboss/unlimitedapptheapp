@@ -317,6 +317,10 @@ change, and the section should be revisited when this ships.
   the ordinary run of them. We already hold expenses tied to shipments and client
   sales, so there is an argument for keeping them; Goflow may do it better.
   **Undecided — decide before building either.**
+- **Consignment buckets.** `SHIPPED 28 Aug 2026` — schema **v71**. Product names map
+  into owner-named buckets; placed minus sold is per bucket, machines subtract and pods
+  do not. Replaces line-to-line matching, which never ran once. 1,148 machines held.
+  See `HANDOFF.md` for the two things still open.
 - **Consignment.** `SHIPPED 27 Aug 2026` — `/admin/consignment`, schema **v70**.
   Outstanding by provider; placements (imported from a Clients lot, or typed and
   uploaded as a manifest); sales reports parsed with a preview and human confirm;

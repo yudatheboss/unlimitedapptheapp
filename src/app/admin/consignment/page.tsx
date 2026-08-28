@@ -8,6 +8,7 @@ import {
   consignmentSeller, consignmentTally, listProviders,
   type TallyDoc, type TallyLine,
 } from "@/lib/consignment";
+import { holdingByBucket } from "@/lib/consignment-buckets";
 import { createProviderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,23 @@ export default async function ConsignmentHome({
   /* 0 is every provider, the same token the warehouse scope uses. */
   const chosenProvider = Number(providerParam) || 0;
   const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
+  /* The headline comes from the SAME function the breakdown page uses. It used
+     to be `placedUnits - soldUnits` computed here, which added pod boxes to
+     machines on one side and pod 10-packs on the other and printed 561 while
+     the breakdown said 1,148. Two screens answering one question with two
+     numbers is the failure this codebase names first: if a fact is reachable
+     from two screens it must be one row, read twice. */
+  const held = seller ? await holdingByBucket(seller.id, scope) : null;
+  const machines = held?.buckets.filter((b) => b.kind === "machine") ?? [];
+  const pods = held?.buckets.filter((b) => b.kind === "consumable") ?? [];
+  const machinesHeld = machines.reduce((a, b) => a + (b.holding ?? 0), 0);
+  const machinesPlaced = machines.reduce((a, b) => a + b.placed, 0);
+  const machinesSold = machines.reduce((a, b) => a + b.sold, 0);
+  const podGross = pods.reduce((a, b) => a + b.gross, 0);
+  /* Nothing bucketed yet means the reconciliation has no opinion, and printing
+     a zero would be an opinion. */
+  const reconciled = machines.length > 0;
+  const unbucketed = (held?.unmappedPlaced ?? 0) + (held?.unmappedSold ?? 0);
 
   /**
    * The items inside one document.
@@ -294,10 +312,25 @@ export default async function ConsignmentHome({
             <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
-                  Still out with {t.seller?.name}
+                  {reconciled ? "Machines still held by" : "Still out with"} {t.seller?.name}
                   {t.provider ? ` · ${t.provider.name}` : ""}
                 </div>
-                {t.stillOut === null ? (
+                {reconciled ? (
+                  <>
+                    <Link
+                      href="/admin/consignment/holding"
+                      className="block text-4xl font-bold tabular-nums text-violet-900 hover:underline"
+                    >
+                      {machinesHeld}
+                    </Link>
+                    <div className="text-[11px] text-violet-700">
+                      machines ·{" "}
+                      <Link href="/admin/consignment/holding" className="font-semibold text-sky-700 hover:underline">
+                        by product
+                      </Link>
+                    </div>
+                  </>
+                ) : t.stillOut === null ? (
                   <>
                     <div className="text-2xl font-bold text-violet-900">Not known yet</div>
                     <div className="text-[11px] text-violet-700">
@@ -328,10 +361,15 @@ export default async function ConsignmentHome({
                 )}
               </div>
               <div className="text-sm tabular-nums text-violet-900">
-                <div><b>{t.placedUnits}</b> placed</div>
+                <div><b>{reconciled ? machinesPlaced : t.placedUnits}</b> placed</div>
                 <div className="text-violet-700">
-                  less <b>{t.soldUnits ?? "?"}</b> sold
+                  less <b>{reconciled ? machinesSold : (t.soldUnits ?? "?")}</b> sold
                 </div>
+                {reconciled && podGross > 0 && (
+                  <div className="text-[11px] text-violet-700">
+                    pods counted apart, {money2(podGross)} sold
+                  </div>
+                )}
               </div>
               {/* Money is never narrowed by provider, so beside a narrowed
                   unit count it has to say whose money it is. */}
@@ -344,6 +382,13 @@ export default async function ConsignmentHome({
               </div>
             </div>
           </div>
+
+          {unbucketed > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              {unbucketed} units are in no bucket, so they are missing from the figure above.{" "}
+              <Link href="/admin/consignment/buckets" className="font-semibold underline">Put them in one</Link>.
+            </div>
+          )}
 
           {/* ---- deals and settlements reconcile to each other; payments stand alone ---- */}
           <div className="grid items-start gap-4 lg:grid-cols-3">

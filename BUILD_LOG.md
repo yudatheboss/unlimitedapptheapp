@@ -6397,3 +6397,76 @@ derives one.
 **Still open, in order:** pods out of the unit count; a place to record what the
 seller wrote off and what we replaced without paperwork; and the buckets
 themselves, so "Braun assorted" can legitimately absorb several models.
+
+## 28 Aug 2026 (later) — buckets, and the number finally agreeing with itself
+
+The morning's audit said line-to-line matching had never run: 0 of 199, three
+months, no screen able to fix one. The afternoon's job was to work out why the
+effort had failed, and it turned out the effort was fine and the design was not.
+
+**Line-to-line asks for a precision the paperwork does not have.** "Nespresso
+Vertuo Next (Machine Only)" sold 1,716 units against five different deal lines,
+so there is no single right answer to pick. `Braun (assorted models) — 67`
+cannot point at a model at all. And it is 199 decisions now plus six per
+settlement forever, which is a cost that never stops.
+
+The owner named the fix without naming it: *"we have to have a more free way to
+track these items that doesn't have to coincide with an actual item from
+database."*
+
+**So a NAME goes in a bucket, not a line in a line.** VIP writes 85 distinct
+product names, we write 77, both land in about 34 buckets. A name repeats — "10
+CT Nespresso Vertuo Pods Assorted" is on 19 separate settlements — so mapping it
+once maps all 19 and every settlement that has not arrived. 162 one-time
+decisions instead of an unbounded stream, and the ongoing work is only names
+nobody has seen before.
+
+Two tables, `consignment_buckets` and `consignment_bucket_names`, SCHEMA_VERSION
+71. **Neither line table is ever written.** A settlement line keeps saying what
+the settlement said and the classification sits beside it, joined at read time,
+so a re-classification cannot destroy a document and a wrong bucket costs one
+click. That is also what makes asking a person for 152 mappings reasonable.
+
+`kind` is the pod fix, and it is the honest half of it. A machine goes out one
+and comes back sold one. A pod goes out as a box nobody counted and comes back
+as a 10-pack. 762 Vertuo pod bundles were sold and **no Vertuo pods were ever
+placed as a line**, so there is no conversion factor to recover and there never
+will be. A consumable bucket reports revenue and refuses to report a holding.
+
+### The join is in JS, on purpose
+
+Normalising a name needs a regex replace. Postgres spells it `regexp_replace`;
+SQLite does not have it. This app runs both. The whole book grouped down is ~162
+names, so `nameKey()` is the single definition of sameness, used at write time
+and read time, with no second one in SQL to drift from it.
+
+### One number, one source
+
+Seeding produced 36 buckets, 152 names, 0 unmapped, and machines placed 3,696
+less sold 2,548 = **1,148 still held**. Merging Braun into one bucket turned the
+morning's impossible -32 into +144, exactly as predicted.
+
+Then the tab still said **561**, because `stillOut` was computed on the home
+page as `placedUnits - soldUnits` over every line. Two screens, one question,
+two answers — the first failure this codebase names. The headline now calls
+`holdingByBucket`, the same function the breakdown calls. Verified on the
+sandbox: home and breakdown both print 104.
+
+Two buckets still do not reconcile and are left showing, because a negative is
+the only self-check the reconciliation has: **Hoover** (10 placed as "washers",
+18 sold as carpet cleaners) and a **Triforce blender** sold once and never
+placed.
+
+### Found while checking, not fixed
+
+`scripts/scope-audit.js` cannot see a file whose comments contain apostrophes.
+Its extractor treats `'` as a string delimiter, so "VIP's" and "De'Longhi" in
+prose scramble the pairing and hide every query in the file. Proved by deleting
+a `wh()` call from the new lib and watching the audit still report zero. The
+file now carries a `scope-ok:` note so it is accounted for deliberately.
+AGENTS.md treats a zero from that script as proof; it is proof only for files
+the parser parsed. In KNOWN_ISSUES.
+
+`npm run check:consignment` needs Node 25 — `better-sqlite3` is compiled against
+NODE_MODULE_VERSION 141 and the `node` on PATH is v22. Run it with
+`PATH=/opt/homebrew/opt/node/bin:$PATH`. ALL PASS there.

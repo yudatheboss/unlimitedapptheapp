@@ -1352,16 +1352,48 @@ been matched. That is the true state, not a bug in the screen.
 A payment usually opens to nothing. Wires are not allocated onto settlements
 here, on purpose, because one wire can cover two shows and half of a third.
 
-**What the unit counts do not mean.** Placed and sold are added up from two
-different documents that do not share a vocabulary, so the difference is
-approximate and always will be. Two known reasons it cannot close:
+### Buckets, and what the count actually means
 
-- **Pods are not units.** A deal counts a box or a sleeve as one; a settlement
-  counts a 10-pack or a 30-pack as one. Nobody recorded how many pods were in a
-  box, so no conversion exists. Pods are honest in dollars only.
-- **Replacements and write-offs are not recorded.** Defective units replaced
-  without paperwork raise what the seller was really given; units the seller
-  scrapped lower what they still hold. Neither has anywhere to go yet.
+VIP writes one set of product names and we write another. They never match:
+a deal says "Nespresso Vertuo (Chrome)" where a settlement says "Nespresso
+Vertuo Next (Machine Only)". A **bucket** is what both sets count into.
+
+Open **Consignment → Buckets**. Every product name on either side is listed,
+biggest first, with a dropdown. Put each in a bucket and save. Two things make
+this small rather than endless:
+
+- **You map a name, not a line.** "10 CT Nespresso Vertuo Pods Assorted"
+  appears on 19 separate settlements. Map it once and all 19 are mapped, along
+  with every settlement that has not arrived yet.
+- **A bucket is allowed to be vague.** "Braun assorted" holds several models on
+  purpose. That is the point of it.
+
+New names off a future settlement appear unmapped and highlighted. That is the
+only ongoing work.
+
+**Machines or pods.** A bucket is one or the other and it changes what gets
+reported. A machine goes out one and comes back sold one, so placed minus sold
+is a real number. A pod goes out as a box nobody counted and comes back as a
+10-pack, so a pod bucket shows revenue and **no** holding figure. Adding the two
+together is what made the tab once say 561 units when the machines alone came to
+1,148.
+
+**Where the number is.** "Machines still held" on the tab opens the
+product-by-product breakdown. Both read the same source, so they cannot
+disagree.
+
+**A negative means something is wrong, and it is left showing.** More sold than
+was ever placed is either a name in the wrong bucket or goods that went out
+without paperwork. It is the only self-check the reconciliation has.
+
+**It will never tie exactly, and that is expected.** Owner, 28 Aug 2026:
+*"a few washers and pops were defective and we sent him more without recording
+them... those got thrown out so it won't be exact."* Two known gaps with nowhere
+to record them yet: units the seller **scrapped**, and **replacements** we sent
+without paperwork.
+
+**Returns are not tracked, on purpose.** A sale is a sale. If the end buyer
+returns it they keep it, and it is not worth taking back.
 
 Open **Consignment**. Providers are the first cut (us, plus anyone we broker
 for). Click a provider to see placements, reports and wires.

@@ -2100,31 +2100,39 @@ price the top blanks → remove the duplicate Goflow store → bring ROADMAP.md
 current → warehouses screen → per-warehouse channel settings → roles as data.
 The last three touch schema and each needs an explicit decision.
 
-## OPEN — Consignment reconciliation (28 Aug 2026) `NEXT: NEEDS YEHUDA`
+## Consignment reconciliation — SHIPPED 28 Aug 2026, two things still open
 
-The tab now opens twice: a section lists its documents, a document lists its
-items. A deal item shows what was placed and how much has sold; a settlement
-item shows what sold and which deal it came from. That last column is the
-matching, visible for the first time, and it reads **"not linked"** on all 199
-settlement lines because nothing has ever been matched.
+**What landed.** Reconciliation runs on **buckets** (schema **v71**). A bucket is
+a name the owner chooses; every product name on either side of the book maps
+into one, and placed minus sold is computed per bucket. `kind` splits machines,
+which subtract, from pods, which cannot.
 
-**Three things are blocked on Yehuda, in order.** Full audit and reasoning in
-`BUILD_LOG.md` (28 Aug 2026); live defects in `KNOWN_ISSUES.md`.
+Production is seeded: **36 buckets, 152 names, 0 unmapped**, every mapping
+written as `suggested` because they were derived rather than decided. The result:
 
-1. **Product buckets.** Every deal line and settlement line tagged into a bucket
-   he names, so "Braun (assorted models) - 67" can legitimately absorb several
-   models. Schema change, so it needs an explicit yes. Nothing else works
-   without it: a draft of ~34 buckets built from the real line names reconciles
-   31 of them.
-2. **Pods out of the unit count.** A bucket needs a unit mode. Machines subtract;
-   pods show revenue and no holding figure, because 762 pod bundles were sold
-   against boxes nobody counted and the conversion does not exist. This is what
-   makes the headline number wrong today (561 printed, ~1,148 machines real).
-3. **Write-offs and unrecorded replacements.** Two dated adjustments against a
+| | placed | sold | still held |
+|---|---|---|---|
+| machines | 3,696 | 2,548 | **1,148** |
+| pods | 206 | 793 | not counted, $12,588 sold |
+
+Only two buckets do not reconcile: **Hoover** (10 placed as "washers", 18 sold
+as carpet cleaners) and **Blender, other** (a Triforce sold once, never placed).
+
+**Files:** `src/lib/consignment-buckets.ts`, `/admin/consignment/buckets`,
+`/admin/consignment/holding`, bucket actions at the bottom of
+`src/app/admin/consignment/actions.ts`.
+
+**Still open, and both need Yehuda:**
+
+1. **Write-offs and unrecorded replacements.** Two dated adjustments against a
    bucket. This is where the inexactness gets booked instead of drifting.
+   *"a few washers and pops were defective and we sent him more without
+   recording them."*
+2. **Hoover.** Two deliveries, or is a "washer" the same machine as a carpet
+   cleaner? Cannot be resolved from the paperwork.
 
-**Do not** backfill `consignment_wire_allocations` to make payments open. Empty
-is deliberate — see `KNOWN_ISSUES.md`.
+**Do not** revive line-to-line matching, and do not backfill
+`consignment_wire_allocations`. Both are in `KNOWN_ISSUES.md` with reasons.
 
 ---
 
