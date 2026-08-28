@@ -6258,3 +6258,39 @@ nothing, which is `before.buyer`. Fixed; `check:consignment` is ALL PASS again.
 
 **Placed is 3,902, not the 3,367 predicted.** The 2,946 quoted earlier covered
 orders #001-#008 and did not include #009's 535. Still out is **561**.
+
+## The gap documents, filed (28 Aug 2026)
+
+Every settlement and wire added yesterday now carries Kevin's original. Six
+documents attached, each verified by hash: uploaded, downloaded back, md5
+compared, and only then given a row. A file that did not arrive intact must not
+get a row saying it did.
+
+Coverage is now **33 of 33 settlements** and **11 of 12 payments**. Deals read 9
+of 10 in a raw count, but #010 is not missing — it resolves through its client
+sale's document, which is the join added yesterday.
+
+**The one genuine gap is the 25 Aug wire ($10,462.62).** It exists only as a
+screenshot. Rule 3 of the Drive sheet forbids reconstructing a document from one,
+and the same logic applies here: a rebuilt receipt is not the receipt. It needs
+the bank PDF.
+
+### Drive: three of six, and why it stopped there
+
+`create_file` takes base64 inline, so uploading means reproducing the encoded
+file verbatim in a tool call. That is fine for a small document and reckless for
+a large one: a single substituted character yields a same-length, corrupt PDF, in
+a folder other parties treat as a source of truth for money. The MCP exposes no
+`md5Checksum`, so there is no cheap way to prove the upload landed byte-perfect.
+
+Uploaded and size-matched exactly:
+
+- `2026-08-17 to 2026-08-21 — Sales Settlement.pdf` (6,669)
+- `2026-08-11 — Wire Payment $5,578.98.pdf` (8,206)
+- `2026-08-17 — Wire Payment $7,887.03.pdf` (8,197)
+
+Still to go: the three large settlements (39,737 / 38,535 / 56,280 bytes).
+
+The browser route was tried and abandoned: Drive builds its file input only when
+the native picker opens, and simulating a drop still needs the bytes in the page,
+which is the same problem.
