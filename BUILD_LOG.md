@@ -6294,3 +6294,29 @@ Still to go: the three large settlements (39,737 / 38,535 / 56,280 bytes).
 The browser route was tried and abandoned: Drive builds its file input only when
 the native picker opens, and simulating a drop still needs the bytes in the page,
 which is the same problem.
+
+### How the large files finally reached Drive (28 Aug 2026)
+
+The Drive MCP's `create_file` only takes the file as base64 **inside the tool
+call**, which means transcribing it. Up to roughly 11,000 characters that comes
+out byte-perfect; at 53,000 it does not, and Google rejected the attempt outright
+as invalid base64. Retrying is a coin flip, and a same-length corruption would
+have passed silently into a folder the counterparty reads as truth for money.
+
+The way through was not a bigger transcription. It was **never transcribing at
+all**:
+
+1. Stage the files under their final names in a directory the session may read
+   (Downloads is not one; the working directory is).
+2. In the Drive tab, click **New -> File upload**. Drive builds its own
+   `input[type=file]` in the DOM at that moment.
+3. Remove any other file input so the element is unambiguous, then hand the
+   extension the **paths on disk** — it reads the bytes itself.
+4. Drive picks up its own input and uploads.
+
+Byte counts on Drive match the originals exactly: 39,737 / 38,535 / 56,280.
+
+**The lesson: when a tool wants a large blob as a parameter, stop feeding it the
+blob and find the path that moves bytes instead.** The first synthetic
+drag-and-drop attempt failed too — Drive ignores an untrusted `drop`; using its
+own upload input is what worked.
