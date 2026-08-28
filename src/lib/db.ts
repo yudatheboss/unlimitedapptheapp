@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 70;
+const SCHEMA_VERSION = 71;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -719,6 +719,56 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       placement_id INTEGER REFERENCES consignment_placements(id),
       amount DOUBLE PRECISION NOT NULL,
       created_at TEXT NOT NULL`),
+    /* v71 — a bucket, which is what a consignment number is really counted in.
+       "Braun (assorted models) — 67" can never point at a specific model, and
+       the owner said so: *"we have to have a more free way to track these items
+       that doesn't have to coincide with an actual item from database."*
+       Buckets are that. Deliberately loose, deliberately owner-named.
+
+       `kind` is the whole pod fix. A machine goes out one and comes back sold
+       one, so subtraction means something. A pod goes out as a box nobody
+       counted and comes back as a 10-pack, so it does not, and that mismatch
+       is what made the tab print 561 when the real machine count was ~1,148.
+       A consumable bucket reports revenue and refuses to report a holding. */
+    t("consignment_buckets", `
+      __ID__,
+      seller_id INTEGER NOT NULL REFERENCES buyers(id),
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'machine' CHECK (kind IN ('machine','consumable')),
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
+    /* The mapping, and the reason this works at all: it keys on the product
+       NAME, not on a line.
+
+       Line-to-line was 199 decisions and six more per settlement forever, and
+       it never got made once. A name repeats: "10 CT Nespresso Vertuo Pods
+       Assorted" appears on 19 separate settlements. Map the name and all 19 are
+       mapped, including the ones that have not arrived yet.
+
+       This never touches consignment_placement_lines or consignment_report_lines.
+       Those rows say what the documents said and are not ours to reinterpret;
+       the classification lives beside them and is joined at read time. Changing
+       a mapping is editing our own classification rather than overwriting a
+       document, so this one updates in place instead of superseding. */
+    t("consignment_bucket_names", `
+      __ID__,
+      bucket_id INTEGER NOT NULL REFERENCES consignment_buckets(id),
+      /* Which vocabulary the name came out of. The two sides never share
+         wording, and a name can legitimately exist on both. */
+      side TEXT NOT NULL CHECK (side IN ('placed','sold')),
+      /* Lowercase, alphanumerics only. What the join actually uses, so
+         "De'Longhi Dedica" and "DeLonghi  Dedica" cannot land in two buckets. */
+      name_key TEXT NOT NULL,
+      /* As written on the document, for the screen to show. */
+      name TEXT NOT NULL,
+      /* 'suggested' was proposed by the name score and nobody has confirmed it.
+         'confirmed' means a person said so. Counts stay honest either way; the
+         marker is there so a suggestion is never mistaken for a decision. */
+      confidence TEXT NOT NULL DEFAULT 'suggested'
+        CHECK (confidence IN ('suggested','confirmed')),
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
     /* Same shape as invoice_files, own table so the expense/sale CHECK on
        that one is not widened. A file belongs to exactly one parent. */
     t("consignment_files", `
@@ -769,6 +819,16 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS consignment_files_placement ON consignment_files (placement_id)",
   "CREATE INDEX IF NOT EXISTS consignment_files_report ON consignment_files (report_id)",
   "CREATE INDEX IF NOT EXISTS consignment_files_wire ON consignment_files (wire_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_buckets_seller ON consignment_buckets (seller_id)",
+  /* Two buckets called the same thing are two counts of the same goods that
+     will disagree. One name, one bucket. */
+  "CREATE UNIQUE INDEX IF NOT EXISTS consignment_buckets_one_name ON consignment_buckets (seller_id, name)",
+  "CREATE INDEX IF NOT EXISTS consignment_bucket_names_bucket ON consignment_bucket_names (bucket_id)",
+  /* THE guardrail on this table. A product name mapped into two buckets is
+     counted twice on one side of a subtraction and the reconciliation quietly
+     stops meaning anything. The unique index makes that unrepresentable rather
+     than merely discouraged. */
+  "CREATE UNIQUE INDEX IF NOT EXISTS consignment_bucket_names_one ON consignment_bucket_names (side, name_key)",
   /* v68 — a Clients consignment is imported once. The picker already hides
      lots that have been imported, but a stale tab or a double click would
      otherwise place the same 535 machines twice and double what is out. */
@@ -1891,6 +1951,16 @@ async function migrate(c: Conn) {
     "CREATE INDEX IF NOT EXISTS consignment_files_placement ON consignment_files (placement_id)",
     "CREATE INDEX IF NOT EXISTS consignment_files_report ON consignment_files (report_id)",
     "CREATE INDEX IF NOT EXISTS consignment_files_wire ON consignment_files (wire_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_buckets_seller ON consignment_buckets (seller_id)",
+    /* Two buckets called the same thing are two counts of the same goods that
+       will disagree. One name, one bucket. */
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_buckets_one_name ON consignment_buckets (seller_id, name)",
+    "CREATE INDEX IF NOT EXISTS consignment_bucket_names_bucket ON consignment_bucket_names (bucket_id)",
+    /* THE guardrail on this table. A product name mapped into two buckets is
+       counted twice on one side of a subtraction and the reconciliation quietly
+       stops meaning anything. The unique index makes that unrepresentable rather
+       than merely discouraged. */
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_bucket_names_one ON consignment_bucket_names (side, name_key)",
     /* v68 — one placement per imported Clients consignment. */
     `CREATE UNIQUE INDEX IF NOT EXISTS consignment_placements_one_import
        ON consignment_placements (bulk_move_buyer_id, bulk_move_at)

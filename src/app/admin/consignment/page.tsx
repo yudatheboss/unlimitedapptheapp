@@ -250,6 +250,13 @@ export default async function ConsignmentHome({
             Lifetime totals. It never moves stock and it is not Finance.
           </p>
         </div>
+        <div className="flex items-end gap-3">
+          <Link
+            href="/admin/consignment/buckets"
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Buckets
+          </Link>
         {/* Whose goods, not who is selling them. The seller does not change. */}
         {providers.length > 0 && (
           <form className="flex items-end gap-2">
@@ -267,6 +274,7 @@ export default async function ConsignmentHome({
             <SubmitButton pendingLabel="…">Show</SubmitButton>
           </form>
         )}
+        </div>
       </div>
 
       {error === "provider" && (
@@ -299,8 +307,23 @@ export default async function ConsignmentHome({
                   </>
                 ) : (
                   <>
-                    <div className="text-4xl font-bold tabular-nums text-violet-900">{t.stillOut}</div>
-                    <div className="text-[11px] text-violet-700">units they are still holding</div>
+                    {/* The number opens the breakdown. It is the one figure on
+                        this tab somebody wants to argue with, and until now it
+                        refused to say what it was made of. The per-product view
+                        lives behind it rather than on this page: "why am I
+                        seeing these microstages on the main page". */}
+                    <Link
+                      href="/admin/consignment/holding"
+                      className="block text-4xl font-bold tabular-nums text-violet-900 hover:underline"
+                    >
+                      {t.stillOut}
+                    </Link>
+                    <div className="text-[11px] text-violet-700">
+                      units they are still holding ·{" "}
+                      <Link href="/admin/consignment/holding" className="font-semibold text-sky-700 hover:underline">
+                        by product
+                      </Link>
+                    </div>
                   </>
                 )}
               </div>
