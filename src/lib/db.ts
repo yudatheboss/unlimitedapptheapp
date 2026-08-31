@@ -36,7 +36,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 71;
+const SCHEMA_VERSION = 72;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -346,6 +346,20 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          person. Only a generated one may be replaced by regenerating: a file
          somebody uploaded is theirs and the app does not get to overwrite it. */
       generated INTEGER NOT NULL DEFAULT 0,
+      /* v72 — what the document IS. An order has an invoice saying what was
+         sold and for how much, and a manifest saying which pallet each machine
+         went on. Same sale, same bucket, two different questions, so they are
+         two rows rather than two tables. Owner, 31 Aug 2026: "the items are
+         already stated on the invoice, but the manifest will show which pallets
+         have what... it should be just a separate input where we could attach a
+         second PDF to the order."
+
+         Everything already filed is an invoice, which is what the default says,
+         and that covers the purchase-side rows on this table too. No backticks
+         in this comment: it lives inside a template literal, and putting them
+         here has broken the build five times. */
+      doc_type TEXT NOT NULL DEFAULT 'invoice'
+        CHECK (doc_type IN ('invoice','manifest','other')),
       /* Removing an invoice hides the row and leaves the document in place —
          nothing is destroyed, so a mistaken removal is always recoverable. */
       archived_at TEXT,
@@ -1988,6 +2002,22 @@ async function migrate(c: Conn) {
     await c.run(
       `ALTER TABLE consignment_files ADD CONSTRAINT consignment_files_doc_type_check
        CHECK (doc_type IN ('manifest','shipping_invoice','report','wire','other'))`
+    );
+  } catch {
+    // already constrained, or SQLite
+  }
+
+  /* v72 — an order can carry a manifest as well as an invoice. Existing rows
+     become 'invoice', which is what every one of them is. */
+  try {
+    await c.run("ALTER TABLE invoice_files ADD COLUMN doc_type TEXT NOT NULL DEFAULT 'invoice'");
+  } catch {
+    // column already exists
+  }
+  try {
+    await c.run(
+      `ALTER TABLE invoice_files ADD CONSTRAINT invoice_files_doc_type_check
+       CHECK (doc_type IN ('invoice','manifest','other'))`
     );
   } catch {
     // already constrained, or SQLite

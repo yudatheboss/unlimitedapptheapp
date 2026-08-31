@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OrderManifest } from "./OrderManifest";
 import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { clientTotals } from "@/lib/metrics";
@@ -65,20 +66,39 @@ export default async function ClientsPage({
   const moves = await conn.all<{
     id: number; client_name: string; item_name: string | null; model_number: string;
     quantity: number; sale_price: number; pool: string | null; admin_name: string; performed_at: string;
-    invoice_id: number | null; our_freight: number | null; client_freight: number | null;
+    buyer_id: number; manifest_id: number | null; manifest_name: string | null;
+    our_freight: number | null; client_freight: number | null;
     deal_kind: string | null; order_number: string | null; split_pct: number | null;
     sale_note: string | null;
   }>(
     `SELECT m.id, m.model_number, m.quantity, m.sale_price, m.pool, m.performed_at,
-            m.deal_kind, m.order_number, m.split_pct, m.sale_note,
+            m.deal_kind, m.order_number, m.split_pct, m.sale_note, m.buyer_id,
             b.name AS client_name, c.item_name, e.name AS admin_name,
-            /* The invoice is filed against the earliest line of a sale, so every
-               line of that sale finds it by looking across the same moment. */
+            /* v72 — the second document on a sale. The invoice says what was
+               sold and for how much; the manifest says which pallet each machine
+               went on. Filed against the earliest line of the sale, the same rule
+               the invoice follows, so every line of that sale finds it by looking
+               across the same moment. Scoped by the outer query, which filters
+               m.warehouse_id; m2 is the same sale, reached by client and moment.
+
+               doc_type is what tells them apart. Before it existed, a sale could
+               hold one uploaded document and a second would have been
+               indistinguishable from the first.
+
+               No backticks and no apostrophes in this comment. Backticks end the
+               template literal, and scope-audit treats an apostrophe as a string
+               delimiter and stops examining every query in the file. Both have
+               bitten today. */
             (SELECT f.id FROM invoice_files f
                JOIN bulk_moves m2 ON m2.id = f.bulk_move_id
               WHERE m2.buyer_id = m.buyer_id AND m2.performed_at = m.performed_at
-                AND f.archived_at IS NULL
-              ORDER BY f.id LIMIT 1) AS invoice_id,
+                AND f.archived_at IS NULL AND f.doc_type = 'manifest'
+              ORDER BY f.id LIMIT 1) AS manifest_id,
+            (SELECT f.filename FROM invoice_files f
+               JOIN bulk_moves m2 ON m2.id = f.bulk_move_id
+              WHERE m2.buyer_id = m.buyer_id AND m2.performed_at = m.performed_at
+                AND f.archived_at IS NULL AND f.doc_type = 'manifest'
+              ORDER BY f.id LIMIT 1) AS manifest_name,
             /* Freight for THIS line. It used to sum across the whole sale —
                every line of a two-line sale then showed the sale's total, so
                $84 and $42 both read "$126" and the column appeared to say $252.
@@ -261,6 +281,16 @@ export default async function ClientsPage({
                            className="text-[11px] font-semibold text-sky-700 hover:underline">
                           {consignment ? "Consignment agreement" : "Invoice"} →
                         </a>
+                      )}
+                      {/* The second PDF. Beside the invoice because they are two
+                          answers about one order, not two places to look. */}
+                      {showMoney && (
+                        <OrderManifest
+                          buyerId={o.head.buyer_id}
+                          performedAt={o.head.performed_at}
+                          manifestId={o.head.manifest_id}
+                          manifestName={o.head.manifest_name}
+                        />
                       )}
                       {showMoney && (freight > 0 || clientFreight > 0) && (
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"

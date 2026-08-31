@@ -7,7 +7,7 @@ import { db, nowIso } from "@/lib/db";
 import { todayKey } from "@/lib/format";
 import { requireAdmin } from "@/lib/auth";
 import { bulkMoveToBuyer } from "@/lib/scan";
-import { uploadFile } from "@/lib/storage";
+import { signedUploadUrl, uploadFile } from "@/lib/storage";
 import { STOCK_POOLS, type StockPool } from "@/lib/types";
 
 /**
@@ -291,4 +291,83 @@ export async function regenerateDocumentAction(formData: FormData) {
       ? `/admin/clients?error=${encodeURIComponent(res.error)}`
       : `/admin/clients?msg=${encodeURIComponent("Document regenerated — the previous one is archived.")}`
   );
+}
+
+
+/* ---------------------------------------------------------------------------
+   An order's second document: the manifest.
+
+   The invoice says what was sold and for how much. The manifest says which
+   pallet each machine went on. Same sale, same private bucket, one extra row on
+   `invoice_files` carrying `doc_type = 'manifest'`.
+
+   Owner, 31 Aug 2026: *"the items are already stated on the invoice, but the
+   manifest will show which pallets have what. I wanted to have them connected
+   for ease of accounting purposes... it should be just a separate input where we
+   could attach a second PDF to the order."*
+
+   Not a second table, and not a column on `bulk_moves`. `invoice_files` already
+   owns the bucket, the upload, the signed download and the archiving, and a
+   manifest is the same kind of object as the invoice beside it.
+   --------------------------------------------------------------------------- */
+
+export async function signOrderUploadAction(
+  filename: string
+): Promise<{ path: string; url: string } | { error: string }> {
+  await requireAdmin();
+  /* Straight to storage, never through a server action body. A PDF over 4.5MB
+     dies in Vercel's request ceiling with no message, which is exactly how
+     expense invoices failed silently before. */
+  const signed = await signedUploadUrl(String(filename ?? "file").slice(-120), "expenses");
+  if ("error" in signed) return { error: signed.error };
+  return { path: signed.path, url: signed.url };
+}
+
+export async function attachOrderManifestAction(payload: {
+  buyerId: number;
+  performedAt: string;
+  file: { path: string; name: string; type: string; size: number };
+}): Promise<{ error: string } | { ok: true }> {
+  const admin = await requireAdmin();
+  if (!payload?.buyerId || !payload?.performedAt || !payload?.file?.path) {
+    return { error: "That order could not be found." };
+  }
+  const conn = await db();
+  /* An order is several bulk_moves sharing a client and a moment. The document
+     hangs off the earliest line, the same rule the invoice already follows, so
+     both are found by the same lookup. */
+  const line = await conn.get<{ id: number }>(
+    `SELECT id FROM bulk_moves
+      WHERE buyer_id = ? AND performed_at = ?
+      ORDER BY id LIMIT 1`,
+    [payload.buyerId, payload.performedAt]
+  );
+  if (!line?.id) return { error: "That order could not be found." };
+
+  try {
+    await conn.run(
+      `INSERT INTO invoice_files
+         (bulk_move_id, storage_path, filename, content_type, size_bytes,
+          uploaded_by, uploaded_at, doc_type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'manifest')`,
+      [line.id, payload.file.path, payload.file.name.slice(-120),
+       payload.file.type || null, payload.file.size, admin.id, nowIso()]
+    );
+  } catch {
+    return { error: "The manifest was not attached." };
+  }
+  revalidatePath("/admin/clients");
+  return { ok: true };
+}
+
+/** Hide a manifest. The file stays in the bucket, so this is always undoable. */
+export async function archiveOrderManifestAction(fileId: number): Promise<void> {
+  const admin = await requireAdmin();
+  const conn = await db();
+  await conn.run(
+    `UPDATE invoice_files SET archived_at = ?, archived_by = ?
+      WHERE id = ? AND doc_type = 'manifest' AND archived_at IS NULL`,
+    [nowIso(), admin.id, fileId]
+  );
+  revalidatePath("/admin/clients");
 }

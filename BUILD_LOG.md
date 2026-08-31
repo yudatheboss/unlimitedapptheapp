@@ -6540,3 +6540,33 @@ also keep their own history in `catalog_prices`. Said rather than built.
 Verified by logging in as a manager on the sandbox: added a model (5 to 6), and
 the page renders no price column, no sheet upload, no scrap-route control and
 one tab.
+
+## 31 Aug 2026 (later) — an order can carry a manifest
+
+Owner: *"the items are already stated on the invoice, but the manifest will show
+which pallets have what. I wanted to have them connected for ease of accounting
+purposes... it should be just a separate input where we could attach a second PDF
+to the order."*
+
+`invoice_files` gains `doc_type` (v72). Not a second table and not a column on
+`bulk_moves`: that table already owns the private bucket, the signed download and
+the archiving, and a manifest is the same kind of object as the invoice beside
+it. Existing rows default to `invoice`, which is what all of them are.
+
+The upload goes to storage on a signed URL rather than through the server action,
+because a pallet manifest is often a big scan and anything over 4.5MB dies in
+Vercel's request ceiling with no error at all. That is how expense invoices
+failed silently once already.
+
+Two self-inflicted build breaks on the way, both in comments, both already
+documented and both hit anyway:
+
+- **Backticks inside a template literal.** Fifth time on this codebase. The
+  comment is inside the SQL string, so a backtick ends it.
+- **An apostrophe inside a SQL comment.** `scope-audit.js` treats it as a string
+  delimiter, and writing "the order's second document" took the audit from 0
+  unreviewed to 2 by mis-slicing the statements around it. Rewriting the comment
+  without the apostrophe put it back to 0.
+
+Both are now called out in the comment that caused them, which is the only place
+somebody editing that line will look.
