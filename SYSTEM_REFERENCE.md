@@ -155,7 +155,7 @@ sales** — editing a catalogue price silently rewrote what historical machines 
 sold for. Its replacement writes two columns and touches nothing else.
 
 `scrap_route` is what makes a model "advanced": it is set on every Magnifica
-(`salvage`) and every La Specialista / Maestro (`warranty`). It drives the
+(`salvage`) and, since 28 Aug 2026, every La Specialista / Maestro too (`salvage`, was `warranty`). It drives the
 disposition routing **and** the two cleaner guardrails in §6. Editable per model
 on Catalog ▸ *When scrapped*.
 The `fee_pct_amazon` / `fee_pct_ebay` settings rows still exist and are read by
@@ -1325,7 +1325,7 @@ technician strips the parts he wants and throws the shell out either way, so a
 separate "parts" pile was a distinction nobody acted on. `disposition='parts'`
 therefore no longer occurs — the 6 machines that carried it were re-routed by
 their model. A Magnifica sells for parts whoever scraps it and whatever they say
-about it; a Specialista or Maestro is worth a warranty claim on the same terms.
+about it; a Specialista or Maestro was worth a warranty claim on the same terms until 28 Aug 2026, and now takes the same salvage route as a Magnifica.
 
 Only the technician can *save* a machine, because he is the one who judges it.
 A cleaner or returns worker pulling something always produces plain trash — they
@@ -1393,6 +1393,7 @@ gets as far as asking.
 | tester | warranty | Broken beyond repair | `warranty` |
 | tester | warranty | Extremely dirty | `warranty` |
 | tester | warranty | I'm taking parts off it | `parts` |
+| | | *(no model carries `warranty` since 28 Aug 2026 — rows kept, the route still works if one is pointed back at it)* | |
 | tester | *(none)* | Broken beyond repair | `trash` |
 | tester | *(none)* | Extremely dirty | `trash` |
 | tester | *(none)* | I'm taking parts off it | **not shown** |
@@ -1403,7 +1404,7 @@ gets as far as asking.
 | fulfiller | *(any)* | *(anything)* | **refused** — packers never pull |
 
 **12 models route to `salvage`** (the Magnifica/ECAM family), **6 to
-`warranty`** (Specialista and Maestro, the EC9xxx family), and the remaining
+`salvage`** (Specialista and Maestro, the EC9xxx family, moved off `warranty` on 28 Aug 2026), and the remaining
 **247 have no route** and go to the bin. So the third button exists on 18 models
 out of 264 — and only for a tester.
 

@@ -6470,3 +6470,35 @@ the parser parsed. In KNOWN_ISSUES.
 `npm run check:consignment` needs Node 25 — `better-sqlite3` is compiled against
 NODE_MODULE_VERSION 141 and the `node` on PATH is v22. Run it with
 `PATH=/opt/homebrew/opt/node/bin:$PATH`. ALL PASS there.
+
+## 28 Aug 2026 (evening) — warranty switched off, and a wrong turn on the way
+
+Owner: *"can we just remove the warranty option for now and put it in the notes...
+essentially the Specialista acts the same way as the Magnificas."*
+
+The six EC9xxx models move from `scrap_route = 'warranty'` to `'salvage'`, which
+is what the twelve Magnifica and ESAM models already carry. Warranty stops being
+reachable: no catalog row points at it, and nothing was on the pile, so no
+machine moved. The disposition, the labels and the truth-table rows all stay, so
+pointing a model back at `warranty` turns it on again with no code change.
+
+**The wrong turn is the part worth recording.** He said "throw those out" and
+"the bin", so the first attempt set the six models to `trash`. That would have
+been a quiet regression: `protectedModel` in `scan.ts` is
+`scrap_route === 'salvage' || 'warranty'`, and it is the condition that puts
+**"I'm taking parts off it"** on the tester's screen. Routing them to `trash`
+would have removed the strip button from every Specialista, which is the exact
+capability he was asking to keep — his own words, once he corrected me: *"he is
+able to select the Magnifica as parts, then 'I took parts off it, I wanna throw
+it out'."*
+
+Corrected to `salvage` and verified field-by-field against the same backup taken
+before the first write, so the round trip cost nothing. But the lesson is that
+**"throw it out" is a destination, not a route.** Domingo still gets the machine
+to the bin; he does it in two scans through the strip pile, and that path only
+exists because the model is protected.
+
+Both writes: whole rows exported first, transaction with a count check, then a
+diff against the backup asserting `scrap_route` was the only field that moved.
+Models named one by one rather than `WHERE scrap_route = 'warranty'`, so a
+seventh model added tomorrow cannot be swept up by a script written today.

@@ -556,7 +556,7 @@ destination. He says the machine is broken; the *model* decides:
 | Model | Where it goes | Why |
 |---|---|---|
 | Any **Magnifica** | **Sell broken** | sold whole to a client who buys broken machines |
-| Any **La Specialista / Maestro** | **Warranty** | set aside to attempt a warranty claim |
+| Any **La Specialista / Maestro** | **Sell broken** | same as a Magnifica since 28 Aug 2026. See *Warranty is switched off* below |
 | Everything else (Vertuo, cheap stock) | **Thrown out** | genuinely binned |
 
 **Each person's list can be different.** On **Settings ▸ Trash reasons ▸ Who
@@ -683,7 +683,7 @@ a trash reason to send machines to it. It described nothing real — a technicia
 strips the parts he wants and throws the shell out either way — so the pile was
 a distinction nobody acted on. **Where a scrapped machine goes is now decided by
 its model alone:** a Magnifica sells for parts, a Specialista or Maestro goes to
-a warranty claim, everything else is thrown out. The reason a worker gives says
+the Sell broken pile, everything else is thrown out. The reason a worker gives says
 why the machine is dead, and nothing more.
 
 The paragraph below is kept because it explains the old pile, which six machines
@@ -1117,7 +1117,7 @@ It also drives the **Losses** page, which can only say what a truck cost you in
 scrap if every scrapped machine carries a reason.
 
 Where the machine then goes is decided by its **model**, never by the reason: a
-Magnifica sells for parts, a Specialista or Maestro goes to a warranty claim,
+Magnifica sells for parts, a Specialista does the same since 28 Aug 2026,
 everything else is thrown out.
 
 The station's name is on all of it. A kiosk is treated as an employee wherever
@@ -1202,7 +1202,7 @@ per machine.
 
 Where each one goes is decided by its model, exactly as at the tester's bench —
 a broken Magnifica is still worth selling for parts, a Specialista still worth a
-warranty claim, everything else is thrown out. The reason recorded is *Broken
+the Sell broken pile, everything else is thrown out. The reason recorded is *Broken
 beyond repair*.
 
 It is per line, not per batch: mark one line broken on a mixed pallet and only
@@ -1313,6 +1313,32 @@ one it replaces is archived, never deleted.
 **Notes:** written *with* the sale, not afterwards. There is no way to add a note
 to a sale that has already shipped, because a note added later cannot be dated to
 what was agreed and never reaches the paperwork the client holds.
+
+### Warranty is switched off
+
+Until 28 Aug 2026 a broken La Specialista or Maestro went to a **Warranty** pile
+to attempt a claim. It does not any more. The six EC9xxx models now carry the
+same scrap route as the Magnificas, so a Specialista behaves exactly like one.
+
+Owner, 28 Aug 2026: *"I wanna throw those out because we're gonna deal with those
+later. When the next truck comes, we're gonna deal with it."*
+
+**What a tester sees on a broken Specialista now**, which is the Magnifica flow
+unchanged:
+
+- **Broken beyond repair** puts it on the **Sell broken** pile, to be sold whole
+  to a client who repairs them.
+- **I'm taking parts off it** puts it on the strip pile. Scan it again and
+  **I took parts off it, now I'm throwing it out** appears, which bins it.
+
+Nothing was on the warranty pile when this changed, so no machine moved.
+
+**To turn it back on** when the next truck comes: set `scrap_route` back to
+`warranty` for EC9255M, EC9455M, EC950M, EC9555M, EC9665M and EC9885M. The whole
+rows as they were are in
+`~/UnlimitedAppBackups/deletions/2026-08-28-catalog-specialista-warranty-route.json`.
+Nothing else was touched and the `warranty` disposition still exists everywhere
+in the code, so it starts working again the moment a model points at it.
 
 ### Consignment outstanding
 

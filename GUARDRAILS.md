@@ -81,7 +81,8 @@ else, not as a special case.
 **Only a tester may remove a machine that has a `scrap_route`.**
 
 18 models out of 264 carry one: **12 route to `salvage`** (the Magnifica /
-ECAM family, sold whole to a broken-machine buyer) and **6 to `warranty`**
+ECAM family, sold whole to a broken-machine buyer) and **6 more to `salvage`**
+(the EC9xxx Specialistas, moved off `warranty` on 28 Aug 2026)
 (Specialista and Maestro, the EC9xxx family). Everything else has no route and
 goes in the bin.
 
