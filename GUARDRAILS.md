@@ -938,3 +938,32 @@ the deal and the settlement said. The classification lives beside them in
 **Why:** a re-classification must never be able to destroy what a document
 stated. It also means a wrong bucket is one click from right and costs nothing,
 which is what makes 152 mappings a reasonable thing to ask a person for.
+
+
+## A manager may describe a model, never price one
+
+**Refuses:** a manager reaching `setModelPriceAction`, `setClientPricesAction`,
+`importCatalogAction` or `setScrapRouteAction`. `canEditCatalog` covers
+`upsertModelAction` and `setCategoryAction` only.
+
+**Why:** a manager sees no money anywhere in this application, which is the
+whole shape of the role. A price field on the model screen would be a door
+around that, and the bulk sheet upload carries prices for hundreds of rows at
+once. `scrap_route` is excluded for a different reason: it is not a description
+of the model, it decides where the scanner sends a scrapped machine, so a change
+there moves stock on the floor.
+
+**Where:** `canEditCatalog` / `requireCatalogWrite` in `src/lib/auth.ts`,
+enforced in the actions and not only in the page. The page also hides what it
+would refuse, so a manager is never shown a control that bounces him.
+
+## Nothing deletes a catalog model
+
+**Refuses:** there is no code path that removes a row from `catalog`. The sheet
+upload upserts; `upsertModelAction` inserts or updates.
+
+**Why:** every unit carries a `model_number`, and units outlive the decision to
+stop buying a model. Deleting the row would leave stock pointing at nothing.
+Asked about on 31 Aug 2026 as a permission to withhold from a manager; recorded
+here because the answer is that it is withheld from everybody, and adding a
+delete later would be a change to that.

@@ -1,4 +1,4 @@
-import { canSetPrice, canWrite, requireView } from "@/lib/auth";
+import { canEditCatalog, canSetPrice, canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
 import { Card, tdCls, thCls } from "@/components/ui";
@@ -19,6 +19,9 @@ export default async function CatalogPage({
 }) {
   const me = await requireView();
   const writable = canWrite(me);
+  /* A manager may describe a model. He may not price one, upload the sheet, or
+     change where a scrapped machine goes. See `canEditCatalog`. */
+  const canEdit = canEditCatalog(me);
   const { error, msg } = await searchParams;
   const conn = await db();
   const models = await conn.all<CatalogModel>("SELECT * FROM catalog ORDER BY item_name");
@@ -68,7 +71,7 @@ export default async function CatalogPage({
           scrolling past three hundred rows to reach a form with three fields in
           it — and reaching an existing model meant retyping its number exactly.
           Both are now one dropdown. */}
-      {writable && (
+      {canEdit && (
       <Card title="Add / edit a model">
         <ModelForm
           models={models.map((m) => ({
@@ -172,7 +175,7 @@ export default async function CatalogPage({
                     <CategoryPick
                       model={m.model_number}
                       category={(m.category as Category) ?? null}
-                      writable={writable}
+                      writable={canEdit}
                     />
                   </td>
                   <td className={tdCls}>

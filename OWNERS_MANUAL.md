@@ -110,7 +110,7 @@ There are **four** account types. Pick one when you add or edit a person on Team
 |---|---|---|---|
 | **Admin** | Everything, including all money and finances | Everything | **Verify-only** (reads position, never moves) |
 | **Partner** | Everything an admin sees — dashboard, money, inventory, clients, employee performance | **Nothing.** View only | No scanner |
-| **Manager** | The whole floor — dashboard, inventory (counts), batches, scanning, QR labels, team roster. **No money or financials of any kind** | Inventory operations: create batches, add units, print QR labels. **No financial changes** | **Verify-only** (reads position, never moves) |
+| **Manager** | The whole floor — dashboard, inventory (counts), batches, scanning, QR labels, team roster, **the model list**. **No money or financials of any kind** | Inventory operations: create batches, add units, print QR labels, **add and edit models**. **No financial changes** | **Verify-only** (reads position, never moves) |
 | **Worker** | **Only the scanner.** No money, no dashboard, no other employees | Only their own scans | **Moves machines** — this is the production role |
 
 Each signed-in person's role shows as a small **badge next to their name**
@@ -1313,6 +1313,38 @@ one it replaces is archived, never deleted.
 **Notes:** written *with* the sale, not afterwards. There is no way to add a note
 to a sale that has already shipped, because a note added later cannot be dated to
 what was agreed and never reaches the paperwork the client holds.
+
+### A manager may edit the model list
+
+Since 31 Aug 2026 a manager adds and edits models. Owner: *"I just need him to be
+able to add models because I'm starting to remove myself from the business in a
+managerial sense."*
+
+**Where:** the account menu (top right) has **Models**. It opens the catalog with
+one tab and nothing else.
+
+**What a manager can do:** add a model, edit a model's number, name or UPC, and
+set its **Kind**.
+
+**What a manager cannot do, and why:**
+
+| Refused | Why |
+|---|---|
+| Set a price | A manager sees no money anywhere in this app. A price field would be a door around that |
+| Upload the catalog sheet | It rewrites hundreds of rows at once, prices included |
+| Change **When scrapped** | That is not a description of the model. It decides where the scanner sends a machine, so it moves stock on the floor |
+
+**Nobody can delete a model.** Not a manager, not an admin. Nothing in the
+application deletes a catalog row and the sheet upload only ever adds or
+updates, so there is no delete button to guard. A model that should not be used
+any more is edited, not removed, which is what keeps every unit already carrying
+that model number readable.
+
+**Rollback.** The whole database is backed up nightly at 22:00 UTC by Vercel
+cron, catalog included, to the private `backups` bucket. Prices carry their own
+history in `catalog_prices` as well, so a price is never destroyed by being
+changed. To roll back: `scripts/download-backup.js` then
+`scripts/restore-backup.js`.
 
 ### Warranty is switched off
 

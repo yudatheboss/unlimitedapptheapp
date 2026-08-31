@@ -78,6 +78,16 @@ export default function AccountMenu({
             </Link>
           )}
 
+          {/* A manager has no Settings area, but he does edit the model list, so
+              he gets a direct way in. Named "Models" rather than "Catalog"
+              because that is the word used for it on the floor. */}
+          {role === "manager" && (
+            <Link href="/admin/catalog" className={item} onClick={() => setOpen(false)}>
+              <IconSettings className="h-4 w-4 text-slate-400" />
+              Models
+            </Link>
+          )}
+
           {/* Admins and managers both get the (verify-only) scanner. */}
           {(role === "admin" || role === "manager") && (
             <Link href="/scan" className={item} onClick={() => setOpen(false)}>

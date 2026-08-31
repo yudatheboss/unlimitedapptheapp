@@ -171,6 +171,38 @@ export async function requirePriceWrite(): Promise<Employee> {
   return user;
 }
 
+/**
+ * **The catalog: a manager may add and edit models, and may not delete one.**
+ *
+ * Asked for by the owner, 31 Aug 2026, as he steps back from running the floor
+ * day to day: *"can you give Jason the ability to edit the models... I just need
+ * him to be able to add models because I'm starting to remove myself from the
+ * business in a managerial sense."*
+ *
+ * **Scope is what a model IS, not what it is worth.** Model number, item name,
+ * UPC and kind. A manager sees no money anywhere in this application, so
+ * `avg_price` stays behind `canSetPrice` and the bulk sheet upload stays
+ * admin-only: it rewrites hundreds of rows at once, including prices.
+ *
+ * `scrap_route` also stays admin-only. It is not a description of the model, it
+ * decides where the scanner sends a machine when a technician scraps it, and a
+ * change there moves stock on the floor.
+ *
+ * Deleting is not a permission anybody has. Nothing in the application deletes a
+ * catalog row — the sheet upload upserts and never removes — so there is no
+ * delete to withhold from a manager.
+ */
+export function canEditCatalog(user: Employee): boolean {
+  return user.role === "admin" || user.role === "manager";
+}
+
+/** Guard for catalog edits. Enforced in the action, never only in the page. */
+export async function requireCatalogWrite(): Promise<Employee> {
+  const user = await requireView();
+  if (!canEditCatalog(user)) redirect("/admin");
+  return user;
+}
+
 /** Guard for operational write actions (intake): admins and managers only. */
 export async function requireInventoryWrite(): Promise<Employee> {
   const user = await requireView();

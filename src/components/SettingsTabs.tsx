@@ -18,13 +18,22 @@ import Link from "next/link";
  *
  * Test Lab only exists on a practice database. On production it is not shown at
  * all, rather than shown dead.
+ *
+ * **A manager gets Catalog and nothing else.** `isAdmin` used to be accepted and
+ * ignored, which was harmless while only admins could open any of this. Now that
+ * a manager may edit models, the other tabs would be three links that each
+ * bounce him back to the dashboard. A tab that refuses is worse than no tab.
  */
-export function SettingsTabs({ active }: { active: string; isAdmin?: boolean }) {
+export function SettingsTabs({ active, isAdmin = true }: { active: string; isAdmin?: boolean }) {
   const tabs = [
     { href: "/admin/catalog", label: "Catalog" },
-    { href: "/admin/trash-reasons", label: "Trash reasons" },
-    { href: "/admin/settings/company", label: "Company" },
-    ...(process.env.DATABASE_URL ? [] : [{ href: "/admin/test", label: "Test Lab" }]),
+    ...(isAdmin
+      ? [
+          { href: "/admin/trash-reasons", label: "Trash reasons" },
+          { href: "/admin/settings/company", label: "Company" },
+          ...(process.env.DATABASE_URL ? [] : [{ href: "/admin/test", label: "Test Lab" }]),
+        ]
+      : []),
   ];
 
   return (

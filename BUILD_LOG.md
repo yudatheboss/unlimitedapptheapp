@@ -6502,3 +6502,41 @@ Both writes: whole rows exported first, transaction with a count check, then a
 diff against the backup asserting `scrap_route` was the only field that moved.
 Models named one by one rather than `WHERE scrap_route = 'warranty'`, so a
 seventh model added tomorrow cannot be swept up by a script written today.
+
+## 31 Aug 2026 — a manager may edit the model list
+
+Owner: *"can you give Jason the ability to edit the models... I'm starting to
+remove myself from the business in a managerial sense."*
+
+`canEditCatalog` (admin or manager) now covers `upsertModelAction` and
+`setCategoryAction`. Everything else on that page stays where it was, and the
+line is money: a manager sees none anywhere in this application, so
+`setModelPriceAction`, `setClientPricesAction` and the sheet upload stay admin
+(or partner, for the one price field). `setScrapRouteAction` stays admin for a
+different reason — it is not a description of the model, it decides where the
+scanner sends a scrapped machine.
+
+Two things had to move for the permission to be reachable at all. The Settings
+link in the account menu is admin-only, so a manager had no route to the page;
+he now gets a direct **Models** link. And `SettingsTabs` accepted `isAdmin` and
+ignored it, which was harmless while only admins could open any of it — a
+manager would have seen three tabs that each bounce him back to the dashboard.
+Non-admins now see Catalog and nothing else.
+
+**Deleting turned out to be a question with no code behind it.** He asked for a
+delete that tells a manager to request one from an admin. Nothing in the
+application deletes a catalog row — `importCatalogAction` upserts and never
+removes — so there was no button to guard. Rather than build a delete in order
+to refuse it, that is now a GUARDRAILS row saying it is withheld from everyone
+and that adding one later is a decision, not a gap. Units outlive the decision
+to stop buying a model, and a deleted row would leave stock pointing at nothing.
+
+**Backups were already covered.** He asked for periodic model backups to roll
+back from. Vercel cron hits `/api/backup` nightly at 22:00 UTC and that route
+discovers tables from the database itself, excluding only `sessions` and
+`password_resets`, so catalog has been in every nightly dump all along. Prices
+also keep their own history in `catalog_prices`. Said rather than built.
+
+Verified by logging in as a manager on the sandbox: added a model (5 to 6), and
+the page renders no price column, no sheet upload, no scrap-route control and
+one tab.

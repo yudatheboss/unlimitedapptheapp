@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, nowIso, type Conn } from "@/lib/db";
-import { requireAdmin, requirePriceWrite } from "@/lib/auth";
+import { requireAdmin, requireCatalogWrite, requirePriceWrite } from "@/lib/auth";
 import { CATEGORIES, CATEGORY_LABEL, type Category } from "@/lib/category";
 import { todayKey, money2 } from "@/lib/format";
 
@@ -123,7 +123,9 @@ export async function setScrapRouteAction(formData: FormData) {
 }
 
 export async function upsertModelAction(formData: FormData) {
-  await requireAdmin();
+  /* Admins and managers. A model number, a name and a UPC describe the thing;
+     none of them is money. See `canEditCatalog`. */
+  await requireCatalogWrite();
   const model = normalizeModel(formData.get("model"));
   const name = String(formData.get("name") ?? "").trim();
   const price = Number(formData.get("price") ?? 0);
@@ -247,7 +249,8 @@ export async function setModelPriceAction(formData: FormData) {
  * is not rubbish.
  */
 export async function setCategoryAction(formData: FormData) {
-  await requireAdmin();
+  /* "Kind" is part of describing the model, so it travels with editing one. */
+  await requireCatalogWrite();
   const model = String(formData.get("model_number") ?? "").trim();
   const category = String(formData.get("category") ?? "").trim();
   if (!model) redirect("/admin/catalog");
