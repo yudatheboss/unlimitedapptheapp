@@ -59,6 +59,28 @@ same position and have not been checked.
 **What sets it off:** trusting "NOT scoped, NOT reviewed ..... 0" for a file
 with prose comments.
 
+## 12,680 Vertuo pods sold against no Vertuo pods sent
+
+Applying the agreed pod maths (box 500, sampler 12, ten pack 10; sold in 10s and
+30s) to the book as it stands on 31 Aug 2026:
+
+| | sent | sold | difference |
+|---|---|---|---|
+| Vertuo | **0** | 12,680 | **-12,680** |
+| OriginalLine | 6,260 | 914 | +5,346 |
+
+Every pod line on a deal is OriginalLine wording (sampler pack, sleeves,
+samplers) or an unlabelled "Box of loose pods". Nothing on any deal says Vertuo.
+Meanwhile 762 Vertuo pack sales are settled and paid.
+
+The eight boxes are the likely answer and they are unattributed: if they are
+Vertuo they cover 4,000 of the 12,680, which still leaves 8,680, so either a box
+holds far more than 500 or boxes went out without paperwork.
+
+**What sets it off:** trusting a pod holding figure before the boxes are
+attributed to a family and the box size is confirmed. The arithmetic is right;
+the inputs are incomplete.
+
 ## No record of write-offs or unrecorded replacements
 
 The seller scraps units that arrive defective, and we have sent replacements

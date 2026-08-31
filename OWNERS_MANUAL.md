@@ -1436,6 +1436,30 @@ is a real number. A pod goes out as a box nobody counted and comes back as a
 together is what made the tab once say 561 units when the machines alone came to
 1,148.
 
+### How pods are counted
+
+Set by the owner, 31 Aug 2026. Pods are counted **in pods**, not in items, and
+every item we send has a known pod count:
+
+| What we send | Pods in it |
+|---|---|
+| Box of loose pods | **500** (an assumption, agreed as good enough) |
+| Sampler pack | **12** |
+| Ten pack | **10** |
+
+They only ever sell in **10-packs and 30-packs**, so what sold converts the same
+way: a 10 CT line is ten pods, a 30 CT line is thirty.
+
+Pods sent minus pods sold is what they are still holding. *"Obviously it's not
+gonna be exactly accurate, but that's the best we can do right now."*
+
+**Vertuo and OriginalLine never mix.** They are different products and are
+counted separately, always.
+
+**Send known quantities from now on.** Boxes, sampler packs and ten packs are
+all in the software with their counts, so as long as what leaves is one of those
+three, the pods sent are known exactly and only the box figure is an estimate.
+
 **Where the number is.** "Machines still held" on the tab opens the
 product-by-product breakdown. Both read the same source, so they cannot
 disagree.
