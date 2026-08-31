@@ -1454,7 +1454,10 @@ Pods sent minus pods sold is what they are still holding. *"Obviously it's not
 gonna be exactly accurate, but that's the best we can do right now."*
 
 **Vertuo and OriginalLine never mix.** They are different products and are
-counted separately, always.
+counted separately, always. Telling them apart is by name and the rule is
+one-sided: **if it says OriginalLine it is OriginalLine, and if it does not say
+OriginalLine it is Vertuo.** So "Box of loose pods", "Pod sleeves" and "Pod
+samplers" are all Vertuo.
 
 **Send known quantities from now on.** Boxes, sampler packs and ten packs are
 all in the software with their counts, so as long as what leaves is one of those

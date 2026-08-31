@@ -64,18 +64,21 @@ with prose comments.
 Applying the agreed pod maths (box 500, sampler 12, ten pack 10; sold in 10s and
 30s) to the book as it stands on 31 Aug 2026:
 
+With the naming rule settled on 31 Aug 2026 (anything not saying OriginalLine is
+Vertuo), OriginalLine reconciles and Vertuo does not:
+
 | | sent | sold | difference |
 |---|---|---|---|
-| Vertuo | **0** | 12,680 | **-12,680** |
-| OriginalLine | 6,260 | 914 | +5,346 |
+| Vertuo | 4,820 | 12,680 | **-7,860** |
+| OriginalLine | 1,440 | 914 | +526 |
 
-Every pod line on a deal is OriginalLine wording (sampler pack, sleeves,
-samplers) or an unlabelled "Box of loose pods". Nothing on any deal says Vertuo.
-Meanwhile 762 Vertuo pack sales are settled and paid.
+Vertuo sent is 8 boxes at 500, 20 pod samplers at 12, and 58 sleeves at an
+assumed 10. To cover what sold, a box would have to hold about **1,480** rather
+than 500, or roughly fifteen more boxes went out than were written on a deal.
+Both are plausible and only the owner can say which.
 
-The eight boxes are the likely answer and they are unattributed: if they are
-Vertuo they cover 4,000 of the 12,680, which still leaves 8,680, so either a box
-holds far more than 500 or boxes went out without paperwork.
+Sleeve size has never been stated. 10 is a guess and it moves 580 pods, which
+does not change the conclusion either way.
 
 **What sets it off:** trusting a pod holding figure before the boxes are
 attributed to a family and the box size is confirmed. The arithmetic is right;
