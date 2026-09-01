@@ -6760,3 +6760,56 @@ Verified in both directions, because only one of them is the interesting one:
 the admin scanned a returns-track machine as `returns` and it moved UNPROCESSED
 to CLEANED; a worker holding only `tester` and claiming `returns` had the
 override dropped and was refused with WRONG_TRACK.
+
+## 1 Sep 2026 — matching removed, both attempts
+
+Owner: *"the entire consignment system is ass... I will delete every single
+matching feature right the fuck now. The matching is bullshit. It doesn't work.
+It's very simple. We're gonna have a count of the items that we provide and the
+items that they sell."*
+
+Two systems went, four days apart in age:
+
+**Line-level matching**, which pointed a settlement line at a deal line. It never
+ran on real data. `suggestMatch` auto-filled only on an agreeing SKU or model
+number, and not one of VIP's 199 settlement lines carries a SKU, so every line
+fell to a name score capped below the auto threshold and waited for a person
+nobody had asked. 0 of 199 for three months.
+
+**Buckets**, built on 28 Aug, which mapped product names into owner-named
+groups. That one worked — 36 buckets, 152 names, 0 unmapped, 1,148 machines held
+— and was thrown out anyway. Worth being honest about: it answered the question
+correctly and the owner did not want the question asked that way.
+
+Gone: `/admin/consignment/buckets`, `/admin/consignment/holding`,
+`src/lib/consignment-buckets.ts`, the bucket server actions, `suggestMatch` and
+its scorer, the match dropdown in the settlement upload, the "Match" and
+"Matched to" columns, the unmatched and overmatched warnings, and the "Sold so
+far" / "From deal" columns added to the tab three days ago.
+
+**Nothing was dropped from the database.** `placement_line_id`,
+`match_confidence`, `consignment_buckets` and `consignment_bucket_names` all
+remain and are now empty of readers. Dropping them would destroy the only record
+that the idea was tried twice, which is exactly what the next person needs to
+know. Exported first to
+`2026-09-01-consignment-matching-retired.json` and pushed.
+
+The tab is back to placed minus sold. The document rows still open to their
+items, because that part was never matching — it is just reading what a document
+says.
+
+### The quantity question, answered before anything was deleted
+
+He asked whether the per-line quantity could be found automatically. Measured
+rather than guessed:
+
+- **Their side: yes, completely.** All 7 consumable names they sell carry the
+  count in the text — "10 CT", "30 CT", "14 Capsules" — and 793 of 793 items
+  parse. Machines are one each, nothing to parse.
+- **Our side: no, and it is not a parsing problem.** None of our 6 consumable
+  names carry a count. "Box of loose pods" has no number in it because nobody
+  counted the box. 251 items, zero parseable.
+
+So half the equation automates today and the other half is fixed by writing the
+count on what we send. That is a data-entry change, not a software one, and it
+is the next thing to settle.

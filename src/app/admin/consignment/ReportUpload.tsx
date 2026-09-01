@@ -1,21 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import * as XLSX from "@e965/xlsx";
 import { money2, todayKey } from "@/lib/format";
 import { btnCls, btnSecondary, inputCls, tdCls, thCls } from "@/components/ui";
-import { parseMoney, parseQty, suggestMatch } from "@/lib/consignment-match";
-import { createReportAction, openLinesAction, signConsignmentUploadAction } from "./actions";
-
-type OpenLine = {
-  id: number;
-  placement_id: number;
-  sku: string | null;
-  name: string;
-  model_number: string | null;
-  remaining: number;
-};
+import { parseMoney, parseQty } from "@/lib/consignment-match";
+import { createReportAction, signConsignmentUploadAction } from "./actions";
 
 type PreviewLine = {
   sku: string;
@@ -65,22 +56,6 @@ function parseReport(buf: ArrayBuffer): { lines: PreviewLine[]; problem: string 
   return { lines, problem: null };
 }
 
-function applyMatches(lines: PreviewLine[], open: OpenLine[]): PreviewLine[] {
-  const remaining = new Map(open.map((o) => [o.id, o.remaining]));
-  return lines.map((line) => {
-    const usable = open.filter((o) => (remaining.get(o.id) ?? 0) > 0);
-    const sug = suggestMatch(line, usable);
-    if (sug.targetId) {
-      remaining.set(sug.targetId, (remaining.get(sug.targetId) ?? 0) - line.qty_sold);
-    }
-    return {
-      ...line,
-      placement_line_id: sug.targetId,
-      match_confidence: sug.confidence === "none" ? null : sug.confidence,
-    };
-  });
-}
-
 async function uploadFile(file: File | null) {
   if (!file) return null;
   const signed = await signConsignmentUploadAction(file.name);
@@ -114,45 +89,25 @@ export function ReportUpload({
   const [eventIds, setEventIds] = useState("");
   const [channel, setChannel] = useState("");
   const [partial, setPartial] = useState(false);
-  const [open, setOpen] = useState<OpenLine[]>([]);
-  /* What the sheet said, before anything was matched. The suggested matches are
-     DERIVED from this and the open lines, so a report parsed while the open
-     lines were still loading picks them up when they arrive, with no effect
-     writing state back into itself. */
+  /* What the sheet said. Nothing is derived from it any more: a settlement is
+     read, not reconciled. */
   const [parsed, setParsed] = useState<PreviewLine[] | null>(null);
-  /* A person's own choice for a row, which always beats the suggestion. Absent
-     means "no opinion yet"; present-and-null means "they said unmatched". */
-  const [chosen, setChosen] = useState<Record<number, number | null>>({});
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [manual, setManual] = useState(false);
 
-  useEffect(() => {
-    let gone = false;
-    if (!sellerId) return;
-    openLinesAction(Number(sellerId)).then((rows) => {
-      if (!gone) setOpen(rows);
-    });
-    return () => {
-      gone = true;
-    };
-  }, [sellerId]);
-
-  const lines: PreviewLine[] | null = useMemo(() => {
-    if (!parsed) return null;
-    const suggested = manual ? parsed : applyMatches(parsed, open);
-    return suggested.map((l, i) =>
-      i in chosen
-        ? { ...l, placement_line_id: chosen[i], match_confidence: chosen[i] == null ? null : "manual" }
-        : l
-    );
-  }, [parsed, open, chosen, manual]);
+  /* **No matching.** A settlement line says what they sold; it is not pointed
+     at one of our deal lines any more. Owner, 1 Sep 2026: *"the matching is
+     bullshit, it doesn't work... we're gonna have a count of the items that we
+     provide and the items that they sell."* `placement_line_id` stays on the
+     row and stays null, because dropping a column destroys the only record that
+     the idea was ever tried. */
+  const lines: PreviewLine[] | null = parsed;
 
   function startManual() {
     setManual(true);
-    setChosen({});
     setParsed([blankLine()]);
   }
 
@@ -160,7 +115,6 @@ export function ReportUpload({
     setFile(f);
     setFileName(f.name);
     setError(null);
-    setChosen({});
     if (!/\.(xlsx|xls|csv)$/i.test(f.name)) {
       startManual();
       return;
@@ -185,10 +139,6 @@ export function ReportUpload({
 
   function setLine(i: number, patch: Partial<PreviewLine>) {
     setParsed((rows) => (rows ?? []).map((r, n) => (n === i ? { ...r, ...patch } : r)));
-  }
-
-  function chooseMatch(i: number, placementLineId: number | null) {
-    setChosen((prev) => ({ ...prev, [i]: placementLineId }));
   }
 
   async function confirm() {
@@ -223,30 +173,12 @@ export function ReportUpload({
     }
   }
 
-  const unmatched = lines?.filter((l) => !l.placement_line_id).length ?? 0;
-
-  /* The same sum the server refuses on, shown before the click rather than
-     after it. The server is still the guard; this only saves a round trip. */
-  const overmatched = useMemo(() => {
-    if (!lines) return [];
-    const byId = new Map(open.map((o) => [o.id, o]));
-    const wanted = new Map<number, number>();
-    for (const l of lines) {
-      if (l.placement_line_id) {
-        wanted.set(l.placement_line_id, (wanted.get(l.placement_line_id) ?? 0) + l.qty_sold);
-      }
-    }
-    return [...wanted.entries()]
-      .filter(([id, qty]) => qty > (byId.get(id)?.remaining ?? 0))
-      .map(([id, qty]) => `${byId.get(id)?.name ?? "That product"} has ${byId.get(id)?.remaining ?? 0} still out, not ${qty}`);
-  }, [lines, open]);
-
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Seller</span>
-          <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setParsed(null); setChosen({}); }} className={inputCls}>
+          <select value={sellerId} onChange={(e) => { setSellerId(e.target.value); setParsed(null); }} className={inputCls}>
             {sellers.length === 0 && <option value="">Add a client first</option>}
             {sellers.map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
@@ -312,9 +244,6 @@ export function ReportUpload({
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <p className="mb-3 text-sm font-semibold text-slate-700">
             {fileName || "Manual lines"} · {lines.length} line{lines.length === 1 ? "" : "s"}
-            {unmatched > 0 && (
-              <span className="ml-2 font-medium text-amber-800">{unmatched} unmatched</span>
-            )}
           </p>
           <div className="mb-3 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full">
@@ -324,7 +253,6 @@ export function ReportUpload({
                   <th className={thCls}>Name</th>
                   <th className={thCls}>Qty</th>
                   <th className={thCls}>Avg price</th>
-                  <th className={thCls}>Match</th>
                 </tr>
               </thead>
               <tbody>
@@ -371,30 +299,11 @@ export function ReportUpload({
                         l.avg_price != null ? money2(l.avg_price) : "—"
                       )}
                     </td>
-                    <td className={tdCls}>
-                      <select
-                        value={l.placement_line_id ?? ""}
-                        onChange={(e) => chooseMatch(i, e.target.value ? Number(e.target.value) : null)}
-                        className={inputCls}
-                      >
-                        <option value="">Unmatched</option>
-                        {open.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name} {o.sku ? `(${o.sku})` : ""} · {o.remaining} left
-                          </option>
-                        ))}
-                      </select>
-                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {overmatched.length > 0 && (
-            <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              {overmatched.join(". ")}. Leave the extra unmatched.
-            </p>
-          )}
           <div className="flex flex-wrap items-center gap-2">
             {manual && (
               <button
@@ -406,9 +315,9 @@ export function ReportUpload({
               </button>
             )}
             <button type="button" className={btnCls} disabled={Boolean(busy)} onClick={confirm}>
-              {busy ?? "Confirm matches"}
+              {busy ?? "Save settlement"}
             </button>
-            <button type="button" className={btnSecondary} onClick={() => { setParsed(null); setChosen({}); setFile(null); setError(null); }}>
+            <button type="button" className={btnSecondary} onClick={() => { setParsed(null); setFile(null); setError(null); }}>
               Cancel
             </button>
           </div>

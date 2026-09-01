@@ -1514,31 +1514,27 @@ been matched. That is the true state, not a bug in the screen.
 A payment usually opens to nothing. Wires are not allocated onto settlements
 here, on purpose, because one wire can cover two shows and half of a third.
 
-### Buckets, and what the count actually means
+### What the consignment count means
 
-VIP writes one set of product names and we write another. They never match:
-a deal says "Nespresso Vertuo (Chrome)" where a settlement says "Nespresso
-Vertuo Next (Machine Only)". A **bucket** is what both sets count into.
+**Placed minus sold.** What we gave them, less what they report selling. That is
+the whole rule. Owner, 1 Sep 2026: *"it's very simple. We're gonna have a count
+of the items that we provide and the items that they sell."*
 
-Open **Consignment → Buckets**. Every product name on either side is listed,
-biggest first, with a dropdown. Put each in a bucket and save. Two things make
-this small rather than endless:
+**There is no matching.** A settlement line is not pointed at a deal line. That
+was tried and removed on 1 Sep 2026 after never once running on real data — see
+KNOWN_ISSUES for why, and the backups repo for the data it produced.
 
-- **You map a name, not a line.** "10 CT Nespresso Vertuo Pods Assorted"
-  appears on 19 separate settlements. Map it once and all 19 are mapped, along
-  with every settlement that has not arrived yet.
-- **A bucket is allowed to be vague.** "Braun assorted" holds several models on
-  purpose. That is the point of it.
+**The count is approximate and always will be.** Two known reasons, neither
+fixable by software alone:
 
-New names off a future settlement appear unmapped and highlighted. That is the
-only ongoing work.
-
-**Machines or pods.** A bucket is one or the other and it changes what gets
-reported. A machine goes out one and comes back sold one, so placed minus sold
-is a real number. A pod goes out as a box nobody counted and comes back as a
-10-pack, so a pod bucket shows revenue and **no** holding figure. Adding the two
-together is what made the tab once say 561 units when the machines alone came to
-1,148.
+- **Pods are not units.** We send boxes and sampler packs; they sell 10-packs
+  and 30-packs. Their side always states the count in the line text ("10 CT",
+  "30 CT") and it can be read automatically. **Our side never does** — "Box of
+  loose pods" has no number because nobody counted it. That is fixed by writing
+  the count on what we send, not by cleverness at this end.
+- **Replacements and write-offs.** Defective units replaced without paperwork
+  raise what they were really given; units they scrapped lower what they still
+  hold. Neither has anywhere to be recorded yet.
 
 ### How pods are counted
 
@@ -1566,14 +1562,6 @@ samplers" are all Vertuo.
 **Send known quantities from now on.** Boxes, sampler packs and ten packs are
 all in the software with their counts, so as long as what leaves is one of those
 three, the pods sent are known exactly and only the box figure is an estimate.
-
-**Where the number is.** "Machines still held" on the tab opens the
-product-by-product breakdown. Both read the same source, so they cannot
-disagree.
-
-**A negative means something is wrong, and it is left showing.** More sold than
-was ever placed is either a name in the wrong bucket or goods that went out
-without paperwork. It is the only self-check the reconciliation has.
 
 **It will never tie exactly, and that is expected.** Owner, 28 Aug 2026:
 *"a few washers and pops were defective and we sent him more without recording

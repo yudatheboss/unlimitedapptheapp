@@ -899,46 +899,22 @@ and uploaded storage objects.
 not widened. Same private bucket, same signed download.
 
 
-## A product name lives in exactly one bucket
+## Consignment matching is not to be rebuilt without reading KNOWN_ISSUES
 
-**Refuses:** a second `consignment_bucket_names` row for the same
-`(side, name_key)`. `CREATE UNIQUE INDEX consignment_bucket_names_one`.
+**Refuses:** nothing at runtime. This is a design guardrail, and it is here
+because the thing it guards has been built twice and thrown out twice.
 
-**Why:** a name in two buckets is counted twice on one side of a subtraction,
-and the reconciliation quietly stops meaning anything. The screen would look
-right and the total would not. The index makes it unrepresentable rather than
-merely discouraged, which matters because the mapping is edited by hand.
+Line-level matching (`placement_line_id`) never ran: VIP sends no SKUs, so
+nothing could reach the auto threshold. Buckets replaced it, worked, and were
+removed four days later on the owner's instruction: the count is placed minus
+sold and nothing is linked to anything.
 
-`name_key` is `nameKey()` in `src/lib/consignment-buckets.ts`: lowercase,
-alphanumerics only. That one definition is used at write time and at read time
-and there is no second one in SQL to drift from it, which is also why the join
-happens in memory rather than in a `regexp_replace` Postgres has and SQLite
-does not.
+The columns and tables both attempts used still exist and are empty. They were
+kept rather than dropped so the record of the attempt survives.
 
-**Where:** `assignNameAction` and `saveBucketMapAction` in
-`src/app/admin/consignment/actions.ts` both DELETE the key before inserting, so
-a re-map replaces rather than duplicates.
-
-## A bucket name is unique per seller
-
-**Refuses:** two buckets with the same name on one seller's book.
-`CREATE UNIQUE INDEX consignment_buckets_one_name`.
-
-**Why:** two buckets called the same thing are two counts of the same goods
-that will disagree, which is the failure this whole codebase is organised
-against.
-
-## A bucket mapping never writes to a document line
-
-**Refuses:** nothing at the database level, and it is listed here so nobody
-adds it. `consignment_placement_lines` and `consignment_report_lines` say what
-the deal and the settlement said. The classification lives beside them in
-`consignment_bucket_names` and is joined at read time.
-
-**Why:** a re-classification must never be able to destroy what a document
-stated. It also means a wrong bucket is one click from right and costs nothing,
-which is what makes 152 mappings a reasonable thing to ask a person for.
-
+**Before building a third one, read the KNOWN_ISSUES row.** The obstacle is not
+the algorithm. It is that the two sides of the paperwork do not share a
+vocabulary and the owner does not want them forced to.
 
 ## A manager may describe a model, never price one
 

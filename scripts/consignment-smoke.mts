@@ -30,7 +30,7 @@ import {
   owedOnReports,
   recognizeOurSheet,
 } from "../src/lib/consignment.ts";
-import { allocateFifo, suggestMatch } from "../src/lib/consignment-match.ts";
+import { allocateFifo } from "../src/lib/consignment-match.ts";
 import { apportionRefunds, splitLine } from "../src/lib/consignment-math.ts";
 
 if (process.env.DATABASE_URL) {
@@ -318,16 +318,14 @@ try {
 check("a Clients order cannot be imported twice", doubleImport, "refused");
 check("and the first import is still the only one", (await placementLines(historical)).length, 1);
 
-// --- matching -------------------------------------------------------------
-console.log("\nmatching");
+/* --- matching ------------------------------------------------------------
+   Removed on 1 Sep 2026 along with the feature. `suggestMatch` and its three
+   assertions lived here; the count is now placed minus sold and nothing is
+   linked to anything. `openLinesForSeller` survives because the report writer
+   still uses it to check nobody claims more sold than was ever placed. */
+console.log("\nopen lines");
 const open = await openLinesForSeller(seller.id, 1);
 check("open lines for seller", open.length, 4);
-const exact = suggestMatch({ sku: "ECAM29084", name: "whatever" }, open);
-check("exact sku matches, auto", exact.confidence, "auto");
-const byName = suggestMatch({ sku: "", name: "Magnifica Evo" }, open);
-check("name-only match finds the Magnifica", byName.targetId, open.find((o) => o.sku === "ECAM29084")!.id);
-const nonsense = suggestMatch({ sku: "ZZZ999", name: "Garden Hose" }, open);
-check("nonsense stays unmatched", nonsense.targetId, null);
 
 // --- a report: 3 sold at $200, plus one unmatched line ---------------------
 console.log("\nreport (3 Magnifica at $200, 1 unmatched)");

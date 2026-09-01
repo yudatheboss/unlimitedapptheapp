@@ -21,24 +21,31 @@ different laptop starts empty, and clearing browser data clears it. This is on
 purpose: a question is not a record. If the questions asked ever need auditing,
 that is a table and a decision, not a side effect of this.
 
-## Line-level consignment matching is dead code, deliberately
+## Consignment matching was removed on 1 Sep 2026
 
-`consignment_report_lines.placement_line_id` is NULL on all 199 rows and will
-stay that way. It never worked: `suggestMatch` auto-fills only when a SKU or
-model number agrees and **not one of VIP's settlement lines carries a SKU**, so
-every line fell to a name score capped below the auto threshold and waited for a
-person. The only screen that could set one was the upload wizard, which shuts
-behind each settlement.
+Both attempts are gone: the line-level `placement_line_id` picker in the
+settlement upload, and the product buckets built on 28 Aug.
 
-Reconciliation now runs on **buckets** (`consignment_bucket_names`, v71), which
-map the product NAME rather than the line. The column and the dropdown inside
-`ReportUpload.tsx` are left alone rather than ripped out, because a settlement
-that genuinely does line up is still allowed to say so and the opened-document
-view on the tab prints it when it does.
+**Neither ever produced a number anybody used.** Line-level matching auto-filled
+only on an agreeing SKU or model number, and not one of VIP's 199 settlement
+lines carries a SKU, so every line fell to a name score capped below the auto
+threshold and waited for a person who was never asked. 0 of 199, for three
+months. Buckets replaced it and did work — 36 buckets, 152 names, 1,148 machines
+— but the owner threw the whole idea out four days later: *"the matching is
+bullshit, it doesn't work. It's very simple. We're gonna have a count of the
+items that we provide and the items that they sell."*
 
-**What sets it off:** reading "not linked" on the consignment tab as a fault.
-It is the truth about line-level matching and the bucket figures do not depend
-on it.
+The count is now placed minus sold, with no linking of any kind.
+
+**What survives:** `consignment_report_lines.placement_line_id` and
+`match_confidence` are still columns and are always NULL. `consignment_buckets`
+and `consignment_bucket_names` are still tables and are now empty of readers.
+Nothing was dropped, because dropping destroys the only record that the idea was
+tried. The data is exported to
+`~/UnlimitedAppBackups/deletions/2026-09-01-consignment-matching-retired.json`.
+
+**What sets it off:** proposing to reconcile a settlement line against a deal
+line. It has been built twice. Read this row before building it a third time.
 
 ## scripts/scope-audit.js cannot see files whose comments contain apostrophes
 

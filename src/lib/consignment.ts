@@ -1140,7 +1140,6 @@ export type TallyLine = {
   /* Per unit: cost on a deal, sale price on a settlement. */
   each: number | null;
   total: number;
-  linked: string | null;
 };
 
 export type TallyDoc = {
@@ -1290,14 +1289,7 @@ export async function consignmentTally(
 
   const dealLines = await conn.all<TallyLine>(
     `SELECT l.placement_id AS "parentId", l.name AS label, l.qty,
-            l.cost AS each, l.qty * COALESCE(l.cost, 0) AS total,
-            /* How much of this line has come back as sold. A count, not a
-               name, because a deal line sells across many settlements. */
-            (SELECT CASE WHEN COALESCE(SUM(rl.qty_sold), 0) > 0
-                         THEN CAST(SUM(rl.qty_sold) AS TEXT) || ' sold'
-                    END
-               FROM consignment_report_lines rl
-              WHERE rl.placement_line_id = l.id) AS linked
+            l.cost AS each, l.qty * COALESCE(l.cost, 0) AS total
        FROM consignment_placement_lines l
        JOIN consignment_placements p ON p.id = l.placement_id
       WHERE p.seller_id = ?
@@ -1309,13 +1301,9 @@ export async function consignmentTally(
 
   const settlementLines = await conn.all<TallyLine>(
     `SELECT l.report_id AS "parentId", l.name AS label, l.qty_sold AS qty,
-            l.avg_price AS each, l.qty_sold * COALESCE(l.avg_price, 0) AS total,
-            /* The deal this sale draws from. NULL until somebody says, and the
-               screen prints that rather than inventing a link. */
-            pl.name AS linked
+            l.avg_price AS each, l.qty_sold * COALESCE(l.avg_price, 0) AS total
        FROM consignment_report_lines l
        JOIN consignment_reports r ON r.id = l.report_id
-       LEFT JOIN consignment_placement_lines pl ON pl.id = l.placement_line_id
       WHERE r.seller_id = ? AND ${wh("r")}
       ORDER BY l.report_id, l.sort_order, l.id`,
     [sellerId, scope]
@@ -1332,7 +1320,7 @@ export async function consignmentTally(
               'Settlement ' || CAST(a.report_id AS TEXT),
               'Unallocated'
             ) AS label,
-            NULL AS qty, NULL AS each, a.amount AS total, NULL AS linked
+            NULL AS qty, NULL AS each, a.amount AS total
        FROM consignment_wire_allocations a
        JOIN consignment_wires w ON w.id = a.wire_id
        LEFT JOIN consignment_reports rr ON rr.id = a.report_id

@@ -8,7 +8,6 @@ import {
   consignmentSeller, consignmentTally, listProviders,
   type TallyDoc, type TallyLine,
 } from "@/lib/consignment";
-import { holdingByBucket } from "@/lib/consignment-buckets";
 import { createProviderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -66,23 +65,6 @@ export default async function ConsignmentHome({
   /* 0 is every provider, the same token the warehouse scope uses. */
   const chosenProvider = Number(providerParam) || 0;
   const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
-  /* The headline comes from the SAME function the breakdown page uses. It used
-     to be `placedUnits - soldUnits` computed here, which added pod boxes to
-     machines on one side and pod 10-packs on the other and printed 561 while
-     the breakdown said 1,148. Two screens answering one question with two
-     numbers is the failure this codebase names first: if a fact is reachable
-     from two screens it must be one row, read twice. */
-  const held = seller ? await holdingByBucket(seller.id, scope) : null;
-  const machines = held?.buckets.filter((b) => b.kind === "machine") ?? [];
-  const pods = held?.buckets.filter((b) => b.kind === "consumable") ?? [];
-  const machinesHeld = machines.reduce((a, b) => a + (b.holding ?? 0), 0);
-  const machinesPlaced = machines.reduce((a, b) => a + b.placed, 0);
-  const machinesSold = machines.reduce((a, b) => a + b.sold, 0);
-  const podGross = pods.reduce((a, b) => a + b.gross, 0);
-  /* Nothing bucketed yet means the reconciliation has no opinion, and printing
-     a zero would be an opinion. */
-  const reconciled = machines.length > 0;
-  const unbucketed = (held?.unmappedPlaced ?? 0) + (held?.unmappedSold ?? 0);
 
   /**
    * The items inside one document.
@@ -93,10 +75,11 @@ export default async function ConsignmentHome({
    * section. It is a second disclosure, one level further in: the tab lists
    * documents, a document lists its items.
    *
-   * The last column is the matching, and it is the first place on this tab it
-   * has ever been visible. A deal line says how much of it has sold; a
-   * settlement line says which deal it came from. Neither guesses: "not linked"
-   * is what 199 of 199 settlement lines say today, and saying so is the point.
+   * **There is no matching column any more.** It was added on 28 Aug and taken
+   * out on 1 Sep, and both were right. Showing it made visible that 199 of 199
+   * settlement lines said "not linked", which is what settled the question:
+   * *"the matching is bullshit, it doesn't work."* A column that only ever says
+   * nothing is a column that should not be drawn.
    *
    * **A payment usually has no items**, because `consignment_wire_allocations`
    * is empty for every wire on the book. That is not an oversight to backfill.
@@ -114,7 +97,7 @@ export default async function ConsignmentHome({
           {kind !== "payment" && <th className="py-1 px-2 text-right font-semibold">{kind === "deal" ? "Placed" : "Sold"}</th>}
           {kind !== "payment" && <th className="py-1 px-2 text-right font-semibold">Each</th>}
           <th className="py-1 px-2 text-right font-semibold">{kind === "deal" ? "Cost" : "Amount"}</th>
-          {kind !== "payment" && <th className="py-1 pl-2 font-semibold">{kind === "deal" ? "Sold so far" : "From deal"}</th>}
+
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100">
@@ -124,13 +107,6 @@ export default async function ConsignmentHome({
             {kind !== "payment" && <td className="py-1 px-2 text-right font-semibold tabular-nums text-slate-900">{l.qty}</td>}
             {kind !== "payment" && <td className="py-1 px-2 text-right tabular-nums text-slate-500">{l.each == null ? "—" : money2(l.each)}</td>}
             <td className="py-1 px-2 text-right tabular-nums text-slate-700">{money2(l.total)}</td>
-            {kind !== "payment" && (
-              <td className="py-1 pl-2">
-                {l.linked
-                  ? <span className="text-slate-700">{l.linked}</span>
-                  : <span className="text-slate-400">not linked</span>}
-              </td>
-            )}
           </tr>
         ))}
       </tbody>
@@ -269,12 +245,6 @@ export default async function ConsignmentHome({
           </p>
         </div>
         <div className="flex items-end gap-3">
-          <Link
-            href="/admin/consignment/buckets"
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Buckets
-          </Link>
         {/* Whose goods, not who is selling them. The seller does not change. */}
         {providers.length > 0 && (
           <form className="flex items-end gap-2">
@@ -312,25 +282,10 @@ export default async function ConsignmentHome({
             <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
-                  {reconciled ? "Machines still held by" : "Still out with"} {t.seller?.name}
+                  Still out with {t.seller?.name}
                   {t.provider ? ` · ${t.provider.name}` : ""}
                 </div>
-                {reconciled ? (
-                  <>
-                    <Link
-                      href="/admin/consignment/holding"
-                      className="block text-4xl font-bold tabular-nums text-violet-900 hover:underline"
-                    >
-                      {machinesHeld}
-                    </Link>
-                    <div className="text-[11px] text-violet-700">
-                      machines ·{" "}
-                      <Link href="/admin/consignment/holding" className="font-semibold text-sky-700 hover:underline">
-                        by product
-                      </Link>
-                    </div>
-                  </>
-                ) : t.stillOut === null ? (
+                {t.stillOut === null ? (
                   <>
                     <div className="text-2xl font-bold text-violet-900">Not known yet</div>
                     <div className="text-[11px] text-violet-700">
@@ -340,36 +295,16 @@ export default async function ConsignmentHome({
                   </>
                 ) : (
                   <>
-                    {/* The number opens the breakdown. It is the one figure on
-                        this tab somebody wants to argue with, and until now it
-                        refused to say what it was made of. The per-product view
-                        lives behind it rather than on this page: "why am I
-                        seeing these microstages on the main page". */}
-                    <Link
-                      href="/admin/consignment/holding"
-                      className="block text-4xl font-bold tabular-nums text-violet-900 hover:underline"
-                    >
-                      {t.stillOut}
-                    </Link>
-                    <div className="text-[11px] text-violet-700">
-                      units they are still holding ·{" "}
-                      <Link href="/admin/consignment/holding" className="font-semibold text-sky-700 hover:underline">
-                        by product
-                      </Link>
-                    </div>
+                    <div className="text-4xl font-bold tabular-nums text-violet-900">{t.stillOut}</div>
+                    <div className="text-[11px] text-violet-700">units they are still holding</div>
                   </>
                 )}
               </div>
               <div className="text-sm tabular-nums text-violet-900">
-                <div><b>{reconciled ? machinesPlaced : t.placedUnits}</b> placed</div>
+                <div><b>{t.placedUnits}</b> placed</div>
                 <div className="text-violet-700">
-                  less <b>{reconciled ? machinesSold : (t.soldUnits ?? "?")}</b> sold
+                  less <b>{t.soldUnits ?? "?"}</b> sold
                 </div>
-                {reconciled && podGross > 0 && (
-                  <div className="text-[11px] text-violet-700">
-                    pods counted apart, {money2(podGross)} sold
-                  </div>
-                )}
               </div>
               {/* Money is never narrowed by provider, so beside a narrowed
                   unit count it has to say whose money it is. */}
@@ -382,13 +317,6 @@ export default async function ConsignmentHome({
               </div>
             </div>
           </div>
-
-          {unbucketed > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              {unbucketed} units are in no bucket, so they are missing from the figure above.{" "}
-              <Link href="/admin/consignment/buckets" className="font-semibold underline">Put them in one</Link>.
-            </div>
-          )}
 
           {/* ---- deals and settlements reconcile to each other; payments stand alone ---- */}
           <div className="grid items-start gap-4 lg:grid-cols-3">
