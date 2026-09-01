@@ -6642,3 +6642,29 @@ timestamptz, now()) unguarded, so the entire Returns lens threw on SQLite and
 could not be opened locally at all. The Amazon block beside it had been wrapped
 since it was written. Now both are, which is what made it possible to verify this
 change by opening the page instead of reasoning about it.
+
+## 1 Sep 2026 (later still) — returns are inside the building total
+
+Owner: *"add total to the In the building tab so that it's clear that everything
+is in there including returns."*
+
+Two things, one of which was mine from an hour earlier.
+
+**The bug I introduced.** The lens tabs read their counts off `rows`, and I had
+just narrowed `rows` to returns on the returns lens. So standing on Returns made
+the "In the building" tab report the returns figure and "Pulled from stock"
+report zero. Tab counts now come from their own small aggregate that no lens can
+move. Caught by him asking the question, not by me.
+
+**Track was hiding stock.** `track = 'returns'` is real and load-bearing in
+`scan.ts`, where it gates which station may touch a machine. It is not a fact
+about where stock is — a returned machine on the returns bench is physically in
+the building and is worth money — so no count on this page filters by it any
+more. Production is unaffected: every unit there is on `main` today, and the 140
+returns were already inside the 5,739. The sandbox went 14 to 22, which is the
+correct number and was wrong before.
+
+The headline now says it in words rather than leaving it to be assumed:
+"Everything in the building, including 8 returns on the bench", with the number
+linking to the Returns lens. The thing people assume is not true is exactly the
+thing worth printing.

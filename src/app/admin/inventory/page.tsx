@@ -117,14 +117,30 @@ export default async function InventoryPage({
      the stage totals, the per-model bars, the value columns — is derived from
      `rows`, so narrowing it here gives the Returns lens the same tiles and the
      same chart as the building, with nothing counted in two places. */
-  /* **No track filter on the returns lens.** Returns sit on `track = 'returns'`
-     while the page defaults to `main`, so asking for both gave zero: the tab
-     read 8 and the tiles beside it read 0. The Returns tab count has never
-     filtered by track either, and it is right not to — a returned machine that
-     has been moved onto the main track is still a return. `returned_at IS NOT
-     NULL` is the whole question, so it is the whole filter, and now the two
-     numbers cannot disagree because they are asking the same thing. */
-  const rows = await inventoryCounts(scope, isReturns ? undefined : track, undefined, shipmentId, isReturns);
+  /* **No track filter on this page at all, either lens.**
+     `track` separates the returns bench from the main line in the SCANNER,
+     where it gates which station may touch a machine. It is not a fact about
+     where stock is: a returned machine on the returns track is physically in
+     the building and is stock. Filtering it out here meant the Returns tab read
+     8 while the tiles beside it read 0, and it meant "In the building" quietly
+     excluded the bench.
+
+     Owner, 1 Sep 2026: *"add total to the In the building tab so that it's
+     clear that everything is in there including returns."* So the building is
+     everything, and returns are a subset of it — which is the same sentence as
+     "returns are not a separate inventory", written as a query. */
+  const rows = await inventoryCounts(scope, undefined, undefined, shipmentId, isReturns);
+
+  /* Tab counts must not move when the lens does. They used to be read off
+     `rows`, which the line above narrows to returns — so standing on the
+     Returns lens made the "In the building" tab report the returns figure. */
+  const tabCounts = await conn.get<{ inBuilding: number; trash: number }>(
+    `SELECT SUM(CASE WHEN state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW') THEN 1 ELSE 0 END) AS "inBuilding",
+            SUM(CASE WHEN state = 'TRASH' THEN 1 ELSE 0 END) AS trash
+       FROM units u
+      WHERE u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)`,
+    [scope]
+  );
 
   const totals: Record<string, number> = {};
   for (const st of [...IN_BUILDING, ...LEFT_BUILDING]) totals[st] = 0;
@@ -300,11 +316,11 @@ export default async function InventoryPage({
     : lens === "building" && stageFilter ? `In the building · ${stateLabel(stageFilter)}` : "In the building";
 
   const lensTabs: { key: Lens; label: string; count: number | null }[] = [
-    { key: "building", label: "In the building", count: inBuildingTotal },
+    { key: "building", label: "In the building", count: Number(tabCounts?.inBuilding ?? 0) },
     /* Machines an auction has spoken for. They are still on the shelf and still
        counted in the building — what they are not is available. */
     { key: "reserved", label: "Reserved", count: reservedList.length },
-    { key: "pulled", label: "Pulled from stock", count: totals.TRASH },
+    { key: "pulled", label: "Pulled from stock", count: Number(tabCounts?.trash ?? 0) },
     /* Returned machines still on the bench — the ones actually sitting there.
        It read `null` and was the only tab without a number. */
     { key: "returns", label: "Returns", count: returnsOnHand },
@@ -340,6 +356,17 @@ export default async function InventoryPage({
               {headlineUnits}
               <span className="ml-1 text-lg font-semibold text-slate-400">units</span>
             </div>
+            {/* Said out loud, because it is the thing people assume is not true.
+                Returns are stock: they are in this total, not beside it. */}
+            {lens === "building" && !stageFilter && returnsOnHand > 0 && (
+              <div className="mt-1 text-xs text-slate-500">
+                Everything in the building, including{" "}
+                <Link href={href({ lens: "returns", state: null })} className="font-semibold text-sky-700 hover:underline">
+                  {returnsOnHand} return{returnsOnHand === 1 ? "" : "s"}
+                </Link>{" "}
+                on the bench.
+              </div>
+            )}
           </div>
           {showMoney && (
             <div className="text-right">

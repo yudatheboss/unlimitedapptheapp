@@ -1388,11 +1388,16 @@ Below them sit the panels that were already there: what was processed today, the
 money, and the ledger of who handled which return and when. One page answers
 both "what have we got" and "who did what".
 
-**The count on the tab and the count on the tiles are the same number**, because
-they now ask the same question. They used to disagree: the tiles filtered to the
-main track while returns sit on the returns track, so the tab read 8 and the
-tiles read 0. Track is not part of the question. A return that has been moved
-onto the main track is still a return.
+**Returns are inside "In the building", not beside it.** The building headline
+says so out loud and links to them. A returned machine is stock: it is in the
+building, it is worth money, and it will be sold. Counting it separately would
+be the second inventory this whole design exists to avoid.
+
+**Track is not part of the question.** `track` separates the returns bench from
+the main line in the *scanner*, where it decides which station may touch a
+machine. It says nothing about where stock is, so no count on the Inventory page
+filters by it. It used to, and that made the Returns tab read 8 while the tiles
+beside it read 0.
 
 ### Warranty is switched off
 
