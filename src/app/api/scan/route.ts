@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { processScan } from "@/lib/scan";
-import { stationsOf, type Station } from "@/lib/types";
+import { scannerStations, type Station } from "@/lib/types";
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
@@ -11,11 +11,15 @@ export async function POST(req: NextRequest) {
      it held, which meant the owner could not process a return on his own
      warehouse without borrowing a worker's login.
 
-     Nothing was loosened to fix that. An account with no station still cannot
-     move anything — `stationsOf` returns nothing, `stationOverride` stays null,
-     and NO_STATION is raised downstream. An admin who holds no station therefore
-     behaves exactly as before. To move machines an admin must be *given* the
-     station deliberately, on the employee page, like anybody else.
+     A WORKER with no station still cannot move anything: `scannerStations`
+     returns nothing for them, `stationOverride` stays null, and NO_STATION is
+     raised downstream.
+
+     **The admin is now the exception**, on the owner's instruction of 1 Sep
+     2026. This used to read "to move machines an admin must be given the
+     station deliberately, on the employee page, like anybody else", and that is
+     no longer true — he holds all four by role. The rule is written once in
+     `scannerStations` so this check and the scanner page cannot disagree.
 
      Partners are still never allowed to move a machine. */
   if (user.role === "partner") {
@@ -33,7 +37,11 @@ export async function POST(req: NextRequest) {
   // letting admins through safe — a phone claiming "returns" gets nowhere unless
   // the account really holds Returns.
   const asked = body.stationOverride ? (String(body.stationOverride) as Station) : null;
-  const allowed = stationsOf(user);
+  /* `scannerStations` rather than `stationsOf`: the admin holds every working
+     station by role, which is the one exception and is defined once, beside
+     `stationsOf`, so this check and the scanner page cannot drift apart. For
+     everybody else the two are the same function. */
+  const allowed = scannerStations(user);
   const stationOverride = asked && allowed.includes(asked) ? asked : null;
 
   const result = await processScan(body.serial, user, {

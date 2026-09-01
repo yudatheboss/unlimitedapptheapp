@@ -6737,3 +6737,26 @@ Every branch is gated on a flag only an admin can have, so a worker's path is
 byte-identical. Verified by logging in as a two-station worker: still asked which
 station before the camera opens, no panel, no toggle. And the station is checked
 again on the server, so the picker is convenience and never permission.
+
+### The server had to agree, which the page could not do alone
+
+The panel worked and the scan still came back *"Your account has no station
+assigned."* The page had been made to offer four stations; `/api/scan` was still
+checking `stationsOf(user)` against the employee row, finding nothing, dropping
+the override, and raising `NO_STATION` downstream. The picker on the phone is
+convenience by design and the route is the permission, so the route had to learn
+the same rule.
+
+Rather than write the rule twice, it moved into `scannerStations` in
+`src/lib/types.ts`, beside `stationsOf`, and both the page and the route call it.
+Two copies of a permission rule is one copy going stale.
+
+This reverses something the route stated deliberately — *"to move machines an
+admin must be given the station deliberately, on the employee page, like anybody
+else"* — so it is now a GUARDRAILS row rather than a deleted comment. The old
+rule was made on purpose and somebody may want it back.
+
+Verified in both directions, because only one of them is the interesting one:
+the admin scanned a returns-track machine as `returns` and it moved UNPROCESSED
+to CLEANED; a worker holding only `tester` and claiming `returns` had the
+override dropped and was refused with WRONG_TRACK.

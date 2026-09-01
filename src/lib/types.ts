@@ -37,6 +37,41 @@ export function stationsOf(e: { station: Station | null; stations?: string | nul
   return STATIONS.map((x) => x.value as Station).filter((s) => valid.includes(s));
 }
 
+/**
+ * The stations an account may scan as, which is not always what its row says.
+ *
+ * **The admin holds every working station.** Owner, 1 Sep 2026: *"me as the
+ * admin and only the admin should have the ability in my own scanner to switch
+ * between modes... I should be able to do whatever I need to do, say, testing,
+ * scanning, or throwing things out."*
+ *
+ * This reverses a decision that was deliberate and is worth naming rather than
+ * quietly overwriting: the scan route used to say *"to move machines an admin
+ * must be given the station deliberately, on the employee page, like anybody
+ * else."* That rule existed so admin was not a special case. It is now a
+ * special case, on the owner's instruction, and only for the owner's own role.
+ *
+ * Derived rather than stored on `employees.stations`, because that row is read
+ * by the Team page, the leaderboards and `npm run audit`. Editing it to unlock a
+ * phone would change what the business thinks somebody IS in order to change
+ * what they may DO.
+ *
+ * **It lives here so the page and the API cannot disagree.** The picker on the
+ * phone is convenience; this is the permission, and the route checks it again on
+ * every scan. Two copies of this rule would be one copy going stale.
+ *
+ * `verify` is excluded on purpose: it is the mode you are in when you are not
+ * working a station, and the scanner offers it as a switch rather than a chip.
+ */
+export function scannerStations(e: {
+  role: string; station: Station | null; stations?: string | null;
+}): Station[] {
+  if (e.role === "admin") {
+    return STATIONS.map((x) => x.value as Station).filter((s) => s !== "verify");
+  }
+  return stationsOf(e);
+}
+
 /** Every position a unit can be in. UNPROCESSED = in the building, no work done yet. */
 export type UnitState =
   | "UNPROCESSED"

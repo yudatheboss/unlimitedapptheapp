@@ -967,3 +967,34 @@ stop buying a model. Deleting the row would leave stock pointing at nothing.
 Asked about on 31 Aug 2026 as a permission to withhold from a manager; recorded
 here because the answer is that it is withheld from everybody, and adding a
 delete later would be a change to that.
+
+
+## An admin may scan as any station; everybody else may not
+
+**Refuses:** a phone claiming a station the account does not hold. The scan API
+checks `scannerStations(user)` and drops an override that is not on the list, so
+the scan falls back to the account's real station and is judged on that.
+
+**The admin is the one exception, and it is deliberate.** He holds all four
+working stations by role. Owner, 1 Sep 2026: *"I should be able to do whatever I
+need to do, say, testing, scanning, or throwing things out."*
+
+**This reverses a rule that used to be written here.** The scan route said *"to
+move machines an admin must be given the station deliberately, on the employee
+page, like anybody else"*, so that admin was not a special case. It is now a
+special case. Recorded rather than quietly replaced, because the old rule was
+made on purpose and somebody may want it back.
+
+**Why not just tick the stations on his employee row:** `employees.stations` is
+read by the Team page, the leaderboards and `npm run audit`. Editing it to
+unlock a phone changes what the business thinks somebody IS in order to change
+what they may DO, and it would need doing again for every station added later.
+
+**Where:** `scannerStations` in `src/lib/types.ts` — one definition, used by both
+`/api/scan` and the scanner page, so the permission and the picker cannot drift.
+Partners are still refused outright. A worker with no station still moves
+nothing: `NO_STATION` is raised downstream exactly as before.
+
+Verified both ways on 1 Sep 2026: the admin scanned a returns-track machine as
+`returns` and it moved; a worker holding only `tester` claiming `returns` had the
+override dropped and was refused.

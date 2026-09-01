@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getDict } from "@/lib/i18n";
-import { reasonVisibleTo, stationsOf, STATIONS, type Language, type Station, type TrashReason } from "@/lib/types";
+import { reasonVisibleTo, scannerStations, type Language, type TrashReason } from "@/lib/types";
 import ScannerClient from "./ScannerClient";
 import { logoutAction } from "../login/actions";
 import Link from "next/link";
@@ -32,9 +32,7 @@ export default async function ScanPage() {
      everyone, and for a non-admin the line below is byte-for-byte the behaviour
      that was here before. No worker's scanner changes. */
   const isAdminScanner = user.role === "admin";
-  const myStations = isAdminScanner
-    ? (STATIONS.map((s) => s.value).filter((s) => s !== "verify") as Station[])
-    : stationsOf(user);
+  const myStations = scannerStations(user);
   // Who sees which reason, most specific rule first: a reason aimed at named
   // people shows only to them; otherwise a station-specific one shows to people
   // who work that station; otherwise it belongs to everyone. Naming people
