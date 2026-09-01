@@ -84,6 +84,19 @@ does not change the conclusion either way.
 attributed to a family and the box size is confirmed. The arithmetic is right;
 the inputs are incomplete.
 
+## The Returns lens cannot be opened on the local sandbox
+
+`returnsMoney` reads the `amazon` schema, which the SQLite sandbox has no copy
+of, and unlike `ledgerReturns` it is not wrapped in a try/catch. So
+`/admin/inventory?view=returns` throws a SqliteError locally and always has.
+
+Production is unaffected. What it costs is that the one screen the returns desk
+lives in cannot be exercised locally at all, so a change to it is verified by
+querying production and reading the code rather than by opening the page.
+
+**What sets it off:** trying to test a returns change on the sandbox and
+concluding the change broke it.
+
 ## No record of write-offs or unrecorded replacements
 
 The seller scraps units that arrive defective, and we have sent replacements

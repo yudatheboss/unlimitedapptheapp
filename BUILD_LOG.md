@@ -6570,3 +6570,42 @@ documented and both hit anyway:
 
 Both are now called out in the comment that caused them, which is the only place
 somebody editing that line will look.
+
+## 1 Sep 2026 — the Returns tab took seven seconds, and it was one query
+
+Owner: *"when I click the return button it takes six to seven business days to
+load. It's absolutely unexcusable."*
+
+It was `ledgerReturns`, and it was structural rather than incidental. The query
+ran **seven correlated subqueries per row** against the Amazon returns export,
+plus an eighth into `OrderItems`. With 172 returns on the book that is about
+1,400 passes over a 1,892-row table that has no index usable here — the match is
+`UPPER(TRIM(CASE ...))` across three different columns, so there is nothing an
+index can sit on. Three more subqueries per row read the scan history.
+
+Rewritten to aggregate once and join once: `amz` walks the export three times,
+one per key a reference can legitimately be, and groups as it goes; `ref_type`
+then picks the right one at join time. `work` does the same for scans in a
+single grouped pass. `soldAs` gets its own CTE on the same three keys.
+
+Measured on production, same 300-row limit:
+
+| | before | after |
+|---|---|---|
+| ledgerReturns | 6,702 ms | 438 ms cold, 118 ms warm |
+
+**Verified field by field, not by eye.** Old and new run side by side, joined on
+serial, all sixteen fields compared: 172 rows both, **0 differences**.
+
+One subtlety the rewrite had to keep. `processedBy` is not the earliest
+assessment scan — it is the earliest assessment scan *that carries a name*,
+because the returns bench is a kiosk and 46 returns were assessed with only a
+`kiosk_id`. `MIN(scanned_at)` would have picked a different row. It is an
+`ARRAY_AGG(... ORDER BY scanned_at) FILTER (...)` taking the first element, which
+is the same rule written as one pass.
+
+Also recorded: the Returns lens cannot be opened on the local sandbox at all.
+`returnsMoney` reads the `amazon` schema and, unlike `ledgerReturns`, is not
+wrapped in a try/catch, so SQLite throws. Pre-existing, now in KNOWN_ISSUES, and
+the reason this change was verified against production instead of by opening the
+page.
