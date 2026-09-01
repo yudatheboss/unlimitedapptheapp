@@ -1369,6 +1369,31 @@ history in `catalog_prices` as well, so a price is never destroyed by being
 changed. To roll back: `scripts/download-backup.js` then
 `scripts/restore-backup.js`.
 
+### Returns: the same page, one filter
+
+**Returns are not a separate inventory.** They are ordinary machines carrying a
+came-back date, and the Returns tab on Inventory is the filter that shows them.
+Owner, 1 Sep 2026: *"the returns tab is not a separate product tab. It's with
+every other product, but it's just a separate filter."*
+
+Since 1 Sep 2026 the Returns tab shows the same two things the "In the building"
+tab does:
+
+- **The stage tiles** — how many returns are untested, repaired, cleaned, new in
+  box. Click one to narrow the page to that stage, exactly as on the building.
+- **The colour bar per model** — which returned models you are holding, biggest
+  first, coloured by where each sits in the pipeline.
+
+Below them sit the panels that were already there: what was processed today, the
+money, and the ledger of who handled which return and when. One page answers
+both "what have we got" and "who did what".
+
+**The count on the tab and the count on the tiles are the same number**, because
+they now ask the same question. They used to disagree: the tiles filtered to the
+main track while returns sit on the returns track, so the tab read 8 and the
+tiles read 0. Track is not part of the question. A return that has been moved
+onto the main track is still a return.
+
 ### Warranty is switched off
 
 Until 28 Aug 2026 a broken La Specialista or Maestro went to a **Warranty** pile

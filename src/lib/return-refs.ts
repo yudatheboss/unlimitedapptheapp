@@ -326,20 +326,31 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
   /* Counted here rather than derived elsewhere, so the number beside a value
      and the value itself can never come from two different queries and
      disagree. Eastern, so "today" is the working day the floor is having. */
-  const day = await conn.get<{ inToday: number; outToday: number }>(
-    `SELECT
-       COUNT(*) FILTER (
-         WHERE (u.returned_at::timestamptz AT TIME ZONE 'America/New_York')::date
-             = (now() AT TIME ZONE 'America/New_York')::date) AS "inToday",
-       COUNT(*) FILTER (
-         WHERE u.state = 'FULFILLED' AND EXISTS (
-           SELECT 1 FROM scans s
-            -- work-ok: FULFILLED only; no swap writes that state
-            WHERE s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'FULFILLED'
-              AND (s.scanned_at::timestamptz AT TIME ZONE 'America/New_York')::date
-                = (now() AT TIME ZONE 'America/New_York')::date)) AS "outToday"
-       FROM units u WHERE u.returned_at IS NOT NULL`
-  );
+  /* Postgres only: FILTER, timestamptz and now() are all beyond SQLite, so on
+     the sandbox this threw and took the whole Returns lens down with it — the
+     one screen the returns desk lives in could not be opened locally at all.
+     The Amazon block above has been guarded since it was written; this one was
+     not, which was an oversight rather than a decision. Zeroes are the honest
+     answer where the question cannot be asked. */
+  let day: { inToday: number; outToday: number } | undefined;
+  try {
+    day = await conn.get<{ inToday: number; outToday: number }>(
+      `SELECT
+         COUNT(*) FILTER (
+           WHERE (u.returned_at::timestamptz AT TIME ZONE 'America/New_York')::date
+               = (now() AT TIME ZONE 'America/New_York')::date) AS "inToday",
+         COUNT(*) FILTER (
+           WHERE u.state = 'FULFILLED' AND EXISTS (
+             SELECT 1 FROM scans s
+              -- work-ok: FULFILLED only; no swap writes that state
+              WHERE s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'FULFILLED'
+                AND (s.scanned_at::timestamptz AT TIME ZONE 'America/New_York')::date
+                  = (now() AT TIME ZONE 'America/New_York')::date)) AS "outToday"
+         FROM units u WHERE u.returned_at IS NOT NULL`
+    );
+  } catch {
+    day = undefined;
+  }
 
   return {
     linked: Number(counts?.linked ?? 0),

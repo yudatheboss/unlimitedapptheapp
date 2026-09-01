@@ -6609,3 +6609,36 @@ Also recorded: the Returns lens cannot be opened on the local sandbox at all.
 wrapped in a try/catch, so SQLite throws. Pre-existing, now in KNOWN_ISSUES, and
 the reason this change was verified against production instead of by opening the
 page.
+
+## 1 Sep 2026 (later) — the returns graph, which was one argument
+
+Owner: *"the returns tab is not a separate product tab. It's with every other
+product, but it's just a separate filter... I want a graph similar to the graph
+on the main page, colour barred for the returns so we know exactly what we
+have."*
+
+He is describing the architecture the page already had and the display it did
+not. `/admin/returns` has redirected to the Inventory lens for a while, so
+returns were never a separate inventory — but the lens showed the ledger and the
+money and never showed the stock.
+
+The whole feature is one optional argument. `inventoryCounts` gains
+`returnsOnly`, which appends `u.returned_at IS NOT NULL`, and the Returns lens
+renders the same tiles and the same bar chart the building lens does. Nothing was
+copied: no second counting path, no returns-shaped component, no third place a
+machine can be counted. The stage tiles became clickable on returns for free,
+because they were already links that carry the lens.
+
+**Two numbers that disagreed, caught by building it.** The Returns tab read 8 and
+the new ALL STAGES tile read 0. Returns sit on `track = 'returns'` and the page
+defaults to `main`, so asking for both matched nothing. The tab's own count has
+never filtered by track and is right not to — a return moved onto the main track
+is still a return — so the lens now passes no track at all. `returned_at IS NOT
+NULL` is the whole question, so it is the whole filter, and the two figures can
+no longer drift because they are the same question asked once.
+
+Also fixed on the way: `returnsMoney` ran a Postgres-only query (FILTER,
+timestamptz, now()) unguarded, so the entire Returns lens threw on SQLite and
+could not be opened locally at all. The Amazon block beside it had been wrapped
+since it was written. Now both are, which is what made it possible to verify this
+change by opening the page instead of reasoning about it.

@@ -79,9 +79,13 @@ export default async function InventoryPage({
   const pileChoice = (pileParam ?? view) as Disposition;
   const pile = lens === "pulled" && PILES.includes(pileChoice) ? pileChoice : null;
 
-  // Stage filter only applies inside the "in the building" lens.
+  /* Stage filter applies to the two lenses that count machines by stage: the
+     building, and returns. Returns are the same machines read through one extra
+     WHERE, so they get the same tiles rather than a second set built beside
+     them. Owner, 1 Sep 2026: *"the returns tab is not a separate product tab.
+     It's with every other product, but it's just a separate filter."* */
   const stageFilter =
-    lens === "building" && IN_BUILDING.includes(state as (typeof IN_BUILDING)[number])
+    (lens === "building" || lens === "returns") && IN_BUILDING.includes(state as (typeof IN_BUILDING)[number])
       ? (state as (typeof IN_BUILDING)[number])
       : null;
   const activeStates: readonly string[] = stageFilter ? [stageFilter] : IN_BUILDING;
@@ -109,7 +113,18 @@ export default async function InventoryPage({
     [scope]
   );
   const shipmentId = shipment ? Number(shipment) : undefined;
-  const rows = await inventoryCounts(scope, track, undefined, shipmentId);
+  /* One argument is the entire returns breakdown. Every figure downstream —
+     the stage totals, the per-model bars, the value columns — is derived from
+     `rows`, so narrowing it here gives the Returns lens the same tiles and the
+     same chart as the building, with nothing counted in two places. */
+  /* **No track filter on the returns lens.** Returns sit on `track = 'returns'`
+     while the page defaults to `main`, so asking for both gave zero: the tab
+     read 8 and the tiles beside it read 0. The Returns tab count has never
+     filtered by track either, and it is right not to — a returned machine that
+     has been moved onto the main track is still a return. `returned_at IS NOT
+     NULL` is the whole question, so it is the whole filter, and now the two
+     numbers cannot disagree because they are asking the same thing. */
+  const rows = await inventoryCounts(scope, isReturns ? undefined : track, undefined, shipmentId, isReturns);
 
   const totals: Record<string, number> = {};
   for (const st of [...IN_BUILDING, ...LEFT_BUILDING]) totals[st] = 0;
@@ -278,10 +293,11 @@ export default async function InventoryPage({
   const intake = await addedToday(scope);
 
   // Headline numbers: stage-aware inside the building lens, total everywhere else.
-  const headlineUnits = lens === "building" && stageFilter ? stockUnits : inBuildingTotal;
-  const headlineValue = lens === "building" && stageFilter ? stockValue : buildingValue;
-  const headlineLabel =
-    lens === "building" && stageFilter ? `In the building · ${stateLabel(stageFilter)}` : "In the building";
+  const headlineUnits = (lens === "building" || isReturns) && stageFilter ? stockUnits : inBuildingTotal;
+  const headlineValue = (lens === "building" || isReturns) && stageFilter ? stockValue : buildingValue;
+  const headlineLabel = isReturns
+    ? stageFilter ? `Returns · ${stateLabel(stageFilter)}` : "Returns on the bench"
+    : lens === "building" && stageFilter ? `In the building · ${stateLabel(stageFilter)}` : "In the building";
 
   const lensTabs: { key: Lens; label: string; count: number | null }[] = [
     { key: "building", label: "In the building", count: inBuildingTotal },
@@ -328,7 +344,7 @@ export default async function InventoryPage({
           {showMoney && (
             <div className="text-right">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                {lens === "building" && stageFilter ? "Value of this stage" : "Inventory value on hand"}
+                {(lens === "building" || isReturns) && stageFilter ? "Value of this stage" : isReturns ? "Value on the bench" : "Inventory value on hand"}
               </div>
               <div className="mt-1 text-4xl font-bold tracking-tight text-emerald-700">{money(headlineValue)}</div>
             </div>
@@ -371,8 +387,8 @@ export default async function InventoryPage({
         })}
       </div>
 
-      {/* ---------- LENS: in the building ---------- */}
-      {lens === "building" && (
+      {/* ---------- LENS: in the building, and returns ---------- */}
+      {(lens === "building" || isReturns) && (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Link
@@ -388,7 +404,9 @@ export default async function InventoryPage({
                 All stages
               </span>
               <div className="mt-1 text-2xl font-bold">{inBuildingTotal}</div>
-              <div className="text-[11px] text-slate-400">everything in the building</div>
+              <div className="text-[11px] text-slate-400">
+                {isReturns ? "every return on the bench" : "everything in the building"}
+              </div>
               {showMoney && <div className="mt-1 text-xs font-semibold text-emerald-700">{money(buildingValue)}</div>}
             </Link>
             {IN_BUILDING.map((st) => {
@@ -438,7 +456,7 @@ export default async function InventoryPage({
           </div>
 
           {stockRows.length > 0 && (
-            <Card title={`Every model${stageFilter ? ` · ${stateLabel(stageFilter)}` : " in the building"} (${stockRows.length})`}>
+            <Card title={`${isReturns ? "Every returned model" : "Every model"}${stageFilter ? ` · ${stateLabel(stageFilter)}` : isReturns ? "" : " in the building"} (${stockRows.length})`}>
               <div className="-mt-1 mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-xs text-slate-500">
                   {stockRows.length} model{stockRows.length === 1 ? "" : "s"}, biggest first · bar length is
@@ -629,11 +647,17 @@ export default async function InventoryPage({
           )}
 
           {stockRows.length === 0 && (
-            <Card title="Every model in the building">
+            <Card title={isReturns ? "Every returned model" : "Every model in the building"}>
               <p className="text-sm text-slate-500">
-                Nothing in the building.{" "}
-                <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">Log a batch</Link>{" "}
-                to add machines.
+                {isReturns ? (
+                  "No returns on the bench."
+                ) : (
+                  <>
+                    Nothing in the building.{" "}
+                    <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">Log a batch</Link>{" "}
+                    to add machines.
+                  </>
+                )}
               </p>
             </Card>
           )}

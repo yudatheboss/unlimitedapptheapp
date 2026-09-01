@@ -1109,7 +1109,16 @@ async function dailySeriesBetween(r: { from: string; to: string; start: string; 
 }
 
 /** Inventory counts: state x model, optionally filtered. */
-export async function inventoryCounts(warehouseId: number, track?: string, sourceId?: number, shipmentId?: number) {
+export async function inventoryCounts(
+  warehouseId: number, track?: string, sourceId?: number, shipmentId?: number,
+  /* Returns only. The owner, 1 Sep 2026, on the Returns lens: *"the returns tab
+     is not a separate product tab. It's with every other product, but it's just
+     a separate filter."* He is right, and this is the filter. A return is an
+     ordinary unit carrying a came-back date, so the stage tiles and the
+     model bars both work unchanged the moment the rows are narrowed here
+     rather than a second counting path being written beside them. */
+  returnsOnly?: boolean
+) {
   const where: string[] = [];
   const params: (string | number)[] = [];
   /* Stock is always a question about a building. Passing no warehouse means
@@ -1123,6 +1132,7 @@ export async function inventoryCounts(warehouseId: number, track?: string, sourc
     where.push("u.source_id IN (SELECT id FROM sources WHERE shipment_id = ?)");
     params.push(shipmentId);
   }
+  if (returnsOnly) where.push("u.returned_at IS NOT NULL");
   const conn = await db();
   // One row per model. New-in-box isn't split onto its own line — the New
   // state is already a column, and a unit's condition is fully determined by
