@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { canSeeFinance, canSeeShipments, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { BRAND_NAMES, brandOf } from "@/lib/brand";
 import {
   addedToday,
   dispositionByModel,
@@ -59,12 +60,12 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{
     track?: string; shipment?: string; msg?: string; error?: string;
-    state?: string; lens?: string; pile?: string; view?: string; conc?: string;
+    state?: string; lens?: string; pile?: string; view?: string; conc?: string; brand?: string;
   }>;
 }) {
   const me = await requireView();
   const showMoney = canSeeFinance(me); // managers see counts, never dollar values
-  const { track = "main", shipment, msg, error, state, lens: lensParam, pile: pileParam, view, conc } =
+  const { track = "main", shipment, msg, error, state, lens: lensParam, pile: pileParam, view, conc, brand } =
     await searchParams;
 
   // One page, three lenses, one main area that swaps between them — so opening
@@ -129,7 +130,34 @@ export default async function InventoryPage({
      clear that everything is in there including returns."* So the building is
      everything, and returns are a subset of it — which is the same sentence as
      "returns are not a separate inventory", written as a query. */
-  const rows = await inventoryCounts(scope, undefined, undefined, shipmentId, isReturns);
+  const rowsAll = await inventoryCounts(scope, undefined, undefined, shipmentId, isReturns);
+
+  /* **The brand filter is applied here, once.** Brand is derived from the
+     product name rather than stored, so this is the only place it can be done
+     without a column: narrow the rows and every figure downstream — the stage
+     tiles, the bars, the value columns — narrows with them. Doing it further
+     down would leave the tiles counting one thing and the table another.
+
+     "Easy money" was the ask: DJI sells fast and the owner wants to see what is
+     on the shelf. A brand filter answers that without a DJI tab, which would
+     have been the same page with a different WHERE and a second place to keep
+     right. */
+  const brandFilter = brand && BRAND_NAMES.includes(brand) ? brand : null;
+  const rows = brandFilter ? rowsAll.filter((r) => brandOf(r.itemName) === brandFilter) : rowsAll;
+
+  /* Brands with something on the shelf, biggest first, counted before the
+     brand filter narrows anything — otherwise choosing DJI would leave DJI as
+     the only option in the menu. */
+  const brandsHeld = (() => {
+    const t = new Map<string, number>();
+    for (const r of rowsAll) {
+      const b = brandOf(r.itemName);
+      if (!b) continue;
+      const units = IN_BUILDING.reduce((a, st) => a + (r.counts[st] ?? 0), 0);
+      if (units > 0) t.set(b, (t.get(b) ?? 0) + units);
+    }
+    return [...t].map(([name, units]) => ({ name, units })).sort((a, b) => b.units - a.units);
+  })();
 
   /* Tab counts must not move when the lens does. They used to be read off
      `rows`, which the line above narrows to returns — so standing on the
@@ -239,6 +267,7 @@ export default async function InventoryPage({
       lens: lens === "building" ? null : lens,
       state: stageFilter,
       pile: pile,
+      brand: brandFilter,
       ...over,
     };
     for (const [k, v] of Object.entries(base)) if (v) p.set(k, v);
@@ -311,9 +340,11 @@ export default async function InventoryPage({
   // Headline numbers: stage-aware inside the building lens, total everywhere else.
   const headlineUnits = (lens === "building" || isReturns) && stageFilter ? stockUnits : inBuildingTotal;
   const headlineValue = (lens === "building" || isReturns) && stageFilter ? stockValue : buildingValue;
+  const brandLabel = brandFilter ? ` · ${brandFilter}` : "";
   const headlineLabel = isReturns
     ? stageFilter ? `Returns · ${stateLabel(stageFilter)}` : "Returns on the bench"
-    : lens === "building" && stageFilter ? `In the building · ${stateLabel(stageFilter)}` : "In the building";
+    : lens === "building" && stageFilter ? `In the building · ${stateLabel(stageFilter)}${brandLabel}`
+    : `In the building${brandLabel}`;
 
   const lensTabs: { key: Lens; label: string; count: number | null }[] = [
     { key: "building", label: "In the building", count: Number(tabCounts?.inBuilding ?? 0) },
@@ -340,6 +371,18 @@ export default async function InventoryPage({
             />
           </div>
         )}
+        {/* Brand. Only brands actually on the shelf are offered — a menu listing
+            twenty makes with nothing behind them is a menu of dead ends. */}
+        {brandsHeld.length > 0 && (
+          <div className="flex items-center gap-2">
+            <NavSelect
+              param="brand"
+              value={brandFilter ?? ""}
+              allLabel="All brands"
+              options={brandsHeld.map((b) => ({ value: b.name, label: `${b.name} · ${b.units}` }))}
+            />
+          </div>
+        )}
       </div>
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
@@ -358,7 +401,7 @@ export default async function InventoryPage({
             </div>
             {/* Said out loud, because it is the thing people assume is not true.
                 Returns are stock: they are in this total, not beside it. */}
-            {lens === "building" && !stageFilter && returnsOnHand > 0 && (
+            {lens === "building" && !stageFilter && !brandFilter && returnsOnHand > 0 && (
               <div className="mt-1 text-xs text-slate-500">
                 Everything in the building, including{" "}
                 <Link href={href({ lens: "returns", state: null })} className="font-semibold text-sky-700 hover:underline">
@@ -432,7 +475,9 @@ export default async function InventoryPage({
               </span>
               <div className="mt-1 text-2xl font-bold">{inBuildingTotal}</div>
               <div className="text-[11px] text-slate-400">
-                {isReturns ? "every return on the bench" : "everything in the building"}
+                {isReturns ? "every return on the bench"
+                  : brandFilter ? `every ${brandFilter} in the building`
+                  : "everything in the building"}
               </div>
               {showMoney && <div className="mt-1 text-xs font-semibold text-emerald-700">{money(buildingValue)}</div>}
             </Link>

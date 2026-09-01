@@ -1369,6 +1369,31 @@ history in `catalog_prices` as well, so a price is never destroyed by being
 changed. To roll back: `scripts/download-backup.js` then
 `scripts/restore-backup.js`.
 
+### Filtering by brand
+
+Inventory has a **brand** dropdown, top right, beside the shipment filter. Pick
+one and the whole page narrows to it: the stage tiles, the bar chart, the value,
+the model table. Only brands with something on the shelf are offered, each with
+its unit count beside it, so the menu never contains a dead end.
+
+This is what answers "what DJI have we got" — 128 units across 21 models as at
+1 Sep 2026 — without a DJI tab. A brand tab would be the Inventory page with a
+different filter and a second place to keep correct; next month it would be a
+Nespresso tab as well.
+
+**Brand is read from the product name, not stored.** Nothing to fill in, and a
+model added tomorrow is filed the moment it is named. Two things follow:
+
+- **A Nespresso machine reads as Nespresso**, even though the name also says
+  De'Longhi or Breville, who build them under licence. That is how the floor
+  talks about them. It does mean "show me only the Breville ones" cannot be
+  asked, and both are in stock.
+- **About 30 models match no brand.** Mostly one-offs with no stock. The ones
+  holding stock are All-Clad, MSI, PetSafe and Sonos. Say the word and any of
+  them can be added. One model is called plainly "Slow Cooker" and can never be
+  matched, because there is no brand in the name to find; that is a catalog
+  naming problem.
+
 ### Returns: the same page, one filter
 
 **Returns are not a separate inventory.** They are ordinary machines carrying a

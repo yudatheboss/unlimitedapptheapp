@@ -6668,3 +6668,34 @@ The headline now says it in words rather than leaving it to be assumed:
 "Everything in the building, including 8 returns on the bench", with the number
 linking to the Returns lens. The thing people assume is not true is exactly the
 thing worth printing.
+
+## 1 Sep 2026 — brand filter, and why there is no DJI tab
+
+Owner wanted DJI visible: *"that is something that could sell us fast, and then
+we need to know."* He floated a DJI tab and asked for the best place to put it,
+with the standing instruction *"I don't want redundancy... things shouldn't be
+repeated twice if they could be inside each other."*
+
+A DJI tab would be the Inventory page with a different WHERE, and next month a
+Nespresso tab beside it. So: a brand dropdown on Inventory, and the answer to
+"what DJI have we got" is one selection rather than one more screen.
+
+**Derived from the item name, on his call.** The alternative was a `brand`
+column and 317 rows to fill in before anything worked. `src/lib/brand.ts` is an
+ordered list of patterns; first hit wins. 287 of 317 models match.
+
+The ordering matters in exactly one place and it is deliberate: 25 models say
+both Nespresso and their maker, because Nespresso licenses the build to
+De'Longhi and Breville. Nespresso wins, which is how the floor talks about them.
+The cost is that "only the Breville ones" cannot be asked, and both are in stock.
+Written down rather than discovered later.
+
+The filter is applied once, to `rows`, immediately after they are fetched.
+Everything downstream — tiles, bars, value, table — narrows with them. Applied
+lower down it would have left the tiles counting one thing and the table another,
+which is the drift this page has been bitten by twice already this week.
+
+Two copy bugs caught by opening it: with a brand selected the headline still said
+"everything in the building, including 8 returns", and the tile blurb still said
+"everything in the building". Both now name the brand. A filtered page that
+describes itself as unfiltered is a lie the reader has no way to catch.
