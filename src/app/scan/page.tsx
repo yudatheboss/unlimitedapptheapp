@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getDict } from "@/lib/i18n";
-import { reasonVisibleTo, stationsOf, type Language, type Station, type TrashReason } from "@/lib/types";
+import { reasonVisibleTo, stationsOf, STATIONS, type Language, type Station, type TrashReason } from "@/lib/types";
 import ScannerClient from "./ScannerClient";
 import { logoutAction } from "../login/actions";
 import Link from "next/link";
@@ -14,7 +14,27 @@ export default async function ScanPage() {
   if (user.role === "partner") redirect("/admin");
   const dict = getDict(user.language as Language);
   const conn = await db();
-  const myStations = stationsOf(user);
+  /* **The admin holds every station, on this page only.**
+     Owner, 1 Sep 2026: *"me as the admin and only the admin should have the
+     ability in my own scanner to switch between modes. It should by default be
+     in verify only. It should be able to be switched to any role that I
+     please... because I should be able to do whatever I need to do, say,
+     testing, scanning, or throwing things out."*
+
+     Derived from the role rather than written onto his `employees` row, which
+     was the other way to do it and is worse in three ways. The row is read by
+     the Team page, the leaderboards and `npm run audit`, so stamping four
+     stations on it would change what the business thinks he *is* in order to
+     change what his phone lets him *do*. It would also need doing again for
+     every station added later. And it would be data, so it could drift.
+
+     This is a floor of capability, never a ceiling: `stationsOf` still runs for
+     everyone, and for a non-admin the line below is byte-for-byte the behaviour
+     that was here before. No worker's scanner changes. */
+  const isAdminScanner = user.role === "admin";
+  const myStations = isAdminScanner
+    ? (STATIONS.map((s) => s.value).filter((s) => s !== "verify") as Station[])
+    : stationsOf(user);
   // Who sees which reason, most specific rule first: a reason aimed at named
   // people shows only to them; otherwise a station-specific one shows to people
   // who work that station; otherwise it belongs to everyone. Naming people
@@ -41,9 +61,14 @@ export default async function ScanPage() {
      fallback, because an account with nothing assigned still must not move
      anything. But an admin or manager who holds `verify` reads as what they
      are, on their own account, rather than through a side effect. */
-  const holdsVerify = myStations.includes("verify");
+  /* Holding `verify` is a deliberate choice to look and never touch, so it
+     locks the scanner. The admin is the one account that must not be locked by
+     it: he opens in verify like everybody sensible does, and switches out when
+     he means to. `lockedToVerify` is what says "there is nothing to switch to". */
+  const holdsVerify = !isAdminScanner && myStations.includes("verify");
   const workStations = myStations.filter((s) => s !== "verify");
-  const verifyOnly = holdsVerify || workStations.length === 0;
+  const lockedToVerify = holdsVerify || workStations.length === 0;
+  const verifyOnly = lockedToVerify;
   const inAdminArea = user.role === "admin" || user.role === "manager";
 
   return (

@@ -6699,3 +6699,41 @@ Two copy bugs caught by opening it: with a brand selected the headline still sai
 "everything in the building, including 8 returns", and the tile blurb still said
 "everything in the building". Both now name the brand. A filtered page that
 describes itself as unfiltered is a lie the reader has no way to catch.
+
+## 1 Sep 2026 — the admin's scanner holds every station
+
+Owner: *"me as the admin and only the admin should have the ability in my own
+scanner to switch between modes. It should by default be in verify only... I
+should be able to do whatever I need to do, say, testing, scanning, or throwing
+things out."* And, firmly: *"do not start fucking with the Teams scanner logic.
+This is just for the admin."*
+
+He was locked in verify because his `employees` row holds no stations at all, so
+`canGoLive` was false and there was nothing to switch to.
+
+**Derived from the role, not written to his row.** He suggested ticking the
+stations on the Team page and that was the other way to do it. It is worse in
+three ways: the row is read by the Team page, the leaderboards and
+`npm run audit`, so it would change what the business thinks he IS in order to
+change what his phone lets him DO; it would need repeating for every station
+added later; and being data, it could drift. One line on the scan page instead,
+branching on `role === "admin"`.
+
+The switching UI already existed and was simply unreachable. `canGoLive`
+renders a panel with a verify/live toggle and a chip per station — built for
+"an admin who also holds a real station", a case that had never occurred. Three
+small changes made it reachable:
+
+- `holdsVerify` no longer locks the admin, so `lockedToVerify` is false and the
+  panel renders.
+- The multi-station chooser is skipped when `canGoLive`, because the panel is
+  already that question and answering it first would open him on a live station
+  before he chose to be on one.
+- `effectiveStation` keys off `usesAdminPanel` rather than `isAdmin`, since the
+  prop named `isAdmin` has always meant "locked to verify, nothing to switch to"
+  and that is now a different thing from "is the admin".
+
+Every branch is gated on a flag only an admin can have, so a worker's path is
+byte-identical. Verified by logging in as a two-station worker: still asked which
+station before the camera opens, no panel, no toggle. And the station is checked
+again on the server, so the picker is convenience and never permission.

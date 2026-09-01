@@ -146,7 +146,13 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
 
-  const effectiveStation = isAdmin ? adminStation : workerStation;
+  /* `isAdmin` here has always meant "locked to verify, nothing to switch to".
+     `canGoLive` is the admin who DOES hold stations. Both drive the scan off
+     `adminStation`, because both are steered by the panel at the top rather
+     than by the worker's one-time station pick. A worker has neither flag set
+     and reads exactly as before. */
+  const usesAdminPanel = isAdmin || canGoLive;
+  const effectiveStation = usesAdminPanel ? adminStation : workerStation;
   // Cleaners plug machines in, so they find dead ones too.
   const canTrash =
     !verifyOnly &&
@@ -174,7 +180,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
     ) => {
       const s = serial.trim();
       if (!s || busy) return;
-      const scanningAs = asStation ?? (isAdmin ? adminStation : workerStation);
+      const scanningAs = asStation ?? (usesAdminPanel ? adminStation : workerStation);
       // Ignore repeat camera reads of the same code within 3s
       const now = Date.now();
       if (lastScanRef.current.code === s && now - lastScanRef.current.at < 3000) return;
@@ -379,7 +385,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
         if (showManual) inputRef.current?.focus();
       }
     },
-    [busy, trashMode, trashReasonId, newMode, isAdmin, adminStation, workerStation, myStations, dict, verifyOnly, showManual]
+    [busy, trashMode, trashReasonId, newMode, isAdmin, usesAdminPanel, adminStation, workerStation, myStations, dict, verifyOnly, showManual]
   );
 
   // The camera is started once and its decode callback lives for the whole
@@ -700,8 +706,13 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
 
   useEffect(() => () => controlsRef.current?.stop(), []);
 
-  // Covers several stations and hasn't said which — ask, and show nothing else.
-  if (!isAdmin && multi && !workerStation) {
+  /* Covers several stations and hasn't said which — ask, and show nothing else.
+     The admin panel is skipped here on purpose: it already carries the station
+     chips AND the verify/live switch, so asking first would be the same
+     question twice and would open him on a live station before he chose to be
+     on one. He lands in verify and switches when he means to, which is the
+     whole ask. */
+  if (!isAdmin && !canGoLive && multi && !workerStation) {
     return (
       <div className="flex flex-1 flex-col justify-center gap-4 p-5 max-w-lg w-full mx-auto">
         <div>

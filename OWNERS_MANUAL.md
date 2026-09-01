@@ -1369,6 +1369,32 @@ history in `catalog_prices` as well, so a price is never destroyed by being
 changed. To roll back: `scripts/download-backup.js` then
 `scripts/restore-backup.js`.
 
+### The admin's scanner switches stations
+
+Only the admin. Owner, 1 Sep 2026: *"me as the admin and only the admin should
+have the ability in my own scanner to switch between modes. It should by default
+be in verify only. It should be able to be switched to any role that I please."*
+
+Open **Scanner** and the panel at the top has two controls, both always on
+screen:
+
+- **A verify / live switch**, which starts on **verify**. Verify reads the
+  sticker and tells you where the machine is and what state it is in. It moves
+  nothing and records nothing, so a whole pallet can be checked safely.
+- **Station chips** — tester, cleaner, fulfiller, returns. Tap one to work as
+  that station. Flip the switch to live and scans start moving machines.
+
+The admin holds every station on the scanner by virtue of being the admin. It is
+**not** written onto his Team record, deliberately: that record is what the Team
+page, the leaderboards and the audit read, and it should keep saying what he
+actually is rather than being edited to unlock a phone. A station added in
+future is available to him the day it exists, with nothing to update.
+
+**No worker's scanner changed.** A worker covering two stations is still asked
+which one before the camera opens, and cannot switch to a station they were not
+given. The server checks the station again on every scan, so a phone claiming
+one it was not given is refused there too.
+
 ### Filtering by brand
 
 Inventory has a **brand** dropdown, top right, beside the shipment filter. Pick
