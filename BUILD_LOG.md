@@ -7104,3 +7104,45 @@ what loading the page caught before this shipped.
 **Dead code went with it.** `TallyDoc.lines`, the `TallyLine` type, the three
 per-document line queries in `consignmentTally`, and the `Lines` component that
 rendered them are deleted. That is three queries fewer on every load of the tab.
+
+## 2 Sep 2026 — 162 links confirmed in bulk, and what they exposed
+
+*"Link all the ones that you're a hundred percent confident about on both sides.
+If you're not sure, leave it for me to finish."*
+
+162 links written and confirmed against production, leaving 75 for him. The bar
+was one of three things and nothing softer: an exact model code on the line, a
+product name matching exactly one model on the list, or a name identical to one
+he had already confirmed himself. No similarity scoring. That is the rule that
+produced 199 rows waiting on a person who was never asked, and it stays retired.
+
+Whole-table backups before each of the two transactions, in
+`~/UnlimitedAppBackups/deletions/`. Zero pre-existing rows altered either time,
+checked by diffing the table against the file afterwards rather than against
+expectation.
+
+**Pods multiply, and the rates are now written down** in `OWNERS_MANUAL.md`
+rather than being re-derived from precedent every time. He gave them directly:
+10 CT is ten, 30 CT is thirty, a sleeve ten, a Vertuo sample pack twelve, an
+OriginalLine sampler fourteen, a box of loose pods 500 "for now". And: every pod
+is Vertuo unless the line says OriginalLine.
+
+**What was deliberately left.** Each of these has more than one honest answer, so
+none of them was guessed:
+
+- **Dehumidifier DDX45E** (9 lines) — the only SKU is `DDX45PE` and reads
+  *Humidifier*. One letter apart is exactly the kind of thing to put in front of
+  a person.
+- **Vertuo Pop+ with no colour** (9 lines) — beige and white have no model at
+  all, and an unqualified Pop could be any of three.
+- **Backbone One for iPhone** (7 lines) — the only Backbone model is USB-C
+  Android. That is the Lightning one.
+- **Braun blenders, choppers, grinders, processors, hand mixers** — no models
+  exist for them yet.
+- Bare "Dedica", "Airwrap Styler", "Silver Magnifica Evo w/ Milk Frother",
+  "Therabody Pro Smart", and everything with no model on the list at all.
+
+**The link exposed a real gap**, which is the point of doing it: Vertuo capsules
+come out 12,680 sold against 5,848 placed. That is in `KNOWN_ISSUES.md` with
+both candidate explanations and a warning not to "fix" it by changing the
+multipliers, which are corroborated by the per-capsule prices.

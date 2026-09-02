@@ -10,7 +10,36 @@ Rules for this file:
 - **When something is fixed, delete the row** and say so in `BUILD_LOG.md`. A
   list of things that are no longer true is worse than no list.
 
-Last swept 28 Aug 2026.
+Last swept 2 Sep 2026.
+
+---
+
+## Vertuo capsules: 12,680 sold against 5,848 placed
+
+Every pod line on both sides is now linked and multiplied at the rates in
+`OWNERS_MANUAL.md` (10 CT is ten, a sleeve is ten, a Vertuo sample pack twelve,
+a box of loose pods 500). OriginalLine comes out sane: 1,680 placed, 914 sold,
+766 still out. Vertuo does not. It is short by **6,832 capsules**.
+
+The arithmetic is not in doubt; the deal documents are. Pods appear on **six
+lines across eleven deals** and on **thirty-one lines across thirty-three
+settlements**. He sells them every week and they were written onto an invoice
+three times.
+
+Two candidates, and they are not exclusive:
+
+- **A box of loose pods is bigger than 500.** Nine boxes have arrived. At ~1,200
+  each the two sides would meet. 500 is his own estimate and he flagged it as
+  provisional.
+- **Pods reached VIPLiquidations without appearing on a deal at all**, which is a
+  paperwork question rather than a software one.
+
+**Do not "fix" this by changing the multipliers.** They come from the box labels
+and the per-capsule prices agree with them: 10 CT sells at about $11 a box and
+30 CT at about $25, which is $1.10 and $0.83 a capsule. Set against the
+container count instead of the capsule count, the whole figure is wrong by ten.
+
+Raised 2 Sep 2026, after the bulk link.
 
 ---
 

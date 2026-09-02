@@ -1612,6 +1612,27 @@ says 45 because that is what the document says; you type 450, because that is
 what it is. When a remembered quantity came from a line whose own number was
 different, the row says so beside the box.
 
+**What each pod container holds.** Stated by the owner, 2 Sep 2026. A document
+line counts containers; the model list counts capsules, so every pod line is
+multiplied on the way in:
+
+| The line says | Capsules each |
+|---|---|
+| 10 CT | 10 |
+| 30 CT | 30 |
+| Sleeve | 10 |
+| Sample pack, Vertuo | 12 |
+| Sampler, OriginalLine | 14 |
+| Box of loose pods | **500, for now** |
+
+"For now" is his word and it is the one number here that is an estimate rather
+than a count. Nine boxes have come in against it, so it is worth 4,500 capsules
+of the total on its own. If a box turns out to hold something else, that figure
+moves a long way.
+
+**Every pod is Vertuo unless the line says OriginalLine.** There are only two
+pod models and the documents name the rarer one explicitly.
+
 **Everything stays editable.** A confirmed row can be changed and re-confirmed,
 or unlinked, forever. Unlinking hands back whatever history suggested, so the
 row returns to where it started.
