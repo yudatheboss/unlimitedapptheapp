@@ -7242,3 +7242,41 @@ question actually was.
 
 Verified end to end in the sandbox: the deal denominator went 4 → 3 on the
 remove and 3 → 4 on Put back, and the page holds at 375px.
+
+## 2 Sep 2026 — the count said seven and six rows were on the screen
+
+*"I'm X-ing some line items and somehow the X disappears and the item stays."*
+
+Reproduced in under a minute once the right sequence was tried: **load the page,
+then press Put back.** The restored line rendered as nothing at all. The header
+counted seven lines, six were drawn, and the seventh was in neither list.
+
+The cause is one line of React, and it is the ordinary version of a bug worth
+recognising. `state` is seeded once:
+
+```
+useState(() => Object.fromEntries(rows.map((r) => [r.id, initial(r)])))
+```
+
+`rows` is not seeded once. It changes under that map every time a line is
+dropped or put back, because both call `router.refresh()`. A line put back
+therefore arrived in `rows` with no entry in `state`, and the render said
+`if (!st) return null` — so the row silently drew nothing rather than failing
+loudly. A missing key is not an error in JavaScript, which is exactly why this
+kind of thing reaches a screen.
+
+Rows now read through `rowState(row)`, which falls back to the server's own view
+of the line. A row can always draw itself; a row already being edited keeps its
+unsaved state, because an existing key still wins.
+
+**The same read was in the bulk button.** `confirmAllSuggested` filtered on
+`state[r.id]`, so a restored line would have been skipped by "Confirm every line
+with a model chosen" without saying so. That is the worse of the two: losing one
+row out of twenty in a bulk action is invisible. It goes through `rowState` now.
+
+**Two other things this turned up.** A failed drop reported itself through
+`setBulk`, which prints at the top of the page beside the bulk button — a
+refusal about a line nobody is looking at. Errors now appear inside the reason
+box on the row itself, and a failed Put back prints in the removed-lines
+section. Nothing was wrong in the database: production had three correct rows
+with their links cleaned up. It was only ever the screen.

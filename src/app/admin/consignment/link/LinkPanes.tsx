@@ -97,6 +97,9 @@ export function LinkPanes({
   const [dropping, setDropping] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const [dropBusy, setDropBusy] = useState(false);
+  /* Beside the row, not at the top of the page. A refusal printed next to the
+     bulk button is a refusal about a line nobody is looking at. */
+  const [dropError, setDropError] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map(skus.map((s) => [s.id, s])), [skus]);
   const grouped = useMemo(() => {
@@ -110,17 +113,39 @@ export function LinkPanes({
     return [...out.entries()];
   }, [skus]);
 
-  const confirmed = rows.filter((r) => state[r.id]?.confirmedAt).length;
+  const confirmed = rows.filter((r) => rowState(r).confirmedAt).length;
   /* Both forms written out. "1 of 1 lines confirmed" reads as a screen nobody
      finished, on the one figure this page exists to state. */
   const lineWord = rows.length === 1 ? "line" : "lines";
 
+  /**
+   * This row's editing state, falling back to what the server just said.
+   *
+   * `state` is seeded once, on mount. `rows` is not: it changes under it every
+   * time a line is dropped or put back. A line put back therefore arrived in
+   * `rows` with no entry here, and the render did `if (!st) return null`, so
+   * the header counted seven lines while six were on the screen and one had
+   * silently vanished from both lists.
+   *
+   * Falling back to the server's own view means a row can always draw itself.
+   * Rows already being edited keep their unsaved state, because a key that
+   * exists still wins.
+   */
+  function rowState(row: LinkRow): RowState {
+    return state[row.id] ?? initial(row);
+  }
+
   function patch(id: number, next: Partial<RowState>) {
-    setState((s) => ({ ...s, [id]: { ...s[id], ...next } }));
+    setState((s) => {
+      const row = rows.find((r) => r.id === id);
+      const base = s[id] ?? (row ? initial(row) : null);
+      if (!base) return s;
+      return { ...s, [id]: { ...base, ...next } };
+    });
   }
 
   async function save(row: LinkRow, confirm: boolean) {
-    const st = state[row.id];
+    const st = rowState(row);
     const skuId = Number(st.skuId);
     const qty = Number(st.qty);
     if (!skuId) {
@@ -180,10 +205,11 @@ export function LinkPanes({
     const text = reason.trim();
     if (!text || dropBusy) return;
     setDropBusy(true);
+    setDropError(null);
     const res = await dropLineAction({ side: doc.side, docId: doc.id, lineId: row.id, reason: text });
     setDropBusy(false);
     if ("error" in res) {
-      setBulk(res.error);
+      setDropError(res.error);
       return;
     }
     setDropping(null);
@@ -194,25 +220,27 @@ export function LinkPanes({
   async function restore(lineId: number) {
     if (dropBusy) return;
     setDropBusy(true);
+    setDropError(null);
     const res = await restoreLineAction({ side: doc.side, docId: doc.id, lineId });
     setDropBusy(false);
     if ("error" in res) {
-      setBulk(res.error);
+      setDropError(res.error);
       return;
     }
     router.refresh();
   }
 
   async function confirmAllSuggested() {
+    /* Through `rowState` for the same reason the render is: a line put back
+       has no entry yet, and reading the map directly skipped it silently,
+       which on a bulk button is the worst place to lose a row. */
     const pending = rows
-      .filter((r) => {
-        const st = state[r.id];
-        return st && !st.confirmedAt && Number(st.skuId) > 0;
-      })
-      .map((r) => ({
+      .map((r) => ({ r, st: rowState(r) }))
+      .filter(({ st }) => !st.confirmedAt && Number(st.skuId) > 0)
+      .map(({ r, st }) => ({
         lineId: r.id,
-        skuId: Number(state[r.id].skuId),
-        qty: Number(state[r.id].qty),
+        skuId: Number(st.skuId),
+        qty: Number(st.qty),
       }));
     if (!pending.length) {
       setBulk("Every line with a model chosen is already confirmed.");
@@ -331,8 +359,7 @@ export function LinkPanes({
             </li>
           )}
           {rows.map((row) => {
-            const st = state[row.id];
-            if (!st) return null;
+            const st = rowState(row);
             const chosen = Number(st.skuId) || 0;
             const dirty =
               st.savedSkuId == null ||
@@ -362,6 +389,7 @@ export function LinkPanes({
                         onClick={() => {
                           setDropping(dropping === row.id ? null : row.id);
                           setReason("");
+                          setDropError(null);
                         }}
                         className="rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-rose-500"
                       >
@@ -406,8 +434,13 @@ export function LinkPanes({
                         Cancel
                       </button>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-rose-700">
-                      The invoice still lists it. It stops counting as goods and you can put it back.
+                    <p
+                      className={`mt-1.5 text-[11px] ${
+                        dropError ? "font-semibold text-red-700" : "text-rose-700"
+                      }`}
+                    >
+                      {dropError ??
+                        "The invoice still lists it. It stops counting as goods and you can put it back."}
                     </p>
                   </div>
                 )}
@@ -552,6 +585,9 @@ export function LinkPanes({
               {dropped.length} {dropped.length === 1 ? "line is" : "lines are"} on the document and
               not counted
             </summary>
+            {dropping === null && dropError && (
+              <p className="mt-2 text-[11px] font-semibold text-red-700">{dropError}</p>
+            )}
             <ul className="mt-2 flex flex-col gap-2">
               {dropped.map((d) => (
                 <li
