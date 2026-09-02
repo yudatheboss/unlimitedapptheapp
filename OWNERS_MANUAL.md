@@ -69,6 +69,8 @@ whenever `migrate()` gains a step — see §6).
 | `consignment_reports` + `consignment_report_lines` | settlements — what the seller reported sold |
 | `consignment_wires` + `consignment_wire_allocations` | payments — incoming wires, FIFO onto settlements |
 | `consignment_files` | PDFs attached to a placement, report, or wire |
+| `consignment_skus` | the master model list — the spine both sides link to |
+| `consignment_line_sku` | one line of one document, said by a person to be one model, in a stated number of units |
 
 ---
 
@@ -1514,48 +1516,109 @@ been matched. That is the true state, not a bug in the screen.
 A payment usually opens to nothing. Wires are not allocated onto settlements
 here, on purpose, because one wire can cover two shows and half of a third.
 
-### How consignment will work — the SKU spine
+### How consignment works — the model list is the spine
 
 Designed by the owner, 1 Sep 2026, after both attempts at matching were thrown
-out. Written down before any of it is built.
+out. Built 2 Sep 2026.
 
-**One SKU catalogue is the spine. Both sides link to it. Neither side links to
-the other.** That last sentence is the whole design, and it is why this is not
-the matching that failed twice: a settlement line is never pointed at a deal
-line. Each is pointed at a SKU, independently, and the SKU adds them up.
+**One model list is the spine. Both sides link to it. Neither side links to the
+other.** That last sentence is the whole design, and it is why this is not the
+matching that failed twice: a settlement line is never pointed at a deal line.
+Each is pointed at a model, independently, and the model adds them up.
 
 ```
-   OUR INVOICE                SKU                 THEIR SALES BREAKDOWN
-   what we provided     <--   EC9255M   -->       what they sold
-   "La Specialista            (the spine)         "De'Longhi EC9255M La
-    Arte Evo"                                      Specialista Arte Pump..."
+   OUR INVOICE                MODEL LIST           THEIR SALES BREAKDOWN
+   what we provided     <--   EC9255M      -->     what they sold
+   "La Specialista            (the spine)          "De Longhi EC9255M La
+    Arte Evo"                                       Specialista Arte Pump..."
 ```
 
-**The left side learns once.** Our product names come out of our own inventory
-and do not change. So the first time "DeLonghi La Specialista Arte Evo" is
-linked to `EC9255M`, that link is remembered. Every future invoice carrying that
-name links itself and shows **Linked**, with an unlink button for the case where
-it is wrong.
+**Where it is.** Consignment → **Model list** is the list itself; Consignment →
+**By model** is what it adds up to. Every deal and every settlement carries a
+badge reading "3 of 24 linked" that opens its own link screen.
 
-**The right side is linked by hand, every time.** VIP's listing titles change
-constantly — they have used 11 different names for the Vertuo Pop alone. So on
-each sales breakdown upload, the lines are linked to a SKU by a person, and the
-**quantity is linked at the same time**, because their pack sizes vary and only
-a person can say what one of their lines really represents.
+**The link screen.** The document PDF sits on the left and its lines sit on the
+right, one row each: the line as the file wrote it, a model dropdown, a units
+box, and a status. On a phone the document sits above the lines. Nothing about
+that screen depends on when the document arrived, so **a settlement from June
+opens today and is linked line by line**, the same as one that came in this
+morning.
 
-**What it produces.** Per SKU: how many we provided, how many they sold, and the
-difference. That is the settlement, and it is a number rather than a stack of
-PDFs.
+**Nothing is ever linked without you.** Where this exact product name has been
+confirmed to a model before, the row opens with that model already chosen and
+marked **Suggested**. Suggested counts nowhere. It becomes a number when you
+press Confirm, and the row then says who confirmed it and when. "Confirm every
+line with a model chosen" does the whole page at once, on rows you are looking
+at.
 
-**Order of work:**
+**Our own deals nearly fill themselves in.** Two things pre-select a model, and
+both are exact.
 
-1. **Build the dictionary of what we provide.** Every product we have ever sent,
-   in our own wording, each given a SKU. Done 1 Sep 2026 as
-   `VIP-provided-products.xlsx` — 75 products, 42 auto-assigned, 33 left blank
-   for the owner. This becomes the seed of the name-to-SKU table.
-2. Auto-link on invoice upload, with Linked / unlink on every row.
-3. Manual link plus quantity on sales-breakdown upload.
-4. The per-SKU settlement view: provided, sold, outstanding.
+- **The code on the line.** Our manifests print the model number on every line
+  and the model list is keyed on that same number, so a deal line reading
+  `EC685M` opens with the Dedica Deluxe already chosen and says so: *"This line
+  prints the code EC685M, which is that model."*
+- **A name somebody confirmed before.** Once "DeLonghi La Specialista Arte Evo"
+  has been confirmed to `EC9255M`, every later document carrying that exact
+  wording opens with it pre-selected and says which date it was carried over
+  from. A confirmed name wins over a code, because if somebody once decided a
+  wording means something other than the code beside it, they had a reason.
+
+**Their settlements mostly do not fill themselves in.** VIP prints no code of
+ours, and their titles change constantly, so an unfamiliar title opens with an
+empty dropdown. That is the honest answer. Link it once by hand and every later
+settlement using that wording arrives pre-selected.
+
+**Nothing is ever guessed by how similar two names look.** A similarity score is
+exactly what produced 199 rows waiting on a person who was never asked.
+
+**Units are separate from what the document says, on purpose.** A settlement
+line reading "45 x 10 CT Vertuo Pods" is 450 capsules of `VERTPOD`. The line
+says 45 because that is what the document says; you type 450, because that is
+what it is. When a remembered quantity came from a line whose own number was
+different, the row says so beside the box.
+
+**Everything stays editable.** A confirmed row can be changed and re-confirmed,
+or unlinked, forever. Unlinking hands back whatever history suggested, so the
+row returns to where it started.
+
+**Retire, never delete.** A model you have stopped carrying is retired: it
+disappears from every dropdown and stays in every figure it was already part of.
+A settlement from June linked to it still resolves. Delete only exists for a row
+added by mistake that nothing points at yet.
+
+**The list is already there.** Your "model standardization" sheet is seeded into
+the app: 44 models, in your order, under your nine headings (VERTUO, MANUAL
+machines, SMALL, PODS, Super automatic, Drip, other appliances, braun drip,
+RANDOM). The screen groups them the same way the sheet does. Three rows on the
+sheet had no code, so the app assigned one (`BACKBONE1`, `YETIXWOW`, `GLOVES`)
+and each says so in its notes. Rename any of them; links point at the row, never
+at its text.
+
+The sheet's "Units provided" column is deliberately not copied in. That figure is
+what **By model** works out from confirmed links, and a stored copy would be a
+second number for one fact that nothing keeps in step.
+
+**Building the list further.** Add rows one at a time, or import a CSV or Excel
+sheet with a code column and a product column. An import adds what is new and
+corrects the product name and category of what is already there. **An import
+never retires and never deletes**: a row missing from a later spreadsheet is a
+row somebody left out, not an instruction.
+
+**Each row says whether its code is a model we carry.** The codes on your sheet
+are our own model numbers, and our manifests print that number on every line, so
+a code that matches is a deal that links itself. A code that does not match is
+either a consumable with no model of its own, which pods and the RANDOM rows
+legitimately are, or a shorthand whose real model number is something else. Nine
+codes on the sheet have no model behind them today: `EN520`, `VERTPOD`, `OLPOD`,
+`EO24OVEN`, `AURGLO`, `GINIF`, `HS01P`, `THELITE`, `G4PRO`. Most of those are
+correct as they stand. `EO24OVEN` is worth a look, because the Livenza oven we
+carry is `EO241250M`.
+
+**What it produces.** Consignment → **By model**: provided, sold and outstanding
+per model, counting confirmed links only. Beside every figure is the number of
+lines nobody has linked yet, and the lines that belong to no model get their own
+row at the bottom, so a partial total always reads as partial.
 
 **Why the two previous attempts failed, so this one is not built the same way:**
 
@@ -1565,8 +1628,15 @@ PDFs.
 - **Buckets** grouped names into families automatically. It worked but nobody
   had chosen the groups, so nobody trusted them.
 
-The difference here is that the owner assigns the SKU, once per name, and both
-sides converge on it. Nothing is inferred.
+The difference here is that a person assigns the model, once per line, and both
+sides converge on it. Nothing is inferred and nothing counts until somebody says
+so.
+
+**One deliberate change from the 1 Sep sketch.** That sketch had our own
+invoices auto-link and show **Linked**. They do not. They show **Suggested** and
+still want a press, because a link that applies itself is the thing that made
+the last two versions untrusted. Pressing Confirm on an already-correct row
+costs a second; a figure nobody agreed to costs the whole tab.
 
 ### What the consignment count means
 
@@ -1574,9 +1644,11 @@ sides converge on it. Nothing is inferred.
 the whole rule. Owner, 1 Sep 2026: *"it's very simple. We're gonna have a count
 of the items that we provide and the items that they sell."*
 
-**There is no matching.** A settlement line is not pointed at a deal line. That
-was tried and removed on 1 Sep 2026 after never once running on real data — see
-KNOWN_ISSUES for why, and the backups repo for the data it produced.
+**A settlement line is still never pointed at a deal line.** That was tried and
+removed on 1 Sep 2026 after never once running on real data. Since 2 Sep both
+sides point at the model list instead, and the per-model figures come from that.
+The lifetime placed-minus-sold headline on the Consignment tab is unchanged and
+needs no linking at all.
 
 **The count is approximate and always will be.** Two known reasons, neither
 fixable by software alone:

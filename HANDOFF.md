@@ -2036,6 +2036,29 @@ last time somebody wrote them down.**
 
 ### Shipped and verified
 
+- **Consignment SKU linking (v73, 2 Sep 2026).** A master model list
+  (`consignment_skus`) is the spine; both sides link to it and neither links to
+  the other. The link lives in `consignment_line_sku`, keyed `(side, line_id)`
+  and unique on it, and **nothing is ever written to a document line table** —
+  those rows say what a document said. Route
+  `/admin/consignment/link/[side]/[id]` puts the PDF beside the lines, one model
+  and one units box per row. **No link counts until `confirmed_at` is stamped by
+  a person**; a row where a name has been confirmed before opens pre-selected and
+  marked Suggested. Suggestions are exact previously-confirmed names only, never
+  fuzzy. `qty` is separate from the line quantity on purpose: "45 x 10 CT Vertuo
+  Pods" is 450 capsules. Models retire and never delete, so a June settlement
+  keeps resolving. `/admin/consignment/by-sku` gives provided, sold and
+  outstanding per model with the count of unlinked lines beside every figure.
+  Any settlement or deal, however old, opens and links today.
+  **The model list ships with the app**: the owner's "model standardization"
+  sheet is seeded on boot into an empty table (44 models, his order, his nine
+  headings) from `src/lib/consignment-sku-seed.ts`, and never overwritten after
+  that. Three sheet rows had no code and were given one by the app, each saying
+  so in its notes. A second exact pre-selection source is the model CODE: our
+  manifests print `model_number` on every line and the list is keyed on that
+  number, so our own deals identify themselves. Nine codes on the sheet match no
+  model we carry, which the Model list screen states per row; `EO24OVEN` is the
+  one worth checking, since the Livenza oven we carry is `EO241250M`.
 - **Prices consolidated to one number.** Five columns collapsed into
   `catalog.avg_price`. A click-to-edit editor on Settings → Catalog, with a
   "Missing prices" card listing only models that are unpriced *and* on a shelf.

@@ -8,6 +8,7 @@ import {
   consignmentSeller, consignmentTally, listProviders,
   type TallyDoc, type TallyLine,
 } from "@/lib/consignment";
+import { linkProgress, type Progress } from "@/lib/consignment-skus";
 import { createProviderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,11 @@ export default async function ConsignmentHome({
   /* 0 is every provider, the same token the warehouse scope uses. */
   const chosenProvider = Number(providerParam) || 0;
   const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
+  /* How far through the linking each document is, so the tab says which
+     paperwork still needs a person rather than only what it adds up to. Two
+     queries for the whole book, not one per row. */
+  const placedProgress = await linkProgress("placed", scope);
+  const soldProgress = await linkProgress("sold", scope);
 
   /**
    * The items inside one document.
@@ -118,7 +124,7 @@ export default async function ConsignmentHome({
      page — there will be hundreds of these. */
   const Section = ({
     step, title, question, total, totalLabel, sub, docs, unit, href, action,
-    recordHref, dated, note, lineKind, showMoney = true,
+    recordHref, linkHref, progress, dated, note, lineKind, showMoney = true,
   }: {
     step: number; title: string; question: string; total: string; totalLabel: string;
     sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string;
@@ -127,6 +133,12 @@ export default async function ConsignmentHome({
     /* Where a row goes when clicked. Payments have no page of their own, so
        they pass nothing and the document itself is the only destination. */
     recordHref?: (d: TallyDoc) => string;
+    /* Where this document's lines get linked to the model list, and how far
+       through that its lines are. A count of confirmed lines is the honest
+       badge here: a document can be filed, readable and still say nothing
+       about which models sold, and that gap is what this whole tab is for. */
+    linkHref?: (d: TallyDoc) => string;
+    progress?: Map<number, Progress>;
     /* Put the date in front of the label. A payment is labelled with its bank
        confirmation number — "TZ2J53AER" — which identifies it and says nothing
        about when it landed, so a list of them is unreadable and unsearchable.
@@ -202,6 +214,28 @@ export default async function ConsignmentHome({
                   ) : (
                     <span className="ml-1.5 text-[10px] text-amber-700">no PDF</span>
                   )}
+                  {/* Which models this document's lines have been said to be.
+                      "0 of 24 linked" is the true state of every settlement
+                      until somebody sits down with the PDF, and it is a link to
+                      the screen where that is done. */}
+                  {linkHref && (() => {
+                    const p = progress?.get(Number(d.id));
+                    const done = p?.confirmed ?? 0;
+                    const all = p?.lines ?? d.lines.length;
+                    const full = all > 0 && done === all;
+                    return (
+                      <Link
+                        href={linkHref(d)}
+                        className={`ml-1.5 rounded border px-1 py-px text-[10px] font-semibold ${
+                          full
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100"
+                        }`}
+                      >
+                        {done} of {all} linked
+                      </Link>
+                    );
+                  })()}
                 </span>
                 <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
                   {unit ? <b className="text-slate-900">{d.units}</b> : null}
@@ -242,6 +276,17 @@ export default async function ConsignmentHome({
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
             Goods placed with {seller?.name ?? "a seller"}, what they report sold, and what they pay.
             Lifetime totals. It never moves stock and it is not Finance.
+          </p>
+          {/* The two screens the linking is made of. A deal or a settlement is
+              linked from its own row below; these are the list both sides
+              point at, and what it adds up to. */}
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <Link href="/admin/consignment/by-sku" className="font-semibold text-sky-700 hover:underline">
+              By model
+            </Link>
+            <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
+              Model list
+            </Link>
           </p>
         </div>
         <div className="flex items-end gap-3">
@@ -327,6 +372,8 @@ export default async function ConsignmentHome({
                 sub={t.baseCost > 0 ? `${money2(t.baseCost)} base cost across ${t.deals.length} deals` : undefined}
                 docs={t.deals} unit="units" lineKind="deal" href="/admin/consignment/placements/new" action="+ New deal"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
+                linkHref={(d) => `/admin/consignment/link/placed/${d.id}`}
+                progress={placedProgress}
               />
               <Section
                 step={2} title="Settlements" question="What they report sold."
@@ -334,6 +381,8 @@ export default async function ConsignmentHome({
                 sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}${t.provider ? " · whole book" : ""}`}
                 docs={t.settlements} unit="sold" lineKind="settlement" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}
+                linkHref={(d) => `/admin/consignment/link/sold/${d.id}`}
+                progress={soldProgress}
                 note={wholeBook}
               />
             </div>

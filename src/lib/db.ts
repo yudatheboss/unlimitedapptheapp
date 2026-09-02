@@ -1,6 +1,7 @@
 import path from "path";
 import fs from "fs";
 import bcrypt from "bcryptjs";
+import { CONSIGNMENT_SKU_SEED } from "./consignment-sku-seed";
 
 /**
  * Dual-driver data layer.
@@ -36,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 72;
+const SCHEMA_VERSION = 73;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -783,6 +784,73 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
         CHECK (confidence IN ('suggested','confirmed')),
       created_by INTEGER NOT NULL REFERENCES employees(id),
       created_at TEXT NOT NULL`),
+    /* v73 — the master model list, and the spine of the whole reconciliation.
+
+       Two attempts came before it and both are in git rather than here.
+       Pointing a settlement line at a deal line needed an identifier the two
+       sides do not share, and 0 of 199 lines were ever linked. Grouping names
+       into families by score worked and nobody trusted it, because nobody had
+       chosen the groups.
+
+       This is the third shape and the difference is who does the choosing:
+       a person writes the list, and BOTH sides link to it. Neither side ever
+       links to the other, so there is nothing to keep in step and no join that
+       depends on VIP and us having used the same words.
+
+       It lives under Consignment rather than beside `catalog` on purpose. The
+       catalog is what we sell and is keyed on a model number we control; this
+       is the vocabulary of one reconciliation, and it has rows ("RANDOM",
+       "PODS") that are not products we stock. */
+    t("consignment_skus", `
+      __ID__,
+      /* Short and typed by a person: VERTPOD, DEDICA. Unique. */
+      sku TEXT NOT NULL,
+      product TEXT NOT NULL,
+      /* The owner's own headings: VERTUO, MANUAL machines, SMALL, PODS,
+         Super automatic, Drip, other appliances, braun drip, RANDOM. Free
+         text, because a second table would make him ask permission to invent
+         a heading. */
+      category TEXT,
+      notes TEXT,
+      /* **Retired, never deleted.** Existing links have to keep resolving:
+         a settlement from June that was linked to a SKU we have since stopped
+         carrying still says what it said, and deleting the row would turn a
+         recorded decision into a dangling number. Retired rows drop out of
+         the dropdown and stay in every figure they were already part of. */
+      active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
+    /* The link, and it is its OWN table on purpose.
+
+       Nothing is ever added to consignment_placement_lines or
+       consignment_report_lines. Those rows record what a document SAID, and a
+       document does not change because we changed our mind about which model
+       it meant. The link sits beside them and is joined at read time, so
+       relinking a line can never damage the record of the document.
+
+       `line_id` carries no foreign key because it points at one of two tables
+       depending on `side`. That is the cost of one link table instead of two
+       nearly identical ones, and it is paid at read time by joining through
+       the side we are asking about.
+
+       `qty` is separate from the line's own quantity, and that separation is
+       the point. A settlement line reading "45 x 10 CT Vertuo Pods" is 450
+       capsules of VERTPOD. The line says 45 because that is what the document
+       says. The person enters 450, because that is what it is. */
+    t("consignment_line_sku", `
+      __ID__,
+      side TEXT NOT NULL CHECK (side IN ('placed','sold')),
+      line_id INTEGER NOT NULL,
+      sku_id INTEGER NOT NULL REFERENCES consignment_skus(id),
+      qty INTEGER NOT NULL,
+      /* **NULL means nobody has said so yet, and nothing counts it.**
+         A link with no confirmation is a suggestion sitting where a person can
+         see it. Every figure anywhere in the app reads confirmed rows only, so
+         a suggestion can be wrong all day without moving a number. */
+      confirmed_by INTEGER REFERENCES employees(id),
+      confirmed_at TEXT,
+      created_at TEXT NOT NULL`),
     /* Same shape as invoice_files, own table so the expense/sale CHECK on
        that one is not widened. A file belongs to exactly one parent. */
     t("consignment_files", `
@@ -849,6 +917,19 @@ const INDEXES = [
   `CREATE UNIQUE INDEX IF NOT EXISTS consignment_placements_one_import
      ON consignment_placements (bulk_move_buyer_id, bulk_move_at)
      WHERE bulk_move_buyer_id IS NOT NULL`,
+  /* v73 — one SKU per code. Two rows called VERTPOD are two counts of the
+     same product that will disagree, which is the failure this whole feature
+     exists to stop. Matched case-insensitively and trimmed for the same reason
+     providers are: "vertpod " typed in a hurry is not a second product. */
+  "CREATE UNIQUE INDEX IF NOT EXISTS consignment_skus_code ON consignment_skus (LOWER(TRIM(sku)))",
+  "CREATE INDEX IF NOT EXISTS consignment_skus_active ON consignment_skus (active, sort_order)",
+  /* **THE guardrail on the link table.** One line means one thing. A second
+     link on the same line would be counted twice on one side of a subtraction,
+     and the outstanding figure would quietly stop meaning anything. The unique
+     index makes it unrepresentable rather than merely discouraged, which also
+     lets the write be a plain upsert instead of a read-then-write race. */
+  "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_sku_one ON consignment_line_sku (side, line_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_line_sku_sku ON consignment_line_sku (sku_id, side)",
 ];
 
 async function migrate(c: Conn) {
@@ -2055,6 +2136,25 @@ async function migrate(c: Conn) {
   } catch {
     // SQLite rebuilds from the table definition above; nothing to alter
   }
+
+  /* v73 — the master model list and the link that hangs off it.
+
+     The two tables are created by TABLES above; this pass adds their indexes,
+     which is all a Postgres database that already exists needs. Nothing is
+     altered on consignment_placement_lines or consignment_report_lines, and
+     nothing ever will be: a document's own record is not ours to edit.
+
+     There is no backfill. Every link is a decision a person makes, so an
+     empty table is the correct starting state and 0 confirmed is the honest
+     figure until somebody sits down with the PDFs. */
+  for (const ddl of [
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_skus_code ON consignment_skus (LOWER(TRIM(sku)))",
+    "CREATE INDEX IF NOT EXISTS consignment_skus_active ON consignment_skus (active, sort_order)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_sku_one ON consignment_line_sku (side, line_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_line_sku_sku ON consignment_line_sku (sku_id, side)",
+  ]) {
+    try { await c.run(ddl); } catch { /* index already there */ }
+  }
 }
 
 async function bootstrap(c: Conn) {
@@ -2072,6 +2172,42 @@ async function bootstrap(c: Conn) {
       await c.run("INSERT INTO trash_reasons (label, active) VALUES (?, 1)", [r]);
     }
   }
+  /* **The model list the owner wrote, seeded into an empty table only.**
+
+     It is the spine of the whole consignment reconciliation, and a spine that
+     has to be typed in by hand before anything works is a feature that does
+     not work on the day it ships. So it arrives with the deploy, the same way
+     the trash reasons and the company provider row do.
+
+     `active = 1 OR active = 0` in the count on purpose: this asks whether the
+     table has ever been populated, not whether anything is live. Counting only
+     live rows would re-seed all 44 the moment somebody retired the last one.
+
+     Once anybody edits the list, the app is the list. There is deliberately no
+     update pass: a seed that kept writing would undo a rename every night. */
+  const skus = await c.get<{ n: number }>("SELECT COUNT(*) AS n FROM consignment_skus");
+  if (Number(skus?.n ?? 0) === 0) {
+    const owner = await c.get<{ id: number }>(
+      "SELECT id FROM employees WHERE role = 'admin' ORDER BY id LIMIT 1"
+    );
+    if (owner?.id) {
+      let order = 10;
+      for (const row of CONSIGNMENT_SKU_SEED) {
+        try {
+          await c.run(
+            `INSERT INTO consignment_skus
+               (sku, product, category, notes, active, sort_order, created_by, created_at)
+             VALUES (?, ?, ?, ?, 1, ?, ?, ?)`,
+            [row.sku, row.product, row.category, row.notes ?? null, order, owner.id, nowIso()]
+          );
+        } catch {
+          // the unique index already holds this code
+        }
+        order += 10;
+      }
+    }
+  }
+
   /* The well-known consignment provider is us. One row, not sample deals.
      Name follows the company setting so the tab and the invoices agree. */
   const us = await c.get<{ n: number }>(

@@ -1,0 +1,97 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { canWrite, requireFinanceView } from "@/lib/auth";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
+import { linkDoc, linkRows, listSkus, type LinkSide, type SkuOption } from "@/lib/consignment-skus";
+import { LinkPanes } from "../../LinkPanes";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Link one document's lines to the model list.
+ *
+ * **One page per document, reachable from every invoice and every settlement,
+ * old and new alike.** Nothing about it depends on when the document arrived,
+ * so a settlement from June opens today and is linked line by line exactly like
+ * one that came in this morning. There is no import step and no cutoff.
+ *
+ * The two sides are one page on purpose. A deal and a settlement are different
+ * documents about the same goods, and reading one against its PDF is the same
+ * job either way. Two pages would be two places to fix the day the job changes.
+ *
+ * **No link is ever applied without a person.** History pre-selects a model
+ * where this exact product name has been confirmed before, and the row says
+ * Suggested until somebody confirms it. Nothing counts a suggestion.
+ */
+export default async function LinkPage({
+  params,
+}: {
+  params: Promise<{ side: string; id: string }>;
+}) {
+  const me = await requireFinanceView();
+  const { side: rawSide, id: rawId } = await params;
+  if (rawSide !== "placed" && rawSide !== "sold") notFound();
+  const side: LinkSide = rawSide;
+  const id = Number(rawId);
+  if (!id) notFound();
+
+  const here = await currentWarehouse(me);
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
+
+  const doc = await linkDoc(side, id, scope);
+  if (!doc) notFound();
+  const rows = await linkRows(side, id, scope);
+
+  /* Active models, plus any retired one a line on THIS document already points
+     at. A retired model has to keep resolving where it was already chosen, and
+     it must not be offered anywhere else. */
+  const all = await listSkus(true);
+  const referenced = new Set(rows.map((r) => r.skuId).filter((x): x is number => x != null));
+  const skus: SkuOption[] = all
+    .filter((s) => s.active === 1 || referenced.has(s.id))
+    .map((s) => ({ id: s.id, sku: s.sku, product: s.product, category: s.category, active: s.active }));
+
+  const back =
+    side === "placed"
+      ? `/admin/consignment/placements/${doc.id}`
+      : `/admin/consignment/reports/${doc.id}`;
+  const confirmed = rows.filter((r) => r.confirmedAt).length;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <Link href={back} className="text-xs text-sky-700 hover:underline">
+          ← {side === "placed" ? "Deal" : "Settlement"}
+        </Link>
+        <h1 className="text-xl font-bold">{doc.title}</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {doc.sellerName} · {doc.subtitle} · {side === "placed" ? "what we placed" : "what they sold"}
+        </p>
+        <p className="mt-1 text-sm text-slate-500">
+          Read each line against the document and say which model it is. A line counts once somebody
+          confirms it.{" "}
+          <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
+            Edit the model list
+          </Link>
+        </p>
+      </div>
+
+      {skus.length === 0 ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          The model list is empty. Add the models first and these lines can be linked to them.{" "}
+          <Link href="/admin/consignment/skus" className="font-semibold underline">
+            Model list
+          </Link>
+        </div>
+      ) : null}
+
+      <LinkPanes doc={doc} rows={rows} skus={skus} canEdit={canWrite(me) && skus.length > 0} />
+
+      <p className="text-xs text-slate-400">
+        {confirmed} of {rows.length} {rows.length === 1 ? "line was" : "lines were"} confirmed when
+        this page loaded. Confirming a row saves it on its own and never touches the others.
+      </p>
+    </div>
+  );
+}

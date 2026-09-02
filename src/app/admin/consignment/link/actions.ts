@@ -1,0 +1,275 @@
+"use server";
+
+/* scope-ok: every write resolves its line up through the document it belongs
+   to and refuses one outside the caller's building, with the
+   COALESCE(NULLIF(?,0), warehouse_id) form. `lineBelongsTo` is that check, and
+   it is here rather than only on the page because a stale tab posts a line id
+   to the action with no page involved. */
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { db, nowIso } from "@/lib/db";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
+import {
+  docLineIds,
+  lineBelongsTo,
+  linkableSkuIds,
+  removeLink,
+  saveLink,
+  storedSkuIdsFor,
+  suggestionForLine,
+  type LinkSide,
+  type LinkState,
+} from "@/lib/consignment-skus";
+
+export type SavedRow = {
+  lineId: number;
+  skuId: number;
+  qty: number;
+  confirmedAt: string | null;
+  confirmedBy: string | null;
+};
+
+function isSide(raw: unknown): raw is LinkSide {
+  return raw === "placed" || raw === "sold";
+}
+
+function revalidateFor(side: LinkSide, docId: number) {
+  revalidatePath(`/admin/consignment/link/${side}/${docId}`);
+  revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/by-sku");
+  revalidatePath(
+    side === "placed"
+      ? `/admin/consignment/placements/${docId}`
+      : `/admin/consignment/reports/${docId}`
+  );
+}
+
+/**
+ * Link one line to one model.
+ *
+ * `confirm` is the whole difference between a note and a fact. Only confirmed
+ * links are counted anywhere, so saving without confirming is a safe way to
+ * park a pick somebody is not sure about, and a pre-selected suggestion never
+ * becomes a number until a person has said so.
+ */
+export async function saveLinkAction(payload: {
+  side: string;
+  docId: number;
+  lineId: number;
+  skuId: number;
+  qty: number;
+  confirm: boolean;
+}): Promise<{ error: string } | { ok: true; row: SavedRow }> {
+  const me = await requireAdmin();
+  if (!isSide(payload.side)) return { error: "That is not a document side." };
+  const side = payload.side;
+  const lineId = Number(payload.lineId);
+  const docId = Number(payload.docId);
+  const skuId = Number(payload.skuId);
+  const qty = Number(payload.qty);
+
+  if (!lineId || !docId || !skuId) return { error: "Choose a model first." };
+  /* The quantity is the units of the SKU this line represents, which is not
+     the line's own number. "45 x 10 CT Vertuo Pods" is 450 capsules. A zero or
+     a fraction is not a quantity of anything. */
+  if (!Number.isInteger(qty) || qty <= 0) {
+    return { error: "The quantity has to be a whole number above zero." };
+  }
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  if (!(await lineBelongsTo(side, lineId, docId, scope))) {
+    return { error: "That line is not on this document." };
+  }
+
+  const conn = await db();
+  const sku = await conn.get<{ id: number; active: number }>(
+    "SELECT id, active FROM consignment_skus WHERE id = ?",
+    [skuId]
+  );
+  if (!sku) return { error: "That model is not on the list." };
+  /* A retired model can stay linked and cannot be newly chosen. Retiring is
+     how the list stops offering something; letting a form post it back would
+     make the retirement advisory. */
+  if (sku.active !== 1) {
+    const existing = await conn.get<{ sku_id: number }>(
+      "SELECT sku_id FROM consignment_line_sku WHERE side = ? AND line_id = ?",
+      [side, lineId]
+    );
+    if (Number(existing?.sku_id ?? 0) !== skuId) {
+      return { error: "That model is retired. Bring it back to link to it." };
+    }
+  }
+
+  const now = nowIso();
+  try {
+    await saveLink(conn, {
+      side,
+      lineId,
+      skuId,
+      qty,
+      confirm: Boolean(payload.confirm),
+      employeeId: me.id,
+      now,
+    });
+  } catch {
+    return { error: "The link was not saved." };
+  }
+
+  revalidateFor(side, docId);
+  return {
+    ok: true,
+    row: {
+      lineId,
+      skuId,
+      qty,
+      confirmedAt: payload.confirm ? now : null,
+      confirmedBy: payload.confirm ? me.name : null,
+    },
+  };
+}
+
+/**
+ * Unlink. The line itself is untouched, because it always was.
+ *
+ * The suggestion comes back with it. A stored link hides the suggestion while
+ * it exists, so removing one has to hand back what history says the name means
+ * — otherwise unlinking would look like it had also forgotten that.
+ */
+export async function unlinkAction(payload: {
+  side: string;
+  docId: number;
+  lineId: number;
+}): Promise<{ error: string } | { ok: true; suggested: LinkState["suggested"] }> {
+  const me = await requireAdmin();
+  if (!isSide(payload.side)) return { error: "That is not a document side." };
+  const side = payload.side;
+  const lineId = Number(payload.lineId);
+  const docId = Number(payload.docId);
+  if (!lineId || !docId) return { error: "That line is not on this document." };
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  if (!(await lineBelongsTo(side, lineId, docId, scope))) {
+    return { error: "That line is not on this document." };
+  }
+
+  const conn = await db();
+  try {
+    await removeLink(conn, side, lineId);
+  } catch {
+    return { error: "The link was not removed." };
+  }
+  revalidateFor(side, docId);
+  return { ok: true, suggested: await suggestionForLine(side, lineId, scope) };
+}
+
+/**
+ * Confirm several rows at once.
+ *
+ * A person who has read down the page and agrees with every pre-selection
+ * should not have to press twenty buttons. Each row is still confirmed BY a
+ * person, on this document, having seen it: the bulk button is the same
+ * decision made once about rows they are looking at, not an automatic pass.
+ *
+ * **Checked once, written once.** The first version of this called the
+ * single-row action in a loop, which on a 199-line settlement meant a
+ * permission check, a warehouse lookup, a line lookup, a model lookup and four
+ * cache invalidations per row — around a thousand round trips against a pool
+ * of five, to save one document. Everything that is the same for every row is
+ * now resolved once, the rows are validated against sets held in memory, and
+ * the writes go in a single transaction.
+ *
+ * Bad rows are dropped and counted rather than failing the batch. Losing
+ * nineteen good confirmations over one is exactly the thing that makes people
+ * stop using a screen.
+ */
+export async function confirmManyAction(payload: {
+  side: string;
+  docId: number;
+  rows: { lineId: number; skuId: number; qty: number }[];
+}): Promise<{ error: string } | { ok: true; saved: SavedRow[]; failed: number }> {
+  const me = await requireAdmin();
+  if (!isSide(payload.side)) return { error: "That is not a document side." };
+  const side = payload.side;
+  const docId = Number(payload.docId);
+  if (!docId) return { error: "That document does not exist." };
+  if (!Array.isArray(payload.rows) || !payload.rows.length) {
+    return { error: "There is nothing to confirm." };
+  }
+  if (payload.rows.length > 500) return { error: "That is too many lines at once." };
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+
+  const lines = await docLineIds(side, docId, scope);
+  if (!lines.size) return { error: "That document is not one of this building's." };
+  const live = await linkableSkuIds();
+  const already = await storedSkuIdsFor(side, [...lines]);
+
+  const now = nowIso();
+  const wanted: { lineId: number; skuId: number; qty: number }[] = [];
+  let failed = 0;
+  const seen = new Set<number>();
+  for (const r of payload.rows) {
+    const lineId = Number(r.lineId);
+    const skuId = Number(r.skuId);
+    const qty = Number(r.qty);
+    /* Same four refusals the single-row write makes, asked of sets rather than
+       of the database. A retired model stays allowed only where it is already
+       the answer, so retiring stops it being chosen without breaking what it
+       already explains. */
+    const ok =
+      lines.has(lineId) &&
+      !seen.has(lineId) &&
+      skuId > 0 &&
+      Number.isInteger(qty) &&
+      qty > 0 &&
+      (live.has(skuId) || already.get(lineId) === skuId);
+    if (!ok) {
+      failed += 1;
+      continue;
+    }
+    seen.add(lineId);
+    wanted.push({ lineId, skuId, qty });
+  }
+  if (!wanted.length) return { ok: true, saved: [], failed };
+
+  const conn = await db();
+  try {
+    await conn.tx(async (c) => {
+      for (const r of wanted) {
+        await saveLink(c, {
+          side,
+          lineId: r.lineId,
+          skuId: r.skuId,
+          qty: r.qty,
+          confirm: true,
+          employeeId: me.id,
+          now,
+        });
+      }
+    });
+  } catch {
+    /* All or nothing. A half-written batch would leave the page and the book
+       disagreeing about a document somebody thinks they just finished. */
+    return { error: "Nothing was confirmed. Try the rows one at a time." };
+  }
+
+  revalidateFor(side, docId);
+  return {
+    ok: true,
+    saved: wanted.map((r) => ({
+      lineId: r.lineId,
+      skuId: r.skuId,
+      qty: r.qty,
+      confirmedAt: now,
+      confirmedBy: me.name,
+    })),
+    failed,
+  };
+}

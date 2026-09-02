@@ -55,6 +55,9 @@ Machines leave by three routes, and only the first is automated end to end:
 - **Consignment** — goods already with a seller. Deals (placements), settlements
   (sales reports), and payments (incoming wires) live under the Consignment tab,
   grouped by who owned the goods. That money is not on the Finance page yet.
+  A master model list is the spine both sides link to: each document line is said
+  by a person to be one model in a stated number of units, with the PDF on screen
+  beside the lines, and nothing counts until somebody confirms it.
   **UX rebuild open** — see `HANDOFF.md` (OPEN section + file map).
 
 ## Accounts

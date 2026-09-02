@@ -912,9 +912,110 @@ sold and nothing is linked to anything.
 The columns and tables both attempts used still exist and are empty. They were
 kept rather than dropped so the record of the attempt survives.
 
-**Before building a third one, read the KNOWN_ISSUES row.** The obstacle is not
-the algorithm. It is that the two sides of the paperwork do not share a
-vocabulary and the owner does not want them forced to.
+**Neither is to be brought back.** The third attempt, v73, is a different shape
+and is what is live: a master model list a person writes, with BOTH sides
+linking to it and neither side linking to the other. The obstacle was never the
+algorithm. It is that the two sides of the paperwork do not share a vocabulary,
+and the answer is a third vocabulary somebody chose rather than a cleverer match
+between the two that exist.
+
+## No consignment link counts until a person confirmed it
+
+**Refuses:** every figure that reads `consignment_line_sku` filters
+`confirmed_at IS NOT NULL`. A row with a NULL `confirmed_at` is a suggestion or
+a parked pick; it appears on the link screen marked **Suggested** and appears in
+no total anywhere.
+
+**Why:** the previous two attempts were rejected for producing numbers nobody
+had agreed to. A suggestion that quietly becomes a figure is the same failure
+with a nicer interface. Suggestions are allowed to be wrong, because being wrong
+costs nothing until somebody says otherwise.
+
+Suggestions themselves are exact and never fuzzy: the most recent CONFIRMED link
+whose line name matches after normalising to lowercase alphanumerics, on the
+same side. **No string-similarity score.** A score is what produced 199 rows
+waiting for a person who was never asked.
+
+**Where:** `src/lib/consignment-skus.ts` (`settlementBySku`, `linkProgress`,
+`confirmedByName`), `src/app/admin/consignment/link/actions.ts`.
+
+## A consignment model pre-selects on an identifier or a confirmed name, never a resemblance
+
+**Refuses:** any similarity score. There are exactly two sources for a
+pre-selection, both exact:
+
+1. **A confirmed name.** The most recent confirmed link whose line name
+   normalises to the same key (lowercase, alphanumerics only), same side.
+2. **A model code.** The line prints an identifier that IS one of the codes on
+   the model list, compared uppercase and trimmed. Our manifests carry
+   `model_number` on every line and the list is keyed on that same number, so
+   our own deals identify themselves.
+
+A confirmed name outranks a code: if somebody once decided this wording means
+something other than the code printed beside it, they had a reason.
+
+**Why:** the matching that was thrown out twice fell back to a name score every
+time, and the score was capped below its own auto threshold, so 199 lines sat
+waiting for a person nobody asked. An identifier match is not that. It is the
+same code on both sides of a comparison, and it still only ever pre-selects: it
+counts nowhere until a person confirms it.
+
+**Where:** `codeToSku` and `linkRows` in `src/lib/consignment-skus.ts`.
+
+## The consignment model list seeds itself once, and never overwrites
+
+**Refuses:** re-seeding a table that has any row in it, live or retired, and
+retiring or deleting anything on import.
+
+**Why:** a spine that has to be typed in by hand before anything works is a
+feature that does not work on the day it ships, so the owner's 44 models arrive
+with the deploy. But the moment anybody edits the list, the app IS the list: a
+seed that kept writing would undo a rename every night. The count that gates it
+asks whether the table was ever populated, not whether anything is live, so
+retiring the last model does not bring all 44 back.
+
+**Where:** `bootstrap()` in `src/lib/db.ts`, `src/lib/consignment-sku-seed.ts`,
+`importSkusAction`.
+
+## One consignment line means one model
+
+**Refuses:** a second `consignment_line_sku` row for the same `(side, line_id)`.
+Unique index `consignment_line_sku_one`.
+
+**Why:** two links on one line are counted twice on one side of a subtraction,
+and the outstanding figure quietly stops meaning anything. The index also makes
+the write a plain upsert instead of a read-then-write race, so a double-clicked
+Confirm updates the row it already wrote.
+
+**Where:** `INDEXES` in `src/lib/db.ts`; the upsert in `saveLink`.
+
+## A consignment model is retired, never deleted
+
+**Refuses:** `deleteSkuAction` refuses any model with a link pointing at it.
+Retiring sets `active = 0`, which drops it from every dropdown and out of the
+suggestion lookup, and leaves every figure it was already part of intact. A
+retired model stays selectable only on the line that already points at it;
+`saveLinkAction` refuses it anywhere else.
+
+**Why:** a settlement from June linked to a model we have stopped carrying still
+says what it said. Deleting the row would turn a recorded decision into a
+dangling number, and the CSV import is deliberately incapable of retiring
+anything: a row missing from a later spreadsheet is a row somebody left out, not
+an instruction.
+
+**Where:** `src/app/admin/consignment/skus/actions.ts`, `skuLinkCount`.
+
+## Nothing is ever added to a consignment document's own lines
+
+**Refuses:** nothing at runtime, and that is the point. There is no code path
+that writes `consignment_placement_lines` or `consignment_report_lines` outside
+the one insert that records the document as it arrived.
+
+**Why:** those rows say what a document SAID. A document does not change because
+we changed our mind about which model it meant. The link sits beside them in its
+own table and is joined at read time, so relinking a line can never damage the
+record of the document, and a mis-link is one row to correct rather than a
+document to re-import.
 
 ## A manager may describe a model, never price one
 

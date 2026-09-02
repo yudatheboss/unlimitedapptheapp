@@ -6849,3 +6849,164 @@ name matched exactly; **33 are blank and are the owner's to fill in**, and the
 sheet says for each one why it could not be resolved rather than guessing.
 
 Nothing was built. Documented and specified first, on his instruction.
+
+## 2 Sep 2026 — the SKU spine, built (v73)
+
+The design written the night before, now in the app. Three things landed:
+
+**1. The model list.** `consignment_skus` — a code, a product name, a category,
+notes, and an `active` flag. Editable under Consignment: add, rename, reorder,
+retire, and import a CSV or Excel sheet with a code column and a product column.
+It lives under Consignment rather than beside `catalog` because it is the
+vocabulary of one reconciliation, not a list of what we stock: it has rows for
+pods and for RANDOM, which are not products with a model number.
+
+**Retire, never delete**, and the CSV import is deliberately incapable of
+retiring anything. A settlement from June linked to a model we have stopped
+carrying still says what it said; a row missing from a later spreadsheet is a row
+somebody left out, not an instruction. Delete exists only for a row nothing
+points at yet, and the action checks that rather than the page.
+
+**2. The link, in its own table.** `consignment_line_sku` — `(side, line_id)`
+unique, pointing at a `sku_id` with a `qty` and who confirmed it. `line_id`
+carries no foreign key because it names a row in one of two tables depending on
+`side`; that is the price of one link table instead of two nearly identical ones,
+and it is paid at read time.
+
+**Nothing is ever added to `consignment_placement_lines` or
+`consignment_report_lines`, and nothing ever will be.** Those rows say what a
+document SAID, and a document does not change because we changed our mind about
+which model it meant. The link sits beside them and is joined at read time, so
+relinking can never damage the record of a document, and a mis-link is one row to
+correct rather than a document to re-import.
+
+**`qty` is separate from the line quantity on purpose.** A settlement line
+reading "45 x 10 CT Vertuo Pods" is 450 capsules of VERTPOD. The line says 45
+because that is what the document says. The person types 450, because that is
+what it is.
+
+**3. The link screen**, `/admin/consignment/link/[side]/[id]`. The document PDF
+on the left, its lines on the right, stacked on a phone. The PDF being on screen
+is a requirement of the job rather than a nicety: the settlement's own wording is
+the only thing that says what a line means, and a title in a table with the PDF
+one tab away is a title being guessed at. One page for both sides, because
+reading a deal against its manifest and a settlement against its breakdown is the
+same job and two pages would be two places to fix it.
+
+Reachable from every deal and every settlement, old and new alike. There is no
+import step and no cutoff, because the link is a row beside a document rather
+than something the upload had to do — so the June settlements open and link
+today.
+
+### The two decisions this stands on
+
+**A link is never applied without a person.** Where this exact product name has
+been confirmed to a model before, the row opens with that model pre-selected and
+the badge says **Suggested**. Suggested counts nowhere. Every figure in the
+feature filters `confirmed_at IS NOT NULL`, so a suggestion can be wrong all day
+without moving a number.
+
+This is a deliberate change from the 1 Sep sketch, which had our own invoices
+auto-link and show **Linked**. They do not. A link that applies itself is exactly
+what made the last two versions untrusted, and pressing Confirm on an
+already-correct row costs a second where a figure nobody agreed to costs the
+whole tab. There is a "Confirm every line with a model chosen" button so a page
+of correct pre-selections is one press rather than twenty.
+
+**Suggestions are exact, never fuzzy.** The most recent confirmed link whose line
+name normalises to the same key — lowercase, alphanumerics only — on the same
+side. No similarity score, because a similarity score is precisely what produced
+199 settlement lines waiting on a person who was never asked. Our own names do
+not change, so our invoices arrive nearly all pre-selected; the titles VIP writes
+change every show, so theirs mostly do not, and an empty dropdown is the right
+answer rather than a wrong one.
+
+The lookup is **derived rather than stored in a third table**: a third table
+would be a second copy of a fact the links already state, and the day it drifted
+nobody could say which was right. Normalising happens in JavaScript because
+`regexp_replace` does not exist on SQLite and a nest of `REPLACE()` calls would
+be a second implementation of the same rule that could disagree with the first.
+The whole book is a few hundred rows.
+
+### What it produces
+
+`/admin/consignment/by-sku`: provided, sold and outstanding per model, confirmed
+links only. **Beside every figure is the number of lines nobody has linked yet**,
+and the lines that belong to no model get their own row at the bottom of the
+table, so the columns plus that row come to the whole book. A partial total that
+does not say it is partial is the failure this feature exists to end.
+
+There is **no backfill**. Every link is a decision a person makes, so an empty
+table is the correct starting state and 0 confirmed is the honest figure until
+somebody sits down with the PDFs.
+
+## 2 Sep 2026 (later) — the owner's list, and the code that joins it to our own deals
+
+Two things landed on top of the morning's build, both from the owner handing over
+the **"model standardization"** sheet.
+
+**1. The list is his, and it ships with the app.** 44 models under his nine
+headings, seeded into an empty `consignment_skus` on boot from
+`src/lib/consignment-sku-seed.ts`. A spine that has to be typed in by hand before
+anything works is a feature that does not work on the day it ships, so it arrives
+with the deploy the way the trash reasons and the company provider row do. It is
+seeded **only into an empty table and never updated**, because the moment
+anybody renames a row in the app, the app is the list and a seed that kept
+writing would undo them every night.
+
+Three rows on his sheet carry no code: Backbone One, the Blue Yeti X and a case
+of gloves. They are real goods that were really provided, so leaving them out
+would mean those lines could never be linked and their units would sit in the
+"not linked to any model" row forever with nothing to move them to. They were
+given codes here, and each row says in its notes that the app assigned it.
+
+The sheet's **"Units provided" column is deliberately not stored.** That is the
+figure `By model` computes from confirmed links, and a stored copy would be a
+second number for one fact that nothing keeps in step. The screen already says
+how many lines it counted and how many are still unlinked, which is the honest
+version of the same information.
+
+**2. The codes ARE our model numbers, so our own deals identify themselves.**
+This is what the sheet is called "model standardization" for. Our manifests print
+`model_number` on every placement line, and the list is keyed on that same
+number, so a line reading `EC685M` now opens with the Dedica Deluxe already
+chosen and the row says why: *"This line prints the code EC685M, which is that
+model."*
+
+**This is not the matching that was thrown out.** That fell back to a name score
+on every line, capped below its own auto threshold, and left 199 rows waiting for
+a person nobody asked. This is an equality between two identifiers. It still only
+ever pre-selects, it is still marked **Suggested**, and it still counts nowhere
+until a person confirms it. A confirmed name outranks a code, because if somebody
+once decided a wording means something other than the code beside it, they had a
+reason.
+
+Their side is unchanged and stays a reading job: VIP prints no code of ours, so
+an unfamiliar title opens an empty dropdown until somebody links it once.
+
+**Nine codes on the sheet match no model we carry** and the Model list screen
+says so per row. Most are correct as they stand: pods and the RANDOM oddments
+have no model number. `EO24OVEN` is the one worth a look, because the Livenza
+oven we carry is `EO241250M`.
+
+### Two fixes from reviewing the morning's work
+
+**The bulk confirm was a loop over the single-row action.** On a 199-line
+settlement that meant a permission check, a warehouse lookup, a line lookup, a
+model lookup and four cache invalidations per row — roughly a thousand round
+trips against a pool of five, to save one document, which is the shape of the
+outage on 17 Aug. Everything constant is now resolved once, rows are validated
+against sets held in memory, and the writes go in a single transaction. Bad rows
+are dropped and counted rather than failing the batch.
+
+**The two document pages were scanning the whole book to print one badge.**
+`linkProgress(side, 0)` reads every line in the building; a page about one
+document wants `docProgress(side, id)`, which is one row.
+
+### A note on the debugging, because it cost an hour
+
+Chasing a phantom: the browser tool used to read the DOM was returning a stale
+document, which made a working page look like it had never hydrated. Several
+"fixes" were made against that false reading before a screenshot showed the page
+rendering and behaving correctly the whole time. **Confirm a UI failure visually
+before believing a DOM query about it.**

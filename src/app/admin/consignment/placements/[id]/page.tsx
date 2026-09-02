@@ -4,6 +4,7 @@ import { requireFinanceView, canWrite } from "@/lib/auth";
 import { money2 } from "@/lib/format";
 import { Card, tdCls, thCls } from "@/components/ui";
 import { DOC_LABEL, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
+import { docProgress } from "@/lib/consignment-skus";
 import { DeletePlacementButton } from "../../DeletePlacementButton";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,9 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
      Copying it into a second table would be two rows for one document, and
      they would disagree the day one is regenerated. */
   const lot = await importedLotFor(placement);
+  /* How many of this deal's lines have been said to be a model on the master
+     list. Confirmed only: a suggestion is not a decision. */
+  const linked = (await docProgress("placed", placement.id)).confirmed;
   const usPct = ((100 - placement.seller_split_pct) * (100 - placement.provider_of_remainder_pct)) / 100;
   const themPct = ((100 - placement.seller_split_pct) * placement.provider_of_remainder_pct) / 100;
   /* **A waterfall deal must not print as a flat 50/50.**
@@ -109,6 +113,18 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             <Link href="/admin/clients" className="text-sky-700 hover:underline">Clients</Link>
           </p>
         )}
+        {/* **Every deal is linkable, however old.** The link screen puts this
+            document's PDF beside its lines so each one can be said to be a
+            model on the master list. It is the only thing that makes placed and
+            sold comparable, because the two sides never share wording. */}
+        <p className="mt-2 text-sm">
+          <Link
+            href={`/admin/consignment/link/placed/${placement.id}`}
+            className="font-semibold text-sky-700 hover:underline"
+          >
+            Link these lines to models ({linked} of {lines.length} confirmed) →
+          </Link>
+        </p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

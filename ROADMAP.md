@@ -37,6 +37,33 @@ through Goflow, so nothing ships unmatched and sales break down by platform
 against real machines. It is blocked on Goflow listing mapping, which is also
 Phase 1 §4 — the same job unlocks both.
 
+## Shipped 2 Sep 2026 — consignment SKU linking
+
+The third attempt at reconciliation, and the first shaped so it can work: a
+master model list a person writes, with **both sides linking to it and neither
+side linking to the other**. Line-to-line matching needed an identifier the two
+sides do not share; automatic name families worked and nobody trusted them
+because nobody had chosen the groups.
+
+What landed: `consignment_skus` and `consignment_line_sku` (v73); a model list
+under Consignment with add, rename, reorder, retire and CSV import; a link screen
+at `/admin/consignment/link/[side]/[id]` with the document PDF beside its lines;
+and `/admin/consignment/by-sku` for provided, sold and outstanding per model.
+**Nothing counts until a person confirms it**, suggestions come only from an
+exact previously-confirmed name, and every deal and settlement already in the
+book is linkable today.
+
+The owner's "model standardization" sheet is the list, seeded on boot: 44 models
+under his nine headings. Our own deals now pre-select themselves from the model
+code printed on each manifest line, so linking an invoice is mostly agreeing.
+Their settlements still start empty, which is the honest state until a wording
+has been confirmed once.
+
+Still open, and neither is a software problem: **our side does not state pod
+counts** ("Box of loose pods" has no number because nobody counted it), and
+**replacements and write-offs have nowhere to be recorded**. Both were named in
+OWNERS_MANUAL long before this and both still cap how exact the count can be.
+
 Captured from the owner's braindump. Ordered by **cost of not fixing it**, not by
 how interesting it is to build. This file is the backlog: a fresh session should
 read `HANDOFF.md` for the system as it exists, and this for where it's going.

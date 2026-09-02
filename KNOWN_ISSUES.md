@@ -35,7 +35,12 @@ months. Buckets replaced it and did work — 36 buckets, 152 names, 1,148 machin
 bullshit, it doesn't work. It's very simple. We're gonna have a count of the
 items that we provide and the items that they sell."*
 
-The count is now placed minus sold, with no linking of any kind.
+**Superseded on 2 Sep 2026 by v73**, which is a different shape rather than a
+third go at the same one: a master model list a person writes, with BOTH sides
+linking to it and neither side linking to the other. Nothing is guessed, nothing
+counts until somebody confirms it, and suggestions come only from an exact
+previously-confirmed name. The row below stays because the two dead ends are
+still the reason the live design looks the way it does.
 
 **What survives:** `consignment_report_lines.placement_line_id` and
 `match_confidence` are still columns and are always NULL. `consignment_buckets`
@@ -45,7 +50,8 @@ tried. The data is exported to
 `~/UnlimitedAppBackups/deletions/2026-09-01-consignment-matching-retired.json`.
 
 **What sets it off:** proposing to reconcile a settlement line against a deal
-line. It has been built twice. Read this row before building it a third time.
+line. It has been built twice and thrown out twice. The live answer is a third
+vocabulary that a person chose, not a cleverer match between the two that exist.
 
 ## scripts/scope-audit.js cannot see files whose comments contain apostrophes
 
@@ -62,6 +68,13 @@ proof only for files the parser actually parsed.
 note at the top naming its two scoped queries, so it is accounted for by the
 documented mechanism instead of passing by accident. Other files may be in the
 same position and have not been checked.
+
+The v73 files (`src/lib/consignment-skus.ts` and the two consignment action
+files) were checked against the extractor directly: all 29 statements come out
+with the right tables. Their comments are deliberately written without
+apostrophes so they stay that way, which is cheaper than trusting the summary
+line. **Do the same check when adding a data-access file with prose comments** —
+the summary saying zero is not on its own evidence that the file was read.
 
 **What sets it off:** trusting "NOT scoped, NOT reviewed ..... 0" for a file
 with prose comments.

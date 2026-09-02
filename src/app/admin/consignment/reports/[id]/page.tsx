@@ -4,6 +4,7 @@ import { requireFinanceView } from "@/lib/auth";
 import { money2 } from "@/lib/format";
 import { Card, tdCls, thCls } from "@/components/ui";
 import { filesFor, getReport, reportLines } from "@/lib/consignment";
+import { docProgress } from "@/lib/consignment-skus";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,9 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   if (!report) notFound();
   const lines = await reportLines(report.id);
   const files = await filesFor("report", report.id);
+  /* How many of this settlement's lines have been said to be a model on the
+     master list. Confirmed only: a suggestion is not a decision. */
+  const linked = (await docProgress("sold", report.id)).confirmed;
 
   return (
     <div className="flex flex-col gap-6">
@@ -40,6 +44,17 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             ))}
           </p>
         )}
+        {/* **Every settlement is linkable, however old.** One from June opens
+            today and is linked line by line, because the link is a row beside
+            the document rather than something the upload had to do. */}
+        <p className="mt-2 text-sm">
+          <Link
+            href={`/admin/consignment/link/sold/${report.id}`}
+            className="font-semibold text-sky-700 hover:underline"
+          >
+            Link these lines to models ({linked} of {lines.length} confirmed) →
+          </Link>
+        </p>
       </div>
 
       <Card>

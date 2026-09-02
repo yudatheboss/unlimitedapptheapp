@@ -32,7 +32,12 @@ const path = require("path");
 const SCOPED = ["units", "sources", "shipments", "employees", "kiosks", "expenses", "bulk_moves", "consignment_placements", "consignment_reports", "consignment_wires"];
 
 /** Shared by design — listed so the next person does not have to wonder. */
-const SHARED = ["catalog", "trash_reasons", "settings", "platform_map", "auction_slots", "auction_listings", "scans", "sessions", "unit_order_link", "unit_return_ref", "invoice_files", "warehouses", "catalog_prices", "print_runs", "password_resets", "bulk_move_notes", "shipment_notes", "consignment_providers", "consignment_placement_lines", "consignment_report_lines", "consignment_wire_allocations", "consignment_files", "buyers"];
+const SHARED = ["catalog", "trash_reasons", "settings", "platform_map", "auction_slots", "auction_listings", "scans", "sessions", "unit_order_link", "unit_return_ref", "invoice_files", "warehouses", "catalog_prices", "print_runs", "password_resets", "bulk_move_notes", "shipment_notes", "consignment_providers", "consignment_placement_lines", "consignment_report_lines", "consignment_wire_allocations", "consignment_files", "buyers",
+// The master model list is one vocabulary for the whole company. A Vertuo Pop
+// is not a Groveland Vertuo Pop, and two buildings keeping two lists is two
+// lists that drift. `consignment_line_sku` hangs off a document line, so it
+// inherits whichever building that document belongs to.
+"consignment_skus", "consignment_line_sku"];
 
 const ROOT = path.join(__dirname, "..", "src");
 const files = [];
