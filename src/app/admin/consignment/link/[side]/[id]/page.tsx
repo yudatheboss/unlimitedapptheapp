@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { backCls } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
@@ -61,7 +62,7 @@ export default async function LinkPage({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <Link href={back} className="text-xs text-sky-700 hover:underline">
+        <Link href={back} className={backCls}>
           ← {side === "placed" ? "Deal" : "Settlement"}
         </Link>
         <h1 className="text-xl font-bold">{doc.title}</h1>

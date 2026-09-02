@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireFinanceView } from "@/lib/auth";
 import { money2 } from "@/lib/format";
-import { Card, tdCls, thCls } from "@/components/ui";
+import { Card, backCls, tdCls, thCls } from "@/components/ui";
 import { filesFor, getReport, reportLines } from "@/lib/consignment";
 import { docProgress } from "@/lib/consignment-skus";
 
@@ -22,7 +22,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link href="/admin/consignment" className="text-xs text-sky-700 hover:underline">← Consignment</Link>
+        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
         <h1 className="text-xl font-bold">{report.seller_name}</h1>
         <p className="mt-1 text-sm text-slate-500">
           {report.reported_on}

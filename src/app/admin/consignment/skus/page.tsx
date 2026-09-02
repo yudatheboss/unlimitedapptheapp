@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
-import { Card, inputCls, btnSecondary, tdCls } from "@/components/ui";
+import { Card, backCls, btnSecondary, inputCls, tdCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { listSkusWithModels, skuLinkCounts, type SkuWithModel } from "@/lib/consignment-skus";
 import { SkuImport } from "./SkuImport";
@@ -80,7 +80,7 @@ export default async function SkusPage({
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <Link href="/admin/consignment" className="text-xs text-sky-700 hover:underline">
+        <Link href="/admin/consignment" className={backCls}>
           ← Consignment
         </Link>
         <h1 className="text-xl font-bold">Model list</h1>

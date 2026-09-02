@@ -1516,6 +1516,32 @@ been matched. That is the true state, not a bug in the screen.
 A payment usually opens to nothing. Wires are not allocated onto settlements
 here, on purpose, because one wire can cover two shows and half of a third.
 
+### Linking a document to the model list
+
+Open any deal or settlement and press **Link these lines to models**. The
+document is on the left, its lines on the right, one row each.
+
+**Nothing counts until you confirm it.** A row may arrive with a model already
+chosen. That is a *suggestion*, marked Suggested, and it contributes nothing to
+any figure until somebody presses Confirm. A suggestion comes from exactly two
+places and nowhere else:
+
+- **the line prints a model code** and that code is on the model list, or
+- **you have confirmed that exact product name before**.
+
+There is no fuzzy matching and nothing is read from any outside system. If
+neither applies, the dropdown opens empty.
+
+**The quantity is always this document's own.** A remembered link carries the
+model and never the number. Invoice quantities change every time; the model does
+not. Where a saved link already exists for a line, that is a decision somebody
+made about that line and it wins.
+
+**Units placed and units sold count confirmed links only.** An unlinked line
+contributes nothing, which is why the tab can read "0 units placed · 463 more
+not linked yet". The second half is there so a zero is never read as nothing
+having been sent.
+
 ### How consignment works — the model list is the spine
 
 Designed by the owner, 1 Sep 2026, after both attempts at matching were thrown

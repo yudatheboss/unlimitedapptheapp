@@ -2,7 +2,7 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { storageConfigured } from "@/lib/storage";
-import { Card } from "@/components/ui";
+import { Card, backCls } from "@/components/ui";
 import { existingConsignmentMoves, listProviders, listSellers } from "@/lib/consignment";
 import { PlacementForm } from "../../PlacementForm";
 
@@ -26,7 +26,7 @@ export default async function NewPlacementPage({
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link href="/admin/consignment" className="text-xs text-sky-700 hover:underline">← Consignment</Link>
+        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
         <h1 className="text-xl font-bold">New placement</h1>
       </div>
       {!writable ? (

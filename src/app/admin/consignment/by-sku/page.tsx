@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { Card, thCls, tdCls } from "@/components/ui";
+import { Card, backCls, tdCls, thCls } from "@/components/ui";
 import { settlementBySku } from "@/lib/consignment-skus";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +57,7 @@ export default async function BySkuPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <Link href="/admin/consignment" className="text-xs text-sky-700 hover:underline">
+        <Link href="/admin/consignment" className={backCls}>
           ← Consignment
         </Link>
         <h1 className="text-xl font-bold">By model</h1>

@@ -92,6 +92,22 @@ export const btnCls =
   "rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50";
 export const btnSecondary =
   "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
+/**
+ * Going back, as a button rather than a word.
+ *
+ * Every consignment page opened one level deep carried a 12px line of blue text
+ * for its way out. Owner, 2 Sep 2026: *"it's a small little word. It should be
+ * a bigger button, like a full on button."* He is right, and the reason is the
+ * floor: this is used on a phone with one hand holding a machine, and a link
+ * the height of a line of text is not a target.
+ *
+ * One definition so every page's exit is the same size and in the same place.
+ */
+export const backCls =
+  "inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 " +
+  "text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50 " +
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600";
+
 export const thCls = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500";
 export const tdCls = "px-3 py-2 text-sm text-slate-700";
 

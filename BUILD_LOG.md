@@ -7010,3 +7010,57 @@ document, which made a working page look like it had never hydrated. Several
 "fixes" were made against that false reading before a screenshot showed the page
 rendering and behaving correctly the whole time. **Confirm a UI failure visually
 before believing a DOM query about it.**
+
+## 2 Sep 2026 — the linking, in use for the first time
+
+The SKU spine went in on `consignment-sku-linking` and the owner used it. Four
+things came back, and three were real bugs.
+
+**Units placed and sold now count confirmed links only.** *"I want the units
+placed to go off of the quantity of units that are linked. If it's unlinked, it
+doesn't count."* So `consignmentTally` sums `consignment_line_sku.qty` where
+`confirmed_at IS NOT NULL` rather than the line's own figure. `unitsRaw` carries
+what the document said, so the label can read "0 units placed · 463 more not
+linked yet" and a zero is never mistaken for nothing having been sent.
+
+**A quantity must never carry between documents, and it was, by three routes.**
+*"The quantity changes every invoice, so that should never be the case."* He is
+right and it would have been expensive: the last invoice sent 33 drip makers, so
+the next one arrived pre-filled with 33 whatever it actually said.
+
+`confirmedByName` fed two callers and only one was fixed first time round, which
+is why he saw it again after the first attempt:
+
+- `linkRows`, on load.
+- `suggestionForLine`, after an unlink, which returned the remembered row
+  untouched.
+- and the client itself: `initial()` read `row.suggested?.qty`, and unlinking
+  restored it.
+
+All three now take the model from history and the quantity from the line in
+front of them. The server enforces it and the client repeats it, so no future
+server path can leak another document's number onto a screen.
+
+The copy said "Carried over from a line confirmed on X", which described exactly
+the behaviour that was wrong. It now says the model was remembered and the units
+are this document's own. The warning that compared the two quantities is deleted:
+they can no longer differ, and a warning that can never fire is one nobody
+believes when a real one appears.
+
+**Back went to the provider.** Opening a deal from the Consignment tab and
+pressing back landed on "Unlimited Appliances Corp", a company nobody was looking
+at, with no way home. It goes to Consignment now; the provider is still named
+lower down, where it is information rather than an exit.
+
+**Back is a button, not a word.** *"It's a small little word. It should be a
+bigger button, like a full on button."* One definition, `backCls` in
+`components/ui.tsx`, used by all nine consignment pages. The reason is the floor:
+this is used on a phone with one hand holding a machine, and a 12px line of blue
+text is not a target.
+
+**The bare number beside Save on the model list is sort order**, and now says so.
+Unlabelled next to a button it read as a quantity, which is the one thing it is
+not. He asked what it was, which was the bug.
+
+Also `.omc/` is gitignored. The plugin writes session state into the project and
+it was appearing in every `git status`.

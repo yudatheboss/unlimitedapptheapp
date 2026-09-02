@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireFinanceView, canWrite } from "@/lib/auth";
 import { money2 } from "@/lib/format";
-import { Card, tdCls, thCls } from "@/components/ui";
+import { Card, backCls, tdCls, thCls } from "@/components/ui";
 import { DOC_LABEL, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
 import { docProgress } from "@/lib/consignment-skus";
 import { DeletePlacementButton } from "../../DeletePlacementButton";
@@ -43,7 +43,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             Consignment tab and land on "Unlimited Appliances Corp" with no way
             back. The provider is still named below, where it is information
             rather than an exit. */}
-        <Link href="/admin/consignment" className="text-xs text-sky-700 hover:underline">
+        <Link href="/admin/consignment" className={backCls}>
           ← Consignment
         </Link>
         <h1 className="text-xl font-bold">{placement.seller_name}</h1>

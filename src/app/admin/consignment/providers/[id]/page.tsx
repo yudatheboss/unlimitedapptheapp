@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { money2 } from "@/lib/format";
-import { Card, tdCls, thCls } from "@/components/ui";
+import { Card, backCls, tdCls, thCls } from "@/components/ui";
 import {
   figuresByProvider,
   getProvider,
@@ -32,7 +32,7 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/admin/consignment" className="text-xs text-sky-700 hover:underline">← Consignment</Link>
+          <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
           <h1 className="text-xl font-bold">
             {provider.name}
             {provider.is_us ? (
