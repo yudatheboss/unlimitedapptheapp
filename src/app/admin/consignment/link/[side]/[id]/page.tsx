@@ -53,17 +53,18 @@ export default async function LinkPage({
     .filter((s) => s.active === 1 || referenced.has(s.id))
     .map((s) => ({ id: s.id, sku: s.sku, product: s.product, category: s.category, active: s.active }));
 
-  const back =
-    side === "placed"
-      ? `/admin/consignment/placements/${doc.id}`
-      : `/admin/consignment/reports/${doc.id}`;
+  /* Straight back to the tab. It used to return to the deal page, which is
+     titled with the seller, so pressing back on "VIP ORDER #010" landed on
+     "VIPLiquidations" and read as a different place entirely. The deal page is
+     no longer part of this walk: the linking screen replaced it. */
+  const back = "/admin/consignment";
   const confirmed = rows.filter((r) => r.confirmedAt).length;
 
   return (
     <div className="flex flex-col gap-4">
       <div>
         <Link href={back} className={backCls}>
-          ← {side === "placed" ? "Deal" : "Settlement"}
+          ← Consignment
         </Link>
         <h1 className="text-xl font-bold">{doc.title}</h1>
         <p className="mt-1 text-sm text-slate-500">

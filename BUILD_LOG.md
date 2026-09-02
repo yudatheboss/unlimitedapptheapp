@@ -7064,3 +7064,43 @@ not. He asked what it was, which was the bug.
 
 Also `.omc/` is gitignored. The plugin writes session state into the project and
 it was appearing in every `git status`.
+
+## 2 Sep 2026 — the consignment tab loses three of its four doors
+
+*"There's one, two, three, four buttons. There's one for items, one for the
+order number, one for the PDF, one for the 0 of 3 link. It's all bullshit."*
+
+One document had four things to press and they went to three places. The order
+number and the PDF badge went to the deal page, the linked badge went to the
+link screen, and the items disclosure opened a list underneath. So:
+
+- **The order number opens the link screen.** That is where the work is.
+- **The linked badge states, it does not navigate.** It sits beside a label that
+  already goes there, and two links to one place is a choice nobody wants to
+  make.
+- **The PDF badge and the items disclosure are gone.** The link screen shows the
+  PDF beside the lines, which is the same two facts in the place they are used.
+
+The deal page still exists and still opens from a URL, but nothing in the tab
+walks there. Its title is now the order number with the seller underneath, so it
+reads as the document it is rather than as the company.
+
+**Line order follows the file.** `linkRows` read `ORDER BY id`, which is insert
+order and only accidentally the file's. Both sides now read `ORDER BY sort_order,
+id`, the column the importer already fills. *"It's kind of mangled. It's in the
+opposite."*
+
+**One PDF, not two.** A deal imported from a client sale can generate its
+agreement, and it was doing so beside the file somebody had already uploaded:
+the same document twice under two names. The generated copy is now a fallback,
+offered only when no file is filed against the deal.
+
+Note for whoever edits that query next: `consignment_files` has **no**
+`sort_order` column. Only `consignment_placement_lines` and
+`consignment_report_lines` carry one. Ordering the file list by it throws
+`no such column` at request time and takes the whole link page down, which is
+what loading the page caught before this shipped.
+
+**Dead code went with it.** `TallyDoc.lines`, the `TallyLine` type, the three
+per-document line queries in `consignmentTally`, and the `Lines` component that
+rendered them are deleted. That is three queries fewer on every load of the tab.

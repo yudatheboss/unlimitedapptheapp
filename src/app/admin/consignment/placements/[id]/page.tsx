@@ -46,10 +46,16 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
         <Link href="/admin/consignment" className={backCls}>
           ← Consignment
         </Link>
-        <h1 className="text-xl font-bold">{placement.seller_name}</h1>
+        {/* Named by its order number. It used to carry the seller's name, so
+            every deal was headed "VIPLiquidations" and pressing back from the
+            linking screen looked like it had gone somewhere else entirely. The
+            seller is one line down, where it is a fact rather than a title. */}
+        <h1 className="text-xl font-bold">
+          {placement.order_number?.trim() || `Deal ${placement.id}`}
+        </h1>
+        <p className="text-sm text-slate-500">{placement.seller_name}</p>
         <p className="mt-1 text-sm text-slate-500">
           {placement.placed_on}
-          {placement.order_number ? ` · ${placement.order_number}` : ""}
           {waterfall ? (
             <>
               {" · "}

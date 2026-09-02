@@ -2049,7 +2049,11 @@ last time somebody wrote them down.**
   Pods" is 450 capsules. Models retire and never delete, so a June settlement
   keeps resolving. `/admin/consignment/by-sku` gives provided, sold and
   outstanding per model with the count of unlinked lines beside every figure.
-  Any settlement or deal, however old, opens and links today.
+  Any settlement or deal, however old, opens and links today. Lines are read
+  `ORDER BY sort_order, id` so the screen matches the PDF; `consignment_files`
+  has no such column and is read by `id`. On the tab the order number itself
+  opens the link screen and the "3 of 24 linked" badge only states progress:
+  the deal page is no longer part of that walk.
   **The model list ships with the app**: the owner's "model standardization"
   sheet is seeded on boot into an empty table (44 models, his order, his nine
   headings) from `src/lib/consignment-sku-seed.ts`, and never overwritten after

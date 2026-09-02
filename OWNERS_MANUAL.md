@@ -1560,12 +1560,20 @@ Each is pointed at a model, independently, and the model adds them up.
 ```
 
 **Where it is.** Consignment → **Model list** is the list itself; Consignment →
-**By model** is what it adds up to. Every deal and every settlement carries a
-badge reading "3 of 24 linked" that opens its own link screen.
+**By model** is what it adds up to. On the Consignment tab, **the order number
+itself is the way in**: pressing "VIP ORDER #011" opens its link screen. Beside
+it a badge states "3 of 24 linked", which is the progress and not a second door.
+
+There is no separate deal page in that walk any more. It held four things to
+press for one document, three of which went somewhere already reachable, and
+everything it showed the link screen shows against the file it came from.
 
 **The link screen.** The document PDF sits on the left and its lines sit on the
 right, one row each: the line as the file wrote it, a model dropdown, a units
-box, and a status. On a phone the document sits above the lines. Nothing about
+box, and a status. **The lines are in the file's own order**, so reading down the
+screen and reading down the PDF are the same walk. **One document, one PDF**: if
+a file was filed against a deal, that file is the deal's agreement, so the copy
+the software can generate is only offered where nothing was filed. On a phone the document sits above the lines. Nothing about
 that screen depends on when the document arrived, so **a settlement from June
 opens today and is linked line by line**, the same as one that came in this
 morning.

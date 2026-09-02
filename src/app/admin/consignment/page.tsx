@@ -6,7 +6,7 @@ import { Card, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
   consignmentSeller, consignmentTally, listProviders,
-  type TallyDoc, type TallyLine,
+  type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
 import { createProviderAction } from "./actions";
@@ -72,64 +72,16 @@ export default async function ConsignmentHome({
   const placedProgress = await linkProgress("placed", scope);
   const soldProgress = await linkProgress("sold", scope);
 
-  /**
-   * The items inside one document.
-   *
-   * The owner, 28 Aug 2026, on a product-by-product table proposed for the
-   * front page: *"why am I seeing these microstages on the main page they must
-   * be within their respective stage."* So the breakdown is not a fourth
-   * section. It is a second disclosure, one level further in: the tab lists
-   * documents, a document lists its items.
-   *
-   * **There is no matching column any more.** It was added on 28 Aug and taken
-   * out on 1 Sep, and both were right. Showing it made visible that 199 of 199
-   * settlement lines said "not linked", which is what settled the question:
-   * *"the matching is bullshit, it doesn't work."* A column that only ever says
-   * nothing is a column that should not be drawn.
-   *
-   * **A payment usually has no items**, because `consignment_wire_allocations`
-   * is empty for every wire on the book. That is not an oversight to backfill.
-   * The owner rejected tying money to settlements: *"they might send one wire
-   * for two shows or half a show's wire and half a show's wire. The money's not
-   * gonna add up. It's about the items adding up."* So this reads allocations
-   * where somebody has recorded them and shows nothing where nobody has. It
-   * never derives one, which is the thing that was thrown out.
-   */
-  const Lines = ({ kind, lines }: { kind: "deal" | "settlement" | "payment"; lines: TallyLine[] }) => (
-    <table className="mt-1 w-full text-[11px]">
-      <thead>
-        <tr className="text-left text-[10px] uppercase tracking-wide text-slate-400">
-          <th className="py-1 pr-2 font-semibold">{kind === "payment" ? "Settlement" : "Item"}</th>
-          {kind !== "payment" && <th className="py-1 px-2 text-right font-semibold">{kind === "deal" ? "Placed" : "Sold"}</th>}
-          {kind !== "payment" && <th className="py-1 px-2 text-right font-semibold">Each</th>}
-          <th className="py-1 px-2 text-right font-semibold">{kind === "deal" ? "Cost" : "Amount"}</th>
-
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-slate-100">
-        {lines.map((l, i) => (
-          <tr key={i} className="align-baseline">
-            <td className="py-1 pr-2 text-slate-700">{l.label}</td>
-            {kind !== "payment" && <td className="py-1 px-2 text-right font-semibold tabular-nums text-slate-900">{l.qty}</td>}
-            {kind !== "payment" && <td className="py-1 px-2 text-right tabular-nums text-slate-500">{l.each == null ? "—" : money2(l.each)}</td>}
-            <td className="py-1 px-2 text-right tabular-nums text-slate-700">{money2(l.total)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
 
   /* A tallied section: the total is the headline, the documents sit behind a
      disclosure, and the list scrolls inside its own box rather than growing the
      page — there will be hundreds of these. */
   const Section = ({
     step, title, question, total, totalLabel, sub, docs, unit, href, action,
-    recordHref, linkHref, progress, dated, note, lineKind, showMoney = true,
+    recordHref, linkHref, progress, dated, note, showMoney = true,
   }: {
     step: number; title: string; question: string; total: string; totalLabel: string;
     sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string;
-    /* Which shape the items inside a document take. */
-    lineKind: "deal" | "settlement" | "payment";
     /* Where a row goes when clicked. Payments have no page of their own, so
        they pass nothing and the document itself is the only destination. */
     recordHref?: (d: TallyDoc) => string;
@@ -181,7 +133,13 @@ export default async function ConsignmentHome({
           {docs.map((d) => {
             /* The row opens the record. Failing that it opens the document,
                so a row is never a dead end when there is something to see. */
-            const to = recordHref?.(d) ?? d.fileHref;
+            /* **The label opens the linking screen.** A row used to carry four
+               targets: the order number to a deal page, a PDF badge, a linked
+               badge, and a disclosure for the items. Owner, 2 Sep 2026: *"it's
+               all bullshit... that page has been replaced by the linking page."*
+               So the number IS the link, and the row carries one destination
+               plus a progress badge that states rather than navigates. */
+            const to = linkHref?.(d) ?? recordHref?.(d) ?? d.fileHref;
             /* The date leads, because that is what anyone scanning this list is
                looking for. It is part of the link, not a separate note beside
                it, so the whole thing is one target on a phone. */
@@ -189,51 +147,31 @@ export default async function ConsignmentHome({
             const label = to
               ? <Link href={to} className="font-medium text-sky-700 hover:underline">{text}</Link>
               : <span className="text-slate-700">{text}</span>;
-            /* Both forms written out. Appending an "s" gave "2 item solds". */
-            const [one, many] =
-              lineKind === "deal" ? ["item", "items"]
-              : lineKind === "settlement" ? ["item sold", "items sold"]
-              : ["settlement paid", "settlements paid"];
             return (
               <li key={d.id} className="px-4 py-2">
                 <div className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 truncate text-[12px]">
                   {label}
-                  {/* The PDF is the proof, so it is a link to the PDF. A row
-                      without one is a figure nobody can check, and that is
-                      stated rather than implied. */}
-                  {d.fileHref ? (
-                    <a
-                      href={d.fileHref}
-                      target="_blank"
-                      rel="noopener"
-                      className="ml-1.5 rounded border border-emerald-200 bg-emerald-50 px-1 py-px text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                    >
-                      PDF
-                    </a>
-                  ) : (
-                    <span className="ml-1.5 text-[10px] text-amber-700">no PDF</span>
-                  )}
                   {/* Which models this document's lines have been said to be.
                       "0 of 24 linked" is the true state of every settlement
-                      until somebody sits down with the PDF, and it is a link to
-                      the screen where that is done. */}
+                      until somebody sits down with the PDF. It states rather
+                      than navigates: the row's own label is the way in, so a
+                      second target beside it would be two links to one place. */}
                   {linkHref && (() => {
                     const p = progress?.get(Number(d.id));
                     const done = p?.confirmed ?? 0;
-                    const all = p?.lines ?? d.lines.length;
+                    const all = p?.lines ?? 0;
                     const full = all > 0 && done === all;
                     return (
-                      <Link
-                        href={linkHref(d)}
+                      <span
                         className={`ml-1.5 rounded border px-1 py-px text-[10px] font-semibold ${
                           full
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                            : "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border-violet-200 bg-violet-50 text-violet-700"
                         }`}
                       >
                         {done} of {all} linked
-                      </Link>
+                      </span>
                     );
                   })()}
                 </span>
@@ -243,18 +181,6 @@ export default async function ConsignmentHome({
                   {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
                 </span>
                 </div>
-                {/* One level further in: what this document is made of. Its own
-                    toggle rather than the row itself, because the row is
-                    already two links and a third target on top of them would
-                    make none of the three reliable on a phone. */}
-                {d.lines.length > 0 && (
-                  <details className="mt-0.5">
-                    <summary className="cursor-pointer list-none text-[10px] font-semibold text-slate-400 hover:text-sky-700">
-                      {d.lines.length} {d.lines.length === 1 ? one : many}
-                    </summary>
-                    <Lines kind={lineKind} lines={d.lines} />
-                  </details>
-                )}
               </li>
             );
           })}
@@ -373,7 +299,7 @@ export default async function ConsignmentHome({
                   ? "units placed, lifetime"
                   : `units placed · ${t.placedUnitsRaw - t.placedUnits} more not linked yet`}
                 sub={t.baseCost > 0 ? `${money2(t.baseCost)} base cost across ${t.deals.length} deals` : undefined}
-                docs={t.deals} unit="units" lineKind="deal" href="/admin/consignment/placements/new" action="+ New deal"
+                docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New deal"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
                 linkHref={(d) => `/admin/consignment/link/placed/${d.id}`}
                 progress={placedProgress}
@@ -385,7 +311,7 @@ export default async function ConsignmentHome({
                   ? "units sold, lifetime"
                   : `units sold · ${t.soldUnitsRaw - (t.soldUnits ?? 0)} more not linked yet`}
                 sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}${t.provider ? " · whole book" : ""}`}
-                docs={t.settlements} unit="sold" lineKind="settlement" href="/admin/consignment/reports/new" action="+ Upload"
+                docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}
                 linkHref={(d) => `/admin/consignment/link/sold/${d.id}`}
                 progress={soldProgress}
@@ -397,7 +323,7 @@ export default async function ConsignmentHome({
               step={3} title="Payments" question="What they have actually paid."
               total={money2(t.paid)} totalLabel="received, lifetime"
               sub={`across ${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`}
-              docs={t.payments} lineKind="payment" href="/admin/consignment/wires/new" action="+ Record" dated
+              docs={t.payments} href="/admin/consignment/wires/new" action="+ Record" dated
               note={t.provider ? "Not narrowed by provider. A wire does not say whose goods it paid for." : undefined}
             />
           </div>

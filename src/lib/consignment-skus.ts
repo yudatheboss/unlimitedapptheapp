@@ -231,6 +231,8 @@ export async function linkDoc(side: LinkSide, id: number, scope: number): Promis
     );
     if (!row) return null;
     const files = await conn.all<{ id: number; filename: string; doc_type: string }>(
+      /* Filed order, which is upload order. consignment_files has no
+         sort_order of its own: only the LINE tables carry one. */
       `SELECT id, filename, doc_type FROM consignment_files
         WHERE placement_id = ? ORDER BY id`,
       [id]
@@ -242,8 +244,15 @@ export async function linkDoc(side: LinkSide, id: number, scope: number): Promis
     }));
     /* A deal imported from a client sale already HAS its document: Clients
        generated the agreement and the import never copied it across. Read
-       where it lies rather than filed twice, the same way the home tab does. */
-    if (row.bulk_move_buyer_id && row.bulk_move_at) {
+       where it lies rather than filed twice, the same way the home tab does.
+
+       **Only when nothing was uploaded.** Owner, 2 Sep 2026: *"there's two PDFs
+       that are the same. I don't know what the purpose of that is."* He is
+       right: the file somebody filed against the deal IS the agreement that
+       went to the seller, so showing our generated copy beside it is the same
+       document twice with two names. The uploaded original wins; the generated
+       one is what you get when there is no original. */
+    if (out.length === 0 && row.bulk_move_buyer_id && row.bulk_move_at) {
       const lot = await conn.get<{ anchor_id: number; filename: string }>(
         /* scope-ok: one grouped sale, named by the pair Clients groups on. */
         `SELECT MIN(f.bulk_move_id) AS anchor_id, MIN(f.filename) AS filename
