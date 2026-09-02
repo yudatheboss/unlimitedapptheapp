@@ -1,0 +1,331 @@
+{
+  "version": 1,
+  "jobId": "71eaee19-637c-4bdd-b12d-e5ece8916f3f",
+  "sessionId": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+  "scopeKey": "0fff6dcb00389d64ef002c53bbe18ff74a5991dd44bb7ca2484576f655e43823",
+  "revision": 55,
+  "createdAt": "2026-09-02T12:41:46.864Z",
+  "updatedAt": "2026-09-02T12:42:37.231Z",
+  "producerGraceExpiresAt": "2026-09-02T12:42:16.864Z",
+  "bestEffortDeadlineAt": "2026-09-02T12:43:07.864Z",
+  "producers": {
+    "core": {
+      "state": "sealed",
+      "intentKey": "bd288a46f799cfda78c5d7a2c86ea4e97470b488eae88a3921f18276531aab0f",
+      "payloadDigest": "bd288a46f799cfda78c5d7a2c86ea4e97470b488eae88a3921f18276531aab0f",
+      "sealedAt": "2026-09-02T12:42:34.700Z",
+      "sealedBy": "recovery"
+    },
+    "wiki": {
+      "state": "no-op",
+      "sealedAt": "2026-09-02T12:41:46.864Z",
+      "sealedBy": "wiki-producer"
+    }
+  },
+  "actions": {
+    "foreground-cleanup": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "completed",
+      "attempts": 1,
+      "idempotencyKey": "febf6dba2f2536433960a07f7cedce72e946b43ced0896570df80f017b8914d2",
+      "payload": {
+        "transcriptPath": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+        "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+        "reason": "other",
+        "input": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "transcript_path": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+          "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+          "scratchpad_dir": "/private/tmp/claude-501/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2/scratchpad",
+          "hook_event_name": "SessionEnd",
+          "reason": "other"
+        },
+        "metrics": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "ended_at": "2026-09-02T12:41:46.862Z",
+          "reason": "other",
+          "agents_spawned": 0,
+          "agents_completed": 0,
+          "modes_used": []
+        },
+        "initialTeamNames": [],
+        "openClawEnabled": false,
+        "openClawRouting": {}
+      },
+      "budgetMs": 9000,
+      "claimedAt": "2026-09-02T12:42:33.969Z",
+      "runner": {
+        "attempt": 1,
+        "runnerNonce": "0c7830e8-59db-4310-83fd-1fcfa183837f",
+        "phase": "terminal",
+        "deadlineAt": "2026-09-02T12:42:43.774Z"
+      },
+      "lastOutcomeCode": "completed",
+      "completedAt": "2026-09-02T12:42:34.664Z"
+    },
+    "wiki-capture": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "completed",
+      "attempts": 0,
+      "idempotencyKey": "1719cd1ef5b51e0269b78c4cb8c9308c9c1f7b82fd1c067fc034c060f23863f5",
+      "payload": {},
+      "budgetMs": 9000,
+      "completedAt": "2026-09-02T12:41:46.864Z"
+    },
+    "team-cleanup": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "completed",
+      "attempts": 1,
+      "idempotencyKey": "cee6ac31df545408e1e822247ac249b3f8182a98a5fe8e448ae3b251e55bdee1",
+      "payload": {
+        "transcriptPath": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+        "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+        "reason": "other",
+        "input": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "transcript_path": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+          "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+          "scratchpad_dir": "/private/tmp/claude-501/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2/scratchpad",
+          "hook_event_name": "SessionEnd",
+          "reason": "other"
+        },
+        "metrics": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "ended_at": "2026-09-02T12:41:46.862Z",
+          "reason": "other",
+          "agents_spawned": 0,
+          "agents_completed": 0,
+          "modes_used": []
+        },
+        "initialTeamNames": [],
+        "openClawEnabled": false,
+        "openClawRouting": {}
+      },
+      "budgetMs": 9000,
+      "claimedAt": "2026-09-02T12:42:34.875Z",
+      "runner": {
+        "attempt": 1,
+        "runnerNonce": "50afbfb3-6f69-48c0-8ed7-37d4dbf6c03b",
+        "phase": "terminal",
+        "deadlineAt": "2026-09-02T12:42:43.774Z"
+      },
+      "lastOutcomeCode": "completed",
+      "completedAt": "2026-09-02T12:42:35.223Z"
+    },
+    "python-cleanup": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "completed",
+      "attempts": 1,
+      "idempotencyKey": "1f1370c4ac056606059d517e2f106b602d8cbcb04587b3fcc5f3b9f89e649cd0",
+      "payload": {
+        "transcriptPath": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+        "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+        "reason": "other",
+        "input": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "transcript_path": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+          "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+          "scratchpad_dir": "/private/tmp/claude-501/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2/scratchpad",
+          "hook_event_name": "SessionEnd",
+          "reason": "other"
+        },
+        "metrics": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "ended_at": "2026-09-02T12:41:46.862Z",
+          "reason": "other",
+          "agents_spawned": 0,
+          "agents_completed": 0,
+          "modes_used": []
+        },
+        "initialTeamNames": [],
+        "openClawEnabled": false,
+        "openClawRouting": {}
+      },
+      "budgetMs": 9000,
+      "claimedAt": "2026-09-02T12:42:35.303Z",
+      "runner": {
+        "attempt": 1,
+        "runnerNonce": "53ecc27e-5fc9-489b-95cf-4cab4dc29b9a",
+        "phase": "terminal",
+        "deadlineAt": "2026-09-02T12:42:43.774Z"
+      },
+      "lastOutcomeCode": "completed",
+      "completedAt": "2026-09-02T12:42:35.633Z"
+    },
+    "reply-cleanup": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "completed",
+      "attempts": 1,
+      "idempotencyKey": "0b3a8b47c28b26d56aca004d4f572b96c118f16819c0d35162418816f9a5420a",
+      "payload": {
+        "transcriptPath": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+        "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+        "reason": "other",
+        "input": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "transcript_path": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+          "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+          "scratchpad_dir": "/private/tmp/claude-501/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2/scratchpad",
+          "hook_event_name": "SessionEnd",
+          "reason": "other"
+        },
+        "metrics": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "ended_at": "2026-09-02T12:41:46.862Z",
+          "reason": "other",
+          "agents_spawned": 0,
+          "agents_completed": 0,
+          "modes_used": []
+        },
+        "initialTeamNames": [],
+        "openClawEnabled": false,
+        "openClawRouting": {}
+      },
+      "budgetMs": 9000,
+      "claimedAt": "2026-09-02T12:42:35.718Z",
+      "runner": {
+        "attempt": 1,
+        "runnerNonce": "41b27e47-1635-4b42-a12f-8cc9d9a034a3",
+        "phase": "terminal",
+        "deadlineAt": "2026-09-02T12:42:43.774Z"
+      },
+      "lastOutcomeCode": "completed",
+      "completedAt": "2026-09-02T12:42:36.020Z"
+    },
+    "callback": {
+      "class": "best-effort",
+      "phase": "deferred-best-effort",
+      "status": "completed",
+      "attempts": 1,
+      "idempotencyKey": "d068ede2655bf89e0c0950e087d0603d7dcf45538e94f20a654d08c6f4841895",
+      "payload": {
+        "transcriptPath": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+        "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+        "reason": "other",
+        "input": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "transcript_path": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+          "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+          "scratchpad_dir": "/private/tmp/claude-501/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2/scratchpad",
+          "hook_event_name": "SessionEnd",
+          "reason": "other"
+        },
+        "metrics": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "ended_at": "2026-09-02T12:41:46.862Z",
+          "reason": "other",
+          "agents_spawned": 0,
+          "agents_completed": 0,
+          "modes_used": []
+        },
+        "initialTeamNames": [],
+        "openClawEnabled": false,
+        "openClawRouting": {}
+      },
+      "budgetMs": 2000,
+      "claimedAt": "2026-09-02T12:42:36.090Z",
+      "runner": {
+        "attempt": 1,
+        "runnerNonce": "ff2e0119-503a-421f-9589-d53e362c44be",
+        "phase": "terminal",
+        "deadlineAt": "2026-09-02T12:42:43.774Z"
+      },
+      "lastOutcomeCode": "completed",
+      "completedAt": "2026-09-02T12:42:36.410Z"
+    },
+    "notification": {
+      "class": "best-effort",
+      "phase": "deferred-best-effort",
+      "status": "completed",
+      "attempts": 1,
+      "idempotencyKey": "89c0438ff63097ce04beb60efb87292ff68a7af350a0ee331f3de9dbf42d62fc",
+      "payload": {
+        "transcriptPath": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+        "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+        "reason": "other",
+        "input": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "transcript_path": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+          "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+          "scratchpad_dir": "/private/tmp/claude-501/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2/scratchpad",
+          "hook_event_name": "SessionEnd",
+          "reason": "other"
+        },
+        "metrics": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "ended_at": "2026-09-02T12:41:46.862Z",
+          "reason": "other",
+          "agents_spawned": 0,
+          "agents_completed": 0,
+          "modes_used": []
+        },
+        "initialTeamNames": [],
+        "openClawEnabled": false,
+        "openClawRouting": {}
+      },
+      "budgetMs": 2000,
+      "claimedAt": "2026-09-02T12:42:36.481Z",
+      "runner": {
+        "attempt": 1,
+        "runnerNonce": "98823750-4bac-4789-8e05-f63cf5cb806b",
+        "phase": "terminal",
+        "deadlineAt": "2026-09-02T12:42:43.774Z"
+      },
+      "lastOutcomeCode": "completed",
+      "completedAt": "2026-09-02T12:42:36.765Z"
+    },
+    "openclaw": {
+      "class": "best-effort",
+      "phase": "deferred-best-effort",
+      "status": "completed",
+      "attempts": 1,
+      "idempotencyKey": "31fe8f6e1cf204e27006de511df257326fdd98655122ca437013e8779ffc735b",
+      "payload": {
+        "transcriptPath": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+        "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+        "reason": "other",
+        "input": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "transcript_path": "/Users/yehuda/.claude/projects/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2.jsonl",
+          "cwd": "/Users/yehuda/Desktop/unlimitedapptheapp",
+          "scratchpad_dir": "/private/tmp/claude-501/-Users-yehuda-Desktop-unlimitedapptheapp/5b9923ba-0b77-49bf-9562-c230d5e471a2/scratchpad",
+          "hook_event_name": "SessionEnd",
+          "reason": "other"
+        },
+        "metrics": {
+          "session_id": "5b9923ba-0b77-49bf-9562-c230d5e471a2",
+          "ended_at": "2026-09-02T12:41:46.862Z",
+          "reason": "other",
+          "agents_spawned": 0,
+          "agents_completed": 0,
+          "modes_used": []
+        },
+        "initialTeamNames": [],
+        "openClawEnabled": false,
+        "openClawRouting": {}
+      },
+      "budgetMs": 2000,
+      "claimedAt": "2026-09-02T12:42:36.839Z",
+      "runner": {
+        "attempt": 1,
+        "runnerNonce": "dd28f90d-152f-4703-bd3b-b093e491ef0c",
+        "phase": "terminal",
+        "deadlineAt": "2026-09-02T12:42:43.774Z"
+      },
+      "lastOutcomeCode": "completed",
+      "completedAt": "2026-09-02T12:42:37.133Z"
+    }
+  },
+  "owner": null,
+  "phase": "complete",
+  "completion": {
+    "completedAt": "2026-09-02T12:42:37.187Z",
+    "terminalDigest": "61e9bc117aecb565230aa285923e43d6743c1bdbab55f9f9984ab64faf4dc78d",
+    "terminalRevision": 54
+  }
+}

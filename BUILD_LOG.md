@@ -6813,3 +6813,39 @@ rather than guessed:
 So half the equation automates today and the other half is fixed by writing the
 count on what we send. That is a data-entry change, not a software one, and it
 is the next thing to settle.
+
+## 1 Sep 2026 (evening) — the consignment design, written before it is built
+
+Owner, after the second matching system was removed the same afternoon: *"every
+single invoice that I provide, those item names get linked to SKUs. Those SKUs
+are the same SKUs that get linked to the sales breakdown line items. So on the
+left side we have the sales invoice, on the right side the sales breakdown, and
+they both connect to the matching SKU, and that way we determine exactly what is
+settled and what is not."*
+
+**The design in one line: both sides link to a SKU; neither links to the other.**
+
+That is the difference from everything that failed. Line-to-line matching needed
+a shared identifier across two documents that share no vocabulary, and there
+isn't one. Buckets inferred the grouping, and an inferred grouping is one nobody
+trusts. Here the owner assigns the SKU, once per name, and the two sides never
+touch each other — they meet at the spine.
+
+Two asymmetries in the design that are correct and worth not smoothing over:
+
+- **The left side learns permanently.** Our product names come from our own
+  inventory and do not change, so a name-to-SKU link is made once and applied
+  forever. The screen must say **Linked** and offer unlink, so an automatic link
+  is always visible and always reversible.
+- **The right side is manual every time.** VIP's listing titles churn — eleven
+  distinct names for the Vertuo Pop. So the owner links their lines by hand on
+  every upload, and links the **quantity** at the same time, because their pack
+  sizes vary and no rule can read one reliably.
+
+Step one is done and is data, not code: `VIP-provided-products.xlsx`, every
+product we have ever provided in our own wording. 75 products, 5,618 units. 42
+carry a SKU already because we stated a model number on the line or the catalog
+name matched exactly; **33 are blank and are the owner's to fill in**, and the
+sheet says for each one why it could not be resolved rather than guessing.
+
+Nothing was built. Documented and specified first, on his instruction.

@@ -1514,6 +1514,60 @@ been matched. That is the true state, not a bug in the screen.
 A payment usually opens to nothing. Wires are not allocated onto settlements
 here, on purpose, because one wire can cover two shows and half of a third.
 
+### How consignment will work — the SKU spine
+
+Designed by the owner, 1 Sep 2026, after both attempts at matching were thrown
+out. Written down before any of it is built.
+
+**One SKU catalogue is the spine. Both sides link to it. Neither side links to
+the other.** That last sentence is the whole design, and it is why this is not
+the matching that failed twice: a settlement line is never pointed at a deal
+line. Each is pointed at a SKU, independently, and the SKU adds them up.
+
+```
+   OUR INVOICE                SKU                 THEIR SALES BREAKDOWN
+   what we provided     <--   EC9255M   -->       what they sold
+   "La Specialista            (the spine)         "De'Longhi EC9255M La
+    Arte Evo"                                      Specialista Arte Pump..."
+```
+
+**The left side learns once.** Our product names come out of our own inventory
+and do not change. So the first time "DeLonghi La Specialista Arte Evo" is
+linked to `EC9255M`, that link is remembered. Every future invoice carrying that
+name links itself and shows **Linked**, with an unlink button for the case where
+it is wrong.
+
+**The right side is linked by hand, every time.** VIP's listing titles change
+constantly — they have used 11 different names for the Vertuo Pop alone. So on
+each sales breakdown upload, the lines are linked to a SKU by a person, and the
+**quantity is linked at the same time**, because their pack sizes vary and only
+a person can say what one of their lines really represents.
+
+**What it produces.** Per SKU: how many we provided, how many they sold, and the
+difference. That is the settlement, and it is a number rather than a stack of
+PDFs.
+
+**Order of work:**
+
+1. **Build the dictionary of what we provide.** Every product we have ever sent,
+   in our own wording, each given a SKU. Done 1 Sep 2026 as
+   `VIP-provided-products.xlsx` — 75 products, 42 auto-assigned, 33 left blank
+   for the owner. This becomes the seed of the name-to-SKU table.
+2. Auto-link on invoice upload, with Linked / unlink on every row.
+3. Manual link plus quantity on sales-breakdown upload.
+4. The per-SKU settlement view: provided, sold, outstanding.
+
+**Why the two previous attempts failed, so this one is not built the same way:**
+
+- **Line-to-line matching** pointed a settlement line at a deal line. It needs a
+  shared identifier and there is none: VIP sends no SKUs. 0 of 199 lines ever
+  matched.
+- **Buckets** grouped names into families automatically. It worked but nobody
+  had chosen the groups, so nobody trusted them.
+
+The difference here is that the owner assigns the SKU, once per name, and both
+sides converge on it. Nothing is inferred.
+
 ### What the consignment count means
 
 **Placed minus sold.** What we gave them, less what they report selling. That is
