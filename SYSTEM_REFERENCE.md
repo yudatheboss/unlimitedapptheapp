@@ -1543,6 +1543,7 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/admin/consignment/link/[side]/[id]` | **The link screen.** The document's PDF beside its lines, one model and one quantity per line, confirmed by a person. `side` is `placed` (a deal) or `sold` (a settlement). Reachable from every deal and every settlement, however old | admin (write), partner (view) |
 | `/admin/consignment/by-sku` | Provided, sold and outstanding per model, counting confirmed links only, printed beside the count of lines nobody has linked | admin, partner |
 | `/api/consignment-files/[id]` | Signed download of a consignment PDF | admin, partner |
+| `/api/consignment-receipt/[id]` | The payment receipt for one incoming wire, rendered as a PDF on demand and never stored | admin, partner |
 | `/admin/scans` | Raw scan log, filterable | admin, partner |
 | `/admin/losses` | Loss per shipment + reasons | admin, partner |
 | `/admin/processed` | Stage drill-down per model / per person | admin, partner |

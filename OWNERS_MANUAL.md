@@ -1612,6 +1612,29 @@ says 45 because that is what the document says; you type 450, because that is
 what it is. When a remembered quantity came from a line whose own number was
 different, the row says so beside the box.
 
+**A payment carries two documents, and they are not the same document.**
+
+When VIP wires money they send a bank confirmation: that is *their* proof the
+money left. Upload it against the payment the way you always have, and the
+payment's own label on the tab opens it.
+
+What they have also asked for is proof it arrived, which only we can issue. That
+is a **payment receipt** — the trade name for an acknowledgement of funds
+received — and there is a **Receipt** link on every payment row. Click it and the
+receipt opens as a PDF: our letterhead, who paid, the amount as a figure and
+written out in words, the day it landed, their confirmation number, their memo,
+and a line saying the money was received with thanks. Save it from the browser
+and send it on.
+
+Nothing has to be generated first and there is no button to press twice. Every
+payment already has its receipt, because the receipt is the payment written out
+as a document. The receipt number is `R-` and the payment's own number, so the
+same payment always produces the same receipt.
+
+Correct a payment and its receipt follows, which is the behaviour you want: the
+one you sent before was wrong. If a receipt ever needs to be frozen at the
+moment it was sent, that is a different thing and worth asking for on purpose.
+
 **Pods are their own number, and they are never added to the units.**
 
 On the **Consignment** tab the headline is units: what they are still holding.

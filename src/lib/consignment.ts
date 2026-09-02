@@ -23,6 +23,7 @@ import {
   type Terms,
 } from "./consignment-math";
 import { droppedSql, podSql } from "./consignment-skus";
+import { dateRange } from "./format";
 
 function wh(alias: string): string {
   return `${alias}.warehouse_id = COALESCE(NULLIF(?,0), ${alias}.warehouse_id)`;
@@ -1304,10 +1305,11 @@ export async function consignmentTally(
     [sellerId, providerId, scope]
   );
 
-  const settlements = await conn.all<TallyDoc & { refunds: number }>(
-    `SELECT r.id, r.period_start AS date,
-            CASE WHEN r.period_end IS NOT NULL AND r.period_end <> r.period_start
-                 THEN r.period_start || ' to ' || r.period_end ELSE r.period_start END AS label,
+  const settlements = await conn.all<TallyDoc & { refunds: number; dateEnd: string | null }>(
+    /* The label is built below, not here. A period is two dates and reads as
+       one, which is a formatting job: SQL can only concatenate them, and
+       "2026-08-20 to 2026-08-24" then pushed the row's own link off the tab. */
+    `SELECT r.id, r.period_start AS date, r.period_end AS "dateEnd", '' AS label,
             /* Confirmed links only, the same rule as the deals above. */
             COALESCE((SELECT SUM(CASE WHEN ${podSql("sk")} THEN 0 ELSE ls.qty END)
                         FROM consignment_report_lines l
@@ -1334,6 +1336,8 @@ export async function consignmentTally(
       ORDER BY r.period_start DESC, r.id DESC`,
     [sellerId, scope]
   );
+
+  for (const r of settlements) r.label = dateRange(r.date, r.dateEnd);
 
   const payments = await conn.all<TallyDoc>(
     `SELECT w.id, w.wired_on AS date,

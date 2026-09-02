@@ -9,6 +9,48 @@ export function count(n: number): string {
   return Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-US");
 }
 
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+/**
+ * A YYYY-MM-DD as a person writes it: "Aug 20, 2026".
+ *
+ * Split on the string rather than parsed into a `Date`. `new Date("2026-08-20")`
+ * is UTC midnight, which reads as the 19th anywhere behind UTC, and these are
+ * calendar days off a document with no time in them at all.
+ */
+export function fmtYmd(ymd: string): string {
+  const [y, m, d] = String(ymd ?? "").split("-");
+  const mi = Number(m) - 1;
+  if (!y || !MONTHS[mi] || !d) return String(ymd ?? "");
+  return `${MONTHS[mi]} ${Number(d)}, ${y}`;
+}
+
+/**
+ * A settlement's period, short enough to sit beside everything else on its row.
+ *
+ * "2026-08-20 to 2026-08-24" is twenty-four characters of mostly repetition, and
+ * on the consignment tab it pushed the link out of its own row. What repeats is
+ * dropped: within one month the month is said once, within one year the year is.
+ *
+ * - `Aug 20, 2026`            one day
+ * - `Aug 20–24, 2026`         one month
+ * - `Aug 28 – Sep 2, 2026`    one year
+ * - `Dec 28, 2025 – Jan 3, 2026`  neither
+ */
+export function dateRange(start: string, end?: string | null): string {
+  if (!end || end === start) return fmtYmd(start);
+  const [ys, ms, ds] = String(start).split("-");
+  const [ye, me, de] = String(end).split("-");
+  if (!ys || !ye) return fmtYmd(start);
+  if (ys !== ye) return `${fmtYmd(start)} – ${fmtYmd(end)}`;
+  const mis = Number(ms) - 1;
+  const mie = Number(me) - 1;
+  if (!MONTHS[mis] || !MONTHS[mie]) return `${fmtYmd(start)} – ${fmtYmd(end)}`;
+  return ms === me
+    ? `${MONTHS[mis]} ${Number(ds)}–${Number(de)}, ${ys}`
+    : `${MONTHS[mis]} ${Number(ds)} – ${MONTHS[mie]} ${Number(de)}, ${ys}`;
+}
+
 export function money(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 }

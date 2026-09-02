@@ -2273,6 +2273,8 @@ Finance** (`money: true`, hidden from managers like Finance).
 | `src/lib/storage.ts` | `signedUploadUrl(filename, "consignment")` |
 | `src/lib/db.ts` | `SCHEMA_VERSION` (**70**); tables `consignment_providers`, `consignment_placements`, `consignment_placement_lines`, `consignment_reports`, `consignment_report_lines`, `consignment_wires`, `consignment_wire_allocations`, `consignment_files`; unique index `consignment_placements_one_import` on `(bulk_move_buyer_id, bulk_move_at)` |
 | `src/app/api/consignment-files/[id]/route.ts` | Signed download of uploaded/generated consignment PDFs |
+| `src/app/api/consignment-receipt/[id]/route.ts` | The payment receipt PDF, rendered from the wire row on request |
+| `src/lib/receipt.ts` | What a receipt says, and the amount spelled out in words |
 
 Over-match refusal lives in **`createReportAction`** and the **`ReportUpload`**
 preview (not only in `consignment-match.ts`).

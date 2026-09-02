@@ -989,6 +989,30 @@ retiring the last model does not bring all 44 back.
 **Where:** `bootstrap()` in `src/lib/db.ts`, `src/lib/consignment-sku-seed.ts`,
 `importSkusAction`.
 
+## A receipt is rendered, never stored
+
+**Refuses:** nothing at runtime. `/api/consignment-receipt/[id]` builds the PDF
+from `consignment_wires` on each request and writes no row and no file. The
+receipt number is derived from the payment's id, so two prints of one receipt
+cannot disagree.
+
+**Why:** every fact on it — amount, date, their confirmation number, their memo,
+who paid, which building — is already on the payment's row, and `AGENTS.md`
+rules out storing what can be derived. It differs from the client invoice, which
+IS stored (`sale-document.ts`), and the difference is the point: an invoice
+quotes a client address and prices that change afterwards, so paperwork somebody
+holds must not silently rewrite itself. A wire is an amount that arrived on a
+day. Correct the wire and the receipt should follow, because the earlier one was
+wrong.
+
+**What this rules out:** a "receipt issued" flag, an archived copy per payment,
+a `doc_type` of `receipt` in `consignment_files`. Each of those is a second
+record of one fact, and the day it disagrees with the wire row nobody can say
+which is right.
+
+**Where:** `src/lib/receipt.ts`, `buildReceiptPdf` in `src/lib/pdf.ts`,
+`src/app/api/consignment-receipt/[id]/route.ts`.
+
 ## A capsule is never added to a unit
 
 **Refuses:** nothing at runtime; it is a shape, and the shape is what stops it.

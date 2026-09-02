@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { count, money, money2 } from "@/lib/format";
+import { count, fmtYmd, money, money2 } from "@/lib/format";
 import { Card, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
@@ -114,7 +114,7 @@ export default async function ConsignmentHome({
      scrolls inside its own box rather than growing the page. */
   const Section = ({
     step, title, question, value, noun, meta, docs, unit, href, action,
-    recordHref, linkHref, progress, dated, showMoney = true,
+    recordHref, linkHref, receiptHref, progress, dated, showMoney = true,
   }: {
     step: number; title: string; question: string;
     value: string; noun: string;
@@ -130,6 +130,11 @@ export default async function ConsignmentHome({
        badge here: a document can be filed, readable and still say nothing
        about which models sold, and that gap is what this whole tab is for. */
     linkHref?: (d: TallyDoc) => string;
+    /* Payments only. The row's own label opens the proof THEY sent us; this
+       opens the receipt WE issue back. Two documents about one payment, and
+       they are not interchangeable: his says the money left, ours says it
+       arrived. */
+    receiptHref?: (d: TallyDoc) => string;
     progress?: Map<number, Progress>;
     /* Put the date in front of the label. A payment is labelled with its bank
        confirmation number — "TZ2J53AER" — which identifies it and says nothing
@@ -186,7 +191,7 @@ export default async function ConsignmentHome({
             /* The date leads, because that is what anyone scanning this list is
                looking for. It is part of the link, not a separate note beside
                it, so the whole thing is one target on a phone. */
-            const text = dated && d.date ? `${d.date} · ${d.label}` : d.label;
+            const text = dated && d.date ? `${fmtYmd(d.date)} · ${d.label}` : d.label;
             const label = to
               ? <Link href={to} className="font-medium text-sky-700 hover:underline">{text}</Link>
               : <span className="text-slate-700">{text}</span>;
@@ -195,24 +200,37 @@ export default async function ConsignmentHome({
             const all = p?.lines ?? 0;
             return (
               <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
-                <span className="min-w-0 truncate text-xs">
-                  {label}
-                  {/* Which models this document's lines have been said to be.
-                      "0 of 24" is the true state of every settlement until
-                      somebody sits down with the PDF. Grey while there is work
-                      left and green when there is none: a partial count is a
-                      fact, not a warning, and colouring it as one put an alarm
-                      beside every document in the book. */}
-                  {linkHref && (
-                    <span
-                      className={`ml-1.5 text-[11px] tabular-nums ${
-                        all > 0 && done === all ? "text-emerald-600" : "text-slate-400"
-                      }`}
-                    >
-                      {done}/{all} linked
-                    </span>
-                  )}
-                </span>
+                {/* **The label truncates and nothing else does.** The badge and
+                    the figures used to sit inside this span, so a long
+                    settlement period took the link and the count down with it
+                    and the row ended in an ellipsis that hid what it was for.
+                    Only the name is allowed to lose characters. */}
+                <span className="min-w-0 flex-1 truncate text-xs">{label}</span>
+                {/* Which models this document's lines have been said to be.
+                    "0/24" is the true state of every settlement until somebody
+                    sits down with the PDF. Grey while there is work left and
+                    green when there is none: a partial count is a fact, not a
+                    warning, and colouring it as one put an alarm beside every
+                    document in the book. */}
+                {linkHref && (
+                  <span
+                    className={`shrink-0 text-[11px] tabular-nums ${
+                      all > 0 && done === all ? "text-emerald-600" : "text-slate-400"
+                    }`}
+                  >
+                    {done}/{all}
+                  </span>
+                )}
+                {receiptHref && (
+                  <a
+                    href={receiptHref(d)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 text-[11px] font-medium text-sky-700 hover:underline"
+                  >
+                    Receipt
+                  </a>
+                )}
                 <span className="shrink-0 text-xs tabular-nums text-slate-500">
                   {unit && <b className="text-slate-900">{count(d.units)}</b>}
                   {/* A document's pods sit beside its units, in the same grey
@@ -363,6 +381,7 @@ export default async function ConsignmentHome({
                 t.provider && "whole book",
               ]}
               docs={t.payments} href="/admin/consignment/wires/new" action="+ Record" dated
+              receiptHref={(d) => `/api/consignment-receipt/${d.id}`}
             />
           </div>
         </>

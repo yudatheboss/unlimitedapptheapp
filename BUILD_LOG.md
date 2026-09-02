@@ -7339,3 +7339,63 @@ message describes a different feature — the two landed in one commit from
 parallel sessions. The reasoning for the pod work is in the entry above this
 one, in `GUARDRAILS.md` and in `OWNERS_MANUAL.md`; it is only the git message
 that does not mention it.
+
+## 2 Sep 2026 — A receipt for the money, and a settlement label that fits
+
+Two things off the consignment tab.
+
+**A long period took the row's link with it.** A settlement is labelled with its
+period, and the label, the linked count and the figures all sat inside one
+`truncate` span. "2026-08-20 to 2026-08-24" is twenty-four characters of mostly
+repetition, so on a narrow pane the ellipsis ate the link and the row stopped
+saying what it was for.
+
+Fixed at both ends. **Only the name truncates now** — the badge and the figures
+are their own `shrink-0` spans, so what gets shortened is the one thing that can
+afford it. And the label itself is built where the two dates are rather than
+concatenated in SQL: `dateRange` drops what repeats, so the same period reads
+`Aug 20–24, 2026`, and a range crossing a month or a year says only as much as
+it has to. Payment rows take the same treatment: `Aug 14, 2026 · WIRE-8120`.
+
+**The payments tab held half the paperwork.** Owner:
+
+> "That is the proof of funds sent that he sent to us. I would like to be able to
+> generate a proof of received... she sends me a proof of funds, I upload it to
+> the payments tab, and then I want to generate and store a sort of file that I
+> can send to him which says hey, thank you, we received the funds."
+
+The document he is describing has a name: a **payment receipt**, an
+acknowledgement of funds received, issued by whoever got the money. It is the
+counterpart to the bank confirmation the payer sends, and neither substitutes
+for the other — his says the money left, ours says it arrived.
+
+**It is a lens on the payment, not a second record of it.** Every fact on the
+receipt is already on the `consignment_wires` row: amount, date, their
+confirmation number, their memo, who paid, which building. So there is nothing
+to store, no "receipt issued" flag, no `doc_type` of `receipt`, and no schema
+change at all. It renders on the way out at
+`/api/consignment-receipt/[id]`, and the receipt number is derived from the
+payment's id so two prints of one receipt cannot disagree.
+
+**Why this differs from the client invoice, which IS stored.** An invoice quotes
+a client address and prices that change afterwards, so paperwork somebody holds
+must not silently rewrite itself. A wire is an amount that arrived on a day.
+Correct it and the receipt should follow, because the earlier one was wrong.
+That is written into `GUARDRAILS.md` so the distinction survives.
+
+**What it looks like.** The invoice letterhead, deliberately, because it goes to
+the same counterparty from the same company. Received-from on the left because
+the question the document answers is whose money it was; receipt number, date,
+bank confirmation and their memo as labelled rows; the amount in a band; and
+under it the amount spelled out — "Three thousand forty-five and 00/100 dollars"
+— which is on every official receipt for the reason cheques carry it. It closes
+by saying what it is not: a receipt for funds already received, not an invoice,
+nothing due on it.
+
+**The stored-copy version was considered and not built.** It needs
+`consignment_files.doc_type` widened, a `generated` column and an `archived_at`
+column, which is a schema change and a mutation, and it buys an archived copy of
+a document that is already reproducible. Worth doing the day a receipt has to be
+frozen at the moment it was sent; not before.
+
+Both checked by opening the tab and the PDF.

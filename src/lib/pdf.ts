@@ -1,5 +1,7 @@
 import PDFDocument from "pdfkit";
 import type { DocInput } from "./document";
+import { fmtYmd } from "./format";
+import { amountInWords, type ReceiptInput } from "./receipt";
 
 /**
  * The client document as a real PDF.
@@ -170,6 +172,110 @@ export function buildPdf(d: DocInput): Promise<Buffer> {
     doc.moveDown(0.6);
     doc.fillColor("#3a4552").font("Helvetica").fontSize(9.5).text(d.note, L, doc.y, { width: W });
   }
+
+  doc.end();
+  return done;
+}
+
+/**
+ * The receipt for money that arrived.
+ *
+ * **Same letterhead as the invoice on purpose.** It goes to the same
+ * counterparty from the same company, and a document that looked like it came
+ * from somewhere else would be the one thing a receipt cannot afford to be. So
+ * it shares this file, the palette above and the two-column party block, and
+ * differs where it has to: no line items, because a payment has none, and one
+ * amount stated twice — as a figure and in words.
+ *
+ * Why not the invoice builder: `DocInput` is a table of goods with a total
+ * underneath. A receipt is one number and the facts identifying it. Forcing it
+ * through the table would print an empty grid and a column of dashes.
+ */
+export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
+  const doc = new PDFDocument({ size: "LETTER", margin: 54 });
+  const chunks: Buffer[] = [];
+  doc.on("data", (c: Buffer) => chunks.push(c));
+  const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
+
+  const L = doc.page.margins.left;
+  const R = doc.page.width - doc.page.margins.right;
+  const W = R - L;
+
+  doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(26).text(r.company.name, L, 54);
+  doc.fillColor("#7b8794").font("Helvetica").fontSize(12).text("Receipt for Payment");
+  doc.moveDown(1.2);
+
+  const partyTop = doc.y;
+  const colW = W / 2 - 10;
+  const party = (x: number, label: string, name: string, lines: string[]) => {
+    doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(8).text(label, x, partyTop, { width: colW });
+    doc.fillColor(INK).font("Helvetica-Bold").fontSize(11).text(name, x, doc.y + 1, { width: colW });
+    doc.fillColor(MUTED).font("Helvetica").fontSize(9.5);
+    for (const l of lines) doc.text(l, x, doc.y, { width: colW });
+    return doc.y;
+  };
+  /* Received-from on the left, us on the right. The payer leads because the
+     question this document answers is whose money it was. */
+  const yA = party(L, "RECEIVED FROM", r.payer.name, []);
+  const yB = party(L + colW + 20, "RECEIVED BY", r.company.name, addressLines({
+    address_line1: r.company.address1, address_line2: r.company.address2,
+    city: r.company.city, region: r.company.region, postal_code: r.company.postal,
+  }));
+  doc.y = Math.max(yA, yB) + 16;
+
+  /* The facts that identify this payment, as labelled rows rather than a table.
+     Their confirmation number is the join between this receipt and the proof
+     they sent us, so it is printed whether or not anybody asks. */
+  /* Written the way a person writes a date. "2026-07-20" is a database value,
+     and this document is read by somebody at the other company. */
+  const received = fmtYmd(r.receivedOn);
+  const facts: [string, string][] = [
+    ["Receipt no.", r.number],
+    ["Date received", received],
+  ];
+  if (r.confirmationNo) facts.push(["Bank confirmation", r.confirmationNo]);
+  if (r.memo) facts.push(["Payer's reference", r.memo]);
+
+  doc.fontSize(9.5);
+  for (const [k, v] of facts) {
+    const top = doc.y;
+    doc.fillColor(MUTED).font("Helvetica").text(k, L, top, { width: 120 });
+    doc.fillColor(INK).font("Helvetica-Bold").text(v, L + 128, top, { width: W - 128 });
+    doc.y = Math.max(doc.y, top) + 4;
+  }
+
+  doc.moveDown(0.8);
+
+  /* The amount, in a band, because it is the only thing on the page somebody is
+     looking for. */
+  const bandTop = doc.y;
+  doc.rect(L, bandTop, W, 40).fill(TOTAL_BG);
+  doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(9)
+     .text("AMOUNT RECEIVED", L + 12, bandTop + 9, { width: W - 24 });
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(17)
+     .text(money(r.amount), L + 12, bandTop + 19, { width: W - 24, align: "right" });
+  doc.y = bandTop + 40;
+
+  doc.moveDown(0.7);
+  doc.fillColor(MUTED).font("Helvetica-Oblique").fontSize(9.5)
+     .text(amountInWords(r.amount), L, doc.y, { width: W });
+
+  doc.moveDown(1.2);
+  doc.moveTo(L, doc.y).lineTo(R, doc.y).lineWidth(0.5).strokeColor(RULE).stroke();
+  doc.moveDown(0.8);
+
+  doc.fillColor(INK).font("Helvetica").fontSize(9.5).text(
+    `${r.company.name} acknowledges receipt of the sum above from ${r.payer.name}, ` +
+    `received by wire on ${received}. Received with thanks.`,
+    L, doc.y, { width: W }
+  );
+  doc.moveDown(0.5);
+  /* What it is not. A receipt arriving unannounced beside a book of invoices
+     gets paid twice by somebody not reading carefully. */
+  doc.fillColor(MUTED).font("Helvetica").fontSize(8.5).text(
+    "This is a receipt for funds already received. It is not an invoice and no payment is due on it.",
+    L, doc.y, { width: W }
+  );
 
   doc.end();
   return done;
