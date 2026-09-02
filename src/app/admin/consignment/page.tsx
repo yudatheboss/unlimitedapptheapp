@@ -368,7 +368,10 @@ export default async function ConsignmentHome({
             <div className="flex flex-col gap-4 lg:col-span-2">
               <Section
                 step={1} title="Deals" question="What we placed with them."
-                total={String(t.placedUnits)} totalLabel="units placed, lifetime"
+                total={String(t.placedUnits)}
+                totalLabel={t.placedUnits === t.placedUnitsRaw
+                  ? "units placed, lifetime"
+                  : `units placed · ${t.placedUnitsRaw - t.placedUnits} more not linked yet`}
                 sub={t.baseCost > 0 ? `${money2(t.baseCost)} base cost across ${t.deals.length} deals` : undefined}
                 docs={t.deals} unit="units" lineKind="deal" href="/admin/consignment/placements/new" action="+ New deal"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
@@ -377,7 +380,10 @@ export default async function ConsignmentHome({
               />
               <Section
                 step={2} title="Settlements" question="What they report sold."
-                total={String(t.soldUnits ?? "?")} totalLabel="units sold, lifetime"
+                total={String(t.soldUnits ?? "?")}
+                totalLabel={t.soldUnits != null && t.soldUnits === t.soldUnitsRaw
+                  ? "units sold, lifetime"
+                  : `units sold · ${t.soldUnitsRaw - (t.soldUnits ?? 0)} more not linked yet`}
                 sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}${t.provider ? " · whole book" : ""}`}
                 docs={t.settlements} unit="sold" lineKind="settlement" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}

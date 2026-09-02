@@ -38,8 +38,13 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link href={`/admin/consignment/providers/${placement.provider_id}`} className="text-xs text-sky-700 hover:underline">
-          ← {placement.provider_name}
+        {/* Back goes where you came from. It used to go to the PROVIDER page,
+            which is a company nobody was looking at: you click a deal on the
+            Consignment tab and land on "Unlimited Appliances Corp" with no way
+            back. The provider is still named below, where it is information
+            rather than an exit. */}
+        <Link href="/admin/consignment" className="text-xs text-sky-700 hover:underline">
+          ← Consignment
         </Link>
         <h1 className="text-xl font-bold">{placement.seller_name}</h1>
         <p className="mt-1 text-sm text-slate-500">

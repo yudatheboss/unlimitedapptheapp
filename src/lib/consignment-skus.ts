@@ -438,7 +438,15 @@ export async function confirmedByName(
     if (!key) continue;
     out.set(key, {
       skuId: Number(r.sku_id),
-      qty: Number(r.qty),
+      /* **The quantity is never remembered, only the model.** Owner, 2 Sep
+         2026: *"if it's pulling it from a previous entry, it should never pull
+         the quantity from the previous entry."* He is right, and it would have
+         been a quiet, expensive bug: the last invoice sent 33 of a drip maker,
+         so the next one would arrive pre-filled with 33 whatever it actually
+         said. A model is a property of the product and repeats; a quantity
+         belongs to one document and never does. Overwritten with this
+         document's own figure in `linkRows`. */
+      qty: 0,
       fromDocQty: Number(r.doc_qty),
       source: "name",
       from: String(r.confirmed_at).slice(0, 10),
@@ -496,7 +504,11 @@ export async function linkRows(side: LinkSide, id: number, scope: number): Promi
        Then nothing, and the dropdown opens empty. */
     let suggested: LinkState["suggested"] = null;
     if (!have) {
-      suggested = history.get(nameKey(line.text)) ?? null;
+      const remembered = history.get(nameKey(line.text));
+      /* Model from history, quantity from THIS document. Always. */
+      suggested = remembered
+        ? { ...remembered, qty: line.docQty, fromDocQty: line.docQty }
+        : null;
       if (!suggested) {
         for (const raw of line.codes) {
           const skuId = codes.get(raw.trim().toUpperCase());

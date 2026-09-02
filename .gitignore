@@ -45,3 +45,4 @@ next-env.d.ts
 
 # MCP server config — carries the Goflow bearer token
 .mcp.json
+.omc/

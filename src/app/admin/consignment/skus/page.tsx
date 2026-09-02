@@ -195,15 +195,21 @@ export default async function SkusPage({
                       aria-label="Notes"
                       className={`${fieldCls} min-w-0 flex-1`}
                     />
-                    <input
-                      name="sort_order"
-                      type="number"
-                      defaultValue={s.sort_order}
-                      readOnly={!writable}
-                      aria-label="Order"
-                      title="Order"
-                      className={`${fieldCls} w-16 text-xs tabular-nums`}
-                    />
+                    {/* An unlabelled number box beside a Save button reads as a
+                        quantity, which is the one thing it is not. The owner
+                        asked what it was, which is the bug. */}
+                    <label className="flex shrink-0 items-center gap-1 text-[10px] uppercase tracking-wide text-slate-400">
+                      Order
+                      <input
+                        name="sort_order"
+                        type="number"
+                        defaultValue={s.sort_order}
+                        readOnly={!writable}
+                        aria-label="Position in this list"
+                        title="Where this row sits in the list. Not a quantity."
+                        className={`${fieldCls} w-14 text-xs tabular-nums`}
+                      />
+                    </label>
                     {writable && (
                       <SubmitButton
                         className="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"

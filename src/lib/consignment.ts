@@ -1146,7 +1146,10 @@ export type TallyDoc = {
   id: number;
   date: string;
   label: string;
+  /** Confirmed-linked units. A line nobody has linked contributes nothing. */
   units: number;
+  /** What the document itself said, so 0 linked never reads as 0 sent. */
+  unitsRaw: number;
   money: number;
   /* Where the document is, so a row can open it. A count answered "is there
      one?" and nothing else, which left every figure on the tab unopenable.
@@ -1163,6 +1166,10 @@ export type Tally = {
   seller: { id: number; name: string } | null;
   provider: { id: number; name: string } | null;
   placedUnits: number;
+  /** Units printed on the deals, linked or not. */
+  placedUnitsRaw: number;
+  /** Units printed on the settlements, linked or not. */
+  soldUnitsRaw: number;
   /* `null` means **not known**, never zero. Sold reaches a provider only
      through a report line matched to a placement line; with none matched,
      one provider's sold figure has no answer, and 0 would be an answer. */
@@ -1224,7 +1231,17 @@ export async function consignmentTally(
   const deals = await conn.all<Omit<TallyDoc, "lines">>(
     `SELECT p.id, p.placed_on AS date,
             COALESCE(p.order_number, 'Deal ' || p.id) AS label,
-            COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS units,
+            /* **The linked quantity, not the quantity printed on the deal.**
+               Owner, 2 Sep 2026: *"I want the units placed to go off of the
+               quantity of units that are linked. If it's unlinked, it doesn't
+               count."* A line nobody has confirmed against a model says nothing
+               about what we placed, so it contributes nothing. unitsRaw below
+               keeps what the document said, so a figure of 0 can be read as
+               "nothing linked yet" rather than "nothing was sent". */
+            COALESCE((SELECT SUM(ls.qty) FROM consignment_placement_lines l
+                        JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+                       WHERE l.placement_id = p.id AND ls.confirmed_at IS NOT NULL), 0) AS units,
+            COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS "unitsRaw",
             COALESCE((SELECT SUM(l.qty * l.cost) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS money,
             /* A deal's proof is in one of two places, and it is the same
                document either way.
@@ -1258,7 +1275,11 @@ export async function consignmentTally(
     `SELECT r.id, r.period_start AS date,
             CASE WHEN r.period_end IS NOT NULL AND r.period_end <> r.period_start
                  THEN r.period_start || ' to ' || r.period_end ELSE r.period_start END AS label,
-            COALESCE((SELECT SUM(l.qty_sold) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS units,
+            /* Confirmed links only, the same rule as the deals above. */
+            COALESCE((SELECT SUM(ls.qty) FROM consignment_report_lines l
+                        JOIN consignment_line_sku ls ON ls.side = 'sold' AND ls.line_id = l.id
+                       WHERE l.report_id = r.id AND ls.confirmed_at IS NOT NULL), 0) AS units,
+            COALESCE((SELECT SUM(l.qty_sold) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS "unitsRaw",
             COALESCE((SELECT SUM(l.qty_sold * l.avg_price) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS money,
             COALESCE(r.refunds, 0) AS refunds,
             (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
@@ -1272,7 +1293,7 @@ export async function consignmentTally(
   const payments = await conn.all<Omit<TallyDoc, "lines">>(
     `SELECT w.id, w.wired_on AS date,
             COALESCE(w.confirmation_no, 'Payment ' || w.id) AS label,
-            0 AS units, w.amount AS money,
+            0 AS units, 0 AS "unitsRaw", w.amount AS money,
             (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
                FROM consignment_files f WHERE f.wire_id = w.id) AS "fileHref"
        FROM consignment_wires w
@@ -1346,6 +1367,10 @@ export async function consignmentTally(
   const sum = (xs: { units?: number; money?: number }[], k: "units" | "money") =>
     xs.reduce((a, x) => a + Number(x[k] ?? 0), 0);
   const placedUnits = sum(deals, "units");
+  /* What the paperwork said, so the screen can say "42 of 3,902 linked" rather
+     than printing 42 and letting it read as everything we ever sent. */
+  const placedUnitsRaw = deals.reduce((a, d) => a + Number(d.unitsRaw ?? 0), 0);
+  const soldUnitsRaw = settlements.reduce((a, d) => a + Number(d.unitsRaw ?? 0), 0);
 
   /* Sold, for the provider that was asked about.
      Across the whole book it is simply what the settlements say. Narrowed to
@@ -1374,6 +1399,8 @@ export async function consignmentTally(
     seller,
     provider,
     placedUnits,
+    placedUnitsRaw,
+    soldUnitsRaw,
     soldUnits,
     /* What they are still holding. This is the number the whole tab exists for,
        and it is the one the owner checks: placed minus sold, lifetime. */
