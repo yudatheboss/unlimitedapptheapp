@@ -2068,6 +2068,53 @@ last time somebody wrote them down.**
   number, so our own deals identify themselves. Nine codes on the sheet match no
   model we carry, which the Model list screen states per row; `EO24OVEN` is the
   one worth checking, since the Livenza oven we carry is `EO241250M`.
+- **Pods are counted apart from units (2 Sep 2026).** A capsule is not a unit and
+  the two are never added together. `Tally`, `TallyDoc` and `SkuSettlement` carry
+  `units` and `pods` as separate fields, so there is no combined total anywhere
+  to print by accident. A model counts in capsules when it sits under the owner's
+  `PODS` heading, decided by `isPodCategory` in TypeScript and `podSql` in SQL,
+  both from one constant — no new column and nothing to keep in step. **Why it
+  had to happen:** a box of loose pods is 500 and a machine is 1, so one total
+  was a capsule count wearing a machine count's label; 12,680 capsules buried a
+  few hundred machines. *"It shouldn't be mixed in with the other units sold...
+  it's adding up the item numbers too much."* On the tab pods are **stated, never
+  subtracted**; the subtraction is on **By model**, where the Vertuo shortfall
+  reads as a negative and `KNOWN_ISSUES.md` explains it. Proven by the pod
+  section of `scripts/consignment-smoke.mts`. It also fixed a subtraction pods
+  had already broken: "how much is not linked yet" was the document total less
+  the linked total, and a pod line links as ten or five hundred times its own
+  number, so a fully linked deal reported hundreds of unlinked units. It is
+  counted on the lines themselves now.
+- **The consignment tab, stripped back (2 Sep 2026).** The first version of the
+  pod split shipped decorated and was rejected on sight: *"the number is
+  misaligned with the purple number... a lot of copy that we don't need... the
+  red and purple lettering is bullshit... it's hard to look at."* Four rules came
+  out of it and they are written into the doc comment on
+  `src/app/admin/consignment/page.tsx`, which is the thing to read before adding
+  any figure to that screen: **one figure per pane with its noun on the same
+  baseline** (two stacked number-over-label pairs of different digit widths never
+  line up, which was the misalignment); **colour is for links, not for numbers**;
+  **one grey line under a figure, not three**; **pods stated, never subtracted,
+  up here**. The violet hero panel is gone — it repeated three figures the panes
+  below already printed. Deals, settlements and payments are three equal panes
+  across. Checked at 375px.
+- **A payment carries two documents (2 Sep 2026).** The bank confirmation VIP
+  sends is *their* proof the money left; a **payment receipt** is ours saying it
+  arrived. Every payment row has a **Receipt** link to
+  `/api/consignment-receipt/[id]`, which renders the PDF from the wire row:
+  our letterhead, payer, the amount as a figure and spelled out in words, the
+  day, their confirmation number and memo. **Nothing is stored and there is no
+  schema change** — every fact is already on `consignment_wires`, and the receipt
+  number is derived from the payment id so two prints cannot disagree. That is
+  deliberately the opposite of the client invoice, which IS stored because it
+  quotes an address and prices that change; `GUARDRAILS.md` carries the
+  distinction. **Not built, and it needs Yehuda:** an archived copy frozen at the
+  moment it was sent. That wants `consignment_files.doc_type` widened plus
+  `generated` and `archived_at` columns, which is a schema change.
+- **Settlement labels fit their row.** The label, the linked badge and the
+  figures all sat in one `truncate` span, so a long period ate the row's own
+  link. Only the name truncates now, and `dateRange` drops what repeats:
+  `Aug 20–24, 2026` rather than `2026-08-20 to 2026-08-24`.
 - **Prices consolidated to one number.** Five columns collapsed into
   `catalog.avg_price`. A click-to-edit editor on Settings → Catalog, with a
   "Missing prices" card listing only models that are unpriced *and* on a shelf.

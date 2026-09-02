@@ -64,6 +64,28 @@ counts** ("Box of loose pods" has no number because nobody counted it), and
 **replacements and write-offs have nowhere to be recorded**. Both were named in
 OWNERS_MANUAL long before this and both still cap how exact the count can be.
 
+## Shipped 2 Sep 2026 — pods apart, the tab redesigned, and payment receipts
+
+**Pods stopped being units.** Every consignment figure comes back twice, units
+and capsules, and never as one number. The heading on the model list decides
+which a model is. It made the machine count legible again and it left the Vertuo
+shortfall visible on **By model** rather than buried inside a total.
+
+**The tab was then redesigned, because the first version of that was decorated
+and unreadable.** One figure per pane on a shared baseline, colour reserved for
+links, one grey line under each figure, three equal panes across. The rules are
+in the doc comment on `src/app/admin/consignment/page.tsx` and apply to anything
+added there next.
+
+**A payment now carries both halves of its paperwork.** Their bank confirmation
+says the money left; a **Receipt** link on every payment row renders ours saying
+it arrived, as a PDF built from the wire row with nothing stored.
+
+**Still open on this, and it needs Yehuda:** an archived receipt frozen at the
+moment it was sent, for a dispute. It wants `consignment_files.doc_type` widened
+plus `generated` and `archived_at` columns, so it is a schema change and waits on
+a yes.
+
 Captured from the owner's braindump. Ordered by **cost of not fixing it**, not by
 how interesting it is to build. This file is the backlog: a fresh session should
 read `HANDOFF.md` for the system as it exists, and this for where it's going.
