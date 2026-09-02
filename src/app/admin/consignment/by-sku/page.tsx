@@ -33,16 +33,19 @@ function Count({ done, total, what }: { done: number; total: number; what: strin
  * of them for that reason: the column has no single foot, and a screen that
  * printed one would be printing the number the owner asked us to stop printing.
  */
-function Group({ what, unit, g, tone }: { what: string; unit: string; g: QtyGroup; tone: string }) {
+function Group({ what, unit, g }: { what: string; unit: string; g: QtyGroup }) {
   return (
-    <div className={`rounded-xl border px-4 py-3 ${tone}`}>
-      <div className="text-[11px] font-semibold uppercase tracking-wide">{what}</div>
-      <div className="mt-0.5 text-2xl font-bold tabular-nums">
-        {count(g.outstanding)}
-        <span className="ml-1 text-sm font-medium"> {unit} outstanding</span>
+    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{what}</div>
+      {/* Number and noun on one baseline, and the number is slate whichever way
+          it falls. A figure printed in violet or amber reads as a warning, and
+          neither of these is one. */}
+      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-2xl font-bold tabular-nums text-slate-900">{count(g.outstanding)}</span>
+        <span className="text-sm text-slate-500">{unit} outstanding</span>
       </div>
-      <div className="text-[11px] tabular-nums">
-        {count(g.provided)} provided less {count(g.sold)} sold
+      <div className="text-[11px] tabular-nums text-slate-400">
+        {count(g.provided)} provided · {count(g.sold)} sold
       </div>
     </div>
   );
@@ -95,10 +98,8 @@ export default async function BySkuPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Group what="Machines and goods" unit="units" g={units}
-               tone="border-violet-200 bg-violet-50 text-violet-900" />
-        <Group what="Pods" unit="pods" g={pods}
-               tone="border-amber-200 bg-amber-50 text-amber-900" />
+        <Group what="Machines and goods" unit="units" g={units} />
+        <Group what="Pods" unit="pods" g={pods} />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -106,14 +107,10 @@ export default async function BySkuPage() {
         <Count done={soldDone} total={totals.soldLines} what="Settlement lines linked" />
       </div>
 
-      {partial && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Every figure below is partial. {unlinked.placedLines} deal{" "}
-          {lineWord(unlinked.placedLines)} covering {unlinked.placedQty} units and{" "}
-          {unlinked.soldLines} settlement {lineWord(unlinked.soldLines)} covering{" "}
-          {unlinked.soldQty} units have not been linked to a model yet.
-        </div>
-      )}
+      {/* The amber banner that used to sit here said what the two tiles above
+          already say, what both column headings already say, and what the row
+          at the foot of the table already says. Four statements of one fact,
+          and the loudest of the four was the redundant one. */}
 
       <Card>
         {/* The table scrolls itself at 375px; the global mobile rule already
@@ -170,7 +167,7 @@ export default async function BySkuPage() {
                           the row rather than only in the heading, because the
                           three columns beside it are capsules and every other
                           row's are units. */}
-                      {r.pods && <span className="ml-1 font-semibold text-amber-700">counted in pods</span>}
+                      {r.pods && <span className="ml-1">· counted in pods</span>}
                     </div>
                   )}
                 </td>

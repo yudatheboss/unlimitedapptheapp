@@ -1010,6 +1010,12 @@ is rebuilding the bug.
 `scripts/consignment-smoke.mts`, which asserts 450 lands in pods and never in
 units.
 
+**And a design rule that goes with it**, written out in the doc comment on
+`src/app/admin/consignment/page.tsx`: pods are stated on that tab, never
+subtracted, and never given a figure the size of the unit count. The first
+version of this screen printed two competing giant numbers and was rejected on
+sight. Emphasis is part of what a number claims.
+
 ## One consignment line means one model
 
 **Refuses:** a second `consignment_line_sku` row for the same `(side, line_id)`.

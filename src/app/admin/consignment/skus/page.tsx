@@ -161,7 +161,7 @@ export default async function SkusPage({
                     the unit total on every screen, which is a real decision and
                     should not be a surprise. */}
                 {isPodCategory(category) && (
-                  <span className="ml-2 rounded border border-amber-200 bg-amber-50 px-1.5 py-px font-medium normal-case tracking-normal text-amber-800">
+                  <span className="ml-2 font-medium normal-case tracking-normal text-slate-400">
                     counted in pods, not in the unit total
                   </span>
                 )}

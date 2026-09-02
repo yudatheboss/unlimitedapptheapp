@@ -1612,11 +1612,18 @@ says 45 because that is what the document says; you type 450, because that is
 what it is. When a remembered quantity came from a line whose own number was
 different, the row says so beside the box.
 
-**Pods are their own number, everywhere.** They are never added to the units.
-The Consignment tab prints two figures side by side and so does **By model**:
-units placed and pods placed, units sold and pods sold, units still out and pods
-still out. A deal or settlement in the list shows both too, so a document
-carrying 24 machines and 450 capsules reads as exactly that.
+**Pods are their own number, and they are never added to the units.**
+
+On the **Consignment** tab the headline is units: what they are still holding.
+Pods are stated under it, placed and sold, and in the grey line under each
+pane's figure. They are not subtracted up there, because a pod subtraction is a
+question about pods and this screen is about machines. A deal or settlement in
+the list carries both, so a document holding 24 machines and 450 capsules reads
+as exactly that.
+
+**By model** is where pods are looked at on purpose, so that is where the
+subtraction is: two tiles at the top, machines and pods, each showing provided,
+sold and what is outstanding.
 
 This is why: 45 boxes of ten link as 450 capsules, and one box of loose pods is
 500 on its own. Added to a book of coffee machines counted in ones and twos, the

@@ -7280,3 +7280,62 @@ refusal about a line nobody is looking at. Errors now appear inside the reason
 box on the row itself, and a failed Put back prints in the removed-lines
 section. Nothing was wrong in the database: production had three correct rows
 with their links cleaned up. It was only ever the screen.
+
+## 2 Sep 2026 — The consignment tab, stripped back
+
+The pod split shipped the day before wearing a violet hero panel, two competing
+giant numbers in violet and amber, a red one whenever a figure went negative,
+and three lines of eleven-pixel copy under every total. Owner:
+
+> "The number is misaligned with the purple number... there's a lot of copy that
+> we don't need... the red and purple lettering is bullshit... it's unintuitive.
+> It's hard to look at."
+
+Every word of that is right, and the misalignment was the tell. Two stacked
+number-over-label pairs of different digit widths do not line up with each
+other and never will; putting them side by side made the arithmetic look broken
+when only the layout was. Four rules came out of it, and they are written into
+the page's own doc comment so the next person adding a figure here inherits
+them:
+
+- **One figure per pane, with its noun on the same baseline.** `24 units placed`,
+  not `24` over `units placed, lifetime`. There is one `Figure` component and
+  everything on the screen is an instance of it.
+- **Colour is for links, not for numbers.** Every figure is slate. A violet,
+  amber or red number is asking to be read as a warning, and none of these are
+  warnings — a negative pod figure is a paperwork question `KNOWN_ISSUES.md`
+  explains, not an alarm on a warehouse screen.
+- **One grey line under a figure, not three.** Pods, cost and what is still
+  unlinked join with dots. A fourth thing replaces one of them or goes on its
+  own screen.
+- **Pods are stated, never subtracted, on this tab.** The subtraction lives on
+  **By model**, which is where somebody has gone to look at pods on purpose.
+
+**The violet hero panel is gone.** It carried six figures, three of which the
+panes below print again. A hero that repeats the page is a second place for one
+fact to be read, and it made the tab twice as long as its content. What is left
+is a rule under the title: the still-out figure, with placed, sold and the pod
+counts in one grey line beneath it.
+
+**Three panes across instead of two-plus-one.** Deals and settlements shared a
+column because they reconcile against each other and each was tall enough to
+need the room. Four lines each, they are not, and stacking them left Payments
+alone beside half a page of nothing. They are equal height with the disclosure
+pinned to the foot, so the row reads as three things of one size.
+
+**Copy cut, not reworded.** Gone: "units they are still holding", "More was
+reported sold than we have a record of placing", "N lines covering M on the
+paperwork are not linked to a model yet" (now "469 unlinked"), "pods placed,
+lifetime", the violet step circles, and on **By model** the amber banner that
+said what the two tiles above it, both column headings, and the row at the foot
+of the table already said. Four statements of one fact, and the loudest was the
+redundant one.
+
+Checked at 375px: the panes stack, nothing scrolls sideways, `scrollWidth`
+equals `clientWidth`.
+
+**A note on the record.** The pod split itself is in commit `6787e56`, whose
+message describes a different feature — the two landed in one commit from
+parallel sessions. The reasoning for the pod work is in the entry above this
+one, in `GUARDRAILS.md` and in `OWNERS_MANUAL.md`; it is only the git message
+that does not mention it.

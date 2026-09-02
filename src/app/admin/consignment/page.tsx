@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { count, money2 } from "@/lib/format";
+import { count, money, money2 } from "@/lib/format";
 import { Card, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
@@ -48,53 +48,40 @@ export const dynamic = "force-dynamic";
  * the left because they reconcile against each other by item — placed against
  * sold, and the difference is what is still out there. Payments sit alone on the
  * right because they are a separate reckoning that only accumulates.
- */
-/**
- * One "still out" figure — units or capsules, never both in one number.
  *
- * **A negative says something and is allowed to say it.** Vertuo capsules read
- * 12,680 sold against 5,848 placed, which is a paperwork question rather than
- * an arithmetic one and is written up in `KNOWN_ISSUES.md`. Clamping it at zero
- * would hide the only evidence of it on any screen. So it prints as it falls,
- * in red, and the line underneath says what it means.
+ * ---
+ *
+ * **Then it was decorated, and that was the fourth mistake.** The pod split of
+ * 2 Sep 2026 arrived wearing a violet hero panel, two competing giant numbers in
+ * violet and amber, a red one when a figure went negative, and three lines of
+ * eleven-pixel copy under every total. Owner, same day: *"the number is
+ * misaligned with the purple number... a lot of copy that we don't need... the
+ * red and purple lettering is bullshit... it's hard to look at."*
+ *
+ * The rules that came out of it, and they apply to anything added here next:
+ *
+ * - **One figure per pane, and its noun sits on the same baseline.** Two stacked
+ *   number-over-label pairs of different digit widths never line up with each
+ *   other, which is exactly what he was looking at. `items-baseline` and one
+ *   number per pane is the fix.
+ * - **Colour is for links, not for numbers.** Every figure is slate. A number
+ *   printed in violet, amber or red is asking to be read as a warning, and none
+ *   of these are warnings — a negative pod figure is a paperwork question that
+ *   `KNOWN_ISSUES.md` explains, not an alarm on a warehouse screen.
+ * - **One grey line under a figure, not three.** Cost, pods and what is still
+ *   unlinked are one line joined by dots. If a fourth thing wants saying it
+ *   replaces something, or it goes on its own screen.
+ * - **Pods are stated, never subtracted, up here.** Placed and sold, small and
+ *   grey. The subtraction lives on **By model**, which is where somebody has
+ *   gone to look at pods on purpose.
  */
-function StillOut({
-  figure, noun, placed, sold, pods = false,
-}: {
-  figure: number | null;
-  noun: string;
-  placed: number;
-  /** `null` is not known, which is not the same as none. */
-  sold: number | null;
-  pods?: boolean;
-}) {
-  const tone = pods ? "text-amber-800" : "text-violet-900";
-  const quiet = pods ? "text-amber-700" : "text-violet-700";
-  if (figure === null) {
-    return (
-      <div>
-        <div className={`text-2xl font-bold ${tone}`}>Not known yet</div>
-        <div className={`max-w-xs text-[11px] ${quiet}`}>
-          Settlements are not matched to deals, so what has sold of one provider&apos;s goods
-          cannot be worked out. Choose all providers for the lifetime figure.
-        </div>
-      </div>
-    );
-  }
+
+/** One figure and its noun, on a single baseline. The whole visual system. */
+function Figure({ value, noun }: { value: string; noun: string }) {
   return (
-    <div>
-      <div className={`text-4xl font-bold tabular-nums ${figure < 0 ? "text-red-700" : tone}`}>
-        {count(figure)}
-      </div>
-      <div className={`text-[11px] ${quiet}`}>{noun} they are still holding</div>
-      <div className={`mt-0.5 text-[11px] tabular-nums ${quiet}`}>
-        <b>{count(placed)}</b> placed less <b>{sold === null ? "?" : count(sold)}</b> sold
-      </div>
-      {figure < 0 && (
-        <div className="mt-0.5 max-w-xs text-[11px] text-red-700">
-          More was reported sold than we have a record of placing.
-        </div>
-      )}
+    <div className="flex flex-wrap items-baseline gap-x-2">
+      <span className="text-[2rem] font-bold leading-none tabular-nums text-slate-900">{value}</span>
+      <span className="text-sm text-slate-500">{noun}</span>
     </div>
   );
 }
@@ -122,22 +109,19 @@ export default async function ConsignmentHome({
   const placedProgress = await linkProgress("placed", scope);
   const soldProgress = await linkProgress("sold", scope);
 
-
-  /* A tallied section: the total is the headline, the documents sit behind a
-     disclosure, and the list scrolls inside its own box rather than growing the
-     page — there will be hundreds of these. */
+  /* A tallied section: one figure is the headline, one grey line carries
+     everything else about it, and the documents sit behind a disclosure that
+     scrolls inside its own box rather than growing the page. */
   const Section = ({
-    step, title, question, total, totalLabel, pods, podsLabel, open, sub, docs,
-    unit, href, action, recordHref, linkHref, progress, dated, note, showMoney = true,
+    step, title, question, value, noun, meta, docs, unit, href, action,
+    recordHref, linkHref, progress, dated, showMoney = true,
   }: {
-    step: number; title: string; question: string; total: string; totalLabel: string;
-    /* Capsules, printed beside the units and never inside them. A section that
-       counts no pods passes nothing and the second figure does not appear. */
-    pods?: number; podsLabel?: string;
-    /* The lines nobody has confirmed a model for, counted on the lines
-       themselves. */
-    open?: { qty: number; lines: number };
-    sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string;
+    step: number; title: string; question: string;
+    value: string; noun: string;
+    /* The one grey line. Falsy parts are dropped, so a book with no base cost
+       and nothing unlinked prints a short line rather than an apologetic one. */
+    meta: (string | false | null | undefined)[];
+    docs: TallyDoc[]; unit?: string; href: string; action: string;
     /* Where a row goes when clicked. Payments have no page of their own, so
        they pass nothing and the document itself is the only destination. */
     recordHref?: (d: TallyDoc) => string;
@@ -152,62 +136,46 @@ export default async function ConsignmentHome({
        about when it landed, so a list of them is unreadable and unsearchable.
        Settlements do not set this: their label already is the date. */
     dated?: boolean;
-    note?: string; showMoney?: boolean;
+    showMoney?: boolean;
   }) => (
-    <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
+    /* Full height with the disclosure pushed to the foot, so three panes side
+       by side line up along the bottom whatever length their grey line runs
+       to. Without it a pane whose meta wraps drags its own "4 documents" down
+       and the row reads as three things of three different sizes. */
+    <section className="flex h-full flex-col rounded-xl border border-slate-200 bg-white shadow-sm">
+      <header className="flex items-start justify-between gap-3 px-4 pt-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[11px] font-bold text-violet-700">
-              {step}
-            </span>
-            <h2 className="text-sm font-bold text-slate-900">{title}</h2>
-          </div>
-          <p className="mt-0.5 text-[11px] text-slate-500">{question}</p>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <span className="mr-1.5 text-slate-300">{step}</span>
+            {title}
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-400">{question}</p>
         </div>
         {writable && (
-          <Link href={href} className="shrink-0 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100">
+          <Link
+            href={href}
+            className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+          >
             {action}
           </Link>
         )}
       </header>
 
-      <div className="px-4 py-3">
-        {/* Two figures, never one. A box of loose pods is five hundred of them
-            and a machine is one, so a single total here is a capsule count
-            wearing a machine count's label. */}
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-          <div>
-            <div className="text-3xl font-bold tabular-nums text-slate-900">{total}</div>
-            <div className="text-[11px] font-medium text-slate-500">{totalLabel}</div>
-          </div>
-          {pods !== undefined && (
-            <div>
-              <div className="text-3xl font-bold tabular-nums text-amber-800">{count(pods)}</div>
-              <div className="text-[11px] font-medium text-amber-700">{podsLabel}</div>
-            </div>
-          )}
+      <div className="px-4 pb-3 pt-2.5">
+        <Figure value={value} noun={noun} />
+        <div className="mt-1.5 text-xs tabular-nums text-slate-400">
+          {meta.filter(Boolean).join(" · ")}
         </div>
-        {sub && <div className="mt-1 text-[11px] text-slate-400">{sub}</div>}
-        {open && open.lines > 0 && (
-          <div className="mt-1 text-[11px] text-amber-700">
-            {open.lines} {open.lines === 1 ? "line" : "lines"} covering {count(open.qty)} on the
-            paperwork are not linked to a model yet.
-          </div>
-        )}
-        {note && <div className="mt-1.5 text-[11px] text-amber-700">{note}</div>}
       </div>
 
-      <details className="border-t border-slate-100">
-        <summary className="cursor-pointer list-none px-4 py-2 text-[11px] font-semibold text-sky-700 hover:bg-slate-50">
-          {docs.length} document{docs.length === 1 ? "" : "s"} — open to see each one
+      <details className="mt-auto border-t border-slate-100">
+        <summary className="cursor-pointer list-none px-4 py-2 text-xs font-medium text-sky-700 hover:bg-slate-50">
+          {docs.length} document{docs.length === 1 ? "" : "s"}
         </summary>
         {/* Its own scrolling box: the page must not grow with the paperwork. */}
         <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
           {docs.length === 0 && <li className="px-4 py-4 text-center text-xs text-slate-400">Nothing yet.</li>}
           {docs.map((d) => {
-            /* The row opens the record. Failing that it opens the document,
-               so a row is never a dead end when there is something to see. */
             /* **The label opens the linking screen.** A row used to carry four
                targets: the order number to a deal page, a PDF badge, a linked
                badge, and a disclosure for the items. Owner, 2 Sep 2026: *"it's
@@ -222,48 +190,38 @@ export default async function ConsignmentHome({
             const label = to
               ? <Link href={to} className="font-medium text-sky-700 hover:underline">{text}</Link>
               : <span className="text-slate-700">{text}</span>;
+            const p = progress?.get(Number(d.id));
+            const done = p?.confirmed ?? 0;
+            const all = p?.lines ?? 0;
             return (
-              <li key={d.id} className="px-4 py-2">
-                <div className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate text-[12px]">
+              <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
+                <span className="min-w-0 truncate text-xs">
                   {label}
                   {/* Which models this document's lines have been said to be.
-                      "0 of 24 linked" is the true state of every settlement
-                      until somebody sits down with the PDF. It states rather
-                      than navigates: the row's own label is the way in, so a
-                      second target beside it would be two links to one place. */}
-                  {linkHref && (() => {
-                    const p = progress?.get(Number(d.id));
-                    const done = p?.confirmed ?? 0;
-                    const all = p?.lines ?? 0;
-                    const full = all > 0 && done === all;
-                    return (
-                      <span
-                        className={`ml-1.5 rounded border px-1 py-px text-[10px] font-semibold ${
-                          full
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border-violet-200 bg-violet-50 text-violet-700"
-                        }`}
-                      >
-                        {done} of {all} linked
-                      </span>
-                    );
-                  })()}
-                </span>
-                <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
-                  {unit ? <b className="text-slate-900">{count(d.units)}</b> : null}
-                  {unit ? ` ${unit}` : ""}
-                  {/* A document's pods sit beside its units for the same reason
-                      the totals do. Shown only when there are some, so a row of
-                      machines does not carry a nought about capsules. */}
-                  {unit && d.pods > 0 && (
-                    <span className="ml-1.5 text-amber-700">
-                      <b>{count(d.pods)}</b> pods
+                      "0 of 24" is the true state of every settlement until
+                      somebody sits down with the PDF. Grey while there is work
+                      left and green when there is none: a partial count is a
+                      fact, not a warning, and colouring it as one put an alarm
+                      beside every document in the book. */}
+                  {linkHref && (
+                    <span
+                      className={`ml-1.5 text-[11px] tabular-nums ${
+                        all > 0 && done === all ? "text-emerald-600" : "text-slate-400"
+                      }`}
+                    >
+                      {done}/{all} linked
                     </span>
                   )}
+                </span>
+                <span className="shrink-0 text-xs tabular-nums text-slate-500">
+                  {unit && <b className="text-slate-900">{count(d.units)}</b>}
+                  {/* A document's pods sit beside its units, in the same grey
+                      as everything else about the row. Shown only when there
+                      are some, so a row of machines carries no nought about
+                      capsules. */}
+                  {unit && d.pods > 0 && ` · ${count(d.pods)} pods`}
                   {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
                 </span>
-                </div>
               </li>
             );
           })}
@@ -272,19 +230,14 @@ export default async function ConsignmentHome({
     </section>
   );
 
-  /* Said once, on both sections a provider cannot narrow. */
-  const wholeBook = t?.provider
-    ? "Not narrowed by provider. A settlement does not say whose goods sold."
-    : undefined;
-
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold">Consignment</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
             Goods placed with {seller?.name ?? "a seller"}, what they report sold, and what they pay.
-            Lifetime totals. It never moves stock and it is not Finance.
+            Lifetime totals.
           </p>
           {/* The two screens the linking is made of. A deal or a settlement is
               linked from its own row below; these are the list both sides
@@ -298,7 +251,6 @@ export default async function ConsignmentHome({
             </Link>
           </p>
         </div>
-        <div className="flex items-end gap-3">
         {/* Whose goods, not who is selling them. The seller does not change. */}
         {providers.length > 0 && (
           <form className="flex items-end gap-2">
@@ -316,7 +268,6 @@ export default async function ConsignmentHome({
             <SubmitButton pendingLabel="…">Show</SubmitButton>
           </form>
         )}
-        </div>
       </div>
 
       {error === "provider" && (
@@ -331,46 +282,56 @@ export default async function ConsignmentHome({
         </Card>
       ) : (
         <>
-          {/* ---- the two numbers this tab exists for ---- */}
-          <div className="rounded-xl border border-violet-200 bg-violet-50 px-5 py-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
-              Still out with {t.seller?.name}
-              {t.provider ? ` · ${t.provider.name}` : ""}
-            </div>
-            <div className="mt-2 flex flex-wrap items-end gap-x-10 gap-y-4">
-              {/* Machines and everything else, and then capsules. They were one
-                  figure until 2 Sep 2026, and the capsules were so much the
-                  larger of the two that the machines could not be seen inside
-                  the total at all. */}
-              <StillOut
-                figure={t.stillOut} noun="units"
-                placed={t.placed.units} sold={t.sold.units}
-              />
-              <StillOut
-                figure={t.podsStillOut} noun="pods" pods
-                placed={t.placed.pods} sold={t.sold.pods}
-              />
-              {/* Money is never narrowed by provider, so beside a narrowed
-                  unit count it has to say whose money it is. */}
-              <div className="text-sm tabular-nums text-violet-900">
-                <div><b>{money2(t.gross)}</b> reported sold</div>
-                <div className="text-violet-700"><b>{money2(t.paid)}</b> received</div>
-                {t.provider && (
-                  <div className="text-[11px] text-violet-700">whole book, every provider</div>
+          {/* ---- the one number this tab exists for ----
+              A rule under the title rather than a panel. It was a violet box
+              carrying six figures, three of which the panes below print again;
+              a hero that repeats the page is a second place for the same fact
+              to be read, and it made the tab twice as long as its content. */}
+          <div className="border-b border-slate-200 pb-3">
+            <Figure
+              value={t.stillOut === null ? "—" : count(t.stillOut)}
+              noun={`units still out with ${t.seller?.name ?? "them"}${t.provider ? ` · ${t.provider.name}` : ""}`}
+            />
+            {t.stillOut === null ? (
+              <p className="mt-1.5 max-w-2xl text-xs text-slate-400">
+                One provider&apos;s share of what sold is not known until settlement lines are
+                matched to deals. Choose all providers for the lifetime figure.
+              </p>
+            ) : (
+              /* Two clauses, spaced apart rather than joined by a string. Run
+                 together in one text node the browser collapses the gap and it
+                 reads as one sentence about units that ends in pods. */
+              <div className="mt-1.5 flex flex-wrap gap-x-6 gap-y-0.5 text-xs tabular-nums text-slate-400">
+                <span>
+                  {count(t.placed.units)} placed · {count(t.sold.units ?? 0)} sold
+                </span>
+                {/* Pods stated, not subtracted. The subtraction is on By model,
+                    where somebody has gone to look at pods on purpose. */}
+                {(t.placed.pods > 0 || (t.sold.pods ?? 0) > 0) && (
+                  <span>
+                    Pods {count(t.placed.pods)} placed · {count(t.sold.pods ?? 0)} sold
+                  </span>
                 )}
               </div>
-            </div>
+            )}
           </div>
 
           {/* ---- deals and settlements reconcile to each other; payments stand alone ---- */}
-          <div className="grid items-start gap-4 lg:grid-cols-3">
-            <div className="flex flex-col gap-4 lg:col-span-2">
+          {/* **Three panes across, in the order the work happens**: what we
+              placed, what they sold, what they paid. Deals and settlements used
+              to share a column because they reconcile against each other and
+              each was tall enough to need the room. Four lines each, they do
+              not, and stacking them left Payments alone beside half a page of
+              nothing. */}
+          <div className="grid gap-4 lg:grid-cols-3">
               <Section
                 step={1} title="Deals" question="What we placed with them."
-                total={count(t.placed.units)} totalLabel="units placed, lifetime"
-                pods={t.placed.pods} podsLabel="pods placed, lifetime"
-                open={{ qty: t.placed.openQty, lines: t.placed.openLines }}
-                sub={t.baseCost > 0 ? `${money2(t.baseCost)} base cost across ${t.deals.length} deals` : undefined}
+                value={count(t.placed.units)} noun="units placed"
+                meta={[
+                  t.placed.pods > 0 && `${count(t.placed.pods)} pods`,
+                  t.baseCost > 0 && `${money(t.baseCost)} cost`,
+                  t.placed.openLines > 0 && `${count(t.placed.openQty)} unlinked`,
+                ]}
                 docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New deal"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
                 linkHref={(d) => `/admin/consignment/link/placed/${d.id}`}
@@ -378,25 +339,30 @@ export default async function ConsignmentHome({
               />
               <Section
                 step={2} title="Settlements" question="What they report sold."
-                total={t.sold.units === null ? "?" : count(t.sold.units)}
-                totalLabel="units sold, lifetime"
-                pods={t.sold.pods ?? undefined} podsLabel="pods sold, lifetime"
-                open={{ qty: t.sold.openQty, lines: t.sold.openLines }}
-                sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}${t.provider ? " · whole book" : ""}`}
+                value={t.sold.units === null ? "—" : count(t.sold.units)} noun="units sold"
+                meta={[
+                  (t.sold.pods ?? 0) > 0 && `${count(t.sold.pods ?? 0)} pods`,
+                  `${money(t.gross)} gross`,
+                  t.refunds > 0 && `${money(t.refunds)} refunds`,
+                  t.sold.openLines > 0 && `${count(t.sold.openQty)} unlinked`,
+                  /* Said once, where it applies: a settlement does not name
+                     whose goods sold, so it cannot narrow. */
+                  t.provider && "whole book",
+                ]}
                 docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}
                 linkHref={(d) => `/admin/consignment/link/sold/${d.id}`}
                 progress={soldProgress}
-                note={wholeBook}
               />
-            </div>
 
             <Section
               step={3} title="Payments" question="What they have actually paid."
-              total={money2(t.paid)} totalLabel="received, lifetime"
-              sub={`across ${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`}
+              value={money(t.paid)} noun="received"
+              meta={[
+                `${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`,
+                t.provider && "whole book",
+              ]}
               docs={t.payments} href="/admin/consignment/wires/new" action="+ Record" dated
-              note={t.provider ? "Not narrowed by provider. A wire does not say whose goods it paid for." : undefined}
             />
           </div>
         </>
