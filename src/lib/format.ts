@@ -1,3 +1,14 @@
+/**
+ * A count, with the separators that make it readable at a glance.
+ *
+ * Capsules run to five figures where machines run to three, and `12680` beside
+ * `1214` reads as noise. There is no rounding and no "12.7k": a reconciliation
+ * screen has to print the number somebody can check against a document.
+ */
+export function count(n: number): string {
+  return Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-US");
+}
+
 export function money(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 }

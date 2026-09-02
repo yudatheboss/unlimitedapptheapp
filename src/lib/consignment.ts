@@ -22,6 +22,7 @@ import {
   type Split,
   type Terms,
 } from "./consignment-math";
+import { droppedSql, podSql } from "./consignment-skus";
 
 function wh(alias: string): string {
   return `${alias}.warehouse_id = COALESCE(NULLIF(?,0), ${alias}.warehouse_id)`;
@@ -1124,8 +1125,12 @@ export type TallyDoc = {
   label: string;
   /** Confirmed-linked units. A line nobody has linked contributes nothing. */
   units: number;
-  /** What the document itself said, so 0 linked never reads as 0 sent. */
-  unitsRaw: number;
+  /** Confirmed-linked capsules, kept out of `units`. See `podSql`. */
+  pods: number;
+  /** Quantity printed on the lines nobody has confirmed yet. */
+  openQty: number;
+  /** How many lines that is, so "0 linked" never reads as "0 sent". */
+  openLines: number;
   money: number;
   /* Where the document is, so a row can open it. A count answered "is there
      one?" and nothing else, which left every figure on the tab unopenable.
@@ -1134,19 +1139,40 @@ export type TallyDoc = {
   fileHref: string | null;
 };
 
+/**
+ * One side of the book, counted twice: units, and capsules beside them.
+ *
+ * **Pods are never added to units.** The rule and the reason are written out in
+ * `consignment-skus.ts`; the short version is that one box of loose pods is 500
+ * and a coffee machine is 1, so a single total is a capsule count wearing a
+ * machine count's label.
+ *
+ * `open` is what is printed on the lines nobody has confirmed yet, and it is a
+ * count of its own rather than a subtraction. It used to be the document's own
+ * total less the linked total, which was already loose and became nonsense the
+ * day pods were multiplied on the way in: 45 containers link as 450 capsules,
+ * so "printed less linked" went negative and the screen reported hundreds of
+ * unlinked units on a document with none.
+ */
+export type Side = {
+  units: number;
+  pods: number;
+  /** Quantity printed on the lines nobody has confirmed yet. */
+  openQty: number;
+  openLines: number;
+};
+
 export type Tally = {
   seller: { id: number; name: string } | null;
   provider: { id: number; name: string } | null;
-  placedUnits: number;
-  /** Units printed on the deals, linked or not. */
-  placedUnitsRaw: number;
-  /** Units printed on the settlements, linked or not. */
-  soldUnitsRaw: number;
+  placed: Side;
   /* `null` means **not known**, never zero. Sold reaches a provider only
      through a report line matched to a placement line; with none matched,
      one provider's sold figure has no answer, and 0 would be an answer. */
-  soldUnits: number | null;
+  sold: { units: number | null; pods: number | null; openQty: number; openLines: number };
+  /** Units they are still holding, and capsules, kept apart. */
   stillOut: number | null;
+  podsStillOut: number | null;
   baseCost: number;
   gross: number;
   refunds: number;
@@ -1191,6 +1217,23 @@ export async function consignmentTally(
   scope: number, sellerId: number, providerId = 0
 ): Promise<Tally> {
   const conn = await db();
+  /* "Nobody has confirmed a model for this line yet", written once for each
+     side and used by both the per-document counts and nothing else. */
+  const openPlacedLine = `NOT EXISTS (SELECT 1 FROM consignment_line_sku ls
+                                       WHERE ls.side = 'placed' AND ls.line_id = l.id
+                                         AND ls.confirmed_at IS NOT NULL)
+                          AND ${droppedSql("l", "placed")}`;
+  const openSoldLine = `NOT EXISTS (SELECT 1 FROM consignment_line_sku ls
+                                      WHERE ls.side = 'sold' AND ls.line_id = l.id
+                                        AND ls.confirmed_at IS NOT NULL)
+                        AND ${droppedSql("l", "sold")}`;
+  /* A line the document lists that is not consignment goods stops counting as
+     goods. `money` deliberately still reads every line: that figure is the
+     document's own total and a tab that disagreed with the paper somebody is
+     holding would be the worse bug. */
+  const livePlaced = droppedSql("l", "placed");
+  const liveSold = droppedSql("l", "sold");
+
   const seller = (await conn.get<{ id: number; name: string }>(
     "SELECT id, name FROM buyers WHERE id = ?", [sellerId]
   )) ?? null;
@@ -1210,10 +1253,28 @@ export async function consignmentTally(
                about what we placed, so it contributes nothing. unitsRaw below
                keeps what the document said, so a figure of 0 can be read as
                "nothing linked yet" rather than "nothing was sent". */
-            COALESCE((SELECT SUM(ls.qty) FROM consignment_placement_lines l
+            /* **Units and capsules, apart.** One CASE per figure over the same
+               join, rather than two subqueries that could drift. */
+            COALESCE((SELECT SUM(CASE WHEN ${podSql("sk")} THEN 0 ELSE ls.qty END)
+                        FROM consignment_placement_lines l
                         JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
-                       WHERE l.placement_id = p.id AND ls.confirmed_at IS NOT NULL), 0) AS units,
-            COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS "unitsRaw",
+                        JOIN consignment_skus sk ON sk.id = ls.sku_id
+                       WHERE l.placement_id = p.id AND ls.confirmed_at IS NOT NULL
+                         AND ${livePlaced}), 0) AS units,
+            COALESCE((SELECT SUM(CASE WHEN ${podSql("sk")} THEN ls.qty ELSE 0 END)
+                        FROM consignment_placement_lines l
+                        JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+                        JOIN consignment_skus sk ON sk.id = ls.sku_id
+                       WHERE l.placement_id = p.id AND ls.confirmed_at IS NOT NULL
+                         AND ${livePlaced}), 0) AS pods,
+            /* What is still to be read, counted on the lines themselves. Not
+               the document total less the linked total: a pod line links as
+               ten or five hundred times its own number, so that subtraction
+               reports unlinked quantity on a fully linked document. */
+            COALESCE((SELECT SUM(l.qty) FROM consignment_placement_lines l
+                       WHERE l.placement_id = p.id AND ${openPlacedLine}), 0) AS "openQty",
+            COALESCE((SELECT COUNT(l.id) FROM consignment_placement_lines l
+                       WHERE l.placement_id = p.id AND ${openPlacedLine}), 0) AS "openLines",
             COALESCE((SELECT SUM(l.qty * l.cost) FROM consignment_placement_lines l WHERE l.placement_id = p.id), 0) AS money,
             /* A deal's proof is in one of two places, and it is the same
                document either way.
@@ -1248,10 +1309,22 @@ export async function consignmentTally(
             CASE WHEN r.period_end IS NOT NULL AND r.period_end <> r.period_start
                  THEN r.period_start || ' to ' || r.period_end ELSE r.period_start END AS label,
             /* Confirmed links only, the same rule as the deals above. */
-            COALESCE((SELECT SUM(ls.qty) FROM consignment_report_lines l
+            COALESCE((SELECT SUM(CASE WHEN ${podSql("sk")} THEN 0 ELSE ls.qty END)
+                        FROM consignment_report_lines l
                         JOIN consignment_line_sku ls ON ls.side = 'sold' AND ls.line_id = l.id
-                       WHERE l.report_id = r.id AND ls.confirmed_at IS NOT NULL), 0) AS units,
-            COALESCE((SELECT SUM(l.qty_sold) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS "unitsRaw",
+                        JOIN consignment_skus sk ON sk.id = ls.sku_id
+                       WHERE l.report_id = r.id AND ls.confirmed_at IS NOT NULL
+                         AND ${liveSold}), 0) AS units,
+            COALESCE((SELECT SUM(CASE WHEN ${podSql("sk")} THEN ls.qty ELSE 0 END)
+                        FROM consignment_report_lines l
+                        JOIN consignment_line_sku ls ON ls.side = 'sold' AND ls.line_id = l.id
+                        JOIN consignment_skus sk ON sk.id = ls.sku_id
+                       WHERE l.report_id = r.id AND ls.confirmed_at IS NOT NULL
+                         AND ${liveSold}), 0) AS pods,
+            COALESCE((SELECT SUM(l.qty_sold) FROM consignment_report_lines l
+                       WHERE l.report_id = r.id AND ${openSoldLine}), 0) AS "openQty",
+            COALESCE((SELECT COUNT(l.id) FROM consignment_report_lines l
+                       WHERE l.report_id = r.id AND ${openSoldLine}), 0) AS "openLines",
             COALESCE((SELECT SUM(l.qty_sold * l.avg_price) FROM consignment_report_lines l WHERE l.report_id = r.id), 0) AS money,
             COALESCE(r.refunds, 0) AS refunds,
             (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
@@ -1265,7 +1338,7 @@ export async function consignmentTally(
   const payments = await conn.all<TallyDoc>(
     `SELECT w.id, w.wired_on AS date,
             COALESCE(w.confirmation_no, 'Payment ' || w.id) AS label,
-            0 AS units, 0 AS "unitsRaw", w.amount AS money,
+            0 AS units, 0 AS pods, 0 AS "openQty", 0 AS "openLines", w.amount AS money,
             (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
                FROM consignment_files f WHERE f.wire_id = w.id) AS "fileHref"
        FROM consignment_wires w
@@ -1275,13 +1348,16 @@ export async function consignmentTally(
   );
 
 
-  const sum = (xs: { units?: number; money?: number }[], k: "units" | "money") =>
+  const sum = <K extends keyof TallyDoc>(xs: TallyDoc[], k: K) =>
     xs.reduce((a, x) => a + Number(x[k] ?? 0), 0);
-  const placedUnits = sum(deals, "units");
-  /* What the paperwork said, so the screen can say "42 of 3,902 linked" rather
-     than printing 42 and letting it read as everything we ever sent. */
-  const placedUnitsRaw = deals.reduce((a, d) => a + Number(d.unitsRaw ?? 0), 0);
-  const soldUnitsRaw = settlements.reduce((a, d) => a + Number(d.unitsRaw ?? 0), 0);
+  const side = (xs: TallyDoc[]): Side => ({
+    units: sum(xs, "units"),
+    pods: sum(xs, "pods"),
+    openQty: sum(xs, "openQty"),
+    openLines: sum(xs, "openLines"),
+  });
+  const placed = side(deals);
+  const soldSide = side(settlements);
 
   /* Sold, for the provider that was asked about.
      Across the whole book it is simply what the settlements say. Narrowed to
@@ -1291,31 +1367,44 @@ export async function consignmentTally(
      yet". Printing 0 against a provider whose goods plainly sold is not a
      smaller version of the truth, it is a different claim. The day the lines
      are matched this starts answering on its own. */
-  let soldUnits: number | null = sum(settlements, "units");
+  let soldUnits: number | null = soldSide.units;
+  let soldPods: number | null = soldSide.pods;
   if (providerId) {
-    const matched = await conn.get<{ lines: number; units: number }>(
+    /* Counted off the confirmed model link, the same source and the same pod
+       rule as the whole-book figures above. It used to sum the report line's
+       own `qty_sold`, which is the container count: the day this path wakes up
+       it would have printed 45 where the book prints 450, and mixed capsules
+       back into units besides. */
+    const matched = await conn.get<{ lines: number; units: number; pods: number }>(
       `SELECT COUNT(rl.id) AS lines,
-              COALESCE(SUM(CASE WHEN p.provider_id = ? THEN rl.qty_sold ELSE 0 END), 0) AS units
+              COALESCE(SUM(CASE WHEN p.provider_id = ? AND NOT ${podSql("sk")} THEN ls.qty ELSE 0 END), 0) AS units,
+              COALESCE(SUM(CASE WHEN p.provider_id = ? AND ${podSql("sk")} THEN ls.qty ELSE 0 END), 0) AS pods
          FROM consignment_report_lines rl
          JOIN consignment_reports r ON r.id = rl.report_id
+         JOIN consignment_line_sku ls ON ls.side = 'sold' AND ls.line_id = rl.id
+                                     AND ls.confirmed_at IS NOT NULL
+         JOIN consignment_skus sk ON sk.id = ls.sku_id
          LEFT JOIN consignment_placement_lines pl ON pl.id = rl.placement_line_id
          LEFT JOIN consignment_placements p ON p.id = pl.placement_id
         WHERE rl.placement_line_id IS NOT NULL AND r.seller_id = ? AND ${wh("r")}`,
-      [providerId, sellerId, scope]
+      [providerId, providerId, sellerId, scope]
     );
-    soldUnits = Number(matched?.lines ?? 0) > 0 ? Number(matched?.units ?? 0) : null;
+    const known = Number(matched?.lines ?? 0) > 0;
+    soldUnits = known ? Number(matched?.units ?? 0) : null;
+    soldPods = known ? Number(matched?.pods ?? 0) : null;
   }
 
   return {
     seller,
     provider,
-    placedUnits,
-    placedUnitsRaw,
-    soldUnitsRaw,
-    soldUnits,
+    placed,
+    sold: { units: soldUnits, pods: soldPods, openQty: soldSide.openQty, openLines: soldSide.openLines },
     /* What they are still holding. This is the number the whole tab exists for,
-       and it is the one the owner checks: placed minus sold, lifetime. */
-    stillOut: soldUnits === null ? null : placedUnits - soldUnits,
+       and it is the one the owner checks: placed minus sold, lifetime. Twice,
+       because a capsule and a machine are not the same thing to be still
+       holding. */
+    stillOut: soldUnits === null ? null : placed.units - soldUnits,
+    podsStillOut: soldPods === null ? null : placed.pods - soldPods,
     baseCost: money(sum(deals, "money")),
     gross: money(sum(settlements, "money")),
     refunds: money(settlements.reduce((a, r) => a + Number(r.refunds ?? 0), 0)),

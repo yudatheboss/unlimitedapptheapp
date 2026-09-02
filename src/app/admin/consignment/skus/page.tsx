@@ -2,7 +2,9 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { Card, backCls, btnSecondary, inputCls, tdCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
-import { listSkusWithModels, skuLinkCounts, type SkuWithModel } from "@/lib/consignment-skus";
+import {
+  isPodCategory, listSkusWithModels, skuLinkCounts, type SkuWithModel,
+} from "@/lib/consignment-skus";
 import { SkuImport } from "./SkuImport";
 import {
   createSkuAction,
@@ -152,6 +154,17 @@ export default async function SkusPage({
                 <span className="ml-2 font-medium normal-case tracking-normal text-slate-400">
                   {rows.length} {rows.length === 1 ? "model" : "models"}
                 </span>
+                {/* **The heading is what decides it**, so it says so on the
+                    screen where the heading gets typed. Consignment counts
+                    these models in capsules and keeps them out of every unit
+                    total. Move a row to another heading and its quantity joins
+                    the unit total on every screen, which is a real decision and
+                    should not be a surprise. */}
+                {isPodCategory(category) && (
+                  <span className="ml-2 rounded border border-amber-200 bg-amber-50 px-1.5 py-px font-medium normal-case tracking-normal text-amber-800">
+                    counted in pods, not in the unit total
+                  </span>
+                )}
               </h3>
             <ul className="divide-y divide-slate-100 border-t border-slate-100">
               {rows.map((s) => (

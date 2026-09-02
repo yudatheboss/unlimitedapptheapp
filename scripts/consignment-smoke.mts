@@ -15,6 +15,7 @@
 
 import { db, nowIso } from "../src/lib/db.ts";
 import {
+  consignmentTally,
   existingConsignmentMoves,
   figuresByProvider,
   filesFor,
@@ -31,6 +32,12 @@ import {
   recognizeOurSheet,
 } from "../src/lib/consignment.ts";
 import { allocateFifo } from "../src/lib/consignment-match.ts";
+import {
+  isPodCategory,
+  linkLines,
+  saveLink,
+  settlementBySku,
+} from "../src/lib/consignment-skus.ts";
 import { apportionRefunds, splitLine } from "../src/lib/consignment-math.ts";
 
 if (process.env.DATABASE_URL) {
@@ -661,6 +668,102 @@ check("and is not deducted from our share", brokerAfter.ourShare, 100);
 check("nor from the provider's", brokerAfter.providerShare, 100);
 check("a shipping invoice is not an expense", (await fingerprint()).expenses, before.expenses);
 
+// --- pods are their own number -------------------------------------------
+/* **A capsule is never added to a unit.** The rule and the reason are in
+   `consignment-skus.ts`; this proves it end to end, because reading the SQL
+   cannot tell you whether 450 landed in the right column.
+
+   Everything here is a delta against the tally as it stands, so it does not
+   care what the fixtures above already put in the book. */
+console.log("\npods (counted apart from units)");
+
+const skuId = async (code: string) =>
+  (await conn.get<{ id: number }>("SELECT id FROM consignment_skus WHERE sku = ?", [code]))?.id ?? 0;
+const podSkuId = await skuId("VERTPOD");
+const machineSkuId = await skuId("ENV120C");
+check("the pod model is on the list", podSkuId > 0, true);
+check("and a machine to sit beside it", machineSkuId > 0, true);
+
+const tallyBefore = await consignmentTally(1, seller.id, 0);
+
+/* One deal: two machines, and forty-five boxes of ten. The document counts
+   boxes; the link counts capsules. */
+const podPlacement = await conn.tx((c) =>
+  insertPlacement(c, {
+    sellerId: seller.id, providerId: usProvider.id, placedOn: "2026-09-01",
+    terms: "straight", platformFeePct: 0, orderNumber: `PODS-${stamp}`, freight: null,
+    bulkMoveBuyerId: null, bulkMoveAt: null, sellerSplitPct: 50, providerOfRemainderPct: 0,
+    note: null, warehouseId: 1, createdBy: 1, createdAt: nowIso(),
+    lines: [
+      { sku: "ENV120C", name: "Vertuo Pop", qty: 2 },
+      { sku: "VERTPOD", name: "45 x 10 CT Vertuo Pods", qty: 45 },
+    ],
+  })
+);
+const podReport = await conn.tx((c) =>
+  insertReport(c, {
+    sellerId: seller.id, periodStart: "2026-09-02", periodEnd: "2026-09-02",
+    reportedOn: "2026-09-02", status: "confirmed", refunds: 0, eventIds: null,
+    channel: null, partial: false, warehouseId: 1, createdBy: 1, createdAt: nowIso(),
+    lines: [
+      { sku: "ENV120C", name: "Vertuo Pop", qty_sold: 1, avg_price: 90, placement_line_id: null, match_confidence: null },
+      { sku: null, name: "Vertuo Pods 30 CT", qty_sold: 20, avg_price: 25, placement_line_id: null, match_confidence: null },
+    ],
+  })
+);
+
+/* Nothing is linked yet, so nothing counts and both sides say how much is
+   waiting to be read. */
+const unlinked = await consignmentTally(1, seller.id, 0);
+check("an unlinked deal adds no units", unlinked.placed.units - tallyBefore.placed.units, 0);
+check("and no pods", unlinked.placed.pods - tallyBefore.placed.pods, 0);
+check("its lines are waiting to be linked", unlinked.placed.openLines - tallyBefore.placed.openLines, 2);
+check("as printed on the paperwork", unlinked.placed.openQty - tallyBefore.placed.openQty, 47);
+check("and the settlement's too", unlinked.sold.openLines - tallyBefore.sold.openLines, 2);
+
+/* Linked, and multiplied on the way in: 45 boxes of ten is 450 capsules, and
+   20 boxes of thirty is 600. */
+const placedLines = await placementLines(podPlacement);
+const soldLines = await linkLines("sold", podReport);
+await conn.tx(async (c) => {
+  await saveLink(c, { side: "placed", lineId: placedLines[0].id, skuId: machineSkuId, qty: 2, confirm: true, employeeId: 1, now: nowIso() });
+  await saveLink(c, { side: "placed", lineId: placedLines[1].id, skuId: podSkuId, qty: 450, confirm: true, employeeId: 1, now: nowIso() });
+  await saveLink(c, { side: "sold", lineId: soldLines[0].id, skuId: machineSkuId, qty: 1, confirm: true, employeeId: 1, now: nowIso() });
+  await saveLink(c, { side: "sold", lineId: soldLines[1].id, skuId: podSkuId, qty: 600, confirm: true, employeeId: 1, now: nowIso() });
+});
+
+const linked = await consignmentTally(1, seller.id, 0);
+check("the machines land in units", linked.placed.units - tallyBefore.placed.units, 2);
+check("the capsules land in pods", linked.placed.pods - tallyBefore.placed.pods, 450);
+check("and never in units", linked.placed.units - unlinked.placed.units, 2);
+check("sold machines are units", (linked.sold.units ?? 0) - (tallyBefore.sold.units ?? 0), 1);
+check("sold capsules are pods", (linked.sold.pods ?? 0) - (tallyBefore.sold.pods ?? 0), 600);
+check("nothing is left waiting on the deal", linked.placed.openLines - tallyBefore.placed.openLines, 0);
+check("nor on the settlement", linked.sold.openLines - tallyBefore.sold.openLines, 0);
+
+/* Still out, twice. One machine of two is still there; 150 more capsules were
+   reported sold than this deal placed, and that is allowed to show. */
+check("still out counts machines", (linked.stillOut ?? 0) - (tallyBefore.stillOut ?? 0), 1);
+check("pods still out is its own subtraction", (linked.podsStillOut ?? 0) - (tallyBefore.podsStillOut ?? 0), -150);
+check("and a shortfall is not clamped away", (linked.podsStillOut ?? 0) < (tallyBefore.podsStillOut ?? 0), true);
+
+/* The per-document row splits the same way, which is what the tab prints. */
+const podDeal = linked.deals.find((d) => d.id === podPlacement)!;
+check("the deal row says 2 units", podDeal.units, 2);
+check("and 450 pods beside them", podDeal.pods, 450);
+
+/* By model agrees with the tally, because both read the same links. */
+const bySku = await settlementBySku(1);
+const podRow = bySku.rows.find((r) => r.sku.id === podSkuId)!;
+check("the pod model is marked as pods", podRow.pods, true);
+check("by-model totals keep them apart", bySku.pods.provided >= 450, true);
+check("and the machine total excludes them", bySku.units.provided < bySku.pods.provided, true);
+
+/* The heading is the whole rule, so it is asserted rather than assumed. */
+check("PODS is what counts as pods", isPodCategory("pods"), true);
+check("and nothing else is", isPodCategory("VERTUO"), false);
+check("a model with no heading is a unit", isPodCategory(null), false);
+
 // --- the combined view ----------------------------------------------------
 console.log("\ncombined view (warehouse 0)");
 const all = await figuresByProvider(0);
@@ -671,8 +774,28 @@ check("scope 0 still-out matches scope 1", all.find((f) => f.provider.id === bro
 /* So the run is repeatable, and so a failure to clean up shows as a figure
    that did not return to where it started rather than as silent drift. */
 console.log("\ncleanup");
-const placements = [ourPlacement, brokerPlacement, historical, nespresso, wfPlacement];
+const placements = [ourPlacement, brokerPlacement, historical, nespresso, wfPlacement, podPlacement];
 await conn.tx(async (c) => {
+  /* Links point at document lines, so they go before the lines do. Deleting a
+     line out from under a link would leave a row pointing at nothing, which is
+     exactly the dangling state `line_id` carrying no foreign key cannot catch
+     for us. */
+  for (const p of placements) {
+    await c.run(
+      `DELETE FROM consignment_line_sku
+        WHERE side = 'placed' AND line_id IN (
+          SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`,
+      [p]
+    );
+  }
+  await c.run(
+    `DELETE FROM consignment_line_sku
+      WHERE side = 'sold' AND line_id IN (
+        SELECT rl.id FROM consignment_report_lines rl
+          JOIN consignment_reports r ON r.id = rl.report_id
+         WHERE r.seller_id = ?)`,
+    [seller.id]
+  );
   /* Allocations reference wires, settlements and placements, so they go
      first; then the wires and settlements they pointed at. */
   await c.run(

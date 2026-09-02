@@ -1612,6 +1612,24 @@ says 45 because that is what the document says; you type 450, because that is
 what it is. When a remembered quantity came from a line whose own number was
 different, the row says so beside the box.
 
+**Pods are their own number, everywhere.** They are never added to the units.
+The Consignment tab prints two figures side by side and so does **By model**:
+units placed and pods placed, units sold and pods sold, units still out and pods
+still out. A deal or settlement in the list shows both too, so a document
+carrying 24 machines and 450 capsules reads as exactly that.
+
+This is why: 45 boxes of ten link as 450 capsules, and one box of loose pods is
+500 on its own. Added to a book of coffee machines counted in ones and twos, the
+capsules do not tilt the unit total, they become it. The machines the tab was
+built to track disappear inside a number that is really a capsule count.
+
+**A model counts as pods when it sits under the PODS heading** on the model
+list, which is where `VERTPOD` and `OLPOD` already are. There is no second
+setting. Put a new pod under that heading and it counts as pods; move a row out
+of it and its quantity joins the unit total on every screen. The heading on the
+model list says which rows this catches, so the consequence is visible where the
+heading is typed.
+
 **What each pod container holds.** Stated by the owner, 2 Sep 2026. A document
 line counts containers; the model list counts capsules, so every pod line is
 multiplied on the way in:
@@ -1632,6 +1650,25 @@ moves a long way.
 
 **Every pod is Vertuo unless the line says OriginalLine.** There are only two
 pod models and the documents name the rarer one explicitly.
+
+**A line that is not consignment goods gets an X.** Replacement parts, a
+warranty swap, a box sent to make somebody whole: they arrive on the same
+invoice as the goods and they are not goods. Press the X beside the line, say
+what it is, and it stops counting. It leaves units placed, it leaves the model
+totals, and it leaves the "3 of 24 linked" denominator.
+
+It is not deleted, and that is on purpose. The invoice still lists it and the
+PDF is still open beside it, so a line that vanished would leave the screen
+disagreeing with the paper in your hand. It moves to "1 line is on the document
+and not counted" underneath, struck through, with your reason and the date, and
+**Put back** returns it.
+
+The reason is required. A figure that dropped by twenty with nothing attached is
+one nobody can defend when it is questioned a year later.
+
+One thing it does not change: **the deal's money still reads every line**. That
+figure is the document's own total, and a tab that disagreed with the invoice
+would be the worse bug.
 
 **Everything stays editable.** A confirmed row can be changed and re-confirmed,
 or unlinked, forever. Unlinking hands back whatever history suggested, so the

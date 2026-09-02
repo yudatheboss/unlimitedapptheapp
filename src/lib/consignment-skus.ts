@@ -22,7 +22,7 @@
  */
 
 import type { Conn } from "./db";
-import { db } from "./db";
+import { db, nowIso } from "./db";
 
 export type LinkSide = "placed" | "sold";
 
@@ -62,6 +62,143 @@ export type Sku = {
  */
 export function nameKey(raw: string | null | undefined): string {
   return String(raw ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/* --------------------------------------------------------------- pods ----
+ * A capsule is not a unit, and the two must never be added together.
+ *
+ * Owner, 2 Sep 2026: *"it shouldn't be mixed in with the other units sold in
+ * the consignment tab. It should be a separate number. It's adding up the item
+ * numbers too much."*
+ *
+ * He is right, and the size of it is the point. A settlement line reading "45 x
+ * 10 CT Vertuo Pods" is 450 capsules, and one box of loose pods is 500 on its
+ * own. Against a book of coffee machines counted in ones and twos, pods do not
+ * tilt the unit total, they ARE the unit total: 12,680 of the capsules sold
+ * against a few hundred machines. "Still out" then answers a question nobody
+ * asked, and the machines it was built to track disappear inside it.
+ *
+ * So every figure that counts what was placed, sold or is still out comes back
+ * twice: units, and capsules beside them. Never one number.
+ *
+ * **The heading is the rule.** A model is counted in capsules when it sits
+ * under the owner's own `PODS` heading, which is where `VERTPOD` and `OLPOD`
+ * already are and where he puts a pod when he adds one. There is no second flag
+ * to set and nothing to keep in step: the list says what a thing is, and this
+ * reads the list. Moving a row out of `PODS` moves its quantity into units on
+ * every screen, which is the behaviour somebody renaming a heading means.
+ *
+ * The model list marks the rows this catches, so the coupling is visible on the
+ * screen where a heading gets changed rather than only here.
+ * ------------------------------------------------------------------------ */
+
+/** The owner's heading for the models counted in capsules. */
+export const POD_CATEGORY = "PODS";
+
+/** Whether a model's quantities are capsules. Case and spacing do not matter. */
+export function isPodCategory(category: string | null | undefined): boolean {
+  return String(category ?? "").trim().toUpperCase() === POD_CATEGORY;
+}
+
+/**
+ * The same test in SQL, against an alias of `consignment_skus`.
+ *
+ * Written once so a query cannot disagree with `isPodCategory`. It interpolates
+ * no caller input: `POD_CATEGORY` is a constant in this file.
+ */
+export function podSql(alias: string): string {
+  return `UPPER(TRIM(COALESCE(${alias}.category, ''))) = '${POD_CATEGORY}'`;
+}
+
+/* ---------------------------------------------------- dropped lines ------
+ * A line the document lists that is not consignment goods.
+ *
+ * Replacement parts, a warranty swap, a box sent to make somebody whole. They
+ * arrive on the same invoice as the goods and they are not goods, so counting
+ * them says we placed twenty machines when we placed nothing.
+ *
+ * **The line is never deleted.** The invoice still says what it says and the
+ * PDF is still beside it on screen. What a drop changes is that nothing counts
+ * the line: not units placed, not the linked denominator, not a model total.
+ *
+ * This is the `scans.bookkeeping` problem in another corner of the app, and it
+ * went wrong there by being fixed one query at a time from memory. So there is
+ * exactly one fragment, and every query that counts lines pastes it in.
+ * ------------------------------------------------------------------------ */
+
+/**
+ * `NOT EXISTS (…)` against an alias of a document LINE table.
+ *
+ * `side` is checked against the two literals rather than interpolated blind:
+ * it reaches here from a route segment.
+ */
+export function droppedSql(alias: string, side: LinkSide): string {
+  const s = side === "placed" ? "placed" : "sold";
+  return `NOT EXISTS (SELECT 1 FROM consignment_line_dropped d
+                       WHERE d.side = '${s}' AND d.line_id = ${alias}.id)`;
+}
+
+export type DroppedLine = {
+  lineId: number;
+  text: string;
+  docQty: number;
+  reason: string;
+  droppedAt: string;
+  droppedBy: string | null;
+};
+
+/** What has been dropped from one document, for the list under the lines. */
+export async function droppedLines(side: LinkSide, docId: number): Promise<DroppedLine[]> {
+  const conn = await db();
+  const lineTable = side === "placed" ? "consignment_placement_lines" : "consignment_report_lines";
+  const parent = side === "placed" ? "placement_id" : "report_id";
+  const qty = side === "placed" ? "l.qty" : "l.qty_sold";
+  const rows = await conn.all<{
+    line_id: number; name: string | null; sku: string | null; qty: number;
+    reason: string; dropped_at: string; dropped_by_name: string | null;
+  }>(
+    /* scope-ok: one document, already resolved and scope-checked by linkDoc. */
+    `SELECT d.line_id, l.name, l.sku, ${qty} AS qty, d.reason, d.dropped_at,
+            e.name AS dropped_by_name
+       FROM consignment_line_dropped d
+       JOIN ${lineTable} l ON l.id = d.line_id
+       LEFT JOIN employees e ON e.id = d.dropped_by
+      WHERE d.side = ? AND l.${parent} = ?
+      ORDER BY l.sort_order, l.id`,
+    [side, docId]
+  );
+  return rows.map((r) => ({
+    lineId: Number(r.line_id),
+    text: r.name || r.sku || `Line ${r.line_id}`,
+    docQty: Number(r.qty),
+    reason: r.reason,
+    droppedAt: r.dropped_at,
+    droppedBy: r.dropped_by_name,
+  }));
+}
+
+/**
+ * Drop one line, with a reason.
+ *
+ * The reason is required by the schema and by this function. A line that
+ * disappeared from every total with nothing attached is one nobody can defend
+ * when the figure is questioned a year later.
+ */
+export async function dropLine(
+  c: Conn, side: LinkSide, lineId: number, reason: string, by: number
+): Promise<void> {
+  const text = reason.trim();
+  if (!text) throw new Error("a dropped line needs a reason");
+  await c.run(
+    `INSERT INTO consignment_line_dropped (side, line_id, reason, dropped_by, dropped_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [side, lineId, text, by, nowIso()]
+  );
+}
+
+/** Put a dropped line back among the goods. */
+export async function restoreLine(c: Conn, side: LinkSide, lineId: number): Promise<void> {
+  await c.run("DELETE FROM consignment_line_dropped WHERE side = ? AND line_id = ?", [side, lineId]);
 }
 
 /* ------------------------------------------------------------ the list ---- */
@@ -324,8 +461,8 @@ export async function linkLines(side: LinkSide, id: number): Promise<LinkLine[]>
     }>(
       /* scope-ok: one document, already resolved and scope-checked by linkDoc. */
       `SELECT id, name, sku, model_number, qty, cost
-         FROM consignment_placement_lines
-        WHERE placement_id = ?
+         FROM consignment_placement_lines l
+        WHERE placement_id = ? AND ${droppedSql("l", "placed")}
         ORDER BY sort_order, id`,
       [id]
     );
@@ -348,8 +485,8 @@ export async function linkLines(side: LinkSide, id: number): Promise<LinkLine[]>
   }>(
     /* scope-ok: one document, already resolved and scope-checked by linkDoc. */
     `SELECT id, name, sku, qty_sold, avg_price
-       FROM consignment_report_lines
-      WHERE report_id = ?
+       FROM consignment_report_lines l
+      WHERE report_id = ? AND ${droppedSql("l", "sold")}
       ORDER BY sort_order, id`,
     [id]
   );
@@ -765,7 +902,7 @@ export async function docProgress(side: LinkSide, docId: number): Promise<Progre
                   COALESCE(SUM(CASE WHEN ls.confirmed_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS confirmed
              FROM consignment_placement_lines pl
              LEFT JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = pl.id
-            WHERE pl.placement_id = ?`,
+            WHERE pl.placement_id = ? AND ${droppedSql("pl", "placed")}`,
           [docId]
         )
       : await conn.get<{ lines: number; confirmed: number }>(
@@ -774,7 +911,7 @@ export async function docProgress(side: LinkSide, docId: number): Promise<Progre
                   COALESCE(SUM(CASE WHEN ls.confirmed_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS confirmed
              FROM consignment_report_lines rl
              LEFT JOIN consignment_line_sku ls ON ls.side = 'sold' AND ls.line_id = rl.id
-            WHERE rl.report_id = ?`,
+            WHERE rl.report_id = ? AND ${droppedSql("rl", "sold")}`,
           [docId]
         );
   return { lines: Number(row?.lines ?? 0), confirmed: Number(row?.confirmed ?? 0) };
@@ -799,6 +936,7 @@ export async function linkProgress(side: LinkSide, scope: number): Promise<Map<n
              JOIN consignment_placements p ON p.id = pl.placement_id
              LEFT JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = pl.id
             WHERE p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+              AND ${droppedSql("pl", "placed")}
             GROUP BY pl.placement_id`,
           [scope]
         )
@@ -809,6 +947,7 @@ export async function linkProgress(side: LinkSide, scope: number): Promise<Map<n
              JOIN consignment_reports r ON r.id = rl.report_id
              LEFT JOIN consignment_line_sku ls ON ls.side = 'sold' AND ls.line_id = rl.id
             WHERE r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
+              AND ${droppedSql("rl", "sold")}
             GROUP BY rl.report_id`,
           [scope]
         );
@@ -827,6 +966,8 @@ export async function linkProgress(side: LinkSide, scope: number): Promise<Map<n
 
 export type SkuFigures = {
   sku: Sku;
+  /** Capsules rather than units. See the pod rule at the top of this file. */
+  pods: boolean;
   provided: number;
   sold: number;
   outstanding: number;
@@ -834,12 +975,21 @@ export type SkuFigures = {
   soldLines: number;
 };
 
+/** Provided, sold and what that leaves, for one kind of thing. */
+export type QtyGroup = { provided: number; sold: number; outstanding: number };
+
 export type SkuSettlement = {
   rows: SkuFigures[];
   /** Lines nobody has linked. These belong to no SKU, which is why they show
       as their own row rather than being folded into one. */
   unlinked: { placedLines: number; placedQty: number; soldLines: number; soldQty: number };
   totals: { placedLines: number; soldLines: number };
+  /* The table's own columns, added up twice rather than once. A page that
+     footed this table in one column would print the number the owner asked us
+     to stop printing, so the split is made here and there is no total to
+     misread. */
+  units: QtyGroup;
+  pods: QtyGroup;
 };
 
 export async function settlementBySku(scope: number): Promise<SkuSettlement> {
@@ -857,6 +1007,7 @@ export async function settlementBySku(scope: number): Promise<SkuSettlement> {
        JOIN consignment_placements p ON p.id = pl.placement_id
       WHERE ls.side = 'placed' AND ls.confirmed_at IS NOT NULL
         AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+        AND ${droppedSql("pl", "placed")}
       GROUP BY ls.sku_id`,
     [scope]
   );
@@ -867,6 +1018,7 @@ export async function settlementBySku(scope: number): Promise<SkuSettlement> {
        JOIN consignment_reports r ON r.id = rl.report_id
       WHERE ls.side = 'sold' AND ls.confirmed_at IS NOT NULL
         AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
+        AND ${droppedSql("rl", "sold")}
       GROUP BY ls.sku_id`,
     [scope]
   );
@@ -876,6 +1028,7 @@ export async function settlementBySku(scope: number): Promise<SkuSettlement> {
        FROM consignment_placement_lines pl
        JOIN consignment_placements p ON p.id = pl.placement_id
       WHERE p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+        AND ${droppedSql("pl", "placed")}
         AND NOT EXISTS (
           SELECT 1 FROM consignment_line_sku ls
            WHERE ls.side = 'placed' AND ls.line_id = pl.id AND ls.confirmed_at IS NOT NULL
@@ -887,6 +1040,7 @@ export async function settlementBySku(scope: number): Promise<SkuSettlement> {
        FROM consignment_report_lines rl
        JOIN consignment_reports r ON r.id = rl.report_id
       WHERE r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
+        AND ${droppedSql("rl", "sold")}
         AND NOT EXISTS (
           SELECT 1 FROM consignment_line_sku ls
            WHERE ls.side = 'sold' AND ls.line_id = rl.id AND ls.confirmed_at IS NOT NULL
@@ -904,6 +1058,7 @@ export async function settlementBySku(scope: number): Promise<SkuSettlement> {
     const soldQty = Number(s?.qty ?? 0);
     return {
       sku,
+      pods: isPodCategory(sku.category),
       provided,
       sold: soldQty,
       outstanding: provided - soldQty,
@@ -912,18 +1067,30 @@ export async function settlementBySku(scope: number): Promise<SkuSettlement> {
     };
   });
 
+  /* Two columns of the same table, added up apart. Summed from the rows
+     already built rather than from two more queries: the rows ARE the answer,
+     and a second query is a second thing that can disagree with them. */
+  const group = (pods: boolean): QtyGroup => {
+    const mine = rows.filter((r) => r.pods === pods);
+    const provided = mine.reduce((a, r) => a + r.provided, 0);
+    const sold = mine.reduce((a, r) => a + r.sold, 0);
+    return { provided, sold, outstanding: provided - sold };
+  };
+
   const totalPlacedLines = await conn.get<{ n: number }>(
     `SELECT COUNT(pl.id) AS n
        FROM consignment_placement_lines pl
        JOIN consignment_placements p ON p.id = pl.placement_id
-      WHERE p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)`,
+      WHERE p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+        AND ${droppedSql("pl", "placed")}`,
     [scope]
   );
   const totalSoldLines = await conn.get<{ n: number }>(
     `SELECT COUNT(rl.id) AS n
        FROM consignment_report_lines rl
        JOIN consignment_reports r ON r.id = rl.report_id
-      WHERE r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)`,
+      WHERE r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
+        AND ${droppedSql("rl", "sold")}`,
     [scope]
   );
 
@@ -939,6 +1106,8 @@ export async function settlementBySku(scope: number): Promise<SkuSettlement> {
       placedLines: Number(totalPlacedLines?.n ?? 0),
       soldLines: Number(totalSoldLines?.n ?? 0),
     },
+    units: group(false),
+    pods: group(true),
   };
 }
 

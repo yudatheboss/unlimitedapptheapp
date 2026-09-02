@@ -243,6 +243,18 @@ because it is the one thing the floor must act on.
 - **Corrections supersede, they never overwrite.** A return that proves an
   order link wrong marks the old one `superseded_at` and writes a new one. Both
   stay readable. (`confirmFromReturn`.)
+- **A document line is dropped, never deleted.** A line that is not consignment
+  goods (a replacement part, a warranty swap) gets a row in
+  `consignment_line_dropped` and stops counting everywhere. The line itself is
+  untouched, because the invoice still lists it and the link screen shows the
+  PDF beside it. **`reason` is NOT NULL** at the column, in `dropLine` and in
+  `dropLineAction`: a total that fell with nothing attached cannot be defended.
+  Refuses: a silent hole in units placed. Reversible with Put back.
+- **Every query that counts document lines pastes `droppedSql`.** Written once,
+  in `consignment-skus.ts`, for the same reason `bookkeeping = 0` is: the
+  August failure was one rule applied query by query from memory, fixed on one
+  page and left broken on another. Refuses: a screen that still counts a line
+  another screen has stopped counting.
 - **Retire, never delete.** Trash reasons are set `active = 0`, so machines
   scrapped under them still read correctly years later. This is what allowed the
   five machines Domingo stripped to be identified *after* the reason had been
@@ -976,6 +988,27 @@ retiring the last model does not bring all 44 back.
 
 **Where:** `bootstrap()` in `src/lib/db.ts`, `src/lib/consignment-sku-seed.ts`,
 `importSkusAction`.
+
+## A capsule is never added to a unit
+
+**Refuses:** nothing at runtime; it is a shape, and the shape is what stops it.
+`Tally`, `TallyDoc` and `SkuSettlement` carry `units` and `pods` as separate
+fields, and there is no combined total anywhere to print by accident. A model is
+counted in capsules when it sits under the owner's `PODS` heading, which
+`isPodCategory` and `podSql` decide — one rule, in TypeScript and in SQL, from
+one constant.
+
+**Why:** a box of loose pods is 500 and a coffee machine is 1, so a single total
+is a capsule count wearing a machine count's label. Before 2 Sep 2026 the
+consignment tab added them together and 12,680 capsules buried a few hundred
+machines: *"it shouldn't be mixed in with the other units sold... it's adding up
+the item numbers too much."* Anybody adding `units + pods` to make one headline
+is rebuilding the bug.
+
+**Where:** the pod rule at the top of `src/lib/consignment-skus.ts`;
+`consignmentTally` and `settlementBySku`; the pod section of
+`scripts/consignment-smoke.mts`, which asserts 450 lands in pods and never in
+units.
 
 ## One consignment line means one model
 

@@ -12,9 +12,11 @@ import { db, nowIso } from "@/lib/db";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import {
   docLineIds,
+  dropLine,
   lineBelongsTo,
   linkableSkuIds,
   removeLink,
+  restoreLine,
   saveLink,
   storedSkuIdsFor,
   suggestionForLine,
@@ -165,6 +167,89 @@ export async function unlinkAction(payload: {
   }
   revalidateFor(side, docId);
   return { ok: true, suggested: await suggestionForLine(side, lineId, scope) };
+}
+
+/**
+ * Take one line out of the count, with a reason.
+ *
+ * Owner, 2 Sep 2026: *"order number 8 has replacement water tanks, that is not
+ * a consignment sell, it was for damaged product."* Replacement parts and
+ * warranty swaps ride in on the same invoice as the goods, and counting them
+ * says we placed twenty machines when we placed none.
+ *
+ * **The line is not deleted.** The invoice still lists it and the PDF is still
+ * open beside it, so removing the row would leave the screen disagreeing with
+ * the paper in somebody's hand. A row beside it says "not goods" and every
+ * count reads that. It comes back with one press.
+ *
+ * Dropping a line drops its link too. A model total must not keep counting a
+ * line that no longer counts, and leaving a confirmed link behind a dropped
+ * line is exactly the kind of half-state that gets found six months later.
+ */
+export async function dropLineAction(payload: {
+  side: string;
+  docId: number;
+  lineId: number;
+  reason: string;
+}): Promise<{ error: string } | { ok: true }> {
+  const me = await requireAdmin();
+  if (!isSide(payload.side)) return { error: "That is not a document side." };
+  const side = payload.side;
+  const lineId = Number(payload.lineId);
+  const docId = Number(payload.docId);
+  if (!lineId || !docId) return { error: "That line is not on this document." };
+  const reason = String(payload.reason ?? "").trim();
+  if (!reason) return { error: "Say what this line is, so the number can be explained later." };
+  if (reason.length > 200) return { error: "Keep the reason under 200 characters." };
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  if (!(await lineBelongsTo(side, lineId, docId, scope))) {
+    return { error: "That line is not on this document." };
+  }
+
+  const conn = await db();
+  try {
+    await conn.tx(async (t) => {
+      await removeLink(t, side, lineId);
+      await dropLine(t, side, lineId, reason, me.id);
+    });
+  } catch {
+    return { error: "The line was not removed." };
+  }
+  revalidateFor(side, docId);
+  return { ok: true };
+}
+
+/** Put a removed line back among the goods. It returns unlinked. */
+export async function restoreLineAction(payload: {
+  side: string;
+  docId: number;
+  lineId: number;
+}): Promise<{ error: string } | { ok: true }> {
+  const me = await requireAdmin();
+  if (!isSide(payload.side)) return { error: "That is not a document side." };
+  const side = payload.side;
+  const lineId = Number(payload.lineId);
+  const docId = Number(payload.docId);
+  if (!lineId || !docId) return { error: "That line is not on this document." };
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  if (!(await lineBelongsTo(side, lineId, docId, scope))) {
+    return { error: "That line is not on this document." };
+  }
+
+  const conn = await db();
+  try {
+    await restoreLine(conn, side, lineId);
+  } catch {
+    return { error: "The line was not put back." };
+  }
+  revalidateFor(side, docId);
+  return { ok: true };
 }
 
 /**

@@ -7146,3 +7146,99 @@ none of them was guessed:
 come out 12,680 sold against 5,848 placed. That is in `KNOWN_ISSUES.md` with
 both candidate explanations and a warning not to "fix" it by changing the
 multipliers, which are corroborated by the per-capsule prices.
+
+## 2 Sep 2026 — Pods come out of the unit count
+
+*"It shouldn't be mixed in with the other units sold in the consignment tab. It
+should be a separate number... it's adding up the item numbers too much."*
+
+The tab had one unit total on each side of the book, and pods were inside it.
+That was never a rounding problem. A settlement line reading "45 x 10 CT Vertuo
+Pods" links as 450 capsules and one box of loose pods is 500, against machines
+counted in ones and twos — 12,680 capsules sold against a few hundred machines.
+"Still out" was answering a question about capsules under a label about units,
+and the machines the tab exists to track could not be seen in it at all.
+
+**Two figures now, and no combined one to print by accident.** `Tally`,
+`TallyDoc` and `SkuSettlement` carry `units` and `pods` as separate fields.
+Consignment prints units and pods still out side by side, with placed and sold
+under each; Deals and Settlements each carry both totals; a document row in the
+list shows "24 units · 450 pods". **By model** foots its own table twice.
+
+**The heading is the whole rule.** A model counts in capsules when it sits under
+the owner's `PODS` heading, decided by `isPodCategory` in TypeScript and
+`podSql` in SQL, both from one constant. No new column, no flag to set, nothing
+to keep in step — the model list already says what a thing is and this reads it.
+The list marks the rows it catches, so somebody renaming a heading can see what
+the rename does before doing it.
+
+**A subtraction that pods had already broken went with it.** "How much is not
+linked yet" was the document's own total less the linked total. A pod line links
+as ten or five hundred times its own number, so on a fully linked deal that
+subtraction went negative and the screen reported hundreds of unlinked units on
+a document with none. It is now counted on the lines themselves — the quantity
+printed on lines nobody has confirmed — and the tab says "5 lines covering 469
+on the paperwork are not linked to a model yet."
+
+**The provider-narrowed sold figure was summing the container count.** It reads
+`consignment_line_sku.qty` now, the same source and the same pod rule as every
+other figure. That path is dormant — it needs a report line matched to a
+placement line and none are — so nothing on screen moved; it simply will not
+wake up printing 45 where the rest of the book prints 450.
+
+**The shortfall is not clamped.** Vertuo still reads more sold than placed, so
+pods still out is negative and the tab says so in red with one sentence under
+it. `KNOWN_ISSUES.md` carries the explanation. Hiding it would have left no
+screen anywhere saying what the bulk link found.
+
+Proven by 22 new assertions in `scripts/consignment-smoke.mts`, which link a
+machine and a pod line on both sides and check that 450 lands in pods and never
+in units, and by opening all three pages against the sandbox with
+`scripts/pod-fixture.mts` — the local database has no confirmed links, so
+without a fixture the pages render zeroes and prove nothing.
+
+## 2 Sep 2026 — an X on a line that is not consignment goods
+
+*"Order number 8 has replacement water tanks. That is not a consignment sell, it
+was for damaged product, so I should be able to delete that box and not have it
+count as items sent out."*
+
+He is right, and there are several across the book: replacement parts, warranty
+swaps, a box sent to make somebody whole. They ride in on the same invoice as
+the goods and counting them says we placed twenty machines when we placed none.
+
+**Built as a row beside the line rather than a DELETE**, which is the one place
+this departs from what he asked for, so it is worth saying why. The invoice
+still lists the line and the link screen has the PDF open next to it. A line
+that vanished from the screen would leave it disagreeing with the paper in
+somebody's hand, and re-importing the document would silently bring it back. A
+row beside it gets the same outcome he asked for — it stops counting as items
+sent out — and adds an undo.
+
+From the floor it reads as a delete: press the X, say what it is, the line goes.
+It reappears under "1 line is on the document and not counted", struck through
+with the reason, who did it and when, and **Put back**.
+
+**The reason is required** at three levels: the column is NOT NULL, `dropLine`
+refuses an empty string, and the action refuses before it reaches the database.
+A figure that fell by twenty with nothing attached is one nobody can defend when
+it is questioned.
+
+**One fragment, fourteen queries.** This is `scans.bookkeeping` again: a row that
+exists and must never be counted. That went wrong in August by being fixed query
+by query from memory, so nothing here is remembered per query — `droppedSql`
+is written once and every count pastes it. Units placed, units sold, pods, the
+open counts, the total line counts, `docProgress`, `linkProgress`,
+`settlementBySku` and `linkLines` all filter on it.
+
+**Dropping a line drops its link, in one transaction.** Leaving a confirmed link
+behind a line that no longer counts is exactly the half-state that gets found
+six months later.
+
+**`money` deliberately still reads every line.** The deal's cost is the
+document's own total. A tab disagreeing with the invoice would be worse than a
+cost figure that includes a replacement part, and the unit counts are where the
+question actually was.
+
+Verified end to end in the sandbox: the deal denominator went 4 → 3 on the
+remove and 3 → 4 on Put back, and the page holds at 375px.

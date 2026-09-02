@@ -2053,7 +2053,12 @@ last time somebody wrote them down.**
   `ORDER BY sort_order, id` so the screen matches the PDF; `consignment_files`
   has no such column and is read by `id`. On the tab the order number itself
   opens the link screen and the "3 of 24 linked" badge only states progress:
-  the deal page is no longer part of that walk.
+  the deal page is no longer part of that walk. A line that is not consignment
+  goods (a replacement part, a warranty swap) is dropped from every count by a
+  row in `consignment_line_dropped` (v74), never by deleting the line: the
+  document still says what it says. Every counting query pastes the one
+  `droppedSql(alias, side)` fragment, the same discipline `bookkeeping = 0` gets
+  on the scan side. `money` deliberately still reads every line.
   **The model list ships with the app**: the owner's "model standardization"
   sheet is seeded on boot into an empty table (44 models, his order, his nine
   headings) from `src/lib/consignment-sku-seed.ts`, and never overwritten after

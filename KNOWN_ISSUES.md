@@ -39,6 +39,13 @@ and the per-capsule prices agree with them: 10 CT sells at about $11 a box and
 30 CT at about $25, which is $1.10 and $0.83 a capsule. Set against the
 container count instead of the capsule count, the whole figure is wrong by ten.
 
+**It now has a number of its own to show in.** Pods came out of the unit totals
+on 2 Sep 2026, so the Consignment tab and **By model** both print pods still out
+beside units still out. The shortfall shows as a negative there and is
+deliberately not clamped to zero: this row is the explanation for it, and hiding
+it would leave no screen anywhere saying so. Separating the figures changed
+nothing about the discrepancy.
+
 Raised 2 Sep 2026, after the bulk link.
 
 ---

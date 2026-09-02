@@ -3,7 +3,14 @@ import { backCls } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { linkDoc, linkRows, listSkus, type LinkSide, type SkuOption } from "@/lib/consignment-skus";
+import {
+  droppedLines,
+  linkDoc,
+  linkRows,
+  listSkus,
+  type LinkSide,
+  type SkuOption,
+} from "@/lib/consignment-skus";
 import { LinkPanes } from "../../LinkPanes";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +50,7 @@ export default async function LinkPage({
   const doc = await linkDoc(side, id, scope);
   if (!doc) notFound();
   const rows = await linkRows(side, id, scope);
+  const dropped = await droppedLines(side, id);
 
   /* Active models, plus any retired one a line on THIS document already points
      at. A retired model has to keep resolving where it was already chosen, and
@@ -88,7 +96,13 @@ export default async function LinkPage({
         </div>
       ) : null}
 
-      <LinkPanes doc={doc} rows={rows} skus={skus} canEdit={canWrite(me) && skus.length > 0} />
+      <LinkPanes
+        doc={doc}
+        rows={rows}
+        dropped={dropped}
+        skus={skus}
+        canEdit={canWrite(me) && skus.length > 0}
+      />
 
       <p className="text-xs text-slate-400">
         {confirmed} of {rows.length} {rows.length === 1 ? "line was" : "lines were"} confirmed when

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { money2 } from "@/lib/format";
+import { count, money2 } from "@/lib/format";
 import { Card, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
@@ -49,6 +49,56 @@ export const dynamic = "force-dynamic";
  * sold, and the difference is what is still out there. Payments sit alone on the
  * right because they are a separate reckoning that only accumulates.
  */
+/**
+ * One "still out" figure — units or capsules, never both in one number.
+ *
+ * **A negative says something and is allowed to say it.** Vertuo capsules read
+ * 12,680 sold against 5,848 placed, which is a paperwork question rather than
+ * an arithmetic one and is written up in `KNOWN_ISSUES.md`. Clamping it at zero
+ * would hide the only evidence of it on any screen. So it prints as it falls,
+ * in red, and the line underneath says what it means.
+ */
+function StillOut({
+  figure, noun, placed, sold, pods = false,
+}: {
+  figure: number | null;
+  noun: string;
+  placed: number;
+  /** `null` is not known, which is not the same as none. */
+  sold: number | null;
+  pods?: boolean;
+}) {
+  const tone = pods ? "text-amber-800" : "text-violet-900";
+  const quiet = pods ? "text-amber-700" : "text-violet-700";
+  if (figure === null) {
+    return (
+      <div>
+        <div className={`text-2xl font-bold ${tone}`}>Not known yet</div>
+        <div className={`max-w-xs text-[11px] ${quiet}`}>
+          Settlements are not matched to deals, so what has sold of one provider&apos;s goods
+          cannot be worked out. Choose all providers for the lifetime figure.
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className={`text-4xl font-bold tabular-nums ${figure < 0 ? "text-red-700" : tone}`}>
+        {count(figure)}
+      </div>
+      <div className={`text-[11px] ${quiet}`}>{noun} they are still holding</div>
+      <div className={`mt-0.5 text-[11px] tabular-nums ${quiet}`}>
+        <b>{count(placed)}</b> placed less <b>{sold === null ? "?" : count(sold)}</b> sold
+      </div>
+      {figure < 0 && (
+        <div className="mt-0.5 max-w-xs text-[11px] text-red-700">
+          More was reported sold than we have a record of placing.
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default async function ConsignmentHome({
   searchParams,
 }: {
@@ -77,10 +127,16 @@ export default async function ConsignmentHome({
      disclosure, and the list scrolls inside its own box rather than growing the
      page — there will be hundreds of these. */
   const Section = ({
-    step, title, question, total, totalLabel, sub, docs, unit, href, action,
-    recordHref, linkHref, progress, dated, note, showMoney = true,
+    step, title, question, total, totalLabel, pods, podsLabel, open, sub, docs,
+    unit, href, action, recordHref, linkHref, progress, dated, note, showMoney = true,
   }: {
     step: number; title: string; question: string; total: string; totalLabel: string;
+    /* Capsules, printed beside the units and never inside them. A section that
+       counts no pods passes nothing and the second figure does not appear. */
+    pods?: number; podsLabel?: string;
+    /* The lines nobody has confirmed a model for, counted on the lines
+       themselves. */
+    open?: { qty: number; lines: number };
     sub?: string; docs: TallyDoc[]; unit?: string; href: string; action: string;
     /* Where a row goes when clicked. Payments have no page of their own, so
        they pass nothing and the document itself is the only destination. */
@@ -117,9 +173,28 @@ export default async function ConsignmentHome({
       </header>
 
       <div className="px-4 py-3">
-        <div className="text-3xl font-bold tabular-nums text-slate-900">{total}</div>
-        <div className="text-[11px] font-medium text-slate-500">{totalLabel}</div>
-        {sub && <div className="mt-0.5 text-[11px] text-slate-400">{sub}</div>}
+        {/* Two figures, never one. A box of loose pods is five hundred of them
+            and a machine is one, so a single total here is a capsule count
+            wearing a machine count's label. */}
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
+          <div>
+            <div className="text-3xl font-bold tabular-nums text-slate-900">{total}</div>
+            <div className="text-[11px] font-medium text-slate-500">{totalLabel}</div>
+          </div>
+          {pods !== undefined && (
+            <div>
+              <div className="text-3xl font-bold tabular-nums text-amber-800">{count(pods)}</div>
+              <div className="text-[11px] font-medium text-amber-700">{podsLabel}</div>
+            </div>
+          )}
+        </div>
+        {sub && <div className="mt-1 text-[11px] text-slate-400">{sub}</div>}
+        {open && open.lines > 0 && (
+          <div className="mt-1 text-[11px] text-amber-700">
+            {open.lines} {open.lines === 1 ? "line" : "lines"} covering {count(open.qty)} on the
+            paperwork are not linked to a model yet.
+          </div>
+        )}
         {note && <div className="mt-1.5 text-[11px] text-amber-700">{note}</div>}
       </div>
 
@@ -176,8 +251,16 @@ export default async function ConsignmentHome({
                   })()}
                 </span>
                 <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
-                  {unit ? <b className="text-slate-900">{d.units}</b> : null}
+                  {unit ? <b className="text-slate-900">{count(d.units)}</b> : null}
                   {unit ? ` ${unit}` : ""}
+                  {/* A document's pods sit beside its units for the same reason
+                      the totals do. Shown only when there are some, so a row of
+                      machines does not carry a nought about capsules. */}
+                  {unit && d.pods > 0 && (
+                    <span className="ml-1.5 text-amber-700">
+                      <b>{count(d.pods)}</b> pods
+                    </span>
+                  )}
                   {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
                 </span>
                 </div>
@@ -248,35 +331,25 @@ export default async function ConsignmentHome({
         </Card>
       ) : (
         <>
-          {/* ---- the one number this tab exists for ---- */}
+          {/* ---- the two numbers this tab exists for ---- */}
           <div className="rounded-xl border border-violet-200 bg-violet-50 px-5 py-4">
-            <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
-                  Still out with {t.seller?.name}
-                  {t.provider ? ` · ${t.provider.name}` : ""}
-                </div>
-                {t.stillOut === null ? (
-                  <>
-                    <div className="text-2xl font-bold text-violet-900">Not known yet</div>
-                    <div className="text-[11px] text-violet-700">
-                      Settlements are not matched to deals, so what has sold of one provider&apos;s
-                      goods cannot be worked out. Choose all providers for the lifetime figure.
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="text-4xl font-bold tabular-nums text-violet-900">{t.stillOut}</div>
-                    <div className="text-[11px] text-violet-700">units they are still holding</div>
-                  </>
-                )}
-              </div>
-              <div className="text-sm tabular-nums text-violet-900">
-                <div><b>{t.placedUnits}</b> placed</div>
-                <div className="text-violet-700">
-                  less <b>{t.soldUnits ?? "?"}</b> sold
-                </div>
-              </div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">
+              Still out with {t.seller?.name}
+              {t.provider ? ` · ${t.provider.name}` : ""}
+            </div>
+            <div className="mt-2 flex flex-wrap items-end gap-x-10 gap-y-4">
+              {/* Machines and everything else, and then capsules. They were one
+                  figure until 2 Sep 2026, and the capsules were so much the
+                  larger of the two that the machines could not be seen inside
+                  the total at all. */}
+              <StillOut
+                figure={t.stillOut} noun="units"
+                placed={t.placed.units} sold={t.sold.units}
+              />
+              <StillOut
+                figure={t.podsStillOut} noun="pods" pods
+                placed={t.placed.pods} sold={t.sold.pods}
+              />
               {/* Money is never narrowed by provider, so beside a narrowed
                   unit count it has to say whose money it is. */}
               <div className="text-sm tabular-nums text-violet-900">
@@ -294,10 +367,9 @@ export default async function ConsignmentHome({
             <div className="flex flex-col gap-4 lg:col-span-2">
               <Section
                 step={1} title="Deals" question="What we placed with them."
-                total={String(t.placedUnits)}
-                totalLabel={t.placedUnits === t.placedUnitsRaw
-                  ? "units placed, lifetime"
-                  : `units placed · ${t.placedUnitsRaw - t.placedUnits} more not linked yet`}
+                total={count(t.placed.units)} totalLabel="units placed, lifetime"
+                pods={t.placed.pods} podsLabel="pods placed, lifetime"
+                open={{ qty: t.placed.openQty, lines: t.placed.openLines }}
                 sub={t.baseCost > 0 ? `${money2(t.baseCost)} base cost across ${t.deals.length} deals` : undefined}
                 docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New deal"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
@@ -306,10 +378,10 @@ export default async function ConsignmentHome({
               />
               <Section
                 step={2} title="Settlements" question="What they report sold."
-                total={String(t.soldUnits ?? "?")}
-                totalLabel={t.soldUnits != null && t.soldUnits === t.soldUnitsRaw
-                  ? "units sold, lifetime"
-                  : `units sold · ${t.soldUnitsRaw - (t.soldUnits ?? 0)} more not linked yet`}
+                total={t.sold.units === null ? "?" : count(t.sold.units)}
+                totalLabel="units sold, lifetime"
+                pods={t.sold.pods ?? undefined} podsLabel="pods sold, lifetime"
+                open={{ qty: t.sold.openQty, lines: t.sold.openLines }}
                 sub={`${money2(t.gross)} gross${t.refunds > 0 ? ` · less ${money2(t.refunds)} refunds` : ""}${t.provider ? " · whole book" : ""}`}
                 docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}

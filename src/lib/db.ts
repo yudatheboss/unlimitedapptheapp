@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 73;
+const SCHEMA_VERSION = 74;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -851,6 +851,34 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       confirmed_by INTEGER REFERENCES employees(id),
       confirmed_at TEXT,
       created_at TEXT NOT NULL`),
+    /* A line the document lists that is not consignment goods.
+
+       Owner, 2 Sep 2026: *"order number 8 has replacement water tanks, that is
+       not a consignment sell, it was for damaged product, so I should be able
+       to delete that box and not have it count as items sent out."* He is
+       right, and there are several: replacement parts, warranty swaps, a box
+       sent to make somebody whole. They ride in on the same invoice as the
+       goods and they are not goods.
+
+       **It is a row beside the line, not a DELETE.** The invoice still says
+       twenty water tanks and the PDF is still the PDF, so the line has to
+       survive or the screen stops matching the paper somebody is holding. What
+       changes is that nothing counts it: not units placed, not the "3 of 24
+       linked" denominator, not a model total.
+
+       This is `scans.bookkeeping` again, in a different corner of the app. A
+       row that exists and must never be counted as work. It went wrong there
+       once by being fixed query by query from memory, so every count reads one
+       helper, `droppedSql`, rather than each remembering for itself. */
+    t("consignment_line_dropped", `
+      __ID__,
+      side TEXT NOT NULL CHECK (side IN ('placed','sold')),
+      line_id INTEGER NOT NULL,
+      /* Why, in his words, and it is required. A line that vanished from every
+         total with no reason attached is one nobody can defend a year later. */
+      reason TEXT NOT NULL,
+      dropped_by INTEGER NOT NULL REFERENCES employees(id),
+      dropped_at TEXT NOT NULL`),
     /* Same shape as invoice_files, own table so the expense/sale CHECK on
        that one is not widened. A file belongs to exactly one parent. */
     t("consignment_files", `
@@ -930,6 +958,7 @@ const INDEXES = [
      lets the write be a plain upsert instead of a read-then-write race. */
   "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_sku_one ON consignment_line_sku (side, line_id)",
   "CREATE INDEX IF NOT EXISTS consignment_line_sku_sku ON consignment_line_sku (sku_id, side)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_dropped_one ON consignment_line_dropped (side, line_id)",
 ];
 
 async function migrate(c: Conn) {
@@ -2152,6 +2181,11 @@ async function migrate(c: Conn) {
     "CREATE INDEX IF NOT EXISTS consignment_skus_active ON consignment_skus (active, sort_order)",
     "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_sku_one ON consignment_line_sku (side, line_id)",
     "CREATE INDEX IF NOT EXISTS consignment_line_sku_sku ON consignment_line_sku (sku_id, side)",
+    /* v74 — a line the document lists that is not consignment goods. Same
+       story as above: TABLES creates it, this adds the index that keeps one
+       line from being dropped twice. No backfill; nothing is dropped until
+       somebody says so and says why. */
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_dropped_one ON consignment_line_dropped (side, line_id)",
   ]) {
     try { await c.run(ddl); } catch { /* index already there */ }
   }

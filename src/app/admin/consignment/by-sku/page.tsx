@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { Card, backCls, tdCls, thCls } from "@/components/ui";
-import { settlementBySku } from "@/lib/consignment-skus";
+import { settlementBySku, type QtyGroup } from "@/lib/consignment-skus";
+import { count } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,29 @@ function Count({ done, total, what }: { done: number; total: number; what: strin
         {total - done === 0
           ? "every line is linked"
           : `${total - done} ${total - done === 1 ? "line is" : "lines are"} not linked yet`}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Provided, sold and outstanding for one kind of thing.
+ *
+ * The table below has one row per model, so it never adds a capsule to a
+ * machine. These two tiles are where somebody would try to, and there are two
+ * of them for that reason: the column has no single foot, and a screen that
+ * printed one would be printing the number the owner asked us to stop printing.
+ */
+function Group({ what, unit, g, tone }: { what: string; unit: string; g: QtyGroup; tone: string }) {
+  return (
+    <div className={`rounded-xl border px-4 py-3 ${tone}`}>
+      <div className="text-[11px] font-semibold uppercase tracking-wide">{what}</div>
+      <div className="mt-0.5 text-2xl font-bold tabular-nums">
+        {count(g.outstanding)}
+        <span className="ml-1 text-sm font-medium"> {unit} outstanding</span>
+      </div>
+      <div className="text-[11px] tabular-nums">
+        {count(g.provided)} provided less {count(g.sold)} sold
       </div>
     </div>
   );
@@ -42,7 +66,7 @@ export default async function BySkuPage() {
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
 
-  const { rows, unlinked, totals } = await settlementBySku(scope);
+  const { rows, unlinked, totals, units, pods } = await settlementBySku(scope);
   const seen = rows.filter((r) => r.placedLines + r.soldLines > 0);
   const untouched = rows.filter((r) => r.placedLines + r.soldLines === 0);
 
@@ -68,6 +92,13 @@ export default async function BySkuPage() {
             Edit the model list
           </Link>
         </p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Group what="Machines and goods" unit="units" g={units}
+               tone="border-violet-200 bg-violet-50 text-violet-900" />
+        <Group what="Pods" unit="pods" g={pods}
+               tone="border-amber-200 bg-amber-50 text-amber-900" />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -133,17 +164,24 @@ export default async function BySkuPage() {
                 <td className={tdCls}>
                   {r.sku.product}
                   {r.sku.category && (
-                    <div className="text-[11px] text-slate-400">{r.sku.category}</div>
+                    <div className="text-[11px] text-slate-400">
+                      {r.sku.category}
+                      {/* Which of the two tiles above this row lands in. Said on
+                          the row rather than only in the heading, because the
+                          three columns beside it are capsules and every other
+                          row's are units. */}
+                      {r.pods && <span className="ml-1 font-semibold text-amber-700">counted in pods</span>}
+                    </div>
                   )}
                 </td>
-                <td className={`${tdCls} text-right font-semibold tabular-nums`}>{r.provided}</td>
-                <td className={`${tdCls} text-right font-semibold tabular-nums`}>{r.sold}</td>
+                <td className={`${tdCls} text-right font-semibold tabular-nums`}>{count(r.provided)}</td>
+                <td className={`${tdCls} text-right font-semibold tabular-nums`}>{count(r.sold)}</td>
                 <td
                   className={`${tdCls} text-right font-bold tabular-nums ${
                     r.outstanding < 0 ? "text-red-700" : "text-slate-900"
                   }`}
                 >
-                  {r.outstanding}
+                  {count(r.outstanding)}
                 </td>
                 <td className={`${tdCls} text-right text-xs tabular-nums text-slate-500`}>
                   {r.placedLines} deal · {r.soldLines} settlement
