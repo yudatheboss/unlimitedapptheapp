@@ -29,7 +29,13 @@ function initial(row: LinkRow): RowState {
      Suggested until a person confirms it. Failing both, the dropdown opens
      empty, which is the honest answer for a title nobody has seen before. */
   const skuId = row.skuId ?? row.suggested?.skuId ?? null;
-  const qty = row.qty ?? row.suggested?.qty ?? row.docQty;
+  /* **The quantity is this document's, never another's.** A saved link is a
+     decision somebody made about THIS line, so it wins. Otherwise the number
+     comes off the document in front of you. A suggestion never contributes a
+     quantity — the model repeats between invoices, the quantity never does.
+     The server already enforces this; it is repeated here so that no future
+     server path can leak another document's number onto the screen. */
+  const qty = row.qty ?? row.docQty;
   return {
     skuId: skuId == null ? "" : String(skuId),
     qty: String(qty),
@@ -146,7 +152,8 @@ export function LinkPanes({
       confirmedBy: null,
       suggested: res.suggested,
       skuId: res.suggested ? String(res.suggested.skuId) : "",
-      qty: String(res.suggested?.qty ?? row.docQty),
+      /* Unlinking returns the model, never a quantity. */
+      qty: String(row.docQty),
     });
     router.refresh();
   }
@@ -288,16 +295,6 @@ export function LinkPanes({
               String(st.savedQty ?? "") !== String(Number(st.qty));
             const isConfirmed = Boolean(st.confirmedAt) && !dirty;
             const sku = byId.get(chosen);
-            /* The remembered quantity came from another line. When that line's
-               own number differs from this one's, the carried-over quantity is
-               probably not this line's quantity. Said once, beside the box. */
-            /* Only for a carried-over quantity. A code match takes the line's
-               own number, so it can never disagree with it. */
-            const carriedMismatch =
-              !st.savedSkuId &&
-              st.suggested?.source === "name" &&
-              st.suggested.fromDocQty !== row.docQty;
-
             return (
               <li
                 key={row.id}
@@ -429,14 +426,8 @@ export function LinkPanes({
                           : st.suggested?.source === "code"
                             ? `This line prints the code ${st.suggested.from}, which is that model.`
                             : st.suggested
-                              ? `Carried over from a line confirmed on ${st.suggested.from}.`
+                              ? `Model remembered from a line confirmed on ${st.suggested.from}. The units are this document's own.`
                               : "Not counted until somebody confirms it."}
-                    </span>
-                  )}
-                  {carriedMismatch && (
-                    <span className="text-amber-700">
-                      That line said {st.suggested?.fromDocQty} and this one says {row.docQty}. Check
-                      the units.
                     </span>
                   )}
                   {sku && sku.active !== 1 && (

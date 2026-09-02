@@ -614,7 +614,11 @@ export async function suggestionForLine(
      exactly where it started rather than somewhere subtly different. */
   const key = nameKey(row.name);
   const byName = key ? (await confirmedByName(side, scope)).get(key) ?? null : null;
-  if (byName) return byName;
+  /* Model from history, quantity from THIS line. The same rule `linkRows`
+     follows, and it has to be repeated here because this is the second way a
+     suggestion reaches the screen. Returning the remembered row untouched is
+     what put another invoice's quantity in front of the owner. */
+  if (byName) return { ...byName, qty: Number(row.qty), fromDocQty: Number(row.qty) };
   const codes = await codeToSku();
   for (const raw of [row.model_number, row.sku]) {
     if (!raw || !raw.trim()) continue;
