@@ -7788,3 +7788,27 @@ Recharts client components and a screenshot taken before hydration catches the
 container without the bars. Reading the live DOM shows two chart surfaces and
 thirty-four bars on the dashboard. **The charts are fine; screenshots of them
 are not evidence.**
+
+## 3 Sep 2026 — The documents are simply there
+
+*"Remove the whole auto opening closing when I click the documents. It raises
+and lowers, and it raises and lowers. When you open the consignment page the
+documents are displayed."*
+
+The list sat behind a `<details>` disclosure, and the reasoning written down at
+the time was that a pane must not grow with the paperwork — thirty-three
+settlements would push everything below them off the screen.
+
+**That reasoning was already satisfied twice over.** The list has its own
+`max-h-64 overflow-y-auto` box, so the pane is the same height whether it holds
+three documents or thirty-three; the disclosure was protecting against something
+the scroll box had already handled. All it added was a decision to make on
+arrival and a page that jumped every time somebody made it.
+
+So the list is open, the count and **Download all** sit on a plain header row
+above it, and nothing toggles. The three panes stay the same height as each
+other because the scroll box has not moved.
+
+Worth noticing about the original: the comment justifying the disclosure was
+correct about the risk and wrong about whether anything else already covered it.
+A reason written down at the time is not the same as a reason that still holds.

@@ -184,13 +184,29 @@ export default async function ConsignmentHome() {
           figure; a second control up beside "+ New deal" would compete with it
           for a job somebody does once a quarter. It appears only when there is
           something to download. */}
-      <div className="mt-auto flex items-baseline justify-between gap-2 border-t border-slate-100 pr-4">
-        <details className="min-w-0 flex-1">
-          <summary className="cursor-pointer list-none px-4 py-2 text-xs font-medium text-sky-700 hover:bg-slate-50">
+      {/* **The documents are simply here.** They sat behind a disclosure, on
+          the reasoning that a pane must not grow with the paperwork. What that
+          produced was a page which jumped: *"it raises and lowers, and it
+          raises and lowers."* Opening a list is not a decision anybody wants to
+          make on arrival, and the reason for hiding it is already solved by the
+          scrolling box below — the pane is the same height whether the list
+          holds three documents or thirty-three. */}
+      <div className="mt-auto border-t border-slate-100">
+        <div className="flex items-baseline justify-between gap-2 px-4 py-2">
+          <span className="text-xs font-medium text-slate-500">
             {docs.length} document{docs.length === 1 ? "" : "s"}
-          </summary>
-          {/* Its own scrolling box: the page must not grow with the paperwork. */}
-          <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
+          </span>
+          {exportSide && docs.length > 0 && (
+            <a
+              href={`/api/consignment-export/${exportSide}`}
+              className="shrink-0 text-xs font-medium text-slate-400 hover:text-sky-700 hover:underline"
+              title={`Download every filed document on ${title.toLowerCase()} as a zip`}
+            >
+              Download all
+            </a>
+          )}
+        </div>
+        <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto border-t border-slate-100">
           {docs.length === 0 && <li className="px-4 py-4 text-center text-xs text-slate-400">Nothing yet.</li>}
           {docs.map((d) => {
             /* **The label opens the linking screen.** A row used to carry four
@@ -255,17 +271,7 @@ export default async function ConsignmentHome() {
               </li>
             );
           })}
-          </ul>
-        </details>
-        {exportSide && docs.length > 0 && (
-          <a
-            href={`/api/consignment-export/${exportSide}`}
-            className="shrink-0 text-xs font-medium text-slate-400 hover:text-sky-700 hover:underline"
-            title={`Download every filed document on ${title.toLowerCase()} as a zip`}
-          >
-            Download all
-          </a>
-        )}
+        </ul>
       </div>
     </section>
   );
