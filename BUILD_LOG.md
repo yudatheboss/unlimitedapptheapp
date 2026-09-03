@@ -7812,3 +7812,65 @@ other because the scroll box has not moved.
 Worth noticing about the original: the comment justifying the disclosure was
 correct about the risk and wrong about whether anything else already covered it.
 A reason written down at the time is not the same as a reason that still holds.
+
+## 3 Sep 2026 — The owners' pie: model and arithmetic (schema v76)
+
+The design of the previous entry, with its two open questions answered and one
+of its errors corrected by a test.
+
+**The rule that came back is bigger than either question.** Asked whether
+freight comes off the pool and whether base cost recovery was finished, the
+answer was that these are the wrong shape of question:
+
+> "It's not 100% set in stone. In some cases someone will provide free shipping,
+> in some cases they won't. This is just a metric that has to be able to be
+> changed by us to match what is happening in the real world."
+
+> "Base cost recovery is dead for now, but it could be brought back, so the
+> option needs to be there. I don't want to be stuck and have to message you
+> when something comes up."
+
+So the design holds **no policy**. Freight comes off the pool by default and
+`freight_from_pool` turns it off per deal; `terms` keeps `waterfall` on the form
+even though nothing uses it; every owner's percentage is per deal and editable.
+Where the doc asked which behaviour to pick, both behaviours exist and the deal
+says which it is under.
+
+**`consignment_placement_owners`**, one row per owner per deal, us included —
+`consignment_providers` already flags exactly one row as us, so our slice is an
+ownership row and the arithmetic has no special case for "ours". A row rather
+than columns because three partners on a truck is three rows and a fourth needs
+no migration. The old `provider_id` and `provider_of_remainder_pct` are
+superseded and **not dropped**, so an old figure stays checkable.
+
+**The backfill is exact, which is the only reason there is one.** Production has
+eleven deals, every one ours at 0% partner. Each becomes a single owner row at
+100%, `INSERT ... WHERE NOT EXISTS` so a re-run cannot double a slice, and every
+provider figure comes out unchanged — verified before and after.
+
+**`remainder` is a trap, and the design document fell into it.** In `Split`,
+`remainder` is the figure the seller's cut comes *out of*, not what is left after
+it. The doc labelled it "the owners' pool", which hands every owner exactly
+twice what they are owed. The smoke test caught it on the first run: a $100,000
+truck produced a $100,000 pool, two owners at $50,000 each, and VIP's $50,000
+conjured out of nothing.
+
+`poolOf(split)` now exists so nobody repeats it by reaching for the nearest
+plausible field, and the test asserts `remainder` and the pool **separately** so
+the distinction cannot quietly rot. This is the second time on this feature that
+writing the test first would have been cheaper than writing the prose first.
+
+**Money is divided by largest remainder.** Three owners on a third of $100 get
+33.34, 33.33, 33.33 — not three lots of 33.33 with a cent lost. A partner who is
+owed money is entitled to notice. Percentages are also **normalised rather than
+trusted**: divided by their actual total, so a deal mid-edit at 99 or 101 neither
+invents nor loses money.
+
+**Both of the owner's own deals are asserted end to end.** The 50/50 truck pays
+$25,000 each on a $100,000 sale; the $115,000 buy at $15,000 in pays $13,043.48
+of a $100,000 pool. Those two assertions are the real test of this model — if a
+real payout ever disagrees with them, the model is wrong and not the payout.
+
+**Not built yet:** the ownership editor, attribution of settlement money to
+deals, the owed-to/owed-by ledger, outgoing wires, and the provider selector
+that all of it finally makes honest. `CONSIGNMENT_SPLITS.md` §5 onward.

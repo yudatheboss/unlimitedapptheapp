@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 75;
+const SCHEMA_VERSION = 76;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -628,6 +628,13 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       provider_id INTEGER NOT NULL REFERENCES consignment_providers(id),
       placed_on TEXT NOT NULL,
       freight DOUBLE PRECISION,
+      /* v76 — whether the owners share the freight.
+         Owner, 3 Sep 2026: *"the freight is part of the pie... in some cases
+         someone will provide free shipping, in some cases they won't. This is
+         just a metric that has to be able to be changed by us."* So it comes off
+         the pool before the pie by default, and it is a switch per deal: off
+         when somebody shipped free, or when we chose to absorb it. */
+      freight_from_pool INTEGER NOT NULL DEFAULT 1,
       /* Optional link to a grouped Clients consignment that already left.
          buyer_id + performed_at is how Clients groups a sale; we store the
          same pair and never rewrite those rows. */
@@ -736,6 +743,43 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       account_hint TEXT,
       notes TEXT,
       active INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
+    /* v76 — who owns a deal, and in what proportion.
+     *
+     * **A deal stopped being ours.** Other people's product goes to VIP through
+     * us now, and each truck has its own funding: *"we bought a truck 50/50 with
+     * somebody else... he gets 50% of everything, we get the remainder 50%, and
+     * then we divide that with the other guy."* And separately: *"I bought
+     * $15,000 of product on a $115,000 deal, so I own roughly 13%."*
+     *
+     * So a deal is a set of slices, and this is the table of slices. One row per
+     * owner, us included — `consignment_providers` already flags exactly one row
+     * as us, so our own share is an ownership row like anybody else's and the
+     * arithmetic has no special case for "ours".
+     *
+     * **`pct` is a share of the POOL, not of the gross.** The pool is what is
+     * left after the seller's cut and after freight, if this deal takes freight
+     * off the pool. On a 50/50 truck under VIP's 50%, each owner's 50 is 25% of
+     * gross. That reading is the only one under which both of the owner's own
+     * worked examples come out right — see `CONSIGNMENT_SPLITS.md` §4.
+     *
+     * A row rather than a column because three partners on a truck is three rows
+     * and a fourth needs no migration. `consignment_placements.provider_id` and
+     * `.provider_of_remainder_pct` describe one partner and one number; they are
+     * superseded by this table and deliberately not dropped, so an old figure
+     * stays checkable against what replaced it. */
+    t("consignment_placement_owners", `
+      __ID__,
+      placement_id INTEGER NOT NULL REFERENCES consignment_placements(id),
+      provider_id INTEGER NOT NULL REFERENCES consignment_providers(id),
+      /* Share of the owners' pool. The rows on one deal are expected to sum to
+         100 and the action enforces it; the schema does not, because a deal
+         being edited passes through states that do not add up. */
+      pct DOUBLE PRECISION NOT NULL,
+      /* Why they hold it: "put in $15,000 of $115,000". Free text, because the
+         reason is a sentence and not a second number to keep in step. */
+      note TEXT,
       created_by INTEGER NOT NULL REFERENCES employees(id),
       created_at TEXT NOT NULL`),
     t("consignment_wires", `
@@ -2246,6 +2290,47 @@ async function migrate(c: Conn) {
     "CREATE UNIQUE INDEX IF NOT EXISTS consignment_deposit_accounts_one ON consignment_deposit_accounts (LOWER(TRIM(entity_name)), LOWER(TRIM(COALESCE(bank_name,''))), LOWER(TRIM(COALESCE(account_hint,''))))",
   ]) {
     try { await c.run(ddl); } catch { /* index already there */ }
+  }
+
+  /* v76 — who owns a deal, and whether the owners share the freight.
+   *
+   * The owners table is created by TABLES above; this adds its indexes and the
+   * one new column on a placement.
+   *
+   * **The backfill is exact and needs no judgement**, which is the only reason
+   * there is one at all. Checked against production before writing it: all
+   * eleven deals are `provider_id = 1` (us) with `provider_of_remainder_pct =
+   * 0`, so each becomes a single owner row — us at 100% of the pool — and every
+   * figure on the tab must come out unchanged. If one moves, this migration is
+   * wrong rather than the figure.
+   *
+   * A deal with a real partner is a deal nobody has entered yet, so there is
+   * nothing here to guess. `INSERT ... WHERE NOT EXISTS` so re-running the pass
+   * cannot double a slice. */
+  for (const ddl of [
+    "ALTER TABLE consignment_placements ADD COLUMN freight_from_pool INTEGER NOT NULL DEFAULT 1",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  for (const ddl of [
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_placement_owners_one ON consignment_placement_owners (placement_id, provider_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_placement_owners_provider ON consignment_placement_owners (provider_id)",
+  ]) {
+    try { await c.run(ddl); } catch { /* index already there */ }
+  }
+  try {
+    await c.run(
+      `INSERT INTO consignment_placement_owners
+         (placement_id, provider_id, pct, note, created_by, created_at)
+       SELECT p.id, p.provider_id, 100, 'migrated from the deal''s single provider',
+              p.created_by, p.created_at
+         FROM consignment_placements p
+        WHERE NOT EXISTS (
+          SELECT 1 FROM consignment_placement_owners o WHERE o.placement_id = p.id
+        )`
+    );
+  } catch {
+    // the table is not there yet on this driver, or the rows already exist
   }
 
   /* v75 — a receipt may only state what the record knows.

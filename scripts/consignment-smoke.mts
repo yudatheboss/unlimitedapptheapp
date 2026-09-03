@@ -38,7 +38,9 @@ import {
   saveLink,
   settlementBySku,
 } from "../src/lib/consignment-skus.ts";
-import { apportionRefunds, splitLine } from "../src/lib/consignment-math.ts";
+import {
+  apportionRefunds, distributePool, poolForPlacement, poolOf, splitLine,
+} from "../src/lib/consignment-math.ts";
 
 if (process.env.DATABASE_URL) {
   console.error("REFUSING: DATABASE_URL is set. This writes rows; sandbox only.");
@@ -185,6 +187,71 @@ check("refunds cannot exceed the gross", s.net, 0);
 
 check("refunds spread by what each line sold", apportionRefunds(100, [300, 100]), [75, 25]);
 check("no gross means nothing to apportion", apportionRefunds(100, [0, 0]), [0, 0]);
+
+// --- the owners' pie ------------------------------------------------------
+/* **The two deals the owner described, worked end to end.** These are the only
+   check that matters on the new money model: if the arithmetic reproduces what
+   he says he actually paid out, the model is right.
+
+   His words, 3 Sep 2026: *"we bought a truck 50/50 with somebody else... he gets
+   50% of everything, we get the remainder 50%, and then we divide that with the
+   other guy."* And: *"I bought $15,000 of product on a $115,000 deal, so I own
+   roughly 13%. VIP will get 50%, and then I get my percentage based on the
+   percentage of the deal that I own."* */
+console.log("\nthe owners' pie");
+
+/* The truck. $100,000 gross, VIP takes half, two owners split what is left. */
+const truck = splitLine(plain(100_000), straight(50));
+check("VIP takes half the truck", truck.sellerShare, 50_000);
+check("and the pool is the other half", poolOf(truck), 50_000);
+/* `remainder` is NOT the pool — it is the figure the seller's cut comes out
+   of. Asserted so a future edit reaching for the nearer field fails here. */
+check("remainder is the pre-seller figure, not the pool", truck.remainder, 100_000);
+check(
+  "which the two owners halve",
+  distributePool(poolOf(truck), [{ providerId: 1, pct: 50 }, { providerId: 2, pct: 50 }]),
+  [{ providerId: 1, amount: 25_000 }, { providerId: 2, amount: 25_000 }]
+);
+
+/* The $115,000 buy. We funded $15,000, so 13.043478% of a $100,000 pool. */
+const buy = splitLine(plain(200_000), straight(50));
+const ourPct = (15_000 / 115_000) * 100;
+const shares = distributePool(poolOf(buy), [
+  { providerId: 1, pct: ourPct },
+  { providerId: 2, pct: 100 - ourPct },
+]);
+check("the pool on the big buy", poolOf(buy), 100_000);
+check("our slice is our share of the buy", shares[0].amount, 13_043.48);
+check("and the rest is theirs", shares[1].amount, 86_956.52);
+check("the slices are the pool exactly", shares[0].amount + shares[1].amount, 100_000);
+
+/* **Every pool distributes to the penny.** Thirds of a hundred dollars round to
+   33.33 three times and lose a cent; a partner owed money is entitled to
+   notice. */
+const thirds = distributePool(100, [
+  { providerId: 1, pct: 1 }, { providerId: 2, pct: 1 }, { providerId: 3, pct: 1 },
+]);
+check("thirds of $100 add back to $100", thirds.reduce((a, o) => a + o.amount, 0), 100);
+check("and the odd cent goes to the first", thirds.map((o) => o.amount), [33.34, 33.33, 33.33]);
+
+/* Percentages are normalised, so a deal edited to 99 or 101 neither invents nor
+   loses money. */
+const off = distributePool(1000, [{ providerId: 1, pct: 60 }, { providerId: 2, pct: 60 }]);
+check("a pie summing to 120 still pays out exactly the pool",
+  off.reduce((a, o) => a + o.amount, 0), 1000);
+check("and splits it in the stated ratio", off.map((o) => o.amount), [500, 500]);
+
+check("no owners means nothing is distributed", distributePool(1000, []), []);
+check("a zero pool pays nobody",
+  distributePool(0, [{ providerId: 1, pct: 100 }]).map((o) => o.amount), [0]);
+
+/* Freight is a per-deal switch: shared by the owners, or not. */
+check("freight comes off the pool when the owners share it",
+  poolForPlacement(10_000, 250, true), 9_750);
+check("and does not when somebody shipped free",
+  poolForPlacement(10_000, 250, false), 10_000);
+check("freight bigger than the proceeds cannot make a debt",
+  poolForPlacement(100, 500, true), 0);
 
 // --- a placement, ours ----------------------------------------------------
 console.log("\nplacement (ours, 50/50)");

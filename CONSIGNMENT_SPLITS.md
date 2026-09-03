@@ -1,8 +1,44 @@
 # Brokered deals: who owns what, and who is owed what
 
-**Status: design, not built.** Written 3 Sep 2026 from the owner's account of how
+**Status: the model and the arithmetic are built and tested. The screens are
+not.** §0–§4 describe what now exists in code (schema v76, `distributePool`,
+`poolOf`, `poolForPlacement`, and both of the owner's deals asserted in the
+smoke test). §5 onward is still design.
+
+Originally written Written 3 Sep 2026 from the owner's account of how
 the deals actually work. Nothing in here is in the code yet. Read `§9 Open
 questions` before building any of it — two of them change every figure.
+
+---
+
+## 0. The rule that governs all of it
+
+**Every number on a deal is a lever, set per deal, changeable after the fact.**
+
+This came back from the owner as a correction to a question that should not have
+been asked:
+
+> "It's not 100% set in stone. In some cases someone will provide free shipping,
+> in some cases they won't. This is just a metric that has to be able to be
+> changed by us to match what is happening in the real world."
+
+> "Base cost recovery is dead for now, but it could be brought back, so the
+> option needs to be there. I don't want to be stuck and have to message you when
+> something comes up."
+
+So the design rule is not "decide the policy". It is **hold no policy at all**.
+The seller's cut, the freight treatment, base cost recovery, every owner's
+percentage: each is stored on the deal, each is editable, and none of them is a
+constant in the code or an assumption in a query. Where this document once asked
+which behaviour to pick, the answer is that both behaviours exist and the deal
+says which one it is under.
+
+The two questions this document opened with are answered that way:
+
+| Was asked | Answer |
+|---|---|
+| Does freight come off the pool before the pie? | **Yes by default, and it is a switch per deal.** Freight is shared by the owners, so it comes off the pool before splitting. When somebody ships free, or when we absorb it, the switch turns it off for that deal. |
+| Is base cost recovery finished? | **Dead in practice, kept as an option.** `terms` already stores `waterfall` per deal. It stays on the form. Nothing is removed. |
 
 ---
 
@@ -96,16 +132,35 @@ gross
   − platform fee                   (waterfall terms only, off the gross)
   − base cost recovered            (waterfall only; we are told this is retired)
   = afterFee
-  − seller share                   ← VIP, at seller_split_pct
-  = remainder                      ← THE OWNERS' POOL. This is where the pie starts.
+  = remainder                      ← NOT the pool. See the warning below.
+  − seller share                   ← VIP, at seller_split_pct, taken OUT of remainder
+  = the owners' pool               ← poolOf(split). This is where the pie starts.
 ```
 
-`remainder` is already computed and already tested. The only new arithmetic is
-one line:
+> **`remainder` is a trap, and this document fell into it first.** In `Split`,
+> `remainder` is the figure the seller's cut comes *out of* — not what is left
+> after it. The first draft here labelled `remainder` as the pool, which hands
+> every owner exactly twice what they are owed. The smoke test caught it on the
+> truck deal: a $100,000 sale produced a $100,000 "pool" and two owners at
+> $50,000 each, with VIP's $50,000 conjured from nowhere.
+>
+> `poolOf(split)` exists so nobody repeats it by reaching for the nearest
+> plausible field, and the smoke test now asserts both figures separately so the
+> distinction cannot quietly rot.
+
+Everything down to the seller's cut is already computed and already tested. The
+only new arithmetic is:
 
 ```
-owner share = remainder × (pct / 100)
+pool        = remainder − seller share − freight (when the owners share it)
+owner share = pool × (pct / total pct)
 ```
+
+Percentages are **normalised rather than trusted** — divided by their actual
+total, not assumed to be 100 — so a deal mid-edit at 99 or 101 neither invents
+nor loses money. And the pool is split by **largest remainder**, so the parts
+add back to the whole to the penny: three owners on a third of $100 get 33.34,
+33.33 and 33.33, not three lots of 33.33 with a cent missing.
 
 That is the whole change to the money model. **The split logic is not being
 rewritten**, which matters: `splitLine` is the one function in this app that
@@ -266,7 +321,11 @@ design is wrong by a factor of two on a 50/50 deal.
 Stated as a question to answer once: *on the truck deal, does the partner get
 $25,000 of a $100,000 sale (of the pool) or $50,000 (of the gross)?*
 
-**9.2 Does freight come off the pool before the pie, or is it ours?**
+**9.2 — ANSWERED.** Freight comes off the pool before the pie by default, and
+that is a per-deal switch. See §0. Original question kept below for the
+reasoning.
+
+
 
 A truck carries freight and product cost. Today `placements.freight` is
 **recorded and deliberately not netted off anybody's share**, marked open in
@@ -275,7 +334,10 @@ carries a freight figure at all**, so nothing is currently affected either way.
 On a brokered deal it matters much more: if we paid the freight on somebody else's goods, taking it off the pool
 before the pie is how we get it back.
 
-**9.3 Is base cost recovery finished?**
+**9.3 — ANSWERED.** Dead in practice, kept as an option on the form, because it
+could come back. See §0.
+
+
 
 The owner said *"we used to do base cost, but we're not doing that now, it's all
 percentage based."* That matches the data exactly: orders #001–#005 are
@@ -283,11 +345,12 @@ percentage based."* That matches the data exactly: orders #001–#005 are
 and never assumed — but new deals presumably never use it. Worth confirming so
 the deal form can stop offering it.
 
-**9.4 The two deal photographs.**
+**9.4 The two deal photographs — dropped.**
 
-The owner offered to send pictures of two real deals and they did not arrive.
-They are the best possible check on §4: if the arithmetic here reproduces both of
-those payouts to the dollar, the model is right.
+The owner offered pictures of two real deals; they never arrived and he does not
+recall offering them. Not needed: §4 is worked from his own spoken description of
+both deals and comes out matching it. If a real payout ever disagrees with §4,
+that is the moment to look at a photograph.
 
 ---
 

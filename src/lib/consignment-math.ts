@@ -147,3 +147,111 @@ export function apportionRefunds(
 export function money(n: number): number {
   return Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
 }
+
+/* ----------------------------------------------------------- the pie ------
+ * Dividing the owners' pool.
+ *
+ * **This is the whole of the new money model.** `splitLine` above already takes
+ * a line from gross down to `remainder` — through refunds, the platform fee,
+ * cost recovery and the seller's cut, under two live term regimes. What is left
+ * is the pool, and a deal's owners hold percentages of it.
+ *
+ * A deal stopped being ours: other people's product goes to VIP through us, and
+ * each truck has its own funding. See `CONSIGNMENT_SPLITS.md`.
+ * ------------------------------------------------------------------------ */
+
+/**
+ * The owners' pool: what is left of a line after the seller has taken theirs.
+ *
+ * **This exists because `remainder` is a trap.** In `Split` above, `remainder`
+ * means what there is to divide *before* the seller's cut — the seller's share
+ * is then taken out of it. So `remainder` is not the pool, and reading it as one
+ * hands every owner twice what they are owed. The first version of
+ * `CONSIGNMENT_SPLITS.md` made exactly that mistake and the smoke test caught
+ * it; this function exists so nobody can make it again by reaching for the
+ * nearest plausible field.
+ *
+ * `baseCostRecovered` is deliberately not in the pool. It is money coming back
+ * to whoever fronted the cost of the goods, not proceeds to be split — which is
+ * how `splitLine` already treats it, adding it to our side before any split.
+ */
+export function poolOf(split: Split): number {
+  return Math.max(0, split.remainder - split.sellerShare);
+}
+
+export type Owner = {
+  providerId: number;
+  /** Share of the pool. The rows on one deal are expected to sum to 100. */
+  pct: number;
+};
+
+export type OwnerShare = { providerId: number; amount: number };
+
+/**
+ * Split a pool across owners so the parts add up to the whole, exactly.
+ *
+ * **Rounding to cents is done by largest remainder, not by rounding each share
+ * on its own.** Three owners on a third each of $100 rounds to 33.33 three
+ * times and loses a cent; a partner who is owed money is entitled to notice.
+ * So every share is floored to a cent first and the leftover cents are handed
+ * out one each, largest fractional part first. The result sums to the pool to
+ * the penny for any set of percentages.
+ *
+ * **Percentages are normalised rather than trusted.** They are expected to sum
+ * to 100 and the action that writes them enforces it, but a deal edited to 99
+ * or 101 must not silently invent or lose money — dividing by the actual total
+ * means the pool is always fully distributed and never over-distributed.
+ *
+ * An empty owner list returns nothing, which leaves the pool undistributed and
+ * visible as such. That is correct for a deal nobody has apportioned yet: the
+ * money exists and has no claimant, and inventing one would be worse.
+ */
+export function distributePool(pool: number, owners: Owner[]): OwnerShare[] {
+  const live = owners.filter((o) => Number.isFinite(o.pct) && o.pct > 0);
+  const total = live.reduce((a, o) => a + o.pct, 0);
+  const cents = Math.round(clamp(pool) * 100);
+  if (live.length === 0 || total <= 0 || cents <= 0) {
+    return live.map((o) => ({ providerId: o.providerId, amount: 0 }));
+  }
+
+  const exact = live.map((o) => ({
+    providerId: o.providerId,
+    want: (cents * o.pct) / total,
+  }));
+  const out = exact.map((e) => ({ providerId: e.providerId, cents: Math.floor(e.want) }));
+  let left = cents - out.reduce((a, o) => a + o.cents, 0);
+
+  /* The leftover pennies go to the largest fractional parts, which is the
+     ordinary apportionment rule and is deterministic: ties break on the order
+     the owners were given, so the same deal always splits the same way. */
+  const order = exact
+    .map((e, i) => ({ i, frac: e.want - Math.floor(e.want) }))
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (const { i } of order) {
+    if (left <= 0) break;
+    out[i].cents += 1;
+    left -= 1;
+  }
+
+  return out.map((o) => ({ providerId: o.providerId, amount: o.cents / 100 }));
+}
+
+/**
+ * What a deal's owners actually divide.
+ *
+ * The pool is the summed remainder of every line, less the freight when this
+ * deal is one where the owners share it. Owner, 3 Sep 2026: *"the freight is
+ * part of the pie... in some cases someone will provide free shipping, in some
+ * cases they won't."* So the deduction is a per-deal switch, and it is floored
+ * at zero: freight larger than the proceeds cannot push a pool negative and
+ * hand somebody a debt out of a split.
+ */
+export function poolForPlacement(
+  remainderAcrossLines: number,
+  freight: number | null,
+  freightFromPool: boolean
+): number {
+  const pool = clamp(remainderAcrossLines);
+  if (!freightFromPool) return pool;
+  return Math.max(0, pool - clamp(freight ?? 0));
+}
