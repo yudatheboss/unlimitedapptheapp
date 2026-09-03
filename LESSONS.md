@@ -901,3 +901,45 @@ figure; if it cannot also reach `kiosks`, it is undercounting.
 
 Verified by the numbers agreeing afterwards: 71 returns read "not processed yet",
 and exactly 71 are genuinely still UNPROCESSED.
+
+## A self-cleaning test cannot audit its own cleanup — 3 Sep 2026
+
+The consignment smoke test builds a seller, a source, five units, six deals, two
+providers and a settlement, asserts against them, and deletes it all. Its final
+check compared every figure to a baseline captured at the start and passed.
+
+One run was started while a dev server held the same SQLite file. Its cleanup
+transaction lost the write lock, and the run exited without saying so. Six
+placements, two providers, a seller, a source and five units stayed in the
+sandbox — and **every run after that captured its baseline including the leak**,
+so "our still out is back where it started" kept passing about a warehouse that
+was not where it started.
+
+**A test that measures itself against a baseline taken after its own leak cannot
+see the leak.** The fix is an assertion that does not go through the run's
+bookkeeping: nothing named `Smoke%` and none of the ids this run created may
+exist when it finishes. It names the survivors when it fails, so the next person
+knows what to delete.
+
+Two rules fall out of it:
+
+- **Never run the smoke test while a dev server is up.** They share one SQLite
+  file and the loser of the lock is usually the cleanup, which is the one part
+  whose failure is invisible.
+- **Assert the absence of your fixtures, not the presence of your baseline.**
+
+## Copying a SQLite file without checkpointing copies an older database — 3 Sep 2026
+
+Immediately after the above, a restore point was taken with `cp data/app.db`,
+the sandbox was seeded to photograph a screen, and the file was copied back.
+`shasum` matched, and the leak cleanup had been **undone** — along with the seed.
+
+In WAL mode the `.db` file is not the database. Committed pages live in
+`app.db-wal` until a checkpoint folds them in, so `cp` of the main file alone
+captures whatever was last checkpointed, which can be hours of work behind. The
+copy back then discarded the WAL and the database went with it.
+
+**Checkpoint before you copy**: `PRAGMA wal_checkpoint(TRUNCATE)`, then copy —
+or copy `app.db`, `app.db-wal` and `app.db-shm` together. And verify a restore by
+reading a row you know changed, not by comparing checksums: the checksums matched
+perfectly while the contents were wrong.

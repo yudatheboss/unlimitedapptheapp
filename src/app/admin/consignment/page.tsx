@@ -7,7 +7,7 @@ import {
   consignmentSeller, consignmentTally, listProviders, type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
-import { ledger } from "@/lib/consignment-owners";
+import { ledger, providerBook } from "@/lib/consignment-owners";
 import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
@@ -38,12 +38,20 @@ export const dynamic = "force-dynamic";
  * PDF, it should open. When I click the order, it should open."* The label opens
  * the record and the badge opens the document; both are plain links.
  *
- * **The seller is stated, not chosen.** There is one and the owner does not
- * expect a second: *"the seller's never gonna change."* A provider dropdown sat
- * beside it for a while and was removed on 3 Sep 2026 — only deals carry a
- * provider, so narrowing moved the deals and left the money and the sold figure
- * untouched, which reads as a control that does nothing. Per-provider figures
- * live on a provider's own page.
+ * **The seller is stated, the provider is chosen.** There is one seller and the
+ * owner does not expect a second: *"the seller's never gonna change."* Whose
+ * goods, though, is a real question, and the dropdown answering it took three
+ * attempts. The first two moved the deals and left the money and the sold total
+ * where they were — *"I selected a provider, everything stayed the same"* — and
+ * one of them was removed on 3 Sep 2026 for being a control that did nothing.
+ *
+ * **What changed is attribution, not the dropdown.** A settlement still never
+ * says whose goods sold, but a settlement line linked to a model can be traced
+ * to the deals that supplied that model, and a deal now says who owns it. So
+ * every figure on this page narrows, weighted by the share they hold: a partner
+ * on 40% of a truck placed 40% of it and sold 40% of what came off it. Counting
+ * whole deals for each owner would make the totals exceed what exists the moment
+ * two people share a truck.
  *
  * **The layout says which things relate.** Deals and settlements sit together on
  * the left because they reconcile against each other by item — placed against
@@ -122,6 +130,11 @@ export default async function ConsignmentHome({
   /* Earned, paid and owed for every owner in the book. Derived from the pies on
      the deals and the settlement money traced back to them. */
   const book = seller ? await ledger(scope, seller.id) : null;
+  /* **One provider's slice of all of it.** Weighted by what they own, so the
+     card, the panes and the ledger all narrow to the same person rather than
+     three of them narrowing and one quietly showing the whole book. */
+  const mine =
+    seller && chosenProvider ? await providerBook(scope, seller.id, chosenProvider) : null;
 
   /* A tallied section: one figure is the headline, one grey line carries
      everything else about it, and the documents sit behind a disclosure that
@@ -370,9 +383,17 @@ export default async function ConsignmentHome({
                   </>
                 )}
               </h2>
-              {narrowed && (
+              {/* **Why the narrowed total does not match the unnarrowed one.**
+                  Sold counts only what traced back to a deal, so a settlement
+                  line whose model was never placed belongs to nobody and shows
+                  up as a shortfall against the book. Saying the figure out loud
+                  turns that gap from a discrepancy into a job: link the lines. */}
+              {narrowed && mine && (
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Placed is theirs. Sold is not recorded per provider.{" "}
+                  Their share of {count(mine.deals)} deal{mine.deals === 1 ? "" : "s"}.
+                  {book && book.unattributedQty > 0
+                    ? ` ${count(book.unattributedQty)} sold across the book traced to no deal.`
+                    : ""}{" "}
                   <Link
                     href={`/admin/consignment/providers/${narrowed.id}`}
                     className="font-medium text-sky-700 hover:underline"
@@ -386,16 +407,19 @@ export default async function ConsignmentHome({
               {[
                 {
                   noun: "Units",
-                  placed: t.placed.units,
-                  sold: t.sold.units,
-                  left: t.stillOut,
+                  placed: mine ? mine.placedUnits : t.placed.units,
+                  sold: mine ? mine.soldUnits : t.sold.units,
+                  /* Not clamped at zero. A provider whose goods sold faster than
+                     the linking recorded them reads as negative, which is a
+                     figure somebody can chase. */
+                  left: mine ? mine.placedUnits - mine.soldUnits : t.stillOut,
                   lead: true,
                 },
                 {
                   noun: "Pods",
-                  placed: t.placed.pods,
-                  sold: t.sold.pods,
-                  left: t.podsStillOut,
+                  placed: mine ? mine.placedPods : t.placed.pods,
+                  sold: mine ? mine.soldPods : t.sold.pods,
+                  left: mine ? mine.placedPods - mine.soldPods : t.podsStillOut,
                   lead: false,
                 },
               ].map((r) => (
@@ -438,9 +462,10 @@ export default async function ConsignmentHome({
           <div className="grid gap-4 lg:grid-cols-3">
               <Section
                 step={1} title="Deals"
-                value={count(t.placed.units)} noun="units placed"
+                value={count(mine ? mine.placedUnits : t.placed.units)} noun="units placed"
                 meta={[
-                  t.placed.pods > 0 && `${count(t.placed.pods)} pods`,
+                  (mine ? mine.placedPods : t.placed.pods) > 0 &&
+                    `${count(mine ? mine.placedPods : t.placed.pods)} pods`,
                   t.baseCost > 0 && `${money(t.baseCost)} cost`,
                   t.placed.openLines > 0 && `${count(t.placed.openQty)} unlinked`,
                 ]}
@@ -452,12 +477,22 @@ export default async function ConsignmentHome({
               />
               <Section
                 step={2} title="Settlements"
-                value={t.sold.units === null ? "—" : count(t.sold.units)} noun="units sold"
+                value={
+                  mine ? count(mine.soldUnits) : t.sold.units === null ? "—" : count(t.sold.units)
+                }
+                noun="units sold"
                 meta={[
-                  (t.sold.pods ?? 0) > 0 && `${count(t.sold.pods ?? 0)} pods`,
-                  `${money(t.gross)} gross`,
-                  t.refunds > 0 && `${money(t.refunds)} refunds`,
-                  t.sold.openLines > 0 && `${count(t.sold.openQty)} unlinked`,
+                  (mine ? mine.soldPods : t.sold.pods ?? 0) > 0 &&
+                    `${count(mine ? mine.soldPods : t.sold.pods ?? 0)} pods`,
+                  `${money(mine ? mine.attributedGross : t.gross)} gross`,
+                  /* **Refunds and unlinked lines are the book's, not theirs.**
+                     A refund names no deal and an unlinked line names no model,
+                     so neither can be split by ownership. Printing the whole
+                     book's figures beside a narrowed gross would put somebody
+                     else's money under this person's name — the same lie the
+                     old selector told, in smaller type. */
+                  !mine && t.refunds > 0 && `${money(t.refunds)} refunds`,
+                  !mine && t.sold.openLines > 0 && `${count(t.sold.openQty)} unlinked`,
                 ]}
                 docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}
@@ -468,9 +503,17 @@ export default async function ConsignmentHome({
 
             <Section
               step={3} title="Payments"
-              value={money(t.paid)} noun="received"
+              /* **Narrowed, this pane changes what it is measuring.** Unnarrowed
+                 it is money in from the seller. Narrowed it is money out to that
+                 provider, because "what has VIP paid us for their goods" has no
+                 answer — a wire names no deal — while "what have we paid them"
+                 has an exact one. The noun says which. */
+              value={money(mine ? mine.paid : t.paid)}
+              noun={mine ? "paid to them" : "received"}
               meta={[
-                `${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`,
+                mine
+                  ? `${money(mine.earned)} earned${mine.owed > 0 ? ` · ${money(mine.owed)} owed` : ""}`
+                  : `${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`,
               ]}
               docs={t.payments} href="/admin/consignment/wires/new" action="+ Record" dated
               /* The row opens the payment. It used to open the file they sent,
@@ -487,7 +530,7 @@ export default async function ConsignmentHome({
               counterparty is holding. Now that a deal has owners, the other
               question is whose money the settlements are — and the answer has
               to be visible without opening anything. */}
-          {book && book.owners.length > 0 && (
+          {book && book.owners.length > 0 && !narrowed && (
             <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
               <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
                 <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">

@@ -355,11 +355,22 @@ it.
   opens the document. `TallyDoc.fileId` is what makes that possible — it used to
   be a count, which could say a document existed but not where.
 - **The provider is the selector; the seller is stated.** There is one seller and
-  it is not expected to change. Only `consignment_placements` carries
-  `provider_id`, so only deals narrow — settlements and payments say on the card
-  that they are the whole book. Per-provider "still out" reads **"Not known yet"**
-  rather than 0, because sold reaches a provider only through a matched report
-  line and none are matched yet.
+  it is not expected to change. Choosing a provider narrows **every** figure,
+  weighted by the share they own of each deal: a partner on 40% of a truck placed
+  40% of it and sold 40% of what came off it. `providerBook()` in
+  `consignment-owners.ts` computes it, and it agrees with that provider's ledger
+  row to the cent.
+
+  Three figures deliberately do not narrow, because nothing in the data supports
+  it, and the screen says which rather than showing the book's version under one
+  name: **refunds** (a refund names no deal), **unlinked settlement lines** (a
+  line with no model belongs to nobody yet), and **money in from the seller** (a
+  wire names no deal either). Narrowed, the payments pane switches to money
+  *out* to that provider and its noun changes to "paid to them".
+
+  Sold counts only what traced back to a deal, so the narrowed and unnarrowed
+  totals differ by whatever traced to nothing. The still-out card prints that
+  figure, so the gap reads as a linking job rather than a discrepancy.
 - **Nothing renders the document inline.** The link opens the stored PDF via a
   five-minute signed URL, which is right for a private bucket but means the link
   cannot be forwarded.

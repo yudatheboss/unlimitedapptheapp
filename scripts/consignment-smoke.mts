@@ -38,7 +38,7 @@ import {
   saveLink,
   settlementBySku,
 } from "../src/lib/consignment-skus.ts";
-import { ledger, ownersFor, replaceOwners } from "../src/lib/consignment-owners.ts";
+import { ledger, ownersFor, providerBook, replaceOwners } from "../src/lib/consignment-owners.ts";
 import {
   apportionRefunds, distributePool, poolForPlacement, poolOf, splitLine,
 } from "../src/lib/consignment-math.ts";
@@ -901,6 +901,53 @@ check("and switching it off gives it back",
          - split.owners.reduce((a, o) => a + o.earned, 0)) < 0.02, true);
 await conn.run("UPDATE consignment_placements SET freight = NULL, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
 
+/* --- narrowing the tab to one provider -----------------------------------
+   The selector was twice a control that did nothing. These are the assertions
+   that say it is no longer one: a partner on 40% of a single deal must show a
+   figure that is theirs, smaller than the whole book, and consistent with the
+   ledger row on the same screen. */
+const bookAll = await ledger(0, seller.id);
+const oursNarrow = await providerBook(0, seller.id, usProvider.id);
+const brokerNarrow = await providerBook(0, seller.id, broker.id);
+
+check("narrowing to us agrees with our ledger row",
+  Math.abs(oursNarrow.earned - (bookAll.owners.find((o) => o.providerId === usProvider.id)?.earned ?? 0)) < 0.005, true);
+check("narrowing to the broker agrees with theirs",
+  Math.abs(brokerNarrow.earned - (bookAll.owners.find((o) => o.providerId === broker.id)?.earned ?? 0)) < 0.005, true);
+/* **The figure that used to sit still.** Sold is what makes the selector real:
+   before attribution it was the whole book's total whoever was chosen. */
+check("the broker's sold total is theirs, not the book's",
+  brokerNarrow.soldUnits + brokerNarrow.soldPods > 0
+    && brokerNarrow.soldPods < (bookAll.unattributedQty + brokerNarrow.soldPods + oursNarrow.soldPods), true);
+/* Two: the deal they supplied themselves, plus the 40% just handed to them. */
+check("they are on both deals they hold a slice of", brokerNarrow.deals, 2);
+/* Two owners of one deal must add up to that deal, not to twice it. */
+const dealPods = (await conn.get<{ q: number }>(
+  `SELECT COALESCE(SUM(ls.qty), 0) AS q
+     FROM consignment_placement_lines l
+     JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+                                 AND ls.confirmed_at IS NOT NULL
+    WHERE l.placement_id = ?`, [podPlacement]
+))?.q ?? 0;
+check("the two owners' shares of that deal add up to the deal",
+  Math.abs(brokerNarrow.placedPods - 0.4 * Number(dealPods)) <= 1, true);
+/* **A provider on nothing must read as nothing, not as everything.** That was
+   the exact failure of the first two attempts: an unowned provider narrowed to
+   the whole book. Made and removed here rather than reused, because every other
+   provider in this test owns something. */
+const stranger = await conn.tx(async (c) => {
+  await c.run("INSERT INTO consignment_providers (name, created_at) VALUES (?, ?)",
+    ["Smoke Stranger", nowIso()]);
+  return (await c.get<{ id: number }>(
+    "SELECT id FROM consignment_providers WHERE name = ? ORDER BY id DESC", ["Smoke Stranger"]))!.id;
+});
+const strangerNarrow = await providerBook(0, seller.id, stranger);
+check("a provider on no deals shows nothing at all",
+  [strangerNarrow.deals, strangerNarrow.placedUnits, strangerNarrow.soldUnits,
+   strangerNarrow.earned, strangerNarrow.attributedGross],
+  [0, 0, 0, 0, 0]);
+await conn.run("DELETE FROM consignment_providers WHERE id = ?", [stranger]);
+
 // --- the combined view ----------------------------------------------------
 console.log("\ncombined view (warehouse 0)");
 const all = await figuresByProvider(0);
@@ -988,6 +1035,36 @@ check("our owed is back where it started", Number(oursNow?.owedToUs ?? 0), Numbe
 check("the broker is gone", restored.some((f) => f.provider.id === broker.id), false);
 const finally_ = await fingerprint();
 check("the warehouse is exactly as found", finally_, { ...before, units: before.units - 5, cleaned: before.cleaned - 5, moves: before.moves - 1 });
+
+/* **Nothing of this test may survive it.**
+   On 3 Sep 2026 one run leaked: it was started while a dev server held the same
+   SQLite file, its cleanup transaction failed on the lock, and it exited without
+   saying so. Every run after that captured its baseline *including* the leak, so
+   "our still out is back where it started" kept passing while six placements,
+   two providers, a seller and five units sat in the sandbox.
+
+   A self-cleaning test that measures itself against a baseline taken after the
+   leak cannot see the leak. So the leak is asserted directly, against names
+   rather than against the run's own bookkeeping. */
+const survivors = {
+  providers: (await conn.all<{ name: string }>(
+    "SELECT name FROM consignment_providers WHERE name LIKE 'Smoke%'")).map((r) => r.name),
+  placements: (await conn.all<{ id: number }>(
+    `SELECT id FROM consignment_placements WHERE id IN (${placements.map(() => "?").join(",")})`,
+    placements)).map((r) => r.id),
+  sellers: (await conn.all<{ name: string }>(
+    "SELECT name FROM buyers WHERE name LIKE 'Smoke%'")).map((r) => r.name),
+  sources: (await conn.all<{ name: string }>(
+    "SELECT name FROM sources WHERE name LIKE 'Smoke%'")).map((r) => r.name),
+  units: (await conn.all<{ serial: string }>(
+    "SELECT serial FROM units WHERE serial LIKE 'SMOKE-%'")).map((r) => r.serial),
+  owners: (await conn.all<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM consignment_placement_owners
+      WHERE placement_id IN (${placements.map(() => "?").join(",")})`, placements))[0]?.n ?? 0,
+};
+const leaked = Object.entries(survivors).filter(([, v]) => Array.isArray(v) ? v.length > 0 : v > 0);
+check("the test left nothing behind",
+  leaked.length === 0 ? "clean" : JSON.stringify(Object.fromEntries(leaked)), "clean");
 
 console.log(failures === 0 ? "\nALL PASS\n" : `\n${failures} FAILED\n`);
 process.exit(failures === 0 ? 0 : 1);

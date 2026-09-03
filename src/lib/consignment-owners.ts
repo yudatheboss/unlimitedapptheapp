@@ -16,7 +16,7 @@
  */
 
 import { db, type Conn } from "./db";
-import { droppedSql } from "./consignment-skus";
+import { droppedSql, podSql } from "./consignment-skus";
 import {
   addSplit, apportionRefunds, distributePool, emptySplit, money, poolForPlacement,
   poolOf, splitLine, type Owner, type Terms,
@@ -155,7 +155,12 @@ export type Attribution = {
 export async function attribute(
   scope: number,
   sellerId: number
-): Promise<{ rows: Attribution[]; unattributedGross: number }> {
+): Promise<{
+  rows: Attribution[];
+  unattributedGross: number;
+  /** Units of sold goods no deal could account for. Reported, never forced. */
+  unattributedQty: number;
+}> {
   const conn = await db();
 
   const supply = await conn.all<Omit<Supply, "used">>(
@@ -201,6 +206,7 @@ export async function attribute(
 
   const rows: Attribution[] = [];
   let unattributedGross = 0;
+  let unattributedQty = 0;
 
   for (const line of sold) {
     const want = Number(line.qty);
@@ -225,10 +231,13 @@ export async function attribute(
         gross: money(take * perUnit),
       });
     }
-    if (left > 0) unattributedGross += money(left * perUnit);
+    if (left > 0) {
+      unattributedGross += money(left * perUnit);
+      unattributedQty += left;
+    }
   }
 
-  return { rows, unattributedGross: money(unattributedGross) };
+  return { rows, unattributedGross: money(unattributedGross), unattributedQty };
 }
 
 /* --------------------------------------------------------------- ledger ---- */
@@ -250,6 +259,8 @@ export type Ledger = {
   /** Attributed gross across the book, and what could not be traced to a deal. */
   attributedGross: number;
   unattributedGross: number;
+  /** Sold units no deal could account for, so a narrowed total can say so. */
+  unattributedQty: number;
   /** The seller's own cut across everything attributed. */
   sellerShare: number;
   /** What every owner is collectively owed by the seller, less what arrived. */
@@ -272,7 +283,7 @@ export type Ledger = {
  */
 export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
   const conn = await db();
-  const [{ rows: attributions, unattributedGross }, owners] = [
+  const [{ rows: attributions, unattributedGross, unattributedQty }, owners] = [
     await attribute(scope, sellerId),
     await allOwners(scope, sellerId),
   ];
@@ -405,6 +416,7 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
     owners: rows,
     attributedGross: money(attributedGross),
     unattributedGross,
+    unattributedQty,
     sellerShare: money(sellerShare),
     /* **The seller owes the whole pool, not our slice of it.** When VIP pays
        late the money outstanding is partly other people's, and a tab that
@@ -414,10 +426,139 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
   };
 }
 
+/* ------------------------------------------------- one provider's book ----
+ * What narrowing the tab to a provider can honestly say.
+ *
+ * **This is the third attempt at the provider selector and the first that can
+ * work.** The first two moved the deals figure and left the money and the sold
+ * total untouched, because a settlement never says whose goods sold and a wire
+ * never says whose goods it paid for: *"I selected a provider, everything stayed
+ * the same."*
+ *
+ * Attribution is what changed. A settlement line traced back to the deals that
+ * supplied it carries those deals' ownership, so a provider's share of what sold
+ * is now derivable — from links a person confirmed, not from a guess. Every
+ * figure below is theirs, and the one that cannot be theirs says so instead of
+ * showing the whole book.
+ * ------------------------------------------------------------------------ */
+
+export type ProviderBook = {
+  /** Units on deals they hold a slice of, weighted by that slice. */
+  placedUnits: number;
+  placedPods: number;
+  /** Units sold that traced back to those deals, weighted the same way. */
+  soldUnits: number;
+  soldPods: number;
+  /** Gross of the settlement lines that traced to their deals, their share. */
+  attributedGross: number;
+  earned: number;
+  paid: number;
+  owed: number;
+  /** How many deals they are on, so a provider with none reads as none. */
+  deals: number;
+};
+
+/**
+ * One provider's slice of the whole book.
+ *
+ * **Weighted by ownership, not counted whole.** A partner on 40% of a truck did
+ * not place all of it, so their placed figure is 40% of that deal's units.
+ * Counting the whole deal for every owner would make the tab's totals add up to
+ * more than exists the moment two people share a truck.
+ */
+export async function providerBook(
+  scope: number,
+  sellerId: number,
+  providerId: number
+): Promise<ProviderBook> {
+  const conn = await db();
+  const owners = await allOwners(scope, sellerId);
+
+  /* Their share of each deal they are on. */
+  const share = new Map<number, number>();
+  for (const [placementId, slices] of owners) {
+    const mine = slices.find((s) => s.provider_id === providerId);
+    if (mine && Number(mine.pct) > 0) share.set(placementId, Number(mine.pct) / 100);
+  }
+  if (share.size === 0) {
+    return {
+      placedUnits: 0, placedPods: 0, soldUnits: 0, soldPods: 0,
+      attributedGross: 0, earned: 0, paid: 0, owed: 0, deals: 0,
+    };
+  }
+
+  /* What was placed on those deals, split units from pods the same way the tab
+     does everywhere else. */
+  const placed = await conn.all<{ placementId: number; units: number; pods: number }>(
+    `SELECT p.id AS "placementId",
+            COALESCE(SUM(CASE WHEN ${podSql("sk")} THEN 0 ELSE ls.qty END), 0) AS units,
+            COALESCE(SUM(CASE WHEN ${podSql("sk")} THEN ls.qty ELSE 0 END), 0) AS pods
+       FROM consignment_placements p
+       JOIN consignment_placement_lines l ON l.placement_id = p.id
+       JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+                                   AND ls.confirmed_at IS NOT NULL
+       JOIN consignment_skus sk ON sk.id = ls.sku_id
+      WHERE p.seller_id = ?
+        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+        AND ${droppedSql("l", "placed")}
+      GROUP BY p.id`,
+    [sellerId, scope]
+  );
+
+  let placedUnits = 0;
+  let placedPods = 0;
+  for (const row of placed) {
+    const f = share.get(Number(row.placementId));
+    if (!f) continue;
+    placedUnits += Number(row.units) * f;
+    placedPods += Number(row.pods) * f;
+  }
+
+  /* What sold off those deals, from attribution, and whether each chunk was a
+     pod or a machine. */
+  const { rows } = await attribute(scope, sellerId);
+  const podLines = new Set<number>(
+    (
+      await conn.all<{ lineId: number }>(
+        `SELECT ls.line_id AS "lineId"
+           FROM consignment_line_sku ls
+           JOIN consignment_skus sk ON sk.id = ls.sku_id
+          WHERE ls.side = 'sold' AND ls.confirmed_at IS NOT NULL AND ${podSql("sk")}`
+      )
+    ).map((r) => Number(r.lineId))
+  );
+
+  let soldUnits = 0;
+  let soldPods = 0;
+  let attributedGross = 0;
+  for (const a of rows) {
+    const f = share.get(a.placementId);
+    if (!f) continue;
+    if (podLines.has(a.reportLineId)) soldPods += a.qty * f;
+    else soldUnits += a.qty * f;
+    attributedGross += a.gross * f;
+  }
+
+  const book = await ledger(scope, sellerId);
+  const mine = book.owners.find((o) => o.providerId === providerId);
+
+  return {
+    placedUnits: Math.round(placedUnits),
+    placedPods: Math.round(placedPods),
+    soldUnits: Math.round(soldUnits),
+    soldPods: Math.round(soldPods),
+    attributedGross: money(attributedGross),
+    earned: mine?.earned ?? 0,
+    paid: mine?.paid ?? 0,
+    owed: mine?.owed ?? 0,
+    deals: share.size,
+  };
+}
+
 /** Kept so the ledger and the smoke test agree on an empty book. */
 export function emptyLedger(): Ledger {
   return {
-    owners: [], attributedGross: 0, unattributedGross: 0, sellerShare: 0,
+    owners: [], attributedGross: 0, unattributedGross: 0, unattributedQty: 0, sellerShare: 0,
     sellerOwesUs: 0, receivedFromSeller: 0,
   };
 }

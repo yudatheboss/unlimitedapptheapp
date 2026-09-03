@@ -7941,3 +7941,50 @@ covered at the data layer instead.
 **Still not built**, and said plainly rather than left implied: the manual
 override on an attribution — FIFO decides and nobody can correct one chunk by
 hand — and the provider selector, which attribution now makes honestly possible.
+
+## 3 Sep 2026 — The provider selector, third attempt
+
+*"We are now missing the provider selector. Make sure it's there and it works."*
+
+It had been built twice and removed once. Both times it moved the deals list and
+left the money and the sold total exactly where they were — *"I selected a
+provider, everything stayed the same"* — because a settlement never says whose
+goods sold and a wire never says whose goods it paid for. On 3 Sep it was deleted
+outright, on the grounds that a control which does nothing is worse than no
+control.
+
+**What changed is attribution, not the dropdown.** A settlement line linked to a
+model can be traced to the deals that supplied that model, and a deal now says
+who owns it. So `providerBook()` can answer honestly, and every figure on the tab
+narrows.
+
+**Weighted by ownership, not counted whole.** A partner on 40% of a truck placed
+40% of it. Counting the whole deal for each owner would make the tab's totals
+exceed what exists the moment two people share a truck.
+
+**Three figures refuse to narrow, and say so.** Refunds name no deal. Unlinked
+settlement lines name no model. Money in from the seller names neither — so
+narrowed, that pane switches to money *out* to this provider, and the noun under
+the figure changes from "received" to "paid to them", because *"what have we paid
+them"* has an exact answer where *"what did VIP pay us for their goods"* does
+not. Printing the book's refunds beside a narrowed gross would be the old lie in
+smaller type.
+
+**The gap is stated.** Sold counts only what traced back to a deal: on production
+2,464 units sold and 2,418 traced. The still-out card prints the difference, so
+the discrepancy between the narrowed and unnarrowed totals reads as a job — link
+the lines — rather than as a bug.
+
+Verified on the real book (Unlimited on 11 deals: 3,827 units placed, 2,418
+traced sold, $121,806 gross, all reconciling with its ledger row to the cent) and
+in a browser on seeded data, where a 60/40 deal of 60 units showed 36 units to
+one partner and 24 to the other. A provider on no deals shows zeros, which is the
+exact failure of the first two attempts, and is now an assertion.
+
+**Two testing lessons, both in `LESSONS.md`.** A smoke run leaked its fixtures
+into the sandbox because it was started while a dev server held the same SQLite
+file, and every later run absorbed the leak into its own baseline — so the test
+kept passing about a warehouse that was not where it started. It now asserts the
+absence of its own fixtures by name. Then the restore point taken to clean that
+up was a plain `cp` of a WAL-mode database, which silently copied a much older
+version; the checksums matched while the contents were wrong.

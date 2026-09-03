@@ -1,10 +1,10 @@
 # Brokered deals: who owns what, and who is owed what
 
 **Status: built.** Schema v76, the arithmetic, the ownership editor with its
-pie, attribution, the owner ledger and outgoing payments all exist and are
-covered by the smoke test. What is **not** built is the manual override on an
-attribution (§5) — FIFO decides, and nobody can yet correct it by hand — and the
-provider selector still narrows only what it honestly can.
+pie, attribution, the owner ledger, outgoing payments and the provider selector
+all exist and are covered by the smoke test. The one thing **not** built is the
+manual override on an attribution (§5): FIFO decides which deal a sale came off,
+and nobody can correct one chunk by hand.
 
 Originally written Written 3 Sep 2026 from the owner's account of how
 the deals actually work. Nothing in here is in the code yet. Read `§9 Open
@@ -302,8 +302,26 @@ a real partner is a deal that has not been entered yet.
    on each provider's page.
 5. **Outgoing wires** — done. A payment form on the provider page, recorded
    against the running balance rather than allocated.
-6. **The provider selector** — still narrows only deals. Attribution now makes a
-   real per-provider figure possible; wiring the tab to it is the remaining step.
+6. **The provider selector** — done, on the third attempt. `providerBook()`
+   weights every figure by the share that provider holds, so a partner on 40% of
+   a truck placed 40% of it and sold 40% of what came off it. Weighting matters:
+   counting whole deals per owner makes the tab's totals exceed what exists the
+   moment two people share a truck.
+
+   Three figures deliberately do **not** narrow, and the screen says so rather
+   than showing the book's version under one person's name:
+
+   - **Refunds.** A refund names no deal, so it cannot be split by ownership.
+   - **Unlinked settlement lines.** A line with no model belongs to nobody yet;
+     it is the book's job, not this provider's figure.
+   - **Money in from the seller.** A wire names no deal either. Narrowed, that
+     pane switches to money *out* to this provider — "what have we paid them"
+     has an exact answer where "what did VIP pay us for their goods" does not —
+     and the noun under the figure changes with it.
+
+   The still-out card also prints how many sold units traced to no deal at all,
+   so the gap between the narrowed and unnarrowed totals reads as a linking job
+   rather than as a discrepancy.
 
 ### The original order, for reference
 

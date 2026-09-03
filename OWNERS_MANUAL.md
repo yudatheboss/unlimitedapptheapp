@@ -1828,6 +1828,52 @@ still want a press, because a link that applies itself is the thing that made
 the last two versions untrusted. Pressing Confirm on an already-correct row
 costs a second; a figure nobody agreed to costs the whole tab.
 
+### Who owns a deal, and who owes whom
+
+Set out by the owner, 3 Sep 2026. A deal stopped being ours alone: other
+people's product goes to VIP through us as a broker, and some trucks are bought
+in shares.
+
+**The order the money comes apart.** VIP takes their cut of the sale first — 50%
+by default and changeable on every deal. What is left is **the pool**. Freight
+comes off the pool if that deal shares freight (some suppliers ship free; it is
+a switch per deal). What remains, the pie divides.
+
+**The pie is on the deal page.** Rows of owner and percentage, and it will not
+save unless they add up to 100. A deal at 90% would leave a tenth of the money
+with no claimant.
+
+**Every row shows two percentages, and they are not the same number.** A
+partner's 40% is 40% of the pool but **20% of the sale**, because VIP took half
+first. The of-gross figure sits beside the percentage and updates as it is
+typed, so nobody promises a share they did not mean.
+
+**Whose goods sold is worked out, not recorded.** VIP's settlements do not say
+which deal a sale came off. So the app traces it: a settlement line confirmed as
+a model is matched to the deals that placed that model, **oldest deal first**.
+That is an inference, and the screen says how much of the money it could not
+trace at all — a line whose model was never placed belongs to nobody until
+somebody links it.
+
+**What it cannot do yet:** correct one of those traces by hand. Oldest-first
+decides, and if that is wrong on a particular sale there is no way to overrule
+it. Worth asking for if it ever matters.
+
+**The Owners table** on the tab is earned, paid and owed for everybody in the
+book. Ours reads **—** in the owed column: we are not owed by ourselves.
+
+**Paying a partner** is a form on their page, prefilled with what they are owed.
+It is recorded against a running balance, not matched to particular sales.
+Overpaying is allowed and shows as a negative, because a figure you can see and
+correct beats a refusal about a wire that already left the bank.
+
+**Choosing a provider narrows the whole tab**, weighted by what they own. A
+partner on 40% of a 60-unit truck reads as 24 units placed. Three figures do not
+narrow, and the screen tells you which: **refunds** and **unlinked lines**
+belong to the book rather than to a person, and **money in from VIP** names no
+deal — so narrowed, that pane shows what we have paid *them* instead, and says
+so.
+
 ### What the consignment count means
 
 **Placed minus sold.** What we gave them, less what they report selling. That is
