@@ -4,6 +4,7 @@ import { requireFinanceView, canWrite } from "@/lib/auth";
 import { money2 } from "@/lib/format";
 import { Card, backCls, tdCls, thCls } from "@/components/ui";
 import { DOC_LABEL, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
+import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import { docProgress } from "@/lib/consignment-skus";
 import { DeletePlacementButton } from "../../DeletePlacementButton";
 
@@ -20,6 +21,25 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
      Copying it into a second table would be two rows for one document, and
      they would disagree the day one is regenerated. */
   const lot = await importedLotFor(placement);
+
+  /* The signed agreement first when the deal came out of a Clients sale: that
+     is the document, and the manifest and any shipping invoice sit behind it.
+     Named by what each one IS rather than by its filename, which is how the
+     list above labels them too. */
+  const docs: ViewerFile[] = [
+    ...(lot
+      ? [{
+          id: `lot-${lot.anchor_id}`,
+          label: "Agreement",
+          href: `/api/sale-document/${lot.anchor_id}`,
+        }]
+      : []),
+    ...files.map((f) => ({
+      id: `file-${f.id}`,
+      label: DOC_LABEL[f.doc_type] ?? DOC_LABEL.other,
+      href: `/api/consignment-files/${f.id}`,
+    })),
+  ];
   /* How many of this deal's lines have been said to be a model on the master
      list. Confirmed only: a suggestion is not a decision. */
   const linked = (await docProgress("placed", placement.id)).confirmed;
@@ -137,6 +157,17 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
           </Link>
         </p>
       </div>
+
+      {/* **Shown, not linked to.** A deal's manifest is the thing somebody
+          opened this page to read, and it used to be a filename in blue. Same
+          viewer as the linking screen. */}
+      <Card title="The document">
+        <DocumentViewer
+          files={docs}
+          heightClass="h-[70vh]"
+          empty="No document is filed against this deal."
+        />
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Placed">

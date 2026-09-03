@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { btnCls, btnSecondary, inputCls } from "@/components/ui";
+import { DocumentViewer } from "@/components/DocumentViewer";
 import { money2 } from "@/lib/format";
 import type {
   DroppedLine,
@@ -90,7 +91,6 @@ export function LinkPanes({
   const [state, setState] = useState<Record<number, RowState>>(() =>
     Object.fromEntries(rows.map((r) => [r.id, initial(r)]))
   );
-  const [fileIdx, setFileIdx] = useState(0);
   const [bulk, setBulk] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   /* Which line the reason box is open for, and what has been typed into it. */
@@ -276,7 +276,6 @@ export function LinkPanes({
     router.refresh();
   }
 
-  const file = doc.files[fileIdx];
 
   return (
     /* Stacked on a phone, side by side from `lg:` up. Nothing here is ever
@@ -284,49 +283,17 @@ export function LinkPanes({
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
       {/* ---------------------------------------------------------- the PDF */}
       <section className="w-full min-w-0 lg:sticky lg:top-20 lg:w-[46%]">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-bold text-slate-900">The document</h2>
-          {file && (
-            <a
-              href={file.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded border border-sky-200 bg-sky-50 px-1.5 py-px text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
-            >
-              Open in a new tab
-            </a>
-          )}
-        </div>
-        {doc.files.length > 1 && (
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {doc.files.map((f, i) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFileIdx(i)}
-                className={`max-w-full truncate rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                  i === fileIdx
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        )}
-        {file ? (
-          <iframe
-            key={file.href}
-            src={file.href}
-            title={file.label}
-            className="h-[55vh] w-full rounded-xl border border-slate-200 bg-white lg:h-[calc(100vh-11rem)]"
-          />
-        ) : (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm text-slate-500">
-            No PDF is filed against this document. The lines below can still be linked.
-          </div>
-        )}
+        <h2 className="mb-2 text-sm font-bold text-slate-900">The document</h2>
+        {/* **This screen's viewer became everybody's.** The tabs, the new-tab
+            escape and the empty state were written here first; they are now
+            `DocumentViewer`, used by the deal, settlement and payment pages
+            too. Only the height differs, because this one sits beside a table
+            of lines and wants the window. */}
+        <DocumentViewer
+          files={doc.files}
+          heightClass="h-[55vh] lg:h-[calc(100vh-11rem)]"
+          empty="No PDF is filed against this document. The lines below can still be linked."
+        />
       </section>
 
       {/* -------------------------------------------------------- the lines */}

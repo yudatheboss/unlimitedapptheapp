@@ -4,6 +4,7 @@ import { canWrite, requireFinanceView } from "@/lib/auth";
 import { fmtYmd, money2 } from "@/lib/format";
 import { Card, backCls, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
+import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import {
   depositAccountLabel, getWire, listDepositAccounts, filesFor,
 } from "@/lib/consignment";
@@ -61,8 +62,25 @@ export default async function WirePage({
 
   const accounts = await listDepositAccounts();
   const files = await filesFor("wire", wireId);
-  const proof = files[0];
   const ready = wire.deposit_account_id != null;
+
+  /* Their proof first, because it is the one that arrived; our receipt after,
+     and only when it will actually issue. A tab that opened an error page
+     would be worse than no tab. */
+  const docs: ViewerFile[] = [
+    ...files.map((f) => ({
+      id: `file-${f.id}`,
+      label: files.length > 1 ? f.filename : "Their proof",
+      href: `/api/consignment-files/${f.id}`,
+    })),
+    ...(ready
+      ? [{
+          id: `receipt-${wire.id}`,
+          label: `Our receipt ${receiptNumber(wire.id)}`,
+          href: `/api/consignment-receipt/${wire.id}`,
+        }]
+      : []),
+  ];
 
   return (
     <div className="flex flex-col gap-5">
@@ -131,41 +149,21 @@ export default async function WirePage({
           )}
         </Card>
 
+        {/* **Both halves of the payment's paperwork, on screen.** Their proof
+            says the money left and our receipt says it arrived, and the reason
+            to open a payment at all is usually to hold one against the other.
+            Two links made that two tabs and a memory test. */}
         <Card title="Paperwork">
-          <ul className="flex flex-col gap-2 text-sm">
-            <li className="flex items-baseline justify-between gap-3">
-              <span className="text-slate-600">Their proof the money was sent</span>
-              {proof ? (
-                <Link href={`/api/consignment-files/${proof.id}`} className="font-semibold text-sky-700 hover:underline">
-                  Open
-                </Link>
-              ) : (
-                <span className="text-slate-400">Not uploaded</span>
-              )}
-            </li>
-            <li className="flex items-baseline justify-between gap-3">
-              <span className="text-slate-600">
-                Our receipt {ready ? `(${receiptNumber(wire.id)})` : ""}
-              </span>
-              {ready ? (
-                <a
-                  href={`/api/consignment-receipt/${wire.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-semibold text-sky-700 hover:underline"
-                >
-                  Open
-                </a>
-              ) : (
-                <span className="text-slate-400">Needs a deposit account</span>
-              )}
-            </li>
-          </ul>
+          <DocumentViewer
+            files={docs}
+            heightClass="h-[60vh]"
+            empty="No proof is filed against this payment, and no receipt can issue until it says which account the money reached."
+          />
           {!ready && (
             <p className="mt-3 text-xs text-slate-500">
-              A receipt names the entity that received the money. Until this payment says which
-              account it landed in there is no way to name one, and a guess on a document about
-              money is worse than no document.
+              A receipt names the account the money reached. Until this payment says which one,
+              there is nothing to name, and a guess on a document about money is worse than no
+              document.
             </p>
           )}
         </Card>

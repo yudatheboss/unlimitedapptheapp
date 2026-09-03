@@ -4,6 +4,7 @@ import { requireFinanceView } from "@/lib/auth";
 import { money2 } from "@/lib/format";
 import { Card, backCls, tdCls, thCls } from "@/components/ui";
 import { filesFor, getReport, reportLines } from "@/lib/consignment";
+import { DocumentViewer } from "@/components/DocumentViewer";
 import { docProgress } from "@/lib/consignment-skus";
 
 export const dynamic = "force-dynamic";
@@ -29,21 +30,9 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           {report.period_start ? ` · ${report.period_start}` : ""}
           {report.period_end ? `–${report.period_end}` : ""}
         </p>
-        {files.length > 0 && (
-          <p className="mt-1 text-sm">
-            {files.map((f) => (
-              <a
-                key={f.id}
-                href={`/api/consignment-files/${f.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mr-3 font-semibold text-sky-700 hover:underline"
-              >
-                {f.filename}
-              </a>
-            ))}
-          </p>
-        )}
+        {/* The filenames used to be links and nothing else, which made a
+            settlement a thing you opened a tab to read. It is shown here now,
+            the same viewer the linking screen uses. */}
         {/* **Every settlement is linkable, however old.** One from June opens
             today and is linked line by line, because the link is a row beside
             the document rather than something the upload had to do. */}
@@ -56,6 +45,18 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           </Link>
         </p>
       </div>
+
+      <Card title="The document">
+        <DocumentViewer
+          files={files.map((f) => ({
+            id: f.id,
+            label: f.filename,
+            href: `/api/consignment-files/${f.id}`,
+          }))}
+          heightClass="h-[70vh]"
+          empty="No PDF is filed against this settlement. Its lines are below and can still be linked."
+        />
+      </Card>
 
       <Card>
         <table className="w-full">
