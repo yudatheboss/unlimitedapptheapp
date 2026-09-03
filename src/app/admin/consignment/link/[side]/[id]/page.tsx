@@ -12,6 +12,8 @@ import {
   type SkuOption,
 } from "@/lib/consignment-skus";
 import { LinkPanes } from "../../LinkPanes";
+import { db } from "@/lib/db";
+import { listProviders } from "@/lib/consignment";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +67,44 @@ export default async function LinkPage({
      titled with the seller, so pressing back on "VIP ORDER #010" landed on
      "VIPLiquidations" and read as a different place entirely. The deal page is
      no longer part of this walk: the linking screen replaced it. */
+  /* **Whose line is this**, and what may be chosen.
+     On a settlement the choice is a deal; on a deal it is a partner. Loaded
+     here rather than in the client so a stale tab cannot offer a deal from
+     another building — the action checks it again on the way in. */
+  const conn = await db();
+  const targets =
+    side === "sold"
+      ? (
+          await conn.all<{ id: number; label: string }>(
+            `SELECT p.id, COALESCE(p.order_number, 'Deal ' || p.id) || ' · ' || p.placed_on AS label
+               FROM consignment_placements p
+              WHERE p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+              ORDER BY p.placed_on DESC, p.id DESC`,
+            [scope]
+          )
+        ).map((r) => ({ id: Number(r.id), label: r.label }))
+      : (await listProviders())
+          .filter((p) => !p.is_us)
+          .map((p) => ({ id: p.id, label: p.name }));
+
+  const attributed: Record<number, number | null> = {};
+  if (rows.length > 0) {
+    const holes = rows.map(() => "?").join(",");
+    /* scope-ok: the ids come from `linkRows`, which resolved them through the
+       document and its building. */
+    const got =
+      side === "sold"
+        ? await conn.all<{ id: number; target: number | null }>(
+            `SELECT id, placement_id AS target FROM consignment_report_lines WHERE id IN (${holes})`,
+            rows.map((r) => r.id)
+          )
+        : await conn.all<{ id: number; target: number | null }>(
+            `SELECT id, provider_id AS target FROM consignment_placement_lines WHERE id IN (${holes})`,
+            rows.map((r) => r.id)
+          );
+    for (const g of got) attributed[Number(g.id)] = g.target === null ? null : Number(g.target);
+  }
+
   const back = "/admin/consignment";
   const confirmed = rows.filter((r) => r.confirmedAt).length;
 
@@ -101,6 +141,8 @@ export default async function LinkPage({
         rows={rows}
         dropped={dropped}
         skus={skus}
+        targets={targets}
+        attributed={attributed}
         canEdit={canWrite(me) && skus.length > 0}
       />
 

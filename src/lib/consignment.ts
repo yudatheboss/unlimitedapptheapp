@@ -1351,9 +1351,12 @@ export type Tally = {
   gross: number;
   refunds: number;
   paid: number;
+  /** v77 — what we have wired out to the people who are in on deals. */
+  paidOut: number;
   deals: TallyDoc[];
   settlements: TallyDoc[];
   payments: TallyDoc[];
+  outgoing: TallyDoc[];
 };
 
 /**
@@ -1525,6 +1528,31 @@ export async function consignmentTally(
   );
 
 
+  /* **The fourth column: money going the other way.**
+     Owner, 3 Sep 2026: *"There is a fourth part which is us wiring the people
+     who are in on deals... outgoing payments of people that we wired that are
+     part of deals."*
+
+     It is a column and not a footnote because the four together are the whole
+     reckoning: goods out, goods sold, money in, money out. Three of them said
+     what the counterparty owed us and nothing said what we owed anybody.
+
+     Labelled by who it went to, because that is the question — a confirmation
+     number identifies a payment but does not say whose it was. */
+  const outgoing = await conn.all<TallyDoc>(
+    `SELECT w.id, w.wired_on AS date,
+            COALESCE(pr.name, 'Payment ' || w.id) AS label,
+            0 AS units, 0 AS pods, 0 AS "openQty", 0 AS "openLines", w.amount AS money,
+            (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
+               FROM consignment_files f WHERE f.wire_id = w.id) AS "fileHref"
+       FROM consignment_wires w
+       LEFT JOIN consignment_providers pr ON pr.id = w.provider_id
+      WHERE w.direction = 'out' AND ${wh("w")}
+        AND (? = 0 OR w.provider_id = ?)
+      ORDER BY w.wired_on DESC, w.id DESC`,
+    [scope, providerId, providerId]
+  );
+
   const sum = <K extends keyof TallyDoc>(xs: TallyDoc[], k: K) =>
     xs.reduce((a, x) => a + Number(x[k] ?? 0), 0);
   const side = (xs: TallyDoc[]): Side => ({
@@ -1586,6 +1614,7 @@ export async function consignmentTally(
     gross: money(sum(settlements, "money")),
     refunds: money(settlements.reduce((a, r) => a + Number(r.refunds ?? 0), 0)),
     paid: money(sum(payments, "money")),
-    deals, settlements, payments,
+    paidOut: money(sum(outgoing, "money")),
+    deals, settlements, payments, outgoing,
   };
 }

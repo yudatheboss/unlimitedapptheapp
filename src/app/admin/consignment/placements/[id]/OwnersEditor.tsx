@@ -3,36 +3,38 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { btnCls, btnSecondary, inputCls } from "@/components/ui";
+import { money } from "@/lib/format";
 import { saveOwnersAction } from "../../actions";
 
 /**
- * Who owns this deal, and in what proportion.
+ * Who owns this deal.
  *
- * **The pie is the point.** A deal stopped being ours: other people's product
- * goes to VIP through us and each truck has its own funding. The owner asked for
- * a visualisation of who holds what, and this is a set of parts summing to a
- * whole, which is the one thing a pie chart is actually for.
+ * **The money is the input and the percentage is the output.** Owner, 3 Sep
+ * 2026: *"When we include the total deal cost and how much each person invested
+ * in a deal, you automatically get the percentages."* He is right, and storing
+ * it that way round is strictly better: **$15,000 of a $115,000 truck is a fact
+ * somebody can check against a bank transfer, where "13.04%" is a number that
+ * goes quietly wrong the day the truck's cost is corrected.**
  *
- * **Two columns, because the percentage people negotiate is not the percentage
- * they receive.** A partner's 50 is 50% of the pool but 25% of the sale once VIP
- * has taken half. Showing only the first invites somebody to promise a share
- * they did not mean, so the of-gross figure sits beside every row and updates
- * as it is typed.
+ * **What nobody funds is ours.** *"We might have a provider that pays for 50%
+ * of the product but we might pay for a little of the product."* So the
+ * unfunded rest of the cost appears as our own row, computed, not typed — it
+ * cannot be forgotten and it cannot be wrong.
  *
- * The slices must total 100 before this will save. Anything else is a deal that
- * has not been finished being described, and a pie at 90% would quietly leave a
- * tenth of the money with no claimant.
+ * **Two numbers per row, because they are not the same number.** A partner's
+ * 40% is 40% of the pool but 20% of the sale, once the seller has taken half.
+ * Showing only the first invites promising a share nobody meant.
+ *
+ * A deal with no contributions recorded falls back to typed percentages, which
+ * must total 100. That is every deal entered before this existed.
  */
 
-type Slice = { key: string; providerId: string; pct: string; note: string };
+type Slice = { key: string; providerId: string; invested: string; pct: string; note: string };
 
 const COLOURS = [
   "#0f6b5c", "#4a5b74", "#8a6a1f", "#7d4a63", "#3d6b8a", "#6b6b3d", "#8a4a3a",
 ];
 
-/* A key that is stable for the life of a row and never a module-level counter:
-   a mutable module variable incremented during render is exactly the kind of
-   thing that makes two renders disagree. */
 const nextKey = () =>
   typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
@@ -42,86 +44,151 @@ export function OwnersEditor({
   placementId,
   providers,
   initial,
+  dealCost,
   sellerSplitPct,
   sellerName,
+  houseId,
+  houseName,
   canEdit,
 }: {
   placementId: number;
   providers: { id: number; name: string; is_us: number }[];
-  initial: { providerId: number; pct: number; note: string | null }[];
+  initial: { providerId: number; pct: number; invested: number | null; note: string | null }[];
+  dealCost: number;
   sellerSplitPct: number;
   sellerName: string;
+  houseId: number;
+  houseName: string;
   canEdit: boolean;
 }) {
   const router = useRouter();
+  const startedOnMoney = initial.some((o) => (o.invested ?? 0) > 0);
+
+  const [byMoney, setByMoney] = useState(startedOnMoney || initial.length === 0);
   const [slices, setSlices] = useState<Slice[]>(() =>
     initial.length > 0
       ? initial.map((o) => ({
           key: nextKey(),
           providerId: String(o.providerId),
+          invested: o.invested ? String(o.invested) : "",
           pct: String(o.pct),
           note: o.note ?? "",
         }))
-      : [{ key: nextKey(), providerId: String(providers[0]?.id ?? ""), pct: "100", note: "" }]
+      : []
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const total = useMemo(
-    () => slices.reduce((a, s) => a + (Number(s.pct) || 0), 0),
-    [slices]
-  );
-  /* Rounded before comparing: three slices of 33.34 / 33.33 / 33.33 is a
-     finished pie and must not be refused for a floating-point tail. */
-  const balanced = Math.abs(total - 100) < 0.005;
   const poolPctOfGross = Math.max(0, 100 - sellerSplitPct);
+  const nameOf = (id: string) =>
+    providers.find((p) => String(p.id) === id)?.name ?? "—";
+
+  /* The pie, exactly as the server will derive it. Kept in one place so what
+     the screen shows and what the ledger pays out cannot disagree. */
+  const pie = useMemo(() => {
+    const rows = slices
+      .filter((s) => s.providerId)
+      .map((s, i) => ({
+        key: s.key,
+        providerId: Number(s.providerId),
+        name: nameOf(s.providerId),
+        invested: Number(s.invested) || 0,
+        typed: Number(s.pct) || 0,
+        colour: COLOURS[i % COLOURS.length],
+      }));
+
+    if (!byMoney) {
+      const total = rows.reduce((a, r) => a + r.typed, 0);
+      return {
+        rows: rows.map((r) => ({ ...r, pct: r.typed, implicit: false })),
+        total,
+        funded: 0,
+        unfunded: 0,
+        balanced: Math.abs(total - 100) < 0.005,
+      };
+    }
+
+    const funded = rows.reduce((a, r) => a + r.invested, 0);
+    const denominator = Math.max(funded, dealCost);
+    const out = rows
+      .filter((r) => r.invested > 0)
+      .map((r) => ({
+        ...r,
+        pct: denominator > 0 ? (r.invested / denominator) * 100 : 0,
+        implicit: false,
+      }));
+    const unfunded = denominator - funded;
+    /* Our own row is computed, never typed. If we are already listed as a
+       partner the remainder is added onto that row rather than shown twice. */
+    if (unfunded > 0.005) {
+      const ours = out.find((r) => r.providerId === houseId);
+      if (ours) {
+        ours.invested += unfunded;
+        ours.pct += (unfunded / denominator) * 100;
+      } else {
+        out.push({
+          key: "house",
+          providerId: houseId,
+          name: houseName,
+          invested: unfunded,
+          typed: 0,
+          colour: "#c8ccd2",
+          pct: (unfunded / denominator) * 100,
+          implicit: true,
+        });
+      }
+    }
+    return {
+      rows: out,
+      total: out.reduce((a, r) => a + r.pct, 0),
+      funded,
+      unfunded: Math.max(0, unfunded),
+      /* Money deals always balance: whatever is not funded is ours. */
+      balanced: out.length > 0,
+    };
+  }, [slices, byMoney, dealCost, houseId, houseName, providers]);
 
   const set = (key: string, patch: Partial<Slice>) =>
     setSlices((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const nameOf = (id: string) => providers.find((p) => String(p.id) === id)?.name ?? "—";
-
-  /* The donut. Drawn with stroke-dasharray on one circle per slice rather than
-     arc paths: the maths is a running offset, which is far easier to be sure of
-     than hand-built SVG arcs. */
-  const donut = useMemo(() => {
-    const C = 2 * Math.PI * 60;
-    const live = slices.filter((s) => (Number(s.pct) || 0) > 0);
-    /* Each arc's offset is the sum of everything before it. Taken from a running
-       reduce rather than a mutable accumulator, so nothing is reassigned during
-       render — the compiler is right to object to that, and a prefix sum says
-       the same thing without it. */
-    return live.map((s, i) => {
-      const before = live
-        .slice(0, i)
-        .reduce((a, x) => a + (total > 0 ? (Number(x.pct) || 0) / total : 0), 0);
-      const frac = total > 0 ? (Number(s.pct) || 0) / total : 0;
-      return {
-        key: s.key,
-        colour: COLOURS[i % COLOURS.length],
-        len: C * frac,
-        off: -C * before,
-      };
-    });
-  }, [slices, total]);
+  const addRow = () =>
+    setSlices((r) => [
+      ...r,
+      {
+        key: nextKey(),
+        providerId: String(providers.find((p) => !p.is_us)?.id ?? providers[0]?.id ?? ""),
+        invested: "",
+        pct: "",
+        note: "",
+      },
+    ]);
 
   async function save() {
     setError(null);
     setSaved(false);
-    if (!balanced) return setError(`The slices add up to ${total.toFixed(2)}%. They have to make 100.`);
     const seen = new Set<string>();
     for (const s of slices) {
-      if (!s.providerId) return setError("Every slice needs an owner.");
+      if (!s.providerId) return setError("Every row needs a name.");
       if (seen.has(s.providerId)) return setError(`${nameOf(s.providerId)} is on this deal twice.`);
       seen.add(s.providerId);
     }
+    if (byMoney && pie.funded <= 0) return setError("Put in what each partner paid.");
+    if (!byMoney && !pie.balanced) {
+      return setError(`The percentages add up to ${pie.total.toFixed(2)}%. They have to make 100.`);
+    }
+
     setBusy(true);
     const res = await saveOwnersAction({
       placementId,
       slices: slices
-        .filter((s) => (Number(s.pct) || 0) > 0)
-        .map((s) => ({ providerId: Number(s.providerId), pct: Number(s.pct), note: s.note.trim() || null })),
+        .filter((s) => (byMoney ? (Number(s.invested) || 0) > 0 : (Number(s.pct) || 0) > 0))
+        .map((s) => ({
+          providerId: Number(s.providerId),
+          pct: Number(s.pct) || 0,
+          invested: byMoney ? Number(s.invested) || 0 : null,
+          note: s.note.trim() || null,
+        })),
     });
     setBusy(false);
     if ("error" in res) return setError(res.error);
@@ -130,38 +197,92 @@ export function OwnersEditor({
   }
 
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-col gap-4">
+      {/* **The bar, not a donut.** Owner asked for "a pie chart or a bar chart
+          that simply explains who owns how much percentage of a deal". A
+          horizontal bar wins here for one reason: the names fit beside the
+          segments at any number of partners, where a donut needs a legend and a
+          legend is one more thing to read. */}
+      {pie.rows.length > 0 && (
+        <div>
+          <div className="flex h-7 w-full overflow-hidden rounded-md border border-slate-200">
+            {pie.rows.map((r) => (
+              <div
+                key={r.key}
+                style={{ width: `${Math.max(0, (r.pct / Math.max(pie.total, 100)) * 100)}%`, background: r.colour }}
+                className="flex items-center justify-center"
+                title={`${r.name} — ${r.pct.toFixed(2)}%`}
+              >
+                {r.pct >= 12 && (
+                  <span className="truncate px-1 text-[11px] font-semibold text-white">
+                    {r.pct.toFixed(0)}%
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+            {pie.rows.map((r) => (
+              <span key={r.key} className="flex items-baseline gap-1.5 text-xs text-slate-600">
+                <span aria-hidden className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: r.colour }} />
+                <span className="font-medium text-slate-800">{r.name}</span>
+                <span className="tabular-nums">{r.pct.toFixed(2)}%</span>
+                {byMoney && <span className="tabular-nums text-slate-400">{money(r.invested)}</span>}
+                {r.implicit && <span className="text-slate-400">the rest, ours</span>}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* One line of arithmetic, so the derived percentages are never magic. */}
+      <p className="text-xs text-slate-500">
+        {byMoney ? (
+          <>
+            Deal cost <b className="tabular-nums text-slate-700">{money(dealCost)}</b>
+            {pie.funded > 0 && (
+              <>
+                {" · partners put in "}
+                <b className="tabular-nums text-slate-700">{money(pie.funded)}</b>
+              </>
+            )}
+            {pie.unfunded > 0.005 && (
+              <>
+                {" · the other "}
+                <b className="tabular-nums text-slate-700">{money(pie.unfunded)}</b> is ours
+              </>
+            )}
+            {". "}
+            {sellerName} takes {sellerSplitPct}% of each sale, so the {poolPctOfGross}% left over is
+            what these shares divide.
+          </>
+        ) : (
+          <>
+            No contributions recorded, so these are typed percentages of the pool. {sellerName} takes{" "}
+            {sellerSplitPct}% of each sale; the pool is the other {poolPctOfGross}%.
+          </>
+        )}
+      </p>
+
+      {slices.length > 0 && (
         <div className="flex flex-col gap-2">
-          {/* Named once, above the rows, rather than as placeholder text
-              inside six boxes. */}
-          <div className="hidden gap-2 text-[11px] uppercase tracking-wide text-slate-400 sm:grid sm:grid-cols-[0.75rem_minmax(0,1fr)_5rem_6.5rem_minmax(0,1fr)_auto]">
-            <span />
-            <span>Owner</span>
-            <span className="text-right">% of pool</span>
+          <div className="hidden gap-2 text-[11px] uppercase tracking-wide text-slate-400 sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_6rem_minmax(0,1fr)_auto]">
+            <span>Partner</span>
+            <span className="text-right">{byMoney ? "Put in" : "% of pool"}</span>
+            <span className="text-right">Owns</span>
             <span className="text-right">of gross</span>
             <span>Why</span>
             <span />
           </div>
-          {slices.map((s, i) => {
-            const pct = Number(s.pct) || 0;
-            const ofGross = (pct / 100) * poolPctOfGross;
+          {slices.map((s) => {
+            const derived = pie.rows.find((r) => r.key === s.key)?.pct ?? 0;
             return (
-              /* A grid, not a wrapping flex row. Six controls on one line wrapped
-                 wherever they ran out of room, so the percentage and its
-                 of-gross reading ended up on different lines from each other —
-                 which is the one pairing that has to stay together. */
               <div
                 key={s.key}
-                className="grid items-center gap-2 sm:grid-cols-[0.75rem_minmax(0,1fr)_5rem_6.5rem_minmax(0,1fr)_auto]"
+                className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_6rem_minmax(0,1fr)_auto]"
               >
-                <span
-                  aria-hidden
-                  className="h-3 w-3 shrink-0 rounded-sm"
-                  style={{ background: COLOURS[i % COLOURS.length] }}
-                />
                 <select
-                  aria-label="Owner"
+                  aria-label="Partner"
                   value={s.providerId}
                   disabled={!canEdit}
                   onChange={(e) => set(s.key, { providerId: e.target.value })}
@@ -173,29 +294,41 @@ export function OwnersEditor({
                     </option>
                   ))}
                 </select>
-                <input
-                  aria-label="Percent of the pool"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  value={s.pct}
-                  disabled={!canEdit}
-                  onChange={(e) => set(s.key, { pct: e.target.value })}
-                  className={`${inputCls} tabular-nums`}
-                />
+                {byMoney ? (
+                  <input
+                    aria-label="What they put in"
+                    type="number" min="0" step="0.01" inputMode="decimal"
+                    value={s.invested}
+                    disabled={!canEdit}
+                    placeholder="15000"
+                    onChange={(e) => set(s.key, { invested: e.target.value })}
+                    className={`${inputCls} tabular-nums`}
+                  />
+                ) : (
+                  <input
+                    aria-label="Percent of the pool"
+                    type="number" min="0" max="100" step="0.01"
+                    value={s.pct}
+                    disabled={!canEdit}
+                    onChange={(e) => set(s.key, { pct: e.target.value })}
+                    className={`${inputCls} tabular-nums`}
+                  />
+                )}
+                <span className="text-right text-xs font-semibold tabular-nums text-slate-700">
+                  {derived.toFixed(2)}%
+                </span>
                 <span className="text-right text-xs tabular-nums text-slate-500">
-                  {ofGross.toFixed(2)}% of gross
+                  {((derived / 100) * poolPctOfGross).toFixed(2)}%
                 </span>
                 <input
                   aria-label="Why they hold it"
                   value={s.note}
                   disabled={!canEdit}
-                  placeholder="$15,000 of $115,000"
+                  placeholder="wired 28 Aug"
                   onChange={(e) => set(s.key, { note: e.target.value })}
                   className={`${inputCls} min-w-0`}
                 />
-                {canEdit && slices.length > 1 && (
+                {canEdit && (
                   <button
                     type="button"
                     onClick={() => setSlices((r) => r.filter((x) => x.key !== s.key))}
@@ -208,70 +341,35 @@ export function OwnersEditor({
             );
           })}
         </div>
+      )}
 
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          {canEdit && (
-            <button
-              type="button"
-              className={`${btnSecondary} px-3 py-1.5 text-xs`}
-              onClick={() =>
-                setSlices((r) => [
-                  ...r,
-                  { key: nextKey(), providerId: String(providers[0]?.id ?? ""), pct: "", note: "" },
-                ])
-              }
-            >
-              Add an owner
-            </button>
-          )}
-          <span
-            className={`text-sm font-semibold tabular-nums ${
-              balanced ? "text-emerald-700" : "text-rose-700"
-            }`}
-          >
-            {total.toFixed(2)}% of the pool
-            {balanced ? "" : " — has to make 100"}
-          </span>
-        </div>
-
-        {canEdit && (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button type="button" className={btnCls} disabled={busy} onClick={save}>
-              {busy ? "Saving…" : "Save ownership"}
-            </button>
-            {saved && <span className="text-sm font-semibold text-emerald-700">Saved.</span>}
-            {error && <span className="text-sm font-semibold text-rose-700">{error}</span>}
-          </div>
-        )}
-      </div>
-
-      {/* The pie, and what sits above it in the order of the split. */}
-      <div className="flex shrink-0 flex-col items-center gap-2">
-        <svg viewBox="0 0 160 160" className="h-40 w-40" role="img"
-             aria-label={`Ownership of the pool: ${slices.map((s) => `${nameOf(s.providerId)} ${Number(s.pct) || 0}%`).join(", ")}`}>
-          <circle cx="80" cy="80" r="60" fill="none" stroke="#eef1f5" strokeWidth="20" />
-          {donut.map((d) => (
-            <circle
-              key={d.key}
-              cx="80" cy="80" r="60"
-              fill="none"
-              stroke={d.colour}
-              strokeWidth="20"
-              strokeDasharray={`${d.len} ${2 * Math.PI * 60}`}
-              strokeDashoffset={d.off}
-              transform="rotate(-90 80 80)"
-            />
-          ))}
-          <text x="80" y="76" textAnchor="middle" className="fill-slate-500"
-                style={{ fontSize: 9, letterSpacing: "0.08em" }}>THE POOL</text>
-          <text x="80" y="92" textAnchor="middle" className="fill-slate-900"
-                style={{ fontSize: 17, fontWeight: 700 }}>{poolPctOfGross}%</text>
-        </svg>
-        <p className="max-w-[13rem] text-center text-[11px] text-slate-500">
-          {sellerName} takes {sellerSplitPct}% of the sale. The pool is the other{" "}
-          {poolPctOfGross}%, and the pie divides it.
+      {slices.length === 0 && (
+        <p className="text-sm text-slate-500">
+          This deal is ours outright. Add a partner if somebody else paid for part of it.
         </p>
-      </div>
+      )}
+
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={`${btnSecondary} px-3 py-1.5 text-xs`} onClick={addRow}>
+            Add a partner
+          </button>
+          <button type="button" className={btnCls} disabled={busy} onClick={save}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+          {/* The escape hatch, not the default. Money is the better record; a
+              percentage is for a deal where no cash changed hands with us. */}
+          <button
+            type="button"
+            onClick={() => { setByMoney((v) => !v); setError(null); }}
+            className="text-xs font-medium text-sky-700 hover:underline"
+          >
+            {byMoney ? "Set percentages by hand instead" : "Work it out from what each partner paid"}
+          </button>
+          {saved && <span className="text-sm font-semibold text-emerald-700">Saved.</span>}
+          {error && <span className="text-sm font-semibold text-rose-700">{error}</span>}
+        </div>
+      )}
     </div>
   );
 }

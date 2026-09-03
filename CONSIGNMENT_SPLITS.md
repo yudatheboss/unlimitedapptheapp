@@ -1,5 +1,12 @@
 # Brokered deals: who owns what, and who is owed what
 
+**Superseded in part on 3 Sep 2026 (evening).** Ownership is no longer only a
+percentage of a whole deal: a deal's lines each name whose goods they are, and a
+partner's share is derived from what they actually paid in, with the unfunded
+rest falling to us. A settlement line can name its own deal, which overrides the
+inference below. `BUILD_LOG.md` for that day carries the reasoning; §§1-4 here
+still describe the arithmetic, which did not change.
+
 **Status: built.** Schema v76, the arithmetic, the ownership editor with its
 pie, attribution, the owner ledger, outgoing payments and the provider selector
 all exist and are covered by the smoke test. The one thing **not** built is the

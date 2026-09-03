@@ -358,3 +358,88 @@ export async function confirmManyAction(payload: {
     failed,
   };
 }
+
+/**
+ * Say who a line belongs to.
+ *
+ * **Two sides, two questions, one control.** Owner, 3 Sep 2026:
+ *
+ * - On a deal: *"Every time I upload a deal I wanna be able to select which
+ *   line items go to which provider, because we could send a mixed truck."*
+ *   So a placed line names **whose goods** it is.
+ * - On a settlement: *"When I upload a statement from Kevin, I should be able
+ *   to select which deal each line belongs to."* So a sold line names **which
+ *   deal** it came off.
+ *
+ * They are the same shape and they save the same way: on their own, the moment
+ * the choice is made, with no Confirm. Attributing a line is not a claim about
+ * what the line *is* — that is the model link, which is confirmed on purpose
+ * because it is a reading of the document. Whose it is, is just a fact somebody
+ * has and the app does not.
+ *
+ * **NULL is a real answer**, not an empty one: on a deal it means ours, and on
+ * a settlement it means "work it out from the model links", which is what the
+ * app has always done and will keep doing for the 199 lines nobody is going to
+ * go back and label.
+ */
+export async function attributeLineAction(payload: {
+  side: string;
+  docId: number;
+  lineId: number;
+  /** A placement id on the sold side, a provider id on the placed side. */
+  targetId: number | null;
+}): Promise<{ error: string } | { ok: true }> {
+  const me = await requireAdmin();
+  if (!isSide(payload.side)) return { error: "That is not a document side." };
+  const side = payload.side;
+  const lineId = Number(payload.lineId);
+  const docId = Number(payload.docId);
+  if (!lineId || !docId) return { error: "That line is not on this document." };
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  if (!(await lineBelongsTo(side, lineId, docId, scope))) {
+    return { error: "That line is not on this document." };
+  }
+
+  const target =
+    payload.targetId === null || payload.targetId === 0 ? null : Number(payload.targetId);
+  const conn = await db();
+
+  if (target !== null) {
+    /* The target has to exist and, for a deal, be in this building's book —
+       otherwise a stale tab could post a line onto another warehouse's deal
+       and the money would follow it there. */
+    const ok =
+      side === "sold"
+        ? await conn.get<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM consignment_placements
+              WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+            [target, scope]
+          )
+        : await conn.get<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM consignment_providers WHERE id = ?",
+            [target]
+          );
+    if (Number(ok?.n ?? 0) === 0) {
+      return { error: side === "sold" ? "That deal is not in this book." : "No such provider." };
+    }
+  }
+
+  try {
+    if (side === "sold") {
+      await conn.run("UPDATE consignment_report_lines SET placement_id = ? WHERE id = ?", [
+        target, lineId,
+      ]);
+    } else {
+      await conn.run("UPDATE consignment_placement_lines SET provider_id = ? WHERE id = ?", [
+        target, lineId,
+      ]);
+    }
+  } catch {
+    return { error: "That was not saved." };
+  }
+  revalidateFor(side, docId);
+  return { ok: true };
+}

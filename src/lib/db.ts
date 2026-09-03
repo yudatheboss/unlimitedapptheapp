@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 76;
+const SCHEMA_VERSION = 77;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -672,6 +672,14 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       model_number TEXT,
       qty INTEGER NOT NULL,
       cost DOUBLE PRECISION,
+      /* v77 — **whose goods this line is.** A truck can be mixed: *"we could
+         send a mixed truck... this line item is for us, this one is for the
+         other guy."* Ownership as a percentage of a whole deal could not say
+         that, so it says it here, per line.
+
+         NULL means the deal's own provider, which is what every existing line
+         means and why there is no backfill. */
+      provider_id INTEGER REFERENCES consignment_providers(id),
       sort_order INTEGER NOT NULL DEFAULT 0`),
     t("consignment_reports", `
       __ID__,
@@ -714,6 +722,19 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          them. */
       placement_line_id INTEGER REFERENCES consignment_placement_lines(id),
       match_confidence TEXT,
+      /* v77 — **which deal this sale came off, said by a person.**
+         *"When I upload a statement from Kevin, I should be able to select
+         which deal each line belongs to."*
+
+         This is the deal, not the line: a settlement line is a model and a
+         quantity, and matching it to one specific invoice line was tried twice
+         and failed (0 of 199). Naming the deal is a question somebody can
+         actually answer.
+
+         NULL means nobody has said, and then the app infers it from the model
+         links, oldest deal first. **A person's answer always wins over the
+         inference** — that is the whole point of the column. */
+      placement_id INTEGER REFERENCES consignment_placements(id),
       sort_order INTEGER NOT NULL DEFAULT 0`),
     /* v75 — an account money can land in.
      *
@@ -2331,6 +2352,48 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v77 — the deal becomes the thing everything hangs off.
+   *
+   * Owner, 3 Sep 2026, describing the whole business rather than a screen:
+   * *"Product comes in, we separate that product by which deal it belongs to,
+   * and then when the settlement comes in we can see on that deal page how
+   * much product was sent to VIP... X placed, X sold, X wired, X owed."*
+   *
+   * Three columns, and each one removes a guess:
+   *
+   * - **`consignment_placement_lines.provider_id`** — whose goods a line is.
+   *   A percentage of a whole deal cannot describe a mixed truck; a column on
+   *   the line can. NULL means the deal's own provider, which is what every
+   *   existing line already means, so there is nothing to backfill.
+   * - **`consignment_report_lines.placement_id`** — which deal a sale came off,
+   *   stated by a person instead of inferred. The inference stays as the
+   *   fallback for the 199 lines nobody will ever go back and label, and a
+   *   person's answer overrides it.
+   * - **`consignment_placement_owners.invested`** — what each partner actually
+   *   put in. *"When we include the total deal cost and how much each person
+   *   invested, you automatically get the percentages."* Right, and that is
+   *   strictly better than a typed percentage: $15,000 of a $115,000 truck is a
+   *   fact somebody can check against a bank transfer, where "13.04%" is a
+   *   number that drifts the moment the truck's cost is corrected.
+   *
+   * **No backfill on any of them, and that is deliberate.** All eleven existing
+   * deals are ours outright at 100%, which every NULL already says. Writing a
+   * number into `invested` for those would be inventing a bank transfer that
+   * never happened. */
+  for (const ddl of [
+    "ALTER TABLE consignment_placement_lines ADD COLUMN provider_id INTEGER REFERENCES consignment_providers(id)",
+    "ALTER TABLE consignment_report_lines ADD COLUMN placement_id INTEGER REFERENCES consignment_placements(id)",
+    "ALTER TABLE consignment_placement_owners ADD COLUMN invested DOUBLE PRECISION",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  for (const ddl of [
+    "CREATE INDEX IF NOT EXISTS consignment_placement_lines_provider ON consignment_placement_lines (provider_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_report_lines_deal ON consignment_report_lines (placement_id)",
+  ]) {
+    try { await c.run(ddl); } catch { /* index already there */ }
   }
 
   /* v75 — a receipt may only state what the record knows.

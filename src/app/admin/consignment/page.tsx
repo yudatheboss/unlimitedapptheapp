@@ -95,6 +95,183 @@ function Figure({ value, noun }: { value: string; noun: string }) {
   );
 }
 
+function Section({
+  step, title, value, noun, meta, docs, unit, href, action,
+  recordHref, linkHref, receiptHref, exportSide, progress, dated, showMoney = true,
+  writable,
+}: {
+  /* No `question` any more. Each pane carried a line of prose under its
+       name — "What we placed with them." under DEALS — which said what the
+       name already said. Owner, 3 Sep 2026: *"it already says deal,
+       settlement and payments."* */
+  step: number; title: string;
+  value: string; noun: string;
+  /* The one grey line. Falsy parts are dropped, so a book with no base cost
+     and nothing unlinked prints a short line rather than an apologetic one. */
+  meta: (string | false | null | undefined)[];
+  docs: TallyDoc[]; unit?: string; href?: string; action?: string;
+  /* Where a row goes when clicked. Payments have no page of their own, so
+     they pass nothing and the document itself is the only destination. */
+  recordHref?: (d: TallyDoc) => string;
+  /* Where this document's lines get linked to the model list, and how far
+     through that its lines are. A count of confirmed lines is the honest
+     badge here: a document can be filed, readable and still say nothing
+     about which models sold, and that gap is what this whole tab is for. */
+  linkHref?: (d: TallyDoc) => string;
+  /* Payments only. The row's own label opens the proof THEY sent us; this
+     opens the receipt WE issue back. Two documents about one payment, and
+     they are not interchangeable: his says the money left, ours says it
+     arrived. */
+  receiptHref?: (d: TallyDoc) => string;
+  /* Which side of the book this pane's documents belong to, for the download.
+     Named rather than a URL because the route is the same shape for all
+     three and a pane should not be able to offer another pane's paperwork. */
+  exportSide?: "deals" | "settlements" | "payments";
+  progress?: Map<number, Progress>;
+  /* Put the date in front of the label. A payment is labelled with its bank
+     confirmation number — "TZ2J53AER" — which identifies it and says nothing
+     about when it landed, so a list of them is unreadable and unsearchable.
+     Settlements do not set this: their label already is the date. */
+  dated?: boolean;
+  showMoney?: boolean;
+/* Passed in rather than closed over: this used to be defined inside the
+     page component, which recreates the component type on every render and
+     was the file's one standing lint error, four times over once the fourth
+     column arrived. */
+  writable: boolean;
+}) {
+  return (
+  /* Full height with the disclosure pushed to the foot, so three panes side
+     by side line up along the bottom whatever length their grey line runs
+     to. Without it a pane whose meta wraps drags its own "4 documents" down
+     and the row reads as three things of three different sizes. */
+  <section className="flex h-full flex-col rounded-xl border border-slate-200 bg-white shadow-sm">
+    <header className="flex items-start justify-between gap-3 px-4 pt-3">
+      <div className="min-w-0">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <span className="mr-1.5 text-slate-300">{step}</span>
+          {title}
+        </h2>
+      </div>
+      {/* No button when there is nobody to pay: the fourth column's action is
+          "pay the person who is owed", and on a book with no partners owed
+          anything there is no such person. */}
+      {writable && href && action && (
+        <Link
+          href={href}
+          className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+        >
+          {action}
+        </Link>
+      )}
+    </header>
+
+    <div className="px-4 pb-3 pt-2.5">
+      <Figure value={value} noun={noun} />
+      <div className="mt-1.5 text-xs tabular-nums text-slate-400">
+        {meta.filter(Boolean).join(" · ")}
+      </div>
+    </div>
+
+    {/* **The download sits on the row that counts the documents**, which is
+        the only place on the pane already about them, and it is a text link
+        the size of that count rather than a button. A pane's headline is one
+        figure; a second control up beside "+ New deal" would compete with it
+        for a job somebody does once a quarter. It appears only when there is
+        something to download. */}
+    {/* **The documents are simply here.** They sat behind a disclosure, on
+        the reasoning that a pane must not grow with the paperwork. What that
+        produced was a page which jumped: *"it raises and lowers, and it
+        raises and lowers."* Opening a list is not a decision anybody wants to
+        make on arrival, and the reason for hiding it is already solved by the
+        scrolling box below — the pane is the same height whether the list
+        holds three documents or thirty-three. */}
+    <div className="mt-auto border-t border-slate-100">
+      <div className="flex items-baseline justify-between gap-2 px-4 py-2">
+        <span className="text-xs font-medium text-slate-500">
+          {docs.length} document{docs.length === 1 ? "" : "s"}
+        </span>
+        {exportSide && docs.length > 0 && (
+          <a
+            href={`/api/consignment-export/${exportSide}`}
+            className="shrink-0 text-xs font-medium text-slate-400 hover:text-sky-700 hover:underline"
+            title={`Download every filed document on ${title.toLowerCase()} as a zip`}
+          >
+            Download all
+          </a>
+        )}
+      </div>
+      <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto border-t border-slate-100">
+        {docs.length === 0 && <li className="px-4 py-4 text-center text-xs text-slate-400">Nothing yet.</li>}
+        {docs.map((d) => {
+          /* **The label opens the linking screen.** A row used to carry four
+             targets: the order number to a deal page, a PDF badge, a linked
+             badge, and a disclosure for the items. Owner, 2 Sep 2026: *"it's
+             all bullshit... that page has been replaced by the linking page."*
+             So the number IS the link, and the row carries one destination
+             plus a progress badge that states rather than navigates. */
+          const to = linkHref?.(d) ?? recordHref?.(d) ?? d.fileHref;
+          /* The date leads, because that is what anyone scanning this list is
+             looking for. It is part of the link, not a separate note beside
+             it, so the whole thing is one target on a phone. */
+          const text = dated && d.date ? `${fmtYmd(d.date)} · ${d.label}` : d.label;
+          const label = to
+            ? <Link href={to} className="font-medium text-sky-700 hover:underline">{text}</Link>
+            : <span className="text-slate-700">{text}</span>;
+          const p = progress?.get(Number(d.id));
+          const done = p?.confirmed ?? 0;
+          const all = p?.lines ?? 0;
+          return (
+            <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
+              {/* **The label truncates and nothing else does.** The badge and
+                  the figures used to sit inside this span, so a long
+                  settlement period took the link and the count down with it
+                  and the row ended in an ellipsis that hid what it was for.
+                  Only the name is allowed to lose characters. */}
+              <span className="min-w-0 flex-1 truncate text-xs">{label}</span>
+              {/* Which models this document's lines have been said to be.
+                  "0/24" is the true state of every settlement until somebody
+                  sits down with the PDF. Grey while there is work left and
+                  green when there is none: a partial count is a fact, not a
+                  warning, and colouring it as one put an alarm beside every
+                  document in the book. */}
+              {linkHref && (
+                <span
+                  className={`shrink-0 text-[11px] tabular-nums ${
+                    all > 0 && done === all ? "text-emerald-600" : "text-slate-400"
+                  }`}
+                >
+                  {done}/{all}
+                </span>
+              )}
+              {receiptHref && (
+                <a
+                  href={receiptHref(d)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="shrink-0 text-[11px] font-medium text-sky-700 hover:underline"
+                >
+                  Receipt
+                </a>
+              )}
+              <span className="shrink-0 text-xs tabular-nums text-slate-500">
+                {unit && <b className="text-slate-900">{count(d.units)}</b>}
+                {/* A document's pods sit beside its units, in the same grey
+                    as everything else about the row. Shown only when there
+                    are some, so a row of machines carries no nought about
+                    capsules. */}
+                {unit && d.pods > 0 && ` · ${count(d.pods)} pods`}
+                {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  </section>
+);
+}
+
 export default async function ConsignmentHome({
   searchParams,
 }: {
@@ -107,7 +284,11 @@ export default async function ConsignmentHome({
   const scope = whView.all ? 0 : here.id;
 
   const seller = await consignmentSeller();
-  const providers = await listProviders();
+  /* **Partners only.** We are the house, not a provider: narrowing the tab to
+     ourselves shows the tab, and our own partner page answered questions that
+     are meaningless about us. `listProviders` still returns everyone — the
+     ownership editor needs us in its list, since we own most deals. */
+  const partners = (await listProviders()).filter((p) => !p.is_us);
   /* 0 is every provider, the same token the warehouse scope uses. */
   const chosenProvider = Number((await searchParams).provider) || 0;
   const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
@@ -135,175 +316,16 @@ export default async function ConsignmentHome({
      three of them narrowing and one quietly showing the whole book. */
   const mine =
     seller && chosenProvider ? await providerBook(scope, seller.id, chosenProvider) : null;
+  /* What is still owed to everybody who is not us, and whoever is owed the
+     most — so the fourth column's action button goes straight to the person
+     the money is going to rather than to a list of people. */
+  const owedRows = (book?.owners ?? []).filter((o) => !o.isUs && o.owed > 0.005);
+  const owedOut = owedRows.reduce((a, o) => a + o.owed, 0);
+  const owedTo = owedRows[0] ?? null;
 
   /* A tallied section: one figure is the headline, one grey line carries
      everything else about it, and the documents sit behind a disclosure that
      scrolls inside its own box rather than growing the page. */
-  const Section = ({
-    step, title, value, noun, meta, docs, unit, href, action,
-    recordHref, linkHref, receiptHref, exportSide, progress, dated, showMoney = true,
-  }: {
-    /* No `question` any more. Each pane carried a line of prose under its
-         name — "What we placed with them." under DEALS — which said what the
-         name already said. Owner, 3 Sep 2026: *"it already says deal,
-         settlement and payments."* */
-    step: number; title: string;
-    value: string; noun: string;
-    /* The one grey line. Falsy parts are dropped, so a book with no base cost
-       and nothing unlinked prints a short line rather than an apologetic one. */
-    meta: (string | false | null | undefined)[];
-    docs: TallyDoc[]; unit?: string; href: string; action: string;
-    /* Where a row goes when clicked. Payments have no page of their own, so
-       they pass nothing and the document itself is the only destination. */
-    recordHref?: (d: TallyDoc) => string;
-    /* Where this document's lines get linked to the model list, and how far
-       through that its lines are. A count of confirmed lines is the honest
-       badge here: a document can be filed, readable and still say nothing
-       about which models sold, and that gap is what this whole tab is for. */
-    linkHref?: (d: TallyDoc) => string;
-    /* Payments only. The row's own label opens the proof THEY sent us; this
-       opens the receipt WE issue back. Two documents about one payment, and
-       they are not interchangeable: his says the money left, ours says it
-       arrived. */
-    receiptHref?: (d: TallyDoc) => string;
-    /* Which side of the book this pane's documents belong to, for the download.
-       Named rather than a URL because the route is the same shape for all
-       three and a pane should not be able to offer another pane's paperwork. */
-    exportSide?: "deals" | "settlements" | "payments";
-    progress?: Map<number, Progress>;
-    /* Put the date in front of the label. A payment is labelled with its bank
-       confirmation number — "TZ2J53AER" — which identifies it and says nothing
-       about when it landed, so a list of them is unreadable and unsearchable.
-       Settlements do not set this: their label already is the date. */
-    dated?: boolean;
-    showMoney?: boolean;
-  }) => (
-    /* Full height with the disclosure pushed to the foot, so three panes side
-       by side line up along the bottom whatever length their grey line runs
-       to. Without it a pane whose meta wraps drags its own "4 documents" down
-       and the row reads as three things of three different sizes. */
-    <section className="flex h-full flex-col rounded-xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-start justify-between gap-3 px-4 pt-3">
-        <div className="min-w-0">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            <span className="mr-1.5 text-slate-300">{step}</span>
-            {title}
-          </h2>
-        </div>
-        {writable && (
-          <Link
-            href={href}
-            className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-          >
-            {action}
-          </Link>
-        )}
-      </header>
-
-      <div className="px-4 pb-3 pt-2.5">
-        <Figure value={value} noun={noun} />
-        <div className="mt-1.5 text-xs tabular-nums text-slate-400">
-          {meta.filter(Boolean).join(" · ")}
-        </div>
-      </div>
-
-      {/* **The download sits on the row that counts the documents**, which is
-          the only place on the pane already about them, and it is a text link
-          the size of that count rather than a button. A pane's headline is one
-          figure; a second control up beside "+ New deal" would compete with it
-          for a job somebody does once a quarter. It appears only when there is
-          something to download. */}
-      {/* **The documents are simply here.** They sat behind a disclosure, on
-          the reasoning that a pane must not grow with the paperwork. What that
-          produced was a page which jumped: *"it raises and lowers, and it
-          raises and lowers."* Opening a list is not a decision anybody wants to
-          make on arrival, and the reason for hiding it is already solved by the
-          scrolling box below — the pane is the same height whether the list
-          holds three documents or thirty-three. */}
-      <div className="mt-auto border-t border-slate-100">
-        <div className="flex items-baseline justify-between gap-2 px-4 py-2">
-          <span className="text-xs font-medium text-slate-500">
-            {docs.length} document{docs.length === 1 ? "" : "s"}
-          </span>
-          {exportSide && docs.length > 0 && (
-            <a
-              href={`/api/consignment-export/${exportSide}`}
-              className="shrink-0 text-xs font-medium text-slate-400 hover:text-sky-700 hover:underline"
-              title={`Download every filed document on ${title.toLowerCase()} as a zip`}
-            >
-              Download all
-            </a>
-          )}
-        </div>
-        <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto border-t border-slate-100">
-          {docs.length === 0 && <li className="px-4 py-4 text-center text-xs text-slate-400">Nothing yet.</li>}
-          {docs.map((d) => {
-            /* **The label opens the linking screen.** A row used to carry four
-               targets: the order number to a deal page, a PDF badge, a linked
-               badge, and a disclosure for the items. Owner, 2 Sep 2026: *"it's
-               all bullshit... that page has been replaced by the linking page."*
-               So the number IS the link, and the row carries one destination
-               plus a progress badge that states rather than navigates. */
-            const to = linkHref?.(d) ?? recordHref?.(d) ?? d.fileHref;
-            /* The date leads, because that is what anyone scanning this list is
-               looking for. It is part of the link, not a separate note beside
-               it, so the whole thing is one target on a phone. */
-            const text = dated && d.date ? `${fmtYmd(d.date)} · ${d.label}` : d.label;
-            const label = to
-              ? <Link href={to} className="font-medium text-sky-700 hover:underline">{text}</Link>
-              : <span className="text-slate-700">{text}</span>;
-            const p = progress?.get(Number(d.id));
-            const done = p?.confirmed ?? 0;
-            const all = p?.lines ?? 0;
-            return (
-              <li key={d.id} className="flex items-baseline justify-between gap-2 px-4 py-2">
-                {/* **The label truncates and nothing else does.** The badge and
-                    the figures used to sit inside this span, so a long
-                    settlement period took the link and the count down with it
-                    and the row ended in an ellipsis that hid what it was for.
-                    Only the name is allowed to lose characters. */}
-                <span className="min-w-0 flex-1 truncate text-xs">{label}</span>
-                {/* Which models this document's lines have been said to be.
-                    "0/24" is the true state of every settlement until somebody
-                    sits down with the PDF. Grey while there is work left and
-                    green when there is none: a partial count is a fact, not a
-                    warning, and colouring it as one put an alarm beside every
-                    document in the book. */}
-                {linkHref && (
-                  <span
-                    className={`shrink-0 text-[11px] tabular-nums ${
-                      all > 0 && done === all ? "text-emerald-600" : "text-slate-400"
-                    }`}
-                  >
-                    {done}/{all}
-                  </span>
-                )}
-                {receiptHref && (
-                  <a
-                    href={receiptHref(d)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="shrink-0 text-[11px] font-medium text-sky-700 hover:underline"
-                  >
-                    Receipt
-                  </a>
-                )}
-                <span className="shrink-0 text-xs tabular-nums text-slate-500">
-                  {unit && <b className="text-slate-900">{count(d.units)}</b>}
-                  {/* A document's pods sit beside its units, in the same grey
-                      as everything else about the row. Shown only when there
-                      are some, so a row of machines carries no nought about
-                      capsules. */}
-                  {unit && d.pods > 0 && ` · ${count(d.pods)} pods`}
-                  {showMoney && <span className="ml-2 font-semibold text-slate-900">{money2(d.money)}</span>}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </section>
-  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -333,7 +355,7 @@ export default async function ConsignmentHome({
         </div>
         {/* **Whose goods.** A GET form, so the choice is in the URL and a
             narrowed view can be linked and reloaded. */}
-        {providers.length > 0 && (
+        {partners.length > 0 && (
           <form className="flex items-end gap-2">
             <label className="flex flex-col gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -341,7 +363,7 @@ export default async function ConsignmentHome({
               </span>
               <select name="provider" defaultValue={String(chosenProvider)} className={inputCls}>
                 <option value="0">All providers</option>
-                {providers.map((p) => (
+                {partners.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.is_us ? `${p.name} (us)` : p.name}
                   </option>
@@ -359,6 +381,110 @@ export default async function ConsignmentHome({
         </Card>
       ) : (
         <>
+          {/* ---- where the money stands ----
+              **The figure that made no sense, and why it needed a strip.**
+              Owner, 3 Sep 2026: *"It says their share of the book is $56,000
+              but we earned $77,000. I don't understand what the hell."*
+
+              Both were right and the screen never said which was which. The
+              cash figure is money VIP wired. The earned figure is half of only
+              the settlement lines somebody has linked to a model — not what we
+              earned, but what the paperwork can prove we earned. On his book
+              that was 86% of it, so the derived figure sat $20,672 under the
+              bank and looked like an error.
+
+              **A derived figure never appears beside real cash without the gap
+              that explains the difference.** The untraced row is a to-do list:
+              link the open lines and it shrinks. Read top to bottom it is one
+              sentence — they sold this, we can account for this much of it,
+              their half is this, ours is this, this much arrived. */}
+          {book && (
+            <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+              <header className="border-b border-slate-100 px-4 py-2.5">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Where the money stands
+                </h2>
+              </header>
+              <dl className="divide-y divide-slate-100">
+                {[
+                  {
+                    label: "They report selling",
+                    sub: "gross on their settlements",
+                    value: t.gross,
+                  },
+                  t.refunds > 0 && {
+                    label: "Refunds they took back",
+                    sub: "off the top, before any split",
+                    value: -t.refunds,
+                  },
+                  {
+                    label: "Traced to one of our deals",
+                    sub: "through a confirmed model link",
+                    value: book.attributedGross,
+                  },
+                  book.unattributedGross > 0 && {
+                    label: "Traced to nothing yet",
+                    sub: `${count(book.unattributedQty)} sold, no deal supplied that model`,
+                    value: book.unattributedGross,
+                    open: true,
+                  },
+                  {
+                    label: `${t.seller?.name ?? "The seller"}'s cut`,
+                    sub: "of the traced part, per each deal's terms",
+                    value: book.sellerShare,
+                  },
+                  {
+                    label: "Our side of the traced part",
+                    sub: "split between whoever owns those deals",
+                    value: book.owners.reduce((a, o) => a + o.earned, 0),
+                  },
+                  {
+                    label: "Cash that has arrived",
+                    sub: `${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}, against the bank`,
+                    value: t.paid,
+                    lead: true,
+                  },
+                ]
+                  .filter((r): r is Exclude<typeof r, false | undefined> => Boolean(r))
+                  .map((r) => (
+                    <div
+                      key={r.label}
+                      className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-2.5 ${
+                        r.open ? "bg-amber-50/60" : ""
+                      }`}
+                    >
+                      <dt className="text-sm text-slate-700">
+                        <span className="font-medium">{r.label}</span>
+                        <span className="ml-2 text-[11px] text-slate-400">{r.sub}</span>
+                      </dt>
+                      <dd
+                        className={`tabular-nums font-bold text-slate-900 ${
+                          r.lead ? "text-[1.75rem] leading-none" : "text-base"
+                        }`}
+                      >
+                        {money(r.value)}
+                      </dd>
+                    </div>
+                  ))}
+              </dl>
+              {/* The one line that answers the question directly, rather than
+                  leaving the reader to subtract two rows themselves. */}
+              {book.unattributedGross > 0 && (
+                <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-500">
+                  The bank is ahead of the arithmetic because{" "}
+                  {money(book.unattributedGross)} of what they sold is not linked to a deal
+                  yet.{" "}
+                  {t.sold.openLines > 0 && (
+                    <>
+                      {count(t.sold.openLines)} settlement line
+                      {t.sold.openLines === 1 ? "" : "s"} still need a model.
+                    </>
+                  )}
+                </p>
+              )}
+            </section>
+          )}
+
           {/* ---- the numbers this tab exists for ----
               **A card, and each row is a sentence.** This started as one big
               figure over a run-on grey line, and was then turned into a bare
@@ -459,8 +585,18 @@ export default async function ConsignmentHome({
               each was tall enough to need the room. Four lines each, they do
               not, and stacking them left Payments alone beside half a page of
               nothing. */}
-          <div className="grid gap-4 lg:grid-cols-3">
+          {/* **Four columns, in the order the money moves.** Owner, 3 Sep
+              2026: *"There will be units sent received by VIP which is the
+              deals, then units sold by VIP settlements, then payments which is
+              money that has been sent to us, then outgoing payments of people
+              that we wired that are part of deals."*
+
+              Three of them only ever answered what the counterparty owed us.
+              The fourth is what we owe, and without it the page could not
+              close the loop it exists to close. */}
+          <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
               <Section
+                writable={writable}
                 step={1} title="Deals"
                 value={count(mine ? mine.placedUnits : t.placed.units)} noun="units placed"
                 meta={[
@@ -476,6 +612,7 @@ export default async function ConsignmentHome({
                 progress={placedProgress}
               />
               <Section
+                writable={writable}
                 step={2} title="Settlements"
                 value={
                   mine ? count(mine.soldUnits) : t.sold.units === null ? "—" : count(t.sold.units)
@@ -502,6 +639,7 @@ export default async function ConsignmentHome({
               />
 
             <Section
+                writable={writable}
               step={3} title="Payments"
               /* **Narrowed, this pane changes what it is measuring.** Unnarrowed
                  it is money in from the seller. Narrowed it is money out to that
@@ -524,60 +662,31 @@ export default async function ConsignmentHome({
               receiptHref={(d) => `/api/consignment-receipt/${d.id}`}
               exportSide="payments"
             />
+
+            <Section
+                writable={writable}
+              step={4} title="Paid out"
+              value={money(t.paidOut)} noun="wired to partners"
+              meta={[
+                `${t.outgoing.length} payment${t.outgoing.length === 1 ? "" : "s"}`,
+                /* What is still owed across everybody who is not us. The
+                   number this column exists to make shrink. */
+                book && owedOut > 0 ? `${money(owedOut)} still owed` : false,
+              ]}
+              docs={t.outgoing} dated
+              href={owedTo ? `/admin/consignment/providers/${owedTo.providerId}` : undefined}
+              action={owedTo ? `Pay ${owedTo.name}` : undefined}
+              recordHref={(d) => `/admin/consignment/providers/${d.id}`}
+              exportSide="payments"
+            />
           </div>
 
-          {/* **Who is owed what.** The tab used to answer only what a
-              counterparty is holding. Now that a deal has owners, the other
-              question is whose money the settlements are — and the answer has
-              to be visible without opening anything. */}
-          {book && book.owners.length > 0 && !narrowed && (
-            <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-              <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Owners
-                </h2>
-                <span className="text-[11px] tabular-nums text-slate-400">
-                  {money(book.attributedGross)} of settlements traced to a deal
-                  {book.unattributedGross > 0 && ` · ${money(book.unattributedGross)} not traced`}
-                </span>
-              </header>
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
-                    <th className="px-4 py-1.5 text-left font-medium">Owner</th>
-                    <th className="px-4 py-1.5 text-right font-medium">Earned</th>
-                    <th className="px-4 py-1.5 text-right font-medium">Paid</th>
-                    <th className="px-4 py-1.5 text-right font-medium">Owed</th>
-                  </tr>
-                </thead>
-                <tbody className="tabular-nums">
-                  {book.owners.map((o) => (
-                    <tr key={o.providerId} className="border-b border-slate-100 last:border-0">
-                      <td className="px-4 py-2 text-sm">
-                        <Link
-                          href={`/admin/consignment/providers/${o.providerId}`}
-                          className="font-medium text-sky-700 hover:underline"
-                        >
-                          {o.name}
-                        </Link>
-                        {o.isUs ? <span className="ml-2 text-xs text-slate-400">us</span> : null}
-                      </td>
-                      <td className="px-4 py-2 text-right text-sm text-slate-600">{money(o.earned)}</td>
-                      <td className="px-4 py-2 text-right text-sm text-slate-600">{money(o.paid)}</td>
-                      {/* Ours is not a debt: we are not owed by ourselves. */}
-                      <td className="px-4 py-2 text-right text-sm font-semibold text-slate-900">
-                        {o.isUs ? "—" : money(o.owed)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
-                Traced from the confirmed model links, oldest deal first. {money(book.sellerShare)}{" "}
-                went to {t.seller?.name}.
-              </p>
-            </section>
-          )}
+          {/* **The owners table that used to sit here is gone.** Owner, 3 Sep
+              2026: *"Delete the owners thing on the bottom of the page. I wanna
+              keep it as simple as possible."* It answered "who do we owe",
+              which the fourth column now answers where somebody is already
+              looking, and each partner's own page answers in full. The bottom
+              of a page is where a figure goes to be missed. */}
         </>
       )}
 

@@ -354,6 +354,24 @@ it.
   green PDF badge opens the document; payments have no page, so their label
   opens the document. `TallyDoc.fileId` is what makes that possible — it used to
   be a count, which could say a document existed but not where.
+- **Four columns, and the deal is the unit of account (3 Sep 2026, evening).**
+  Deals, settlements, payments in, payments out. Above them a reconciliation
+  strip, because a derived "earned" figure sat $20,672 below the bank and read
+  as an error when it was really the 14% of settlements nobody has linked yet.
+  The owners table at the bottom is gone.
+
+  Ownership is now **money, not percentages**: `consignment_placement_owners
+  .invested` holds what each partner paid and `dealSlices()` derives the pie,
+  with the unfunded rest falling to us automatically. A deal's **lines** carry
+  `provider_id` for a mixed truck, and a settlement **line** carries
+  `placement_id` for "this sale came off that deal", which overrides the
+  oldest-first inference. `dealBook()` is the one function every screen reads,
+  so no two screens can disagree about a deal.
+
+  **Refunds are still not attributable and that is deliberate** — see the end of
+  the 3 Sep evening entry in `BUILD_LOG.md`. It needs a decision about where a
+  refunded machine physically ends up before it can be built.
+
 - **The provider is the selector; the seller is stated.** There is one seller and
   it is not expected to change. Choosing a provider narrows **every** figure,
   weighted by the share they own of each deal: a partner on 40% of a truck placed

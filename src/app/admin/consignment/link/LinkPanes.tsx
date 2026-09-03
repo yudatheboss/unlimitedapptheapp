@@ -18,6 +18,7 @@ import {
   restoreLineAction,
   saveLinkAction,
   unlinkAction,
+  attributeLineAction,
 } from "./actions";
 
 type RowState = {
@@ -79,18 +80,30 @@ export function LinkPanes({
   rows,
   dropped,
   skus,
+  targets,
+  attributed,
   canEdit,
 }: {
   doc: LinkDoc;
   rows: LinkRow[];
   dropped: DroppedLine[];
   skus: SkuOption[];
+  /** Deals on the sold side, providers on the placed side. */
+  targets: { id: number; label: string }[];
+  /** What each line is currently attributed to. Absent means nobody has said. */
+  attributed: Record<number, number | null>;
   canEdit: boolean;
 }) {
   const router = useRouter();
   const [state, setState] = useState<Record<number, RowState>>(() =>
     Object.fromEntries(rows.map((r) => [r.id, initial(r)]))
   );
+  /* Whose line this is, held beside the model link rather than inside it: the
+     two are different decisions and either can be made without the other. */
+  const [whose, setWhose] = useState<Record<number, string>>(() =>
+    Object.fromEntries(rows.map((r) => [r.id, String(attributed[r.id] ?? 0)]))
+  );
+  const [whoseBusy, setWhoseBusy] = useState<number | null>(null);
   const [bulk, setBulk] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   /* Which line the reason box is open for, and what has been typed into it. */
@@ -173,6 +186,25 @@ export function LinkPanes({
       confirmedAt: res.row.confirmedAt,
       confirmedBy: res.row.confirmedBy,
     });
+    router.refresh();
+  }
+
+  /* Saved the moment it changes. There is no Confirm because there is nothing
+     to read against the document: it is a fact the person already has. */
+  async function attribute(row: LinkRow, value: string) {
+    setWhose((w) => ({ ...w, [row.id]: value }));
+    setWhoseBusy(row.id);
+    const res = await attributeLineAction({
+      side: doc.side,
+      docId: doc.id,
+      lineId: row.id,
+      targetId: Number(value) || null,
+    });
+    setWhoseBusy(null);
+    if ("error" in res) {
+      patch(row.id, { error: res.error });
+      return;
+    }
     router.refresh();
   }
 
@@ -457,6 +489,31 @@ export function LinkPanes({
                       ))}
                     </select>
                   </label>
+                  {/* **Whose line is this.** On a settlement it is the deal the
+                      sale came off; on a deal it is whose goods went out. The
+                      default is the honest one either way: on a deal, ours; on
+                      a settlement, "work it out", which is the inference that
+                      has always run. */}
+                  {targets.length > 0 && (
+                    <label className="flex w-44 min-w-0 flex-col gap-1">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        {doc.side === "sold" ? "Off which deal" : "Whose goods"}
+                      </span>
+                      <select
+                        value={whose[row.id] ?? "0"}
+                        disabled={!canEdit || whoseBusy === row.id}
+                        onChange={(e) => void attribute(row, e.target.value)}
+                        className={`${inputCls} min-w-0`}
+                      >
+                        <option value="0">
+                          {doc.side === "sold" ? "Work it out" : "Ours"}
+                        </option>
+                        {targets.map((tg) => (
+                          <option key={tg.id} value={tg.id}>{tg.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label className="flex w-24 flex-col gap-1">
                     <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                       Units

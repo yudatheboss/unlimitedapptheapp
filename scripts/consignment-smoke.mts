@@ -38,7 +38,9 @@ import {
   saveLink,
   settlementBySku,
 } from "../src/lib/consignment-skus.ts";
-import { ledger, ownersFor, providerBook, replaceOwners } from "../src/lib/consignment-owners.ts";
+import {
+  attribute, dealBook, dealSlices, ledger, ownersFor, providerBook, replaceOwners,
+} from "../src/lib/consignment-owners.ts";
 import {
   apportionRefunds, distributePool, poolForPlacement, poolOf, splitLine,
 } from "../src/lib/consignment-math.ts";
@@ -56,6 +58,111 @@ function check(label: string, got: unknown, want: unknown) {
 }
 
 const conn = await db();
+
+/**
+ * Sweep up after any run that did not finish.
+ *
+ * **A crashed run leaves its fixtures behind, and the next run's baseline then
+ * quietly absorbs them** — which is how six placements, two providers and a
+ * seller sat in the sandbox while every run kept reporting the warehouse was
+ * exactly as it found it. The end-of-run assertion catches a leak; it cannot
+ * catch one that happened before it existed, and a crash never reaches it.
+ *
+ * So the sweep runs first, keyed on the fixture names rather than on any ids a
+ * previous run would have had to survive to record. It is safe because nothing
+ * real is ever called `Smoke…`, and it is idempotent.
+ */
+async function sweepLeftovers(): Promise<string[]> {
+  const swept: string[] = [];
+  const sellers = await conn.all<{ id: number }>("SELECT id FROM buyers WHERE name LIKE 'Smoke%'");
+  const sources = await conn.all<{ id: number }>("SELECT id FROM sources WHERE name LIKE 'Smoke%'");
+  const provs = await conn.all<{ id: number }>(
+    "SELECT id FROM consignment_providers WHERE name LIKE 'Smoke%'"
+  );
+  const deals = await conn.all<{ id: number }>(
+    `SELECT id FROM consignment_placements
+      WHERE seller_id IN (SELECT id FROM buyers WHERE name LIKE 'Smoke%')
+         OR provider_id IN (SELECT id FROM consignment_providers WHERE name LIKE 'Smoke%')`
+  );
+  if (!sellers.length && !sources.length && !provs.length && !deals.length) return swept;
+
+  await conn.tx(async (t) => {
+    for (const d of deals) {
+      const id = Number(d.id);
+      await t.run(
+        `DELETE FROM consignment_line_sku WHERE side = 'placed' AND line_id IN
+           (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`, [id]
+      );
+      await t.run("DELETE FROM consignment_wire_allocations WHERE placement_id = ?", [id]);
+      await t.run(
+        `DELETE FROM consignment_report_lines WHERE placement_line_id IN
+           (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`, [id]
+      );
+      await t.run("DELETE FROM consignment_placement_owners WHERE placement_id = ?", [id]);
+      await t.run("UPDATE consignment_report_lines SET placement_id = NULL WHERE placement_id = ?", [id]);
+    }
+    for (const b of sellers) {
+      const id = Number(b.id);
+      await t.run(
+        `DELETE FROM consignment_line_sku WHERE side = 'sold' AND line_id IN
+           (SELECT rl.id FROM consignment_report_lines rl
+              JOIN consignment_reports r ON r.id = rl.report_id WHERE r.seller_id = ?)`, [id]
+      );
+      await t.run(
+        `DELETE FROM consignment_wire_allocations WHERE wire_id IN
+           (SELECT id FROM consignment_wires WHERE seller_id = ?)`, [id]
+      );
+      await t.run(
+        `DELETE FROM consignment_wire_allocations WHERE report_id IN
+           (SELECT id FROM consignment_reports WHERE seller_id = ?)`, [id]
+      );
+      await t.run("DELETE FROM consignment_wires WHERE seller_id = ?", [id]);
+      await t.run(
+        `DELETE FROM consignment_report_lines WHERE report_id IN
+           (SELECT id FROM consignment_reports WHERE seller_id = ?)`, [id]
+      );
+      await t.run(
+        `DELETE FROM consignment_files WHERE report_id IN
+           (SELECT id FROM consignment_reports WHERE seller_id = ?)`, [id]
+      );
+      await t.run("DELETE FROM consignment_reports WHERE seller_id = ?", [id]);
+      await t.run(
+        `DELETE FROM invoice_files WHERE bulk_move_id IN
+           (SELECT id FROM bulk_moves WHERE buyer_id = ?)`, [id]
+      );
+      await t.run("DELETE FROM bulk_moves WHERE buyer_id = ?", [id]);
+    }
+    for (const pr of provs) {
+      await t.run("DELETE FROM consignment_wires WHERE provider_id = ?", [Number(pr.id)]);
+      await t.run("DELETE FROM consignment_placement_owners WHERE provider_id = ?", [Number(pr.id)]);
+      await t.run("UPDATE consignment_placement_lines SET provider_id = NULL WHERE provider_id = ?", [Number(pr.id)]);
+    }
+    for (const d of deals) {
+      await t.run("DELETE FROM consignment_files WHERE placement_id = ?", [Number(d.id)]);
+      await t.run("DELETE FROM consignment_placement_lines WHERE placement_id = ?", [Number(d.id)]);
+      await t.run("DELETE FROM consignment_placements WHERE id = ?", [Number(d.id)]);
+    }
+    for (const pr of provs) await t.run("DELETE FROM consignment_providers WHERE id = ?", [Number(pr.id)]);
+    for (const src of sources) {
+      await t.run("DELETE FROM scans WHERE serial IN (SELECT serial FROM units WHERE source_id = ?)", [Number(src.id)]);
+      await t.run("DELETE FROM units WHERE source_id = ?", [Number(src.id)]);
+      await t.run("DELETE FROM sources WHERE id = ?", [Number(src.id)]);
+    }
+    await t.run("DELETE FROM buyers WHERE name LIKE 'Smoke%'");
+    await t.run("DELETE FROM catalog WHERE model_number LIKE 'SMOKE-%'");
+  });
+
+  if (deals.length) swept.push(`${deals.length} deals`);
+  if (provs.length) swept.push(`${provs.length} providers`);
+  if (sellers.length) swept.push(`${sellers.length} sellers`);
+  if (sources.length) swept.push(`${sources.length} batches`);
+  return swept;
+}
+
+const swept = await sweepLeftovers();
+if (swept.length) {
+  console.log(`swept up after an unfinished run: ${swept.join(", ")}`);
+}
 
 const fingerprint = async () => {
   const u = await conn.get<{ n: number; cleaned: number; buyer: number }>(
@@ -852,8 +959,8 @@ check("and nobody else is on the book yet",
 /* Hand the broker 40% of this one deal. */
 await conn.tx((c) =>
   replaceOwners(c, podPlacement, [
-    { providerId: usProvider.id, pct: 60, note: null },
-    { providerId: broker.id, pct: 40, note: "smoke test" },
+    { providerId: usProvider.id, pct: 60, invested: null, note: null },
+    { providerId: broker.id, pct: 40, invested: null, note: "smoke test" },
   ], 1, nowIso())
 );
 const split = await ledger(0, seller.id);
@@ -900,6 +1007,101 @@ check("and switching it off gives it back",
   Math.abs(freeShipping.owners.reduce((a, o) => a + o.earned, 0)
          - split.owners.reduce((a, o) => a + o.earned, 0)) < 0.02, true);
 await conn.run("UPDATE consignment_placements SET freight = NULL, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
+
+/* --- money in, percentages out -------------------------------------------
+   *"When we include the total deal cost and how much each person invested in a
+   deal, you automatically get the percentages."* The assertion that matters is
+   not that the arithmetic divides — it is that **what nobody funded is ours**,
+   because that is the rule nobody has to remember and therefore the one that
+   cannot be forgotten. */
+/* The pod deal was entered without costs, which is normal — a consignment
+   deal often carries none. Give it one here, because a pie derived from money
+   needs a denominator, and put it back afterwards. */
+await conn.run(
+  "UPDATE consignment_placement_lines SET cost = 4 WHERE placement_id = ? AND cost IS NULL",
+  [podPlacement]
+);
+const dealCost = (await conn.get<{ c: number }>(
+  `SELECT COALESCE(SUM(qty * COALESCE(cost, 0)), 0) AS c
+     FROM consignment_placement_lines WHERE placement_id = ?`, [podPlacement]
+))?.c ?? 0;
+check("the test deal has a cost to divide", Number(dealCost) > 0, true);
+
+await conn.tx((c) =>
+  replaceOwners(c, podPlacement, [
+    { providerId: broker.id, pct: 0, invested: Number(dealCost) * 0.25, note: "a quarter of it" },
+  ], 1, nowIso())
+);
+const owners = await ownersFor(podPlacement);
+const houseRow = await conn.get<{ id: number; name: string; is_us: number }>(
+  "SELECT id, name, is_us FROM consignment_providers WHERE is_us = 1 ORDER BY id LIMIT 1"
+);
+const derived = dealSlices(owners, Number(dealCost), houseRow!.id, houseRow!.name, houseRow!.is_us);
+const brokerPct = derived.find((d) => d.providerId === broker.id)?.pct ?? 0;
+const housePct = derived.find((d) => d.providerId === houseRow!.id)?.pct ?? 0;
+
+check("a quarter of the cost is a quarter of the deal", Math.abs(brokerPct - 25) < 0.01, true);
+/* The row nobody typed. This is the whole point of deriving it. */
+check("the three quarters nobody funded are ours", Math.abs(housePct - 75) < 0.01, true);
+check("and the two of them make a whole deal",
+  Math.abs(derived.reduce((a, d) => a + d.pct, 0) - 100) < 0.01, true);
+check("our slice is marked as the unfunded rest",
+  derived.find((d) => d.providerId === houseRow!.id)?.implicit, true);
+
+/* Overfunding is not an error and must not pay out more than exists: the
+   denominator becomes what was actually put in. */
+const over = dealSlices(
+  [{ ...owners[0], invested: Number(dealCost) * 2 }],
+  Number(dealCost), houseRow!.id, houseRow!.name, houseRow!.is_us
+);
+check("a partner who funded more than the deal cost owns all of it",
+  Math.abs((over.find((d) => d.providerId === broker.id)?.pct ?? 0) - 100) < 0.01, true);
+check("and nobody else appears out of nowhere", over.length, 1);
+
+const moneyLedger = await ledger(0, seller.id);
+const brokerEarned = moneyLedger.owners.find((o) => o.providerId === broker.id)?.earned ?? 0;
+check("the broker earns off a deal described only by money", brokerEarned > 0, true);
+check("the book still pays out exactly its pools",
+  Math.abs(moneyLedger.owners.reduce((a, o) => a + o.earned, 0)
+         - (await dealBook(0, seller.id)).reduce((a, d) => a + d.pool, 0)) < 0.5, true);
+
+/* --- a person's answer beats the inference ------------------------------
+   *"When I upload a statement from Kevin, I should be able to select which deal
+   each line belongs to."* Oldest-first is a guess; this is not, so it has to
+   win outright. */
+/* Taken from what the inference actually traced, not from the first line in
+   the table: a line with no confirmed model is invisible to attribution, so
+   picking one of those would test nothing. */
+const beforeSaid = await attribute(0, seller.id);
+check("the inference traced something to start with", beforeSaid.rows.length > 0, true);
+const soldLineId = beforeSaid.rows[0].reportLineId;
+const wentTo = beforeSaid.rows[0].placementId;
+
+/* Point it at a different deal on purpose. */
+const otherDeal = [ourPlacement, nespresso, podPlacement].find((x) => x !== wentTo)!;
+await conn.run("UPDATE consignment_report_lines SET placement_id = ? WHERE id = ?", [otherDeal, soldLineId]);
+const afterSaid = await attribute(0, seller.id);
+const chunks = afterSaid.rows.filter((a) => a.reportLineId === soldLineId);
+check("the stated deal takes the line", chunks.map((c) => c.placementId), [otherDeal]);
+check("and takes all of it, not a share", chunks.length, 1);
+check("the line's money did not change on the way",
+  Math.abs(chunks[0].gross
+    - beforeSaid.rows.filter((a) => a.reportLineId === soldLineId)
+        .reduce((a, c) => a + c.gross, 0)) < 0.02, true);
+/* The book cannot grow just because somebody re-pointed a line. */
+check("the book's traced total is unchanged",
+  Math.abs(afterSaid.rows.reduce((a, r) => a + r.gross, 0)
+         - beforeSaid.rows.reduce((a, r) => a + r.gross, 0)) < 0.02, true);
+await conn.run("UPDATE consignment_report_lines SET placement_id = NULL WHERE id = ?", [soldLineId]);
+
+/* Put the deal back exactly as it was found. */
+await conn.run("UPDATE consignment_placement_lines SET cost = NULL WHERE placement_id = ? AND cost = 4", [podPlacement]);
+await conn.tx((c) =>
+  replaceOwners(c, podPlacement, [
+    { providerId: usProvider.id, pct: 60, invested: null, note: null },
+    { providerId: broker.id, pct: 40, invested: null, note: "smoke test" },
+  ], 1, nowIso())
+);
 
 /* --- narrowing the tab to one provider -----------------------------------
    The selector was twice a control that did nothing. These are the assertions

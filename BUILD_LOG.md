@@ -7988,3 +7988,73 @@ kept passing about a warehouse that was not where it started. It now asserts the
 absence of its own fixtures by name. Then the restore point taken to clean that
 up was a plain `cp` of a WAL-mode database, which silently copied a much older
 version; the checksums matched while the contents were wrong.
+
+## 3 Sep 2026 (evening) — Four columns, and the deal becomes the unit of account
+
+The owner laid out the whole business rather than a screen, and most of what
+had been built that morning was the wrong shape for it.
+
+**The $56k that made no sense.** *"It says their share of the book is $56,000
+but we earned $77,000."* Both were right. $77,528.33 is money VIP wired.
+$56,856.30 is half of **only the settlement lines somebody has linked to a
+model** — not what we earned, but what the paperwork can prove we earned. On
+this book that is 86% of it, so the derived figure sat $20,672 under the bank
+and read as an error. The proof it is a paperwork gap: all the gross, less
+refunds, halved, is $74,565 — within three thousand of what actually arrived.
+
+So the tab opens with **Where the money stands**: sold, traced, untraced,
+seller's cut, our side, cash in. **A derived figure never appears beside real
+cash without the gap that explains the difference**, and the untraced row is a
+to-do list — link the open lines and it shrinks.
+
+**Four columns, not three.** *"Units sent received by VIP, units sold by VIP,
+payments sent to us, then outgoing payments of people that we wired that are
+part of deals."* Three of them only ever said what the counterparty owed us.
+The fourth is what we owe, and without it the page could not close its own loop.
+The owners table at the bottom is gone: *"delete the owners thing on the bottom
+of the page."* It answered "who do we owe", which the fourth column now answers
+where somebody is already looking.
+
+**Ownership moved from the deal to the line, and from percentages to money.**
+Two changes, both because a truck can be mixed:
+
+- **`placement_lines.provider_id`** — whose goods a line is. A percentage of a
+  whole deal cannot say "the 200 Vertuos are Avi's and the 7,500 pods are ours",
+  and that is a real truck.
+- **`placement_owners.invested`** — what each partner paid. *"When we include
+  the total deal cost and how much each person invested, you automatically get
+  the percentages."* Right, and money is the better thing to store: $15,000 of a
+  $115,000 truck is checkable against a bank transfer; 13.04% quietly becomes
+  wrong the day the cost is corrected. **Whatever nobody funded is ours** —
+  computed, so it cannot be forgotten, and marked in the editor as "the rest,
+  ours".
+
+**A person's answer now beats the inference.** `report_lines.placement_id`, set
+from a dropdown on every settlement line: *"When I upload a statement from
+Kevin, I should be able to select which deal each line belongs to."* Oldest-
+deal-first stays as the fallback and always will, because nobody is going back
+to label 199 historical lines. Where somebody has said, the guess does not run.
+
+**The partner page stopped being the whole ledger with a name on top.** *"When I
+click on Unlimited Appliance Corp I see a bunch of line items. It just hurts my
+eyes."* It listed every placement, report and wire in the book on everybody's
+page. It is now five figures, a bar of where their money came from, and only
+their own deals.
+
+**Every deal has its own reckoning** — sent, sold, gross, the seller's cut,
+what is left to divide, and each owner's share of it — read from `dealBook()`,
+the same function the tab and the partner pages read, so the figures cannot
+disagree across screens. Cross-checked against the ledger on the real book:
+$132,277.55 traced and $56,856.30 of pool, matching to the cent.
+
+**A testing lesson that had already bitten twice.** Two smoke runs crashed
+mid-way and left their fixtures in the sandbox; the absence assertion added this
+morning caught them, but it only runs at the end, and a crash never reaches it.
+The test now **sweeps up after any unfinished run before it starts**, keyed on
+the fixture names rather than on ids a crashed run never recorded.
+
+**Not built, and it needs a decision:** refunds as attributable line items. The
+owner asked for it and said plainly he was not sure how it should work, and he
+is right to hesitate — whether a refund reduces units *sold* or units *placed*
+depends on where the machine physically ends up, and guessing corrupts the
+still-out count on every deal.

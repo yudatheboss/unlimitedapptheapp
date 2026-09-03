@@ -1830,6 +1830,51 @@ costs a second; a figure nobody agreed to costs the whole tab.
 
 ### Who owns a deal, and who owes whom
 
+*Rewritten 3 Sep 2026 evening, after the owner set out the whole flow rather
+than a screen.*
+
+**The consignment tab is four columns**, in the order the money moves: what we
+sent, what they sold, what they paid us, what we paid our partners. The fourth
+is new and it is the one that closes the loop — the first three only ever said
+what the counterparty owed us.
+
+**Above them, "Where the money stands."** Read it top to bottom and it is one
+sentence: they sold this much, we can trace this much of it to a deal, the
+seller kept this, our side is this, and this much cash has arrived. **The
+traced-to-nothing row is a job, not a discrepancy.** Settlement lines nobody has
+linked to a model belong to no deal, so they are not in the earned figure even
+though the money for them has been banked. Link them and the gap closes.
+
+**A deal is described by money, not percentages.** On the deal page, put in what
+each partner paid. The percentages follow, and **whatever nobody funded is
+ours** — you never type our own row and it can never be forgotten. $15,000 of a
+$115,000 truck is a fact you can check against a bank transfer; "13.04%" is a
+number that goes quietly wrong the day the truck's cost is corrected. A deal
+where no cash changed hands can still be split by hand.
+
+**Each row shows two percentages and they are different numbers.** A partner's
+40% is 40% of the pool but 20% of the sale, because VIP takes half first.
+
+**A mixed truck is ordinary.** On the linking screen for a deal, each line has a
+**Whose goods** box: leave it on Ours, or name the partner who supplied that
+line. You do not have to describe a mixed truck as a percentage any more.
+
+**Say which deal a sale came off.** On the linking screen for a settlement, each
+line has an **Off which deal** box. Leave it on "Work it out" and the app traces
+it by model, oldest deal first. Choose a deal and **that is the answer** — the
+guess does not run on that line. Historical settlements can be left alone.
+
+**Every deal has its own page**: sent, sold, gross, what the seller kept, what
+is left to divide, and each owner's share of it.
+
+**Every partner has a page**: how many deals, what they put in, what it earned,
+what we have paid, what we still owe, and a bar showing which deals their money
+came from. Paying them is a form on that page, prefilled with what they are
+owed. Overpaying is allowed and shows as a negative — a figure you can see and
+correct beats a refusal about a wire that already left the bank.
+
+
+
 Set out by the owner, 3 Sep 2026. A deal stopped being ours alone: other
 people's product goes to VIP through us as a broker, and some trucks are bought
 in shares.
