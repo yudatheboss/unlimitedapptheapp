@@ -14,27 +14,40 @@ Last swept 2 Sep 2026.
 
 ---
 
-## The thirteen existing payments issue no receipt until somebody fills two boxes
+## A receipt says nothing about which sales it covers
 
-Method and deposit account were added on 2 Sep 2026 and there is **no backfill**,
-because which rail a payment arrived on and which account it reached are facts
-only a person holding the bank statement can supply. A default would have been
-the exact mistake the change was made to fix.
+The thirteen payments have no rows in `consignment_wire_allocations`, so the
+receipt's **Applied to** block is empty on all of them. It prints the payer's own
+reference instead — "payment sales july 06 to 10" — which is their claim about
+the period, not ours.
 
-So every payment entered before that date has both empty, and **a receipt will
-not issue for it**: the route answers with a sentence saying the payment does not
-say where the money was deposited. That is deliberate. The alternative is the
-document that named the wrong company twice.
+**This is not a bug to fix by writing allocations.** Which settlements a payment
+covers is a decision, and the owner has already rejected the model that would
+force it: *"they might send one wire for two shows or half a show's wire and half
+a show's wire. The money's not gonna add up. It's about the items adding up."*
+Anything written here would be a guess wearing the authority of a document.
 
-The fix is per payment and takes seconds: open it from the Payments list, choose
-how it arrived and which account it landed in, Save. What is known from the
-review, to be checked against the statements rather than trusted from here:
-June and early July were wires; 28 Jul, 11 Aug and 17 Aug were Bank of America
-P2P pushes; 25 and 31 Aug were internal BofA transfers; two went into Torch12
-Corp's Bank of America account rather than ours.
+New payments entered through the form do allocate, oldest settlement first, so
+their receipts will carry the block. The thirteen predate that.
 
-**What sets it off:** clicking Receipt on an old payment and reading the refusal
-as a bug. It is the feature.
+**What sets it off:** expecting Applied to on an old receipt and reading its
+absence as a rendering fault.
+
+Raised 2 Sep 2026.
+
+---
+
+## The name on an issued receipt is an app username
+
+"Issued by" prints `employees.name`, which for the owner's account is
+**Yehuda67**. That is a login, not a person's name, and it goes out on a document
+to another company above the line "for Unlimited Appliances Corp". `employees`
+has a `title` column (v75) and nobody has one set, so no title prints either.
+
+Both are one edit each and neither is guessable from here: a legal name and a job
+title are the owner's to state.
+
+**What sets it off:** sending a receipt without looking at the bottom of it.
 
 Raised 2 Sep 2026.
 

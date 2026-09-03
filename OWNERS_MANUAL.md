@@ -1651,9 +1651,16 @@ Add the accounts once, on the Consignment tab under **Deposit accounts**: the
 entity that owns it, the bank, and the last four digits. Only the last four are
 kept, and there is nowhere in the system a full account number could be stored.
 
-**The thirteen receipts already sent were produced before any of this existed**,
-so their payments have both boxes empty and will refuse until filled in. It is a
-few seconds each.
+**The thirteen payments already in the book were filled in on 2 Sep 2026**, read
+off the bank confirmations filed against each one. Eight were wires and three
+were ACH transfers, all into Unlimited Appliances Corp at Wells Fargo ending
+5064; the 25 and 31 August transfers went to Torch12 Corp at Bank of America
+ending 5719. Their receipts issue and say so.
+
+A warning that cost an afternoon: **the file names lie.** Eight of those proofs
+are named "Wire Payment" and three of them are ACH. The Bank of America
+letterhead on most of them is KEMAZ's *sending* bank, not the bank the money
+arrived at. Read the body of the document, never the name of the file.
 
 Correct a payment and its receipt follows, which is the behaviour you want: the
 one you sent before was wrong. If a receipt ever needs to be frozen at the

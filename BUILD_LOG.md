@@ -7487,3 +7487,60 @@ settlement it was applied to, the unapplied remainder, and the issue block.
 Clearing the method removes the Method row and the words "by wire" from the
 document entirely, which was checked by reading the rendered PDF rather than the
 code. The sandbox was restored to exactly its prior state afterwards.
+
+## 2 Sep 2026 — The thirteen payments, read off the proofs
+
+The receipt work of an hour earlier left the method and the deposit account
+empty on every existing payment, deliberately: neither is guessable, and a
+default would have been the original bug with a migration attached. Owner:
+*"you have access to my computer, fix it."*
+
+**The answer was already in the app.** Every one of the thirteen payments has
+the payer's own bank confirmation filed against it in `consignment_files`. Those
+documents state the rail, the recipient, the recipient's bank and the last four
+digits of the account. Nothing had to be inferred and no bank had to be logged
+into.
+
+**Two things the review had wrong, and both came from the same misreading.**
+
+- *"Jul 28, Aug 11 and Aug 17 came in as Bank of America P2P pushes."* They are
+  ACH. Each proof says "Your ACH transfer is submitted" and names WELLS FARGO
+  BANK, NA as the recipient bank. **The Bank of America letterhead is KEMAZ's
+  sending bank**, not ours — which is the whole trap.
+- *"R-000009 actually contradicts itself — the body says 'by wire' while its own
+  Payer's reference says 'ACH, KEMAZ checking'."* The reference was the accurate
+  half. The body was the invention.
+
+The review was right about the one that mattered: 25 and 31 August went to
+**TORCH12 CORP ...5719** at Bank of America, both as internal transfers from
+KEMAZ CHECKING 9987.
+
+**What the documents actually say**, now recorded:
+
+| Payments | Rail | Deposited to |
+|---|---|---|
+| 1–8, 10 Jun to 20 Jul | wire | Unlimited Appliances Corp · Wells Fargo ...5064 |
+| 9–11, 28 Jul to 17 Aug | ACH | Unlimited Appliances Corp · Wells Fargo ...5064 |
+| 12–13, 25 and 31 Aug | internal BofA transfer | Torch12 Corp · Bank of America ...5719 |
+
+**The file names lie and this is worth writing down.** Eight proofs are named
+"Wire Payment" and three of those are ACH transfers. Every value was taken from
+the body of the document.
+
+**How it was written.** `scripts/fill-payment-methods.mts`, kept as the record of
+what was done. Whole rows exported to
+`~/UnlimitedAppBackups/deletions/` before the first UPDATE; two transactions;
+**each update asserts the payment's confirmation number matches the document it
+was read from** and throws if not, so an id that had moved could not write the
+wrong rail onto the wrong payment; a count check rolls back anything other than
+thirteen; and afterwards every column that was not being written is diffed
+against the backup rather than against expectation. Reported: no drift.
+
+`buyers.legal_name` for VIPLiquidations is set to KEMAZ GROUP INC. That is the
+one value taken on the review's word rather than read off a document — the
+proofs show the account nickname "KEMAZ CHECKING 9987" and not the entity name.
+
+**Left empty on purpose.** Applied to is blank on all thirteen because no
+allocation rows exist, and inventing them would put a guess inside a document.
+That and the issuer's name, which currently prints the login "Yehuda67" with no
+title, are in `KNOWN_ISSUES.md`.
