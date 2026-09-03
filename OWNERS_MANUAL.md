@@ -1612,6 +1612,21 @@ says 45 because that is what the document says; you type 450, because that is
 what it is. When a remembered quantity came from a line whose own number was
 different, the row says so beside the box.
 
+**Deposit accounts and providers live under Settings**, linked from the top of
+the Consignment tab beside By model and Model list. They are lists you set up
+once, so they are not on the page you open every day.
+
+**Each provider has its own page**, reached by clicking its name on Settings:
+what is still out with them, what sold, what has been paid, what is owed, and
+every placement, report and wire that names them.
+
+**There is no provider filter on the main tab any more**, and this is worth
+knowing rather than wondering about. A settlement never says whose goods sold
+and a wire never says whose goods it paid for, so narrowing the tab moved the
+deals figure and left the money and the sold figure exactly where they were.
+A control that changes a third of the screen and calls it a filter is worse than
+no control. The provider's own page works out what it honestly can.
+
 **Every document page shows the document.** Open a deal, a settlement or a
 payment and the PDF is on the page, the same way it has always been on the
 linking screen. Where there is more than one, small tabs above it choose which:

@@ -7700,3 +7700,52 @@ nothing unlinked. Placed units across the book went 3,840 to 3,827.
 typed reasons on one invoice. The reason is required on purpose and should stay
 required, but doing a whole invoice's worth of them one at a time is the part
 that grates. Not built, because it was not asked for.
+
+## 3 Sep 2026 — A dashboard is not a settings screen
+
+Four things off one message, and the last of them is a rule rather than a change.
+
+**Deposit accounts and providers are off the tab.** *"Why is there a settings
+page on the main page? It doesn't make any sense."* They are two lists set up
+once and then left alone, and they were occupying half the screen somebody opens
+every day. They are at `/admin/consignment/settings`, linked beside By model and
+Model list.
+
+**The provider filter is gone, and that is the fix rather than a retreat.**
+*"I selected a provider, everything stayed the same."* True, and the reason is
+structural: a settlement never says whose goods sold and a wire never says whose
+goods it paid for, so the control could only narrow the deals figure. It moved a
+third of the screen and left the money and the sold total exactly where they
+were — which reads as broken whether or not the code is doing what it says.
+
+The per-provider figures already existed, at
+`/admin/consignment/providers/[id]`: still out, sold, paid, owed to us, what we
+owe them, and every placement, report and wire naming that provider. **Nothing
+linked to it.** Settings does now. That is "each provider has their own", and it
+is honest about what it can work out, which a filter over the whole tab cannot
+be.
+
+**Still out is a table now.** It was one big figure with a grey sentence under
+it: `3,827 placed · 2,456 sold  Pods 7,528 placed · 13,594 sold`. *"The specific
+models left, it needs to be more clear... the pods are not very clear... I don't
+like these little all the same coloured copy."*
+
+Three of three. Six numbers in running text have to be read left to right and
+parsed; the same six under **Placed / Sold / Still out**, with **Units** and
+**Pods** as rows, are read by looking. The fix is alignment, not colour —
+everything on it is slate, units carry the weight because that is the question
+the tab answers, and pods sit underneath in the same columns at half the size.
+
+**And a round of copy went.** The sub-label under each pane ("What we placed with
+them" under DEALS, and its two siblings — *"it already says deal, settlement and
+payments"*), both paragraphs under the settings forms, the page subtitle
+explaining what consignment is, and the explanatory prose on the payment screen.
+*"I open my software and I feel like I'm reading Harry Potter the ninth
+edition."*
+
+That is the second time this tab has been thrown out for the same reason, so it
+is a guardrail now — **a screen states, it does not explain**. The test before
+adding a line of copy: does it say something the labels and figures beside it do
+not? If it explains *why*, it belongs in `OWNERS_MANUAL.md`. What survives is an
+empty state, a refusal that names its fix, and a warning about something that
+would be read wrong otherwise.

@@ -1005,6 +1005,32 @@ write outside the folder it is extracted into is the oldest bug in the format.
 **Where:** `src/app/api/consignment-export/[side]/route.ts`, `safeEntryName` in
 `src/lib/zip.ts`, and `scripts/zip-check.mts`, which asserts the traversal cases.
 
+## A screen states, it does not explain
+
+**Refuses:** nothing at runtime. It is a review rule, and it has now been
+enforced by the owner twice on the same tab.
+
+**Why:** *"I open my software and I feel like I'm reading Harry Potter the ninth
+edition."* Removed from the consignment tab on 3 Sep 2026: a sentence under
+DEALS saying "What we placed with them", the same under SETTLEMENTS and
+PAYMENTS, a paragraph under the deposit-account form explaining what a deposit
+account is, another under providers explaining what a provider is, and the page
+subtitle explaining what consignment is. Every one restated a label that was
+already on screen.
+
+**The test before adding a line of copy:** does it say something the labels and
+figures beside it do not? If it explains *why* the system works a certain way,
+it belongs in `OWNERS_MANUAL.md`, not on the screen. A field called **Bank**
+does not need a sentence telling you it is a bank.
+
+**What survives:** an empty state, a refusal that names its fix, and a warning
+about something that would otherwise be read wrong. Those are the screen doing
+its job, not narrating itself.
+
+**Where:** the doc comment on `src/app/admin/consignment/page.tsx`, and the
+"No em-dash asides" rule in `AGENTS.md`, which is the same instinct caught
+earlier and smaller.
+
 ## A receipt states what the record holds, and never fills a gap
 
 **Refuses:** `receiptFor` returns `{ok: false}` and the route answers 409 when a

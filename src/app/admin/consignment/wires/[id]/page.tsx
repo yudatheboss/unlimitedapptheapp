@@ -102,11 +102,7 @@ export default async function WirePage({
       )}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Card title="What the bank says">
-          <p className="-mt-1 mb-3 text-xs text-slate-500">
-            Read off the statement. Leave anything you are not sure of empty. The receipt states
-            what is recorded here and never fills a gap for you.
-          </p>
+        <Card title="From the statement">
           {!writable ? (
             <p className="text-sm text-slate-500">View only.</p>
           ) : (
@@ -131,10 +127,6 @@ export default async function WirePage({
                     <option key={a.id} value={a.id}>{depositAccountLabel(a)}</option>
                   ))}
                 </select>
-                <span className="text-[11px] text-slate-400">
-                  The account the money actually landed in. This is who the receipt names as
-                  having received it. Add accounts on the Consignment tab.
-                </span>
               </Field>
               <Field label="Bank confirmation">
                 <input name="confirmation_no" defaultValue={wire.confirmation_no ?? ""} className={inputCls} />
@@ -159,13 +151,9 @@ export default async function WirePage({
             heightClass="h-[60vh]"
             empty="No proof is filed against this payment, and no receipt can issue until it says which account the money reached."
           />
-          {!ready && (
-            <p className="mt-3 text-xs text-slate-500">
-              A receipt names the account the money reached. Until this payment says which one,
-              there is nothing to name, and a guess on a document about money is worse than no
-              document.
-            </p>
-          )}
+          {/* The empty state on the viewer already says a receipt needs an
+              account. A paragraph under it repeating that is the copy the owner
+              threw the page out for. */}
         </Card>
       </div>
     </div>

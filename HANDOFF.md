@@ -2098,6 +2098,18 @@ last time somebody wrote them down.**
   up here**. The violet hero panel is gone — it repeated three figures the panes
   below already printed. Deals, settlements and payments are three equal panes
   across. Checked at 375px.
+- **The consignment tab, third pass (3 Sep 2026).** Deposit accounts and
+  providers moved to `/admin/consignment/settings`: a dashboard was half
+  settings screen. The **provider filter is gone** — only deals carry a
+  provider, so narrowing moved the deals and left the money and the sold figure
+  untouched, which is exactly what the owner reported (*"I selected a provider,
+  everything stayed the same"*). Per-provider figures were already on
+  `/admin/consignment/providers/[id]`, which nothing linked to; Settings links
+  to it now. **Still-out is a table**, three labelled columns and two rows, so
+  six figures are read by looking rather than parsed out of a grey sentence.
+  And a round of copy went: the three pane sub-labels, both form paragraphs, the
+  page subtitle, and the explanatory prose on the payment screen. The rule that
+  came out of it is a guardrail — *a screen states, it does not explain*.
 - **Every record page shows its PDF (2 Sep 2026).** The linking screen has put
   the document beside the lines since it was built; the deal, settlement and
   payment pages offered a filename in blue. `src/components/DocumentViewer.tsx`

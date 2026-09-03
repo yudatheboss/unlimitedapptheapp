@@ -2,14 +2,11 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { count, fmtYmd, money, money2 } from "@/lib/format";
-import { Card, inputCls } from "@/components/ui";
-import { SubmitButton } from "@/components/SubmitButton";
+import { Card } from "@/components/ui";
 import {
-  consignmentSeller, consignmentTally, depositAccountLabel, listDepositAccounts,
-  listProviders, type TallyDoc,
+  consignmentSeller, consignmentTally, type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
-import { createDepositAccountAction, createProviderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -39,10 +36,12 @@ export const dynamic = "force-dynamic";
  * PDF, it should open. When I click the order, it should open."* The label opens
  * the record and the badge opens the document; both are plain links.
  *
- * **The seller was a control and the provider was not.** Backwards. There is one
- * seller and the owner does not expect a second: *"the seller's never gonna
- * change... the providers will change."* So the seller is stated and the
- * provider is chosen. Only deals carry a provider, so only deals narrow.
+ * **The seller is stated, not chosen.** There is one and the owner does not
+ * expect a second: *"the seller's never gonna change."* A provider dropdown sat
+ * beside it for a while and was removed on 3 Sep 2026 — only deals carry a
+ * provider, so narrowing moved the deals and left the money and the sold figure
+ * untouched, which reads as a control that does nothing. Per-provider figures
+ * live on a provider's own page.
  *
  * **The layout says which things relate.** Deals and settlements sit together on
  * the left because they reconcile against each other by item — placed against
@@ -86,24 +85,22 @@ function Figure({ value, noun }: { value: string; noun: string }) {
   );
 }
 
-export default async function ConsignmentHome({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string; provider?: string }>;
-}) {
+export default async function ConsignmentHome() {
   const me = await requireFinanceView();
   const writable = canWrite(me);
-  const { error, provider: providerParam } = await searchParams;
   const here = await currentWarehouse(me);
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
 
   const seller = await consignmentSeller();
-  const providers = await listProviders();
-  const accounts = await listDepositAccounts();
-  /* 0 is every provider, the same token the warehouse scope uses. */
-  const chosenProvider = Number(providerParam) || 0;
-  const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
+  /* **The whole book, always.** This tab used to carry a provider dropdown and
+     it could not do its job: a settlement never says whose goods sold and a
+     wire never says whose goods it paid for, so narrowing moved the deals and
+     left the money and the sold figure exactly where they were. Owner, 3 Sep
+     2026: *"I selected a provider, everything stayed the same."* Each provider
+     has its own page, reachable from Settings, which works out what it can from
+     what is actually matched. */
+  const t = seller ? await consignmentTally(scope, seller.id, 0) : null;
   /* How far through the linking each document is, so the tab says which
      paperwork still needs a person rather than only what it adds up to. Two
      queries for the whole book, not one per row. */
@@ -114,10 +111,14 @@ export default async function ConsignmentHome({
      everything else about it, and the documents sit behind a disclosure that
      scrolls inside its own box rather than growing the page. */
   const Section = ({
-    step, title, question, value, noun, meta, docs, unit, href, action,
+    step, title, value, noun, meta, docs, unit, href, action,
     recordHref, linkHref, receiptHref, exportSide, progress, dated, showMoney = true,
   }: {
-    step: number; title: string; question: string;
+    /* No `question` any more. Each pane carried a line of prose under its
+         name — "What we placed with them." under DEALS — which said what the
+         name already said. Owner, 3 Sep 2026: *"it already says deal,
+         settlement and payments."* */
+    step: number; title: string;
     value: string; noun: string;
     /* The one grey line. Falsy parts are dropped, so a book with no base cost
        and nothing unlinked prints a short line rather than an apologetic one. */
@@ -159,7 +160,6 @@ export default async function ConsignmentHome({
             <span className="mr-1.5 text-slate-300">{step}</span>
             {title}
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">{question}</p>
         </div>
         {writable && (
           <Link
@@ -275,10 +275,10 @@ export default async function ConsignmentHome({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold">Consignment</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Goods placed with {seller?.name ?? "a seller"}, what they report sold, and what they pay.
-            Lifetime totals.
-          </p>
+          {/* The subtitle used to explain what a consignment book is. The
+              table below says "Still out with VIPLiquidations" and the three
+              panes are named; a paragraph repeating that is the copy the owner
+              threw this page out for the second time. */}
           {/* The two screens the linking is made of. A deal or a settlement is
               linked from its own row below; these are the list both sides
               point at, and what it adds up to. */}
@@ -289,37 +289,14 @@ export default async function ConsignmentHome({
             <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
               Model list
             </Link>
+            {/* **Where the two forms went.** Deposit accounts and providers were
+                cards on this page, which made a dashboard half settings screen. */}
+            <Link href="/admin/consignment/settings" className="font-semibold text-sky-700 hover:underline">
+              Settings
+            </Link>
           </p>
         </div>
-        {/* Whose goods, not who is selling them. The seller does not change. */}
-        {providers.length > 0 && (
-          <form className="flex items-end gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-500">Provider</span>
-              <select name="provider" defaultValue={String(chosenProvider)} className={inputCls}>
-                <option value="0">All providers</option>
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.is_us ? `${p.name} (us)` : p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <SubmitButton pendingLabel="…">Show</SubmitButton>
-          </form>
-        )}
       </div>
-
-      {error === "provider" && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          Provider name is required.
-        </div>
-      )}
-      {error === "account" && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          The entity that owns the account is required.
-        </div>
-      )}
 
       {!t ? (
         <Card title="No deals yet">
@@ -327,38 +304,58 @@ export default async function ConsignmentHome({
         </Card>
       ) : (
         <>
-          {/* ---- the one number this tab exists for ----
-              A rule under the title rather than a panel. It was a violet box
-              carrying six figures, three of which the panes below print again;
-              a hero that repeats the page is a second place for the same fact
-              to be read, and it made the tab twice as long as its content. */}
-          <div className="border-b border-slate-200 pb-3">
-            <Figure
-              value={t.stillOut === null ? "—" : count(t.stillOut)}
-              noun={`units still out with ${t.seller?.name ?? "them"}${t.provider ? ` · ${t.provider.name}` : ""}`}
-            />
-            {t.stillOut === null ? (
-              <p className="mt-1.5 max-w-2xl text-xs text-slate-400">
-                One provider&apos;s share of what sold is not known until settlement lines are
-                matched to deals. Choose all providers for the lifetime figure.
-              </p>
-            ) : (
-              /* Two clauses, spaced apart rather than joined by a string. Run
-                 together in one text node the browser collapses the gap and it
-                 reads as one sentence about units that ends in pods. */
-              <div className="mt-1.5 flex flex-wrap gap-x-6 gap-y-0.5 text-xs tabular-nums text-slate-400">
-                <span>
-                  {count(t.placed.units)} placed · {count(t.sold.units ?? 0)} sold
-                </span>
-                {/* Pods stated, not subtracted. The subtraction is on By model,
-                    where somebody has gone to look at pods on purpose. */}
-                {(t.placed.pods > 0 || (t.sold.pods ?? 0) > 0) && (
-                  <span>
-                    Pods {count(t.placed.pods)} placed · {count(t.sold.pods ?? 0)} sold
-                  </span>
-                )}
-              </div>
-            )}
+          {/* ---- the numbers this tab exists for ----
+              **A table, because it is tabular.** This was one big figure and a
+              grey sentence under it reading "3,827 placed · 2,456 sold  Pods
+              7,528 placed · 13,594 sold". Owner, 3 Sep 2026: *"the specific
+              models left, it needs to be more clear... the pods are not very
+              clear... I don't like these little all the same coloured copy."*
+
+              Right on all three counts, and the fix is alignment rather than
+              colour. Six numbers in a row of running text have to be read
+              left to right and parsed; the same six in three labelled columns
+              are read by looking. Units carry the weight because that is the
+              question the tab answers, pods sit under them in the same columns,
+              and nothing is tinted to make a point. */}
+          <div className="border-b border-slate-200 pb-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Still out with {t.seller?.name}
+            </div>
+            <table className="mt-2 tabular-nums">
+              <thead>
+                <tr className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                  <th className="w-16 text-left font-medium" />
+                  <th className="px-5 pb-0.5 text-right font-medium">Placed</th>
+                  <th className="px-5 pb-0.5 text-right font-medium">Sold</th>
+                  <th className="pl-6 pb-0.5 text-right font-medium">Still out</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="text-sm text-slate-500">Units</td>
+                  <td className="px-5 text-right text-sm text-slate-600">{count(t.placed.units)}</td>
+                  <td className="px-5 text-right text-sm text-slate-600">
+                    {t.sold.units === null ? "—" : count(t.sold.units)}
+                  </td>
+                  <td className="pl-6 text-right text-[2rem] font-bold leading-tight text-slate-900">
+                    {t.stillOut === null ? "—" : count(t.stillOut)}
+                  </td>
+                </tr>
+                {/* Present, and half the size. A capsule is never added to
+                    the machine count; see the pod rule in
+                    `consignment-skus.ts`. */}
+                <tr>
+                  <td className="text-sm text-slate-500">Pods</td>
+                  <td className="px-5 text-right text-sm text-slate-600">{count(t.placed.pods)}</td>
+                  <td className="px-5 text-right text-sm text-slate-600">
+                    {t.sold.pods === null ? "—" : count(t.sold.pods)}
+                  </td>
+                  <td className="pl-6 text-right text-base font-semibold text-slate-700">
+                    {t.podsStillOut === null ? "—" : count(t.podsStillOut)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
 
           {/* ---- deals and settlements reconcile to each other; payments stand alone ---- */}
@@ -370,7 +367,7 @@ export default async function ConsignmentHome({
               nothing. */}
           <div className="grid gap-4 lg:grid-cols-3">
               <Section
-                step={1} title="Deals" question="What we placed with them."
+                step={1} title="Deals"
                 value={count(t.placed.units)} noun="units placed"
                 meta={[
                   t.placed.pods > 0 && `${count(t.placed.pods)} pods`,
@@ -384,16 +381,13 @@ export default async function ConsignmentHome({
                 progress={placedProgress}
               />
               <Section
-                step={2} title="Settlements" question="What they report sold."
+                step={2} title="Settlements"
                 value={t.sold.units === null ? "—" : count(t.sold.units)} noun="units sold"
                 meta={[
                   (t.sold.pods ?? 0) > 0 && `${count(t.sold.pods ?? 0)} pods`,
                   `${money(t.gross)} gross`,
                   t.refunds > 0 && `${money(t.refunds)} refunds`,
                   t.sold.openLines > 0 && `${count(t.sold.openQty)} unlinked`,
-                  /* Said once, where it applies: a settlement does not name
-                     whose goods sold, so it cannot narrow. */
-                  t.provider && "whole book",
                 ]}
                 docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}
@@ -403,11 +397,10 @@ export default async function ConsignmentHome({
               />
 
             <Section
-              step={3} title="Payments" question="What they have actually paid."
+              step={3} title="Payments"
               value={money(t.paid)} noun="received"
               meta={[
                 `${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}`,
-                t.provider && "whole book",
               ]}
               docs={t.payments} href="/admin/consignment/wires/new" action="+ Record" dated
               /* The row opens the payment. It used to open the file they sent,
@@ -422,48 +415,6 @@ export default async function ConsignmentHome({
         </>
       )}
 
-      {writable && (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-        {/* **Where money lands.** A receipt names the entity that received the
-            payment, and until 2 Sep 2026 it named ours every time because the
-            PDF said so. Two payments went into another company's account and
-            those two receipts contradicted the bank. This list is the answer
-            the template used to invent. */}
-        <Card title="Deposit accounts">
-          <p className="-mt-1 mb-3 text-xs text-slate-500">
-            The accounts payments land in. A receipt names the entity that owns the account, so a
-            payment cannot produce one until it says which account it reached.
-          </p>
-          {accounts.length > 0 && (
-            <ul className="mb-3 flex flex-col gap-1 text-sm text-slate-700">
-              {accounts.map((a) => (
-                <li key={a.id} className="tabular-nums">{depositAccountLabel(a)}</li>
-              ))}
-            </ul>
-          )}
-          <form action={createDepositAccountAction} className="flex flex-col gap-2">
-            <input name="entity_name" placeholder="Entity that owns it, e.g. Torch12 Corp" required className={inputCls} />
-            <div className="flex gap-2">
-              <input name="bank_name" placeholder="Bank" className={inputCls} />
-              {/* Last four only. The action strips everything else, so a whole
-                  account number pasted in here cannot be stored. */}
-              <input name="account_hint" placeholder="Last 4" inputMode="numeric" maxLength={8} className={`${inputCls} w-24`} />
-            </div>
-            <div><SubmitButton pendingLabel="Adding…">Add account</SubmitButton></div>
-          </form>
-        </Card>
-
-        <Card title="Providers">
-          <p className="-mt-1 mb-3 text-xs text-slate-500">
-            Whose goods these are. Ours for our own stock, or another company for a third-party lot.
-          </p>
-          <form action={createProviderAction} className="flex max-w-md gap-2">
-            <input name="name" placeholder="Add a provider" required className={inputCls} />
-            <SubmitButton pendingLabel="Adding…">Add</SubmitButton>
-          </form>
-        </Card>
-        </div>
-      )}
     </div>
   );
 }

@@ -31,6 +31,7 @@ import { isWireMethod } from "@/lib/wire-method";
 
 function revalidateAll() {
   revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/settings");
 }
 
 function validDay(raw: string): string {
@@ -55,7 +56,7 @@ function pct(raw: unknown, fallback: number): number {
 export async function createDepositAccountAction(formData: FormData) {
   const me = await requireAdmin();
   const entityName = String(formData.get("entity_name") ?? "").trim();
-  if (!entityName) redirect("/admin/consignment?error=account");
+  if (!entityName) redirect("/admin/consignment/settings?error=account");
   const bankName = String(formData.get("bank_name") ?? "").trim() || null;
   const rawHint = String(formData.get("account_hint") ?? "").replace(/\D/g, "");
   const accountHint = rawHint ? rawHint.slice(-4) : null;
@@ -73,7 +74,7 @@ export async function createDepositAccountAction(formData: FormData) {
     // the unique index already holds this entity + bank + last four
   }
   revalidateAll();
-  redirect("/admin/consignment");
+  redirect("/admin/consignment/settings");
 }
 
 /**
@@ -106,7 +107,7 @@ export async function updateWireAction(formData: FormData) {
 export async function createProviderAction(formData: FormData) {
   await requireAdmin();
   const name = String(formData.get("name") ?? "").trim();
-  if (!name) redirect("/admin/consignment?error=provider");
+  if (!name) redirect("/admin/consignment/settings?error=provider");
   const conn = await db();
   const existing = await conn.get<{ id: number }>(
     "SELECT id FROM consignment_providers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
@@ -123,7 +124,7 @@ export async function createProviderAction(formData: FormData) {
     }
   }
   revalidateAll();
-  redirect("/admin/consignment");
+  redirect("/admin/consignment/settings");
 }
 
 export async function signConsignmentUploadAction(
