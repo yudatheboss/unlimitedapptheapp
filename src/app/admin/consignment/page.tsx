@@ -115,7 +115,7 @@ export default async function ConsignmentHome({
      scrolls inside its own box rather than growing the page. */
   const Section = ({
     step, title, question, value, noun, meta, docs, unit, href, action,
-    recordHref, linkHref, receiptHref, progress, dated, showMoney = true,
+    recordHref, linkHref, receiptHref, exportSide, progress, dated, showMoney = true,
   }: {
     step: number; title: string; question: string;
     value: string; noun: string;
@@ -136,6 +136,10 @@ export default async function ConsignmentHome({
        they are not interchangeable: his says the money left, ours says it
        arrived. */
     receiptHref?: (d: TallyDoc) => string;
+    /* Which side of the book this pane's documents belong to, for the download.
+       Named rather than a URL because the route is the same shape for all
+       three and a pane should not be able to offer another pane's paperwork. */
+    exportSide?: "deals" | "settlements" | "payments";
     progress?: Map<number, Progress>;
     /* Put the date in front of the label. A payment is labelled with its bank
        confirmation number — "TZ2J53AER" — which identifies it and says nothing
@@ -174,12 +178,19 @@ export default async function ConsignmentHome({
         </div>
       </div>
 
-      <details className="mt-auto border-t border-slate-100">
-        <summary className="cursor-pointer list-none px-4 py-2 text-xs font-medium text-sky-700 hover:bg-slate-50">
-          {docs.length} document{docs.length === 1 ? "" : "s"}
-        </summary>
-        {/* Its own scrolling box: the page must not grow with the paperwork. */}
-        <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
+      {/* **The download sits on the row that counts the documents**, which is
+          the only place on the pane already about them, and it is a text link
+          the size of that count rather than a button. A pane's headline is one
+          figure; a second control up beside "+ New deal" would compete with it
+          for a job somebody does once a quarter. It appears only when there is
+          something to download. */}
+      <div className="mt-auto flex items-baseline justify-between gap-2 border-t border-slate-100 pr-4">
+        <details className="min-w-0 flex-1">
+          <summary className="cursor-pointer list-none px-4 py-2 text-xs font-medium text-sky-700 hover:bg-slate-50">
+            {docs.length} document{docs.length === 1 ? "" : "s"}
+          </summary>
+          {/* Its own scrolling box: the page must not grow with the paperwork. */}
+          <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
           {docs.length === 0 && <li className="px-4 py-4 text-center text-xs text-slate-400">Nothing yet.</li>}
           {docs.map((d) => {
             /* **The label opens the linking screen.** A row used to carry four
@@ -244,8 +255,18 @@ export default async function ConsignmentHome({
               </li>
             );
           })}
-        </ul>
-      </details>
+          </ul>
+        </details>
+        {exportSide && docs.length > 0 && (
+          <a
+            href={`/api/consignment-export/${exportSide}`}
+            className="shrink-0 text-xs font-medium text-slate-400 hover:text-sky-700 hover:underline"
+            title={`Download every filed document on ${title.toLowerCase()} as a zip`}
+          >
+            Download all
+          </a>
+        )}
+      </div>
     </section>
   );
 
@@ -359,6 +380,7 @@ export default async function ConsignmentHome({
                 docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New deal"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
                 linkHref={(d) => `/admin/consignment/link/placed/${d.id}`}
+                exportSide="deals"
                 progress={placedProgress}
               />
               <Section
@@ -376,6 +398,7 @@ export default async function ConsignmentHome({
                 docs={t.settlements} unit="sold" href="/admin/consignment/reports/new" action="+ Upload"
                 recordHref={(d) => `/admin/consignment/reports/${d.id}`}
                 linkHref={(d) => `/admin/consignment/link/sold/${d.id}`}
+                exportSide="settlements"
                 progress={soldProgress}
               />
 
@@ -393,6 +416,7 @@ export default async function ConsignmentHome({
                  destination and the proof is a link on it. */
               recordHref={(d) => `/admin/consignment/wires/${d.id}`}
               receiptHref={(d) => `/api/consignment-receipt/${d.id}`}
+              exportSide="payments"
             />
           </div>
         </>

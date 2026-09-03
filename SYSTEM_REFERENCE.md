@@ -1546,6 +1546,7 @@ dropped by Amazon in October 2023, so there is no AWS account and no signing.
 | `/api/consignment-files/[id]` | Signed download of a consignment PDF | admin, partner |
 | `/api/consignment-receipt/[id]` | The payment receipt for one incoming wire, rendered as a PDF on demand and never stored | admin, partner |
 | `/admin/consignment/wires/[id]` | One payment: the method and deposit account read off the statement, its proof and its receipt | admin, partner |
+| `/api/consignment-export/[side]` | Every filed document on one side of the consignment book (`deals`\|`settlements`\|`payments`) as a zip, built on request. Payments also carry their receipts under `Receipts/`. The building is read from the signed-in user, never from the request | admin, partner |
 | `/admin/scans` | Raw scan log, filterable | admin, partner |
 | `/admin/losses` | Loss per shipment + reasons | admin, partner |
 | `/admin/processed` | Stage drill-down per model / per person | admin, partner |

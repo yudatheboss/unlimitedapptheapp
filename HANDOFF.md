@@ -2098,6 +2098,17 @@ last time somebody wrote them down.**
   up here**. The violet hero panel is gone — it repeated three figures the panes
   below already printed. Deals, settlements and payments are three equal panes
   across. Checked at 375px.
+- **Download all, on each consignment pane (2 Sep 2026).** One zip per side:
+  every filed deal, settlement or payment document, plus the generated receipts
+  under `Receipts/` on the payments side. **No new dependency** — everything it
+  packs is an already-compressed PDF or JPEG, so `src/lib/zip.ts` writes stored
+  entries and the container by hand, about 200 lines, proven against the system
+  `unzip` by `scripts/zip-check.mts` (`npm run check:zip`). The building comes
+  from the signed-in user rather than the URL, and every entry name is sanitised
+  against path traversal. Names drop a duplicated leading date and repair the
+  mojibake sitting in some stored filenames, where an em dash was written UTF-8
+  and read back Windows-1252. Measured on production: 33 settlements, 0.6MB,
+  14 seconds.
 - **A receipt states what the record holds (2 Sep 2026, schema v75).** Thirteen
   receipts were checked against the bank and two faults were the same bug twice:
   the template supplying a fact the database never held. *"'received by wire' is

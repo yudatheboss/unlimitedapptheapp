@@ -11,6 +11,7 @@
     "scope:check": "node scripts/scope-audit.js --fail",
     "audit": "node scripts/audit-invariants.mjs",
     "check:work": "node scripts/check-work-queries.mjs",
+    "check:zip": "node --experimental-strip-types --import ./scripts/ts-resolve.mjs scripts/zip-check.mts",
     "check:consignment": "node --experimental-strip-types --import ./scripts/ts-resolve.mjs scripts/consignment-smoke.mts",
     "fixture:pods": "node --experimental-strip-types --import ./scripts/ts-resolve.mjs scripts/pod-fixture.mts",
     "prebuild": "node scripts/check-work-queries.mjs && node scripts/check-inserts.mjs"

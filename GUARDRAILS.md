@@ -989,6 +989,22 @@ retiring the last model does not bring all 44 back.
 **Where:** `bootstrap()` in `src/lib/db.ts`, `src/lib/consignment-sku-seed.ts`,
 `importSkusAction`.
 
+## An export names its own building, and a filename cannot escape the folder
+
+**Refuses:** `/api/consignment-export/[side]` takes no scope from the request.
+It reads the building from the signed-in user the same way every page does, so
+nobody can ask for the other warehouse's paperwork by editing a number in a URL.
+`side` is checked against a fixed list rather than interpolated. And every name
+that goes into an archive passes `safeEntryName`, which drops leading slashes and
+any segment that is only dots — `../../etc/passwd` is stored as `etc/passwd`.
+
+**Why:** the scope is the one parameter that decides whose documents come back,
+and a filename comes off a document somebody else uploaded. An archive that can
+write outside the folder it is extracted into is the oldest bug in the format.
+
+**Where:** `src/app/api/consignment-export/[side]/route.ts`, `safeEntryName` in
+`src/lib/zip.ts`, and `scripts/zip-check.mts`, which asserts the traversal cases.
+
 ## A receipt states what the record holds, and never fills a gap
 
 **Refuses:** `receiptFor` returns `{ok: false}` and the route answers 409 when a

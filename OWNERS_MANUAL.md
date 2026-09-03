@@ -1612,6 +1612,20 @@ says 45 because that is what the document says; you type 450, because that is
 what it is. When a remembered quantity came from a line whose own number was
 different, the row says so beside the box.
 
+**Download all** sits on the right of the "N documents" line in each of the three
+Consignment panes. It gives you every filed document on that side as one zip:
+all the deals, all the settlements, or all the payments. Nothing to configure and
+nothing to tick.
+
+The files are named so the folder reads without opening anything —
+`2026-08-25 ielrl2yxl - Wire Payment $10,462.62.pdf` — and sort into date order.
+The payments zip also carries **our** receipts, in a `Receipts/` folder so they
+are never mistaken for the proofs VIP sent. A payment whose receipt will not
+issue is simply absent from that folder.
+
+If file storage is having a moment the download says so rather than handing you a
+short archive.
+
 **A payment carries two documents, and they are not the same document.**
 
 When VIP sends money they send a bank confirmation: that is *their* proof the

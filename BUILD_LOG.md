@@ -7562,3 +7562,67 @@ already named twice above.
 now prints nowhere. It stays: it is nullable, empty on every row, and dropping a
 column from production is a larger risk than leaving an unused one. The type
 comment says so plainly so nobody wires it back up expecting it to appear.
+
+## 2 Sep 2026 — Download all, and a zip written by hand
+
+*"Make me a button in each tab that exports all files, eg all settlements deals
+etc, in a zip folder. Make it intuitive and the button non massively
+intrusive."*
+
+**Where it went.** On the right of the "N documents" line in each of the three
+panes, as a text link the size of that count. That row is the only place on a
+pane already about the documents, so the control is next to the thing it acts
+on and needs no label explaining itself. Up beside "+ New deal" it would have
+competed with the pane's one figure for a job somebody does once a quarter. It
+appears only when there is something to download.
+
+**No dependency, which is the part worth defending.** Everything this packs is a
+PDF or a JPEG and both are already compressed, so deflating them again saves a
+percent or two and costs a library, a cold start and a supply chain. Every entry
+is *stored*: the bytes go in as they are and `src/lib/zip.ts` writes the
+container around them. That is about two hundred lines of a format that has not
+moved in thirty years, and it is testable in the only way that counts —
+`scripts/zip-check.mts` (`npm run check:zip`) builds an archive and hands it to
+the system `unzip`, which verifies every CRC and extracts it. Reading our own
+bytes back with our own code would only have proved we agree with ourselves.
+
+The test also covers the cases that bite: a file whose own bytes contain the
+local-header signature, two documents with the same name (a counter, not a
+silent replacement — `bofaPrintOrSave.pdf` really is the name of two of them),
+and `../../etc/passwd`, which is stored as `etc/passwd`.
+
+**Two things the real data taught the naming**, both found by building the
+archive and looking at it rather than by reasoning:
+
+- Half the stored filenames **begin with their own date**, so the prefix printed
+  it twice, and a settlement printed it three times: `2026-06-09 Jun 9, 2026 -
+  2026-06-09 - Sales Settlement.pdf`. A settlement's label *is* its period, which
+  the ISO date already states, so it contributes nothing and is left out.
+- Several names carry **mojibake** — `2026-07-20 â€" Wire Payment` — an em dash
+  written as UTF-8 and read back as Windows-1252 before it ever reached us.
+  Re-reading the string's own bytes as UTF-8 puts it back, and the repair is only
+  accepted when it produces no replacement characters, so a name that was always
+  fine is untouched. Nothing is corrected at the source: a stored filename is
+  what the file was called.
+
+They now read `2026-08-25 ielrl2yxl - Wire Payment $10,462.62.pdf`.
+
+**Payments carry both halves.** Their proof of sending is the filed document and
+our receipt is generated, so both go in with the receipts under `Receipts/` and
+the two are never confused. A payment whose receipt will not issue is absent
+rather than represented by something invented.
+
+**An empty archive has two causes and they are not the same problem.** Nothing
+filed is a fact about the book; nothing fetched is file storage being
+unreachable. The first answers 404 and the second 503 naming the count, because
+the first version returned "no documents" for both and sent somebody looking in
+the wrong place.
+
+**Guarded.** The building is read from the signed-in user rather than a query
+parameter, or anybody reaching the route could ask for the other warehouse's
+paperwork by editing a number. `side` is checked against a fixed list. A file the
+bucket will not hand over is counted and reported in a header rather than
+quietly missing from the archive.
+
+Measured against production: deals 10 files in 5s, settlements 33 in 14s,
+payments 26 in 9s, every archive verified with `unzip -t`.
