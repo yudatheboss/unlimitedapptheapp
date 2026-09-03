@@ -340,6 +340,19 @@ export default async function ConsignmentHome({
               linked from its own row below; these are the list both sides
               point at, and what it adds up to. */}
           <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {/* **Deals and People come first.** They were built as per-record
+                pages only — one deal, one person, reachable by drilling in —
+                which is the same as not existing. Owner, 3 Sep 2026: *"Where
+                are the deals breakdown? Where are the people? Where are the bar
+                charts for who owns how much of the deals?"* They are lists now,
+                and they are the first two links because they are the two
+                questions this section is for. */}
+            <Link href="/admin/consignment/deals" className="font-semibold text-sky-700 hover:underline">
+              Deals
+            </Link>
+            <Link href="/admin/consignment/people" className="font-semibold text-sky-700 hover:underline">
+              People
+            </Link>
             <Link href="/admin/consignment/by-sku" className="font-semibold text-sky-700 hover:underline">
               By model
             </Link>
@@ -381,110 +394,6 @@ export default async function ConsignmentHome({
         </Card>
       ) : (
         <>
-          {/* ---- where the money stands ----
-              **The figure that made no sense, and why it needed a strip.**
-              Owner, 3 Sep 2026: *"It says their share of the book is $56,000
-              but we earned $77,000. I don't understand what the hell."*
-
-              Both were right and the screen never said which was which. The
-              cash figure is money VIP wired. The earned figure is half of only
-              the settlement lines somebody has linked to a model — not what we
-              earned, but what the paperwork can prove we earned. On his book
-              that was 86% of it, so the derived figure sat $20,672 under the
-              bank and looked like an error.
-
-              **A derived figure never appears beside real cash without the gap
-              that explains the difference.** The untraced row is a to-do list:
-              link the open lines and it shrinks. Read top to bottom it is one
-              sentence — they sold this, we can account for this much of it,
-              their half is this, ours is this, this much arrived. */}
-          {book && (
-            <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-              <header className="border-b border-slate-100 px-4 py-2.5">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Where the money stands
-                </h2>
-              </header>
-              <dl className="divide-y divide-slate-100">
-                {[
-                  {
-                    label: "They report selling",
-                    sub: "gross on their settlements",
-                    value: t.gross,
-                  },
-                  t.refunds > 0 && {
-                    label: "Refunds they took back",
-                    sub: "off the top, before any split",
-                    value: -t.refunds,
-                  },
-                  {
-                    label: "Traced to one of our deals",
-                    sub: "through a confirmed model link",
-                    value: book.attributedGross,
-                  },
-                  book.unattributedGross > 0 && {
-                    label: "Traced to nothing yet",
-                    sub: `${count(book.unattributedQty)} sold, no deal supplied that model`,
-                    value: book.unattributedGross,
-                    open: true,
-                  },
-                  {
-                    label: `${t.seller?.name ?? "The seller"}'s cut`,
-                    sub: "of the traced part, per each deal's terms",
-                    value: book.sellerShare,
-                  },
-                  {
-                    label: "Our side of the traced part",
-                    sub: "split between whoever owns those deals",
-                    value: book.owners.reduce((a, o) => a + o.earned, 0),
-                  },
-                  {
-                    label: "Cash that has arrived",
-                    sub: `${t.payments.length} payment${t.payments.length === 1 ? "" : "s"}, against the bank`,
-                    value: t.paid,
-                    lead: true,
-                  },
-                ]
-                  .filter((r): r is Exclude<typeof r, false | undefined> => Boolean(r))
-                  .map((r) => (
-                    <div
-                      key={r.label}
-                      className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-2.5 ${
-                        r.open ? "bg-amber-50/60" : ""
-                      }`}
-                    >
-                      <dt className="text-sm text-slate-700">
-                        <span className="font-medium">{r.label}</span>
-                        <span className="ml-2 text-[11px] text-slate-400">{r.sub}</span>
-                      </dt>
-                      <dd
-                        className={`tabular-nums font-bold text-slate-900 ${
-                          r.lead ? "text-[1.75rem] leading-none" : "text-base"
-                        }`}
-                      >
-                        {money(r.value)}
-                      </dd>
-                    </div>
-                  ))}
-              </dl>
-              {/* The one line that answers the question directly, rather than
-                  leaving the reader to subtract two rows themselves. */}
-              {book.unattributedGross > 0 && (
-                <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-500">
-                  The bank is ahead of the arithmetic because{" "}
-                  {money(book.unattributedGross)} of what they sold is not linked to a deal
-                  yet.{" "}
-                  {t.sold.openLines > 0 && (
-                    <>
-                      {count(t.sold.openLines)} settlement line
-                      {t.sold.openLines === 1 ? "" : "s"} still need a model.
-                    </>
-                  )}
-                </p>
-              )}
-            </section>
-          )}
-
           {/* ---- the numbers this tab exists for ----
               **A card, and each row is a sentence.** This started as one big
               figure over a run-on grey line, and was then turned into a bare

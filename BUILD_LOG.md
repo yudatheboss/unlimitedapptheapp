@@ -8058,3 +8058,34 @@ owner asked for it and said plainly he was not sure how it should work, and he
 is right to hesitate — whether a refund reduces units *sold* or units *placed*
 depends on where the machine physically ends up, and guessing corrupts the
 still-out count on every deal.
+
+## 3 Sep 2026 (late) — The lists that were missing
+
+*"Where are the people? Where are the deals breakdown? Where are the bar charts
+for who owns how much of the deals?"*
+
+They existed, and that was the problem: **one deal's page, and one person's
+page, reachable only by drilling in.** He had asked for *"a deals page which
+shows all the deals"* and *"a people's page that shows who is involved in the
+deals"*, and got per-record screens instead. A chart you have to navigate to
+before you can compare anything is the same as no chart.
+
+- **`/admin/consignment/deals`** — every deal, one row each, with its own
+  ownership bar and every figure on the face of it: cost, sent, sold, gross,
+  what is left to divide, and who owns what percentage of it.
+- **`/admin/consignment/people`** — everybody in on a deal, sorted by stake
+  rather than alphabetically, with deals, units sent, put in, earned, paid,
+  owed, and a bar of which deals their money sits in.
+
+Both are the first two links on the tab, ahead of By model and Model list,
+because they are the two questions this section exists to answer.
+
+**The reconciliation strip is gone.** *"The box on the top that you added is
+absolute bullshit. Remove that right the fuck now."* It answered a real question
+— why the earned figure sits below the bank — but it answered it as seven rows
+of arithmetic across the top of a page somebody opens to do something else. The
+gap it explained is still visible where it belongs, on the settlements pane.
+
+**The ownership bar draws the pie, not the earnings.** A deal that has not sold
+yet still has owners, and drawing it by what it earned leaves it blank, which
+reads as "nobody owns this" rather than "nothing has sold".
