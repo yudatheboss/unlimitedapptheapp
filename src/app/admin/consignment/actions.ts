@@ -13,6 +13,7 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { todayKey } from "@/lib/format";
 import { signedUploadUrl, deleteOrphan } from "@/lib/storage";
 import {
+  insertDepositAccount,
   insertFile,
   insertIncomingWire,
   insertPlacement,
@@ -21,10 +22,12 @@ import {
   openLinesForSeller,
   owedOnReports,
   recognizeOurSheet,
+  updateWireRecord,
   type DraftLine,
   type IncomingReportLine,
 } from "@/lib/consignment";
 import { allocateFifo } from "@/lib/consignment-match";
+import { isWireMethod } from "@/lib/wire-method";
 
 function revalidateAll() {
   revalidatePath("/admin/consignment");
@@ -39,6 +42,65 @@ function pct(raw: unknown, fallback: number): number {
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0 || n > 100) return fallback;
   return n;
+}
+
+/**
+ * Add an account money can land in.
+ *
+ * **The last four digits, never the number.** The form asks for a hint and this
+ * keeps only digits and only the last four of them, so a full account number
+ * pasted into the box cannot be stored even by accident. There is no column
+ * that could hold one.
+ */
+export async function createDepositAccountAction(formData: FormData) {
+  const me = await requireAdmin();
+  const entityName = String(formData.get("entity_name") ?? "").trim();
+  if (!entityName) redirect("/admin/consignment?error=account");
+  const bankName = String(formData.get("bank_name") ?? "").trim() || null;
+  const rawHint = String(formData.get("account_hint") ?? "").replace(/\D/g, "");
+  const accountHint = rawHint ? rawHint.slice(-4) : null;
+  const notes = String(formData.get("notes") ?? "").trim() || null;
+
+  const conn = await db();
+  try {
+    await conn.tx((c) =>
+      insertDepositAccount(c, {
+        entityName, bankName, accountHint, notes,
+        createdBy: me.id, createdAt: nowIso(),
+      })
+    );
+  } catch {
+    // the unique index already holds this entity + bank + last four
+  }
+  revalidateAll();
+  redirect("/admin/consignment");
+}
+
+/**
+ * Record what the bank says about a payment already entered.
+ *
+ * Thirteen payments existed before any of this was asked for, so the method and
+ * the account they landed in have to be fillable after the fact. Nothing is
+ * inferred: an empty box stays empty, and a receipt for a payment with no
+ * account simply does not issue.
+ */
+export async function updateWireAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  if (!Number.isFinite(id) || id <= 0) redirect("/admin/consignment");
+
+  const rawMethod = String(formData.get("method") ?? "").trim();
+  const method = isWireMethod(rawMethod) ? rawMethod : null;
+  const rawAccount = Number(formData.get("deposit_account_id"));
+  const depositAccountId = Number.isFinite(rawAccount) && rawAccount > 0 ? rawAccount : null;
+  const confirmationNo = String(formData.get("confirmation_no") ?? "").trim() || null;
+  const note = String(formData.get("note") ?? "").trim() || null;
+
+  const conn = await db();
+  await conn.tx((c) => updateWireRecord(c, id, { method, depositAccountId, confirmationNo, note }));
+  revalidateAll();
+  revalidatePath(`/admin/consignment/wires/${id}`);
+  redirect(`/admin/consignment/wires/${id}?saved=1`);
 }
 
 export async function createProviderAction(formData: FormData) {
@@ -422,6 +484,8 @@ export async function createWireAction(payload: {
   wiredOn: string;
   note: string | null;
   confirmationNo: string | null;
+  method: string | null;
+  depositAccountId: number | null;
   file: Uploaded | null;
 }): Promise<{ error: string } | { id: number }> {
   const me = await requireAdmin();
@@ -445,6 +509,11 @@ export async function createWireAction(payload: {
         wiredOn: validDay(payload.wiredOn),
         note: payload.note,
         confirmationNo: payload.confirmationNo,
+        method: isWireMethod(payload.method) ? payload.method : null,
+        depositAccountId:
+          Number.isFinite(payload.depositAccountId) && Number(payload.depositAccountId) > 0
+            ? Number(payload.depositAccountId)
+            : null,
         warehouseId: here.id,
         createdBy: me.id,
         createdAt: nowIso(),

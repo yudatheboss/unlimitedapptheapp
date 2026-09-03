@@ -2,6 +2,7 @@ import PDFDocument from "pdfkit";
 import type { DocInput } from "./document";
 import { fmtYmd } from "./format";
 import { amountInWords, type ReceiptInput } from "./receipt";
+import { methodClause } from "./wire-method";
 
 /**
  * The client document as a real PDF.
@@ -187,9 +188,11 @@ export function buildPdf(d: DocInput): Promise<Buffer> {
  * differs where it has to: no line items, because a payment has none, and one
  * amount stated twice — as a figure and in words.
  *
- * Why not the invoice builder: `DocInput` is a table of goods with a total
- * underneath. A receipt is one number and the facts identifying it. Forcing it
- * through the table would print an empty grid and a column of dashes.
+ * **Nothing here is a constant that should have been a fact.** The first
+ * version printed "received by wire" and named our own company as the receiver
+ * on every payment; both were words typed into the template, and both were
+ * wrong on real payments. Every clause below is either read from the record or
+ * left off. See `src/lib/receipt.ts` for the review that produced that rule.
  */
 export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
   const doc = new PDFDocument({ size: "LETTER", margin: 54 });
@@ -214,25 +217,43 @@ export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
     for (const l of lines) doc.text(l, x, doc.y, { width: colW });
     return doc.y;
   };
-  /* Received-from on the left, us on the right. The payer leads because the
-     question this document answers is whose money it was. */
-  const yA = party(L, "RECEIVED FROM", r.payer.name, []);
-  const yB = party(L + colW + 20, "RECEIVED BY", r.company.name, addressLines({
-    address_line1: r.company.address1, address_line2: r.company.address2,
-    city: r.company.city, region: r.company.region, postal_code: r.company.postal,
-  }));
+
+  /* Received-from on the left, because the question this document answers is
+     whose money it was. The legal name goes underneath when it differs: the
+     bank statement says KEMAZ GROUP INC and we say VIPLiquidations, and a
+     receipt carrying only one of those cannot be tied to the other. */
+  const payerLines: string[] = [];
+  if (r.payer.legalName && r.payer.legalName.trim() &&
+      r.payer.legalName.trim().toLowerCase() !== r.payer.name.trim().toLowerCase()) {
+    payerLines.push(r.payer.legalName.trim());
+  }
+  const yA = party(L, "RECEIVED FROM", r.payer.name, payerLines);
+
+  /* **"Deposited to", not "received by".** The account the money reached is a
+     fact we can check against a statement; who "received" it is a claim about a
+     legal entity, and the old template made that claim about our own company on
+     every payment while two of them landed in another company's account.
+     Naming the destination says the checkable thing and asserts nothing on
+     anybody else's behalf. The acknowledgement below is then made by the
+     company issuing the document, which is the only party whose words these
+     are. */
+  const intoLines = [
+    r.receivedBy.bank,
+    r.receivedBy.hint ? `Account ending ${r.receivedBy.hint}` : null,
+  ].filter(Boolean) as string[];
+  const yB = party(L + colW + 20, "DEPOSITED TO", r.receivedBy.entity, intoLines);
   doc.y = Math.max(yA, yB) + 16;
 
   /* The facts that identify this payment, as labelled rows rather than a table.
      Their confirmation number is the join between this receipt and the proof
      they sent us, so it is printed whether or not anybody asks. */
-  /* Written the way a person writes a date. "2026-07-20" is a database value,
-     and this document is read by somebody at the other company. */
   const received = fmtYmd(r.receivedOn);
   const facts: [string, string][] = [
     ["Receipt no.", r.number],
     ["Date received", received],
   ];
+  const method = methodClause(r.method);
+  if (method) facts.push(["Method", method.replace(/^by /, "").replace(/^in /, "")]);
   if (r.confirmationNo) facts.push(["Bank confirmation", r.confirmationNo]);
   if (r.memo) facts.push(["Payer's reference", r.memo]);
 
@@ -260,13 +281,48 @@ export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
   doc.fillColor(MUTED).font("Helvetica-Oblique").fontSize(9.5)
      .text(amountInWords(r.amount), L, doc.y, { width: W });
 
+  /* **What the payment covers.** The question somebody pulling up an old
+     receipt is usually asking, and it was missing entirely. Read from the
+     allocations recorded when the payment was entered, so it is our own
+     statement of what it settles rather than a reading of the payer's memo. */
+  if (r.appliedTo.length > 0) {
+    doc.moveDown(1);
+    doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(9).text("APPLIED TO", L, doc.y, { width: W });
+    doc.moveDown(0.35);
+    for (const a of r.appliedTo) {
+      const top = doc.y;
+      doc.fillColor(INK).font("Helvetica").fontSize(9.5).text(a.label, L, top, { width: W - 110 });
+      doc.fillColor(INK).font("Helvetica-Bold").fontSize(9.5)
+         .text(money(a.amount), R - 100, top, { width: 100, align: "right" });
+      doc.y = Math.max(doc.y, top) + 3;
+    }
+    if (r.unapplied > 0) {
+      const top = doc.y;
+      doc.fillColor(MUTED).font("Helvetica").fontSize(9.5)
+         .text("Not yet applied to a settlement", L, top, { width: W - 110 });
+      doc.fillColor(MUTED).font("Helvetica-Bold").fontSize(9.5)
+         .text(money(r.unapplied), R - 100, top, { width: 100, align: "right" });
+      doc.y = Math.max(doc.y, top) + 3;
+    }
+  }
+
   doc.moveDown(1.2);
   doc.moveTo(L, doc.y).lineTo(R, doc.y).lineWidth(0.5).strokeColor(RULE).stroke();
   doc.moveDown(0.8);
 
+  /* The acknowledgement, made by the company issuing the document. It states
+     the rail when the record knows it and names the destination account, so
+     every clause is something that can be checked against a bank statement.
+     With no method recorded the sentence simply does not claim one. */
+  const into = [
+    r.receivedBy.entity,
+    r.receivedBy.bank ? `at ${r.receivedBy.bank}` : null,
+    r.receivedBy.hint ? `(ending ${r.receivedBy.hint})` : null,
+  ].filter(Boolean).join(" ");
   doc.fillColor(INK).font("Helvetica").fontSize(9.5).text(
-    `${r.company.name} acknowledges receipt of the sum above from ${r.payer.name}, ` +
-    `received by wire on ${received}. Received with thanks.`,
+    `${r.company.name} confirms that the sum above was received from ${r.payer.name}` +
+    `${method ? ` ${method}` : ""} on ${received}, deposited to the account of ${into}. ` +
+    "Received with thanks.",
     L, doc.y, { width: W }
   );
   doc.moveDown(0.5);
@@ -276,6 +332,20 @@ export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
     "This is a receipt for funds already received. It is not an invoice and no payment is due on it.",
     L, doc.y, { width: W }
   );
+
+  /* **Issued, and by whom.** Separate from the date received on purpose: these
+     went out two months after some of the money landed, and a single date would
+     have implied otherwise. A reprint dates itself, which is what makes a
+     second copy honest rather than a duplicate of the first. */
+  doc.moveDown(1.1);
+  doc.fillColor(MUTED).font("Helvetica").fontSize(8.5)
+     .text(`Issued ${fmtYmd(r.issuedOn)}`, L, doc.y, { width: W });
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(9.5).text(
+    r.issuedBy.title ? `${r.issuedBy.name}, ${r.issuedBy.title}` : r.issuedBy.name,
+    L, doc.y + 1, { width: W }
+  );
+  doc.fillColor(MUTED).font("Helvetica").fontSize(8.5)
+     .text(`for ${r.company.name}`, L, doc.y, { width: W });
 
   doc.end();
   return done;

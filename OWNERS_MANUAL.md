@@ -1614,7 +1614,7 @@ different, the row says so beside the box.
 
 **A payment carries two documents, and they are not the same document.**
 
-When VIP wires money they send a bank confirmation: that is *their* proof the
+When VIP sends money they send a bank confirmation: that is *their* proof the
 money left. Upload it against the payment the way you always have, and the
 payment's own label on the tab opens it.
 
@@ -1623,13 +1623,37 @@ is a **payment receipt** — the trade name for an acknowledgement of funds
 received — and there is a **Receipt** link on every payment row. Click it and the
 receipt opens as a PDF: our letterhead, who paid, the amount as a figure and
 written out in words, the day it landed, their confirmation number, their memo,
-and a line saying the money was received with thanks. Save it from the browser
+and a line saying the money was received with thanks. It also carries **what the
+payment was applied to** — the settlements it covers, from the allocation made
+when it was entered — the day it was **issued**, which is not the day the money
+landed, and the name and title of whoever produced it. Save it from the browser
 and send it on.
 
-Nothing has to be generated first and there is no button to press twice. Every
-payment already has its receipt, because the receipt is the payment written out
-as a document. The receipt number is `R-` and the payment's own number, so the
-same payment always produces the same receipt.
+The receipt number is `R-` and the payment's own number, so the same payment
+always produces the same receipt.
+
+**Two boxes have to be filled before a receipt will issue.** Open a payment from
+the Payments list and it asks how the money arrived and which account it landed
+in. Both come off the bank statement.
+
+- **How it arrived** decides whether the receipt names a method. Record a wire
+  and it says "by wire transfer". Leave it empty and it says "received on 25 Aug
+  2026" and claims nothing. It never guesses. It used to say "received by wire"
+  on every payment, which was wrong on most of them.
+- **Deposited into** decides who the receipt says the money went to, and
+  **without it there is no receipt at all**. That is on purpose. The old receipt
+  named our own company every time, and two payments had gone into Torch12
+  Corp's Bank of America account, so those two documents said something the bank
+  contradicts. A receipt is the one piece of paper whose whole job is to match a
+  statement. Better none than a wrong one.
+
+Add the accounts once, on the Consignment tab under **Deposit accounts**: the
+entity that owns it, the bank, and the last four digits. Only the last four are
+kept, and there is nowhere in the system a full account number could be stored.
+
+**The thirteen receipts already sent were produced before any of this existed**,
+so their payments have both boxes empty and will refuse until filled in. It is a
+few seconds each.
 
 Correct a payment and its receipt follows, which is the behaviour you want: the
 one you sent before was wrong. If a receipt ever needs to be frozen at the

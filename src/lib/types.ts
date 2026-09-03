@@ -220,6 +220,14 @@ export interface Employee {
   /** Comma-separated stations this person may work. */
   stations: string | null;
   language: Language;
+  /**
+   * Job title, printed after this person's name on a document they issue.
+   *
+   * Not the same thing as `role`, which is an access level. "Admin" under a
+   * signature line on a receipt sent to another company says nothing. Null is
+   * common and prints the name alone rather than inventing one.
+   */
+  title: string | null;
   hourly_wage: number;
   /** Piece rate — dollars per machine moved forward, on top of any hourly wage. */
   per_machine: number;

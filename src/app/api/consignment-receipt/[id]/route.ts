@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { canSeeFinance, getCurrentUser } from "@/lib/auth";
 import { buildReceiptPdf } from "@/lib/pdf";
+import { etToday } from "@/lib/format";
 import { receiptFor, receiptNumber } from "@/lib/receipt";
 
 /**
@@ -38,10 +39,20 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (!Number.isFinite(wireId)) return text("There is no payment with that number.", 404);
 
   try {
-    const r = await receiptFor(wireId);
-    if (!r) return text("There is no incoming payment with that number.", 404);
+    /* The person asking is the person the receipt names as having issued it,
+       and the day they ask is its issue date. Both are facts about this copy,
+       not about the payment, which is why neither is stored. */
+    const r = await receiptFor(
+      wireId,
+      { name: user.name, title: user.title ?? null },
+      etToday()
+    );
+    /* **A refusal is a sentence, not a 500.** The one that matters says the
+       payment has no deposit account, and it names the fix, because whoever
+       clicked is the person who can make it. */
+    if (!r.ok) return text(r.reason, 409);
 
-    const pdf = await buildReceiptPdf(r);
+    const pdf = await buildReceiptPdf(r.receipt);
     return new NextResponse(new Uint8Array(pdf), {
       headers: {
         "content-type": "application/pdf",

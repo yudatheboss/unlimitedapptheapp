@@ -5,11 +5,11 @@ import { count, fmtYmd, money, money2 } from "@/lib/format";
 import { Card, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
-  consignmentSeller, consignmentTally, listProviders,
-  type TallyDoc,
+  consignmentSeller, consignmentTally, depositAccountLabel, listDepositAccounts,
+  listProviders, type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
-import { createProviderAction } from "./actions";
+import { createDepositAccountAction, createProviderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +100,7 @@ export default async function ConsignmentHome({
 
   const seller = await consignmentSeller();
   const providers = await listProviders();
+  const accounts = await listDepositAccounts();
   /* 0 is every provider, the same token the warehouse scope uses. */
   const chosenProvider = Number(providerParam) || 0;
   const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
@@ -293,6 +294,11 @@ export default async function ConsignmentHome({
           Provider name is required.
         </div>
       )}
+      {error === "account" && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          The entity that owns the account is required.
+        </div>
+      )}
 
       {!t ? (
         <Card title="No deals yet">
@@ -381,6 +387,11 @@ export default async function ConsignmentHome({
                 t.provider && "whole book",
               ]}
               docs={t.payments} href="/admin/consignment/wires/new" action="+ Record" dated
+              /* The row opens the payment. It used to open the file they sent,
+                 which was the only document a payment had; it now has two and a
+                 method and an account to record, so the record is the
+                 destination and the proof is a link on it. */
+              recordHref={(d) => `/admin/consignment/wires/${d.id}`}
               receiptHref={(d) => `/api/consignment-receipt/${d.id}`}
             />
           </div>
@@ -388,6 +399,36 @@ export default async function ConsignmentHome({
       )}
 
       {writable && (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+        {/* **Where money lands.** A receipt names the entity that received the
+            payment, and until 2 Sep 2026 it named ours every time because the
+            PDF said so. Two payments went into another company's account and
+            those two receipts contradicted the bank. This list is the answer
+            the template used to invent. */}
+        <Card title="Deposit accounts">
+          <p className="-mt-1 mb-3 text-xs text-slate-500">
+            The accounts payments land in. A receipt names the entity that owns the account, so a
+            payment cannot produce one until it says which account it reached.
+          </p>
+          {accounts.length > 0 && (
+            <ul className="mb-3 flex flex-col gap-1 text-sm text-slate-700">
+              {accounts.map((a) => (
+                <li key={a.id} className="tabular-nums">{depositAccountLabel(a)}</li>
+              ))}
+            </ul>
+          )}
+          <form action={createDepositAccountAction} className="flex flex-col gap-2">
+            <input name="entity_name" placeholder="Entity that owns it, e.g. Torch12 Corp" required className={inputCls} />
+            <div className="flex gap-2">
+              <input name="bank_name" placeholder="Bank" className={inputCls} />
+              {/* Last four only. The action strips everything else, so a whole
+                  account number pasted in here cannot be stored. */}
+              <input name="account_hint" placeholder="Last 4" inputMode="numeric" maxLength={8} className={`${inputCls} w-24`} />
+            </div>
+            <div><SubmitButton pendingLabel="Adding…">Add account</SubmitButton></div>
+          </form>
+        </Card>
+
         <Card title="Providers">
           <p className="-mt-1 mb-3 text-xs text-slate-500">
             Whose goods these are. Ours for our own stock, or another company for a third-party lot.
@@ -397,6 +438,7 @@ export default async function ConsignmentHome({
             <SubmitButton pendingLabel="Adding…">Add</SubmitButton>
           </form>
         </Card>
+        </div>
       )}
     </div>
   );

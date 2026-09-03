@@ -14,6 +14,32 @@ Last swept 2 Sep 2026.
 
 ---
 
+## The thirteen existing payments issue no receipt until somebody fills two boxes
+
+Method and deposit account were added on 2 Sep 2026 and there is **no backfill**,
+because which rail a payment arrived on and which account it reached are facts
+only a person holding the bank statement can supply. A default would have been
+the exact mistake the change was made to fix.
+
+So every payment entered before that date has both empty, and **a receipt will
+not issue for it**: the route answers with a sentence saying the payment does not
+say where the money was deposited. That is deliberate. The alternative is the
+document that named the wrong company twice.
+
+The fix is per payment and takes seconds: open it from the Payments list, choose
+how it arrived and which account it landed in, Save. What is known from the
+review, to be checked against the statements rather than trusted from here:
+June and early July were wires; 28 Jul, 11 Aug and 17 Aug were Bank of America
+P2P pushes; 25 and 31 Aug were internal BofA transfers; two went into Torch12
+Corp's Bank of America account rather than ours.
+
+**What sets it off:** clicking Receipt on an old payment and reading the refusal
+as a bug. It is the feature.
+
+Raised 2 Sep 2026.
+
+---
+
 ## Vertuo capsules: 12,680 sold against 5,848 placed
 
 Every pod line on both sides is now linked and multiplied at the rates in

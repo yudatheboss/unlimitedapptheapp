@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 74;
+const SCHEMA_VERSION = 75;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -107,6 +107,12 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       /* piece rate — paid per machine this person moves forward, on top of (or
          instead of) the hourly wage. Most people have 0 here. */
       per_machine DOUBLE PRECISION NOT NULL DEFAULT 0,
+      /* v75 — what to print after this person's name on a document they issue.
+         The role column is an access level, not a job title: printing "Admin"
+         under a signature line on a receipt sent to another company says
+         nothing and reads badly. Optional; with none set a document prints the
+         name alone rather than inventing a title. */
+      title TEXT,
       active INTEGER NOT NULL DEFAULT 1,
       is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL`),
@@ -458,6 +464,12 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       postal_code TEXT,
       email TEXT,
       phone TEXT,
+      /* v75 — the name on their bank statement, when it is not the name we
+         call them. We say "VIPLiquidations"; the wire arrives from "KEMAZ
+         GROUP INC". A receipt naming only the trade name breaks the reference
+         chain for anybody tying it back to a statement, so a document prints
+         both when both are known. Optional, and it is never guessed. */
+      legal_name TEXT,
       is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL`),
     t("units", `
@@ -696,6 +708,36 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       placement_line_id INTEGER REFERENCES consignment_placement_lines(id),
       match_confidence TEXT,
       sort_order INTEGER NOT NULL DEFAULT 0`),
+    /* v75 — an account money can land in.
+     *
+     * **Because a receipt was asserting something the bank contradicts.** The
+     * document said "RECEIVED BY: Unlimited Appliances Corp" on every payment,
+     * which was a constant in the template rather than anything the record
+     * knew. Two of the thirteen went into **Torch12 Corp's** Bank of America
+     * account. A receipt is the one document whose whole job is to be checkable
+     * against a statement, and those two would not check out.
+     *
+     * So which account a payment landed in is a fact the payment carries, and
+     * it is a row rather than a column because there are few accounts and many
+     * payments, and because a bank and an entity name typed onto each payment
+     * would disagree with itself by the third.
+     *
+     * **The number is never stored.** `account_hint` is the last few digits and
+     * nothing else — enough to line a receipt up against a statement, useless
+     * to anybody who gets hold of it. There is deliberately no column that
+     * could hold a full account number. */
+    t("consignment_deposit_accounts", `
+      __ID__,
+      /* The legal entity that owns the account. This is who a receipt names as
+         having received the money, so it is the field that has to be right. */
+      entity_name TEXT NOT NULL,
+      bank_name TEXT,
+      /* Last four digits. Never the whole number. */
+      account_hint TEXT,
+      notes TEXT,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
     t("consignment_wires", `
       __ID__,
       /* Incoming is from a seller; outgoing (schema-ready, first UI is
@@ -713,6 +755,19 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          07/03", "payment sales july 06 to 10". Kept verbatim, because it is
          the only thing tying the money to a period. */
       note TEXT,
+      /* v75 — **how the money actually arrived.** The receipt used to print
+         "received by wire" on every payment because the word was typed into
+         the template. Only the June and early-July payments were wires: three
+         arrived as Bank of America P2P pushes, two as internal transfers, and
+         one says "ACH" in its own memo while the body of its receipt said wire.
+         NULL means nobody has said, and a receipt with no method simply does
+         not name one — "received on 25 Aug 2026" is true whatever the rail. */
+      method TEXT CHECK (method IN
+        ('wire','ach','p2p','online_transfer','mobile_transfer','check','cash','other')),
+      /* v75 — which of our accounts it landed in. NULL until somebody says, and
+         a receipt will not issue without it: naming the wrong entity on a
+         document about money is the failure this column exists to stop. */
+      deposit_account_id INTEGER REFERENCES consignment_deposit_accounts(id),
       warehouse_id INTEGER NOT NULL DEFAULT 1,
       created_by INTEGER NOT NULL REFERENCES employees(id),
       created_at TEXT NOT NULL,
@@ -2186,8 +2241,50 @@ async function migrate(c: Conn) {
        line from being dropped twice. No backfill; nothing is dropped until
        somebody says so and says why. */
     "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_dropped_one ON consignment_line_dropped (side, line_id)",
+    /* v75 — one deposit account per entity+bank+last four. Two rows for one
+       account are two answers to "where did the money land". */
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_deposit_accounts_one ON consignment_deposit_accounts (LOWER(TRIM(entity_name)), LOWER(TRIM(COALESCE(bank_name,''))), LOWER(TRIM(COALESCE(account_hint,''))))",
   ]) {
     try { await c.run(ddl); } catch { /* index already there */ }
+  }
+
+  /* v75 — a receipt may only state what the record knows.
+   *
+   * Three facts the receipt was printing, guessing at, or missing entirely:
+   *
+   * - **How the money arrived.** "received by wire" was a constant in the PDF
+   *   template. Most payments were not wires. `method` holds the real rail and
+   *   NULL means nobody has said, in which case the receipt names no method.
+   * - **Which account it landed in.** The template named our own company every
+   *   time; two payments went into another entity's Bank of America account.
+   *   `deposit_account_id` carries the answer and the receipt refuses to issue
+   *   without it, because a wrong entity on a receipt is worse than no receipt.
+   * - **Who the payer is on their bank statement.** `buyers.legal_name` prints
+   *   beside the name we call them, so the reference chain survives.
+   *
+   * And `employees.title`, so a person issuing a document can be named with a
+   * job title rather than an access level.
+   *
+   * Every one is additive and nullable. **No backfill**: which rail a payment
+   * came in on and which account it reached are facts about the past that only
+   * a person reading a bank statement can supply, and a default here would be
+   * the same mistake the template made. */
+  for (const ddl of [
+    "ALTER TABLE consignment_wires ADD COLUMN method TEXT",
+    "ALTER TABLE consignment_wires ADD COLUMN deposit_account_id INTEGER REFERENCES consignment_deposit_accounts(id)",
+    "ALTER TABLE buyers ADD COLUMN legal_name TEXT",
+    "ALTER TABLE employees ADD COLUMN title TEXT",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  try {
+    await c.run(
+      `ALTER TABLE consignment_wires ADD CONSTRAINT consignment_wires_method_check
+       CHECK (method IS NULL OR method IN
+         ('wire','ach','p2p','online_transfer','mobile_transfer','check','cash','other'))`
+    );
+  } catch {
+    // already constrained, or SQLite, which takes it from the table definition
   }
 }
 

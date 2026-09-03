@@ -2098,6 +2098,29 @@ last time somebody wrote them down.**
   up here**. The violet hero panel is gone — it repeated three figures the panes
   below already printed. Deals, settlements and payments are three equal panes
   across. Checked at 375px.
+- **A receipt states what the record holds (2 Sep 2026, schema v75).** Thirteen
+  receipts were checked against the bank and two faults were the same bug twice:
+  the template supplying a fact the database never held. *"'received by wire' is
+  hardcoded on every receipt, and it's wrong on most of them"* — three payments
+  were Bank of America P2P pushes, two internal transfers, one printed "by wire"
+  while its own reference field read "ACH". And the serious one: *"'RECEIVED BY:
+  Unlimited Appliances Corp' on R-000012 and R-000013, but that money went into
+  Torch12 Corp's Bank of America account."* A document asserting an entity
+  received funds the bank says it did not.
+  **The rule now**: every clause comes from the record or is absent. No method
+  recorded, no method named. No deposit account, **no receipt at all** — it
+  refuses with a sentence naming the fix, because an unissued receipt is a task
+  and a wrong one is a liability. `consignment_deposit_accounts` holds the
+  accounts (entity, bank, **last four digits only** — no column can hold a whole
+  number); `consignment_wires.method` and `.deposit_account_id` say which applies
+  to each payment, recorded on `/admin/consignment/wires/[id]`. Also added,
+  because the review asked for them: what the payment was applied to (read from
+  the allocations that already existed, no new storage), an issue date separate
+  from the date received, "Issued by name, title" as the stand-in for a
+  signature, and the payer's legal name beside the trade name so a receipt ties
+  back to a statement. **No backfill** — see `KNOWN_ISSUES.md`: the thirteen
+  existing payments issue nothing until somebody records the two facts, which is
+  the feature rather than a bug.
 - **A payment carries two documents (2 Sep 2026).** The bank confirmation VIP
   sends is *their* proof the money left; a **payment receipt** is ours saying it
   arrived. Every payment row has a **Receipt** link to

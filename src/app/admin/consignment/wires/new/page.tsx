@@ -2,7 +2,7 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { storageConfigured } from "@/lib/storage";
 import { Card, backCls } from "@/components/ui";
-import { listSellers } from "@/lib/consignment";
+import { depositAccountLabel, listDepositAccounts, listSellers } from "@/lib/consignment";
 import { WireForm } from "../../WireForm";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,7 @@ export default async function NewWirePage({
   const writable = canWrite(me);
   const { seller } = await searchParams;
   const sellers = await listSellers();
+  const accounts = (await listDepositAccounts()).map((a) => ({ id: a.id, label: depositAccountLabel(a) }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -29,6 +30,7 @@ export default async function NewWirePage({
         <Card>
           <WireForm
             sellers={sellers}
+            accounts={accounts}
             defaultSellerId={seller ? Number(seller) : null}
             canUpload={storageConfigured()}
           />

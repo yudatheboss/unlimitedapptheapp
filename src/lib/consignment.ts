@@ -24,6 +24,7 @@ import {
 } from "./consignment-math";
 import { droppedSql, podSql } from "./consignment-skus";
 import { dateRange } from "./format";
+import type { DepositAccount } from "./receipt";
 
 function wh(alias: string): string {
   return `${alias}.warehouse_id = COALESCE(NULLIF(?,0), ${alias}.warehouse_id)`;
@@ -375,6 +376,109 @@ export async function listSellers(): Promise<{ id: number; name: string; deals: 
        FROM buyers b
       WHERE b.is_demo = 0
       ORDER BY deals DESC, b.name`
+  );
+}
+
+/* ------------------------------------------------- where money lands ------
+ * The accounts a payment can arrive in.
+ *
+ * **A receipt names the entity that received the money, and until 2 Sep 2026 it
+ * named ours every time** because the PDF template said so. Two of thirteen
+ * payments went into another company's Bank of America account, which made
+ * those two documents assert something the bank contradicts. This is the list
+ * that answers the question instead of the template.
+ *
+ * The account number is never here. `account_hint` is the last four digits,
+ * which is enough to line a receipt up against a statement and useless to
+ * anybody else.
+ *
+ * scope-ok: an account belongs to the company, not to a building. Both docks
+ * bank into the same places.
+ * ------------------------------------------------------------------------ */
+
+export async function listDepositAccounts(includeRetired = false): Promise<DepositAccount[]> {
+  const conn = await db();
+  return conn.all<DepositAccount>(
+    `SELECT id, entity_name, bank_name, account_hint, notes, active
+       FROM consignment_deposit_accounts
+      ${includeRetired ? "" : "WHERE active = 1"}
+      ORDER BY active DESC, entity_name, bank_name`
+  );
+}
+
+/** How an account reads on a screen: "Torch12 Corp · Bank of America ····4471". */
+export function depositAccountLabel(a: DepositAccount): string {
+  return [a.entity_name, a.bank_name, a.account_hint ? `····${a.account_hint}` : null]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export async function insertDepositAccount(
+  c: Conn,
+  row: {
+    entityName: string; bankName: string | null; accountHint: string | null;
+    notes: string | null; createdBy: number; createdAt: string;
+  }
+): Promise<void> {
+  await c.run(
+    `INSERT INTO consignment_deposit_accounts
+       (entity_name, bank_name, account_hint, notes, active, created_by, created_at)
+     VALUES (?, ?, ?, ?, 1, ?, ?)`,
+    [row.entityName, row.bankName, row.accountHint, row.notes, row.createdBy, row.createdAt]
+  );
+}
+
+/** One incoming payment, as its own page reads it. */
+export type Wire = {
+  id: number;
+  seller_id: number | null;
+  direction: string;
+  amount: number;
+  wired_on: string;
+  confirmation_no: string | null;
+  note: string | null;
+  method: string | null;
+  deposit_account_id: number | null;
+  warehouse_id: number;
+};
+
+/** One payment, for its own page. */
+export async function getWire(id: number): Promise<Wire | null> {
+  const conn = await db();
+  /* scope-ok: one payment by id, on a page the finance guard already covers. */
+  return (await conn.get<Wire>(
+    `SELECT id, seller_id, direction, amount, wired_on, confirmation_no, note,
+            method, deposit_account_id, warehouse_id
+       FROM consignment_wires WHERE id = ?`,
+    [id]
+  )) ?? null;
+}
+
+/**
+ * Record what the bank says about a payment.
+ *
+ * **Only the four fields a person reads off a statement.** The amount and the
+ * date are not here: those came from the money itself and changing them is a
+ * different decision from saying which rail it took. Every field may be
+ * cleared, because "I do not know" has to stay sayable — a method nobody is
+ * sure of is better empty than guessed, which is the whole lesson of the
+ * receipt that said "by wire" thirteen times.
+ */
+export async function updateWireRecord(
+  c: Conn,
+  id: number,
+  row: {
+    method: string | null;
+    depositAccountId: number | null;
+    confirmationNo: string | null;
+    note: string | null;
+  }
+): Promise<void> {
+  await c.run(
+    `UPDATE consignment_wires
+        SET method = ?, deposit_account_id = ?, confirmation_no = ?, note = ?
+      WHERE id = ? AND direction = 'in'`,
+    [row.method, row.depositAccountId, row.confirmationNo, row.note, id]
   );
 }
 
@@ -984,6 +1088,12 @@ export async function insertIncomingWire(
     wiredOn: string;
     note: string | null;
     confirmationNo: string | null;
+    /* How it arrived and whose account it reached. Both nullable, and both
+       asked for on the form so a new payment starts able to produce a receipt.
+       Null is a real answer: the receipt then names no method, and with no
+       account it does not issue at all. */
+    method: string | null;
+    depositAccountId: number | null;
     warehouseId: number;
     createdBy: number;
     createdAt: string;
@@ -992,10 +1102,12 @@ export async function insertIncomingWire(
 ): Promise<number> {
   const wire = await c.get<{ id: number }>(
     `INSERT INTO consignment_wires
-       (seller_id, direction, amount, wired_on, note, confirmation_no, warehouse_id, created_by, created_at)
-     VALUES (?, 'in', ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+       (seller_id, direction, amount, wired_on, note, confirmation_no, method,
+        deposit_account_id, warehouse_id, created_by, created_at)
+     VALUES (?, 'in', ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       row.sellerId, row.amount, row.wiredOn, row.note, row.confirmationNo,
+      row.method, row.depositAccountId,
       row.warehouseId, row.createdBy, row.createdAt,
     ]
   );

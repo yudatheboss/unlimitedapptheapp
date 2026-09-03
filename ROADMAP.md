@@ -81,10 +81,21 @@ added there next.
 says the money left; a **Receipt** link on every payment row renders ours saying
 it arrived, as a PDF built from the wire row with nothing stored.
 
-**Still open on this, and it needs Yehuda:** an archived receipt frozen at the
-moment it was sent, for a dispute. It wants `consignment_files.doc_type` widened
-plus `generated` and `archived_at` columns, so it is a schema change and waits on
-a yes.
+**Then the receipts were checked against the bank, and the template was found to
+be asserting things the database never held** — "received by wire" on payments
+that were not wires, and our own company as the receiver on two that went into
+Torch12 Corp's account. Schema v75 gives a payment a method and a deposit
+account; the receipt now names neither unless the record does, and refuses to
+issue at all without the account.
+
+**Open, and it is data entry rather than software:** the thirteen payments
+entered before v75 have neither recorded, so their receipts will not issue until
+somebody opens each one with the bank statement to hand. Deliberately not
+backfilled.
+
+**Still open and still needing a yes:** an archived receipt frozen at the moment
+it was sent, for a dispute. It wants `consignment_files.doc_type` widened plus
+`generated` and `archived_at` columns, so it is a schema change.
 
 Captured from the owner's braindump. Ordered by **cost of not fixing it**, not by
 how interesting it is to build. This file is the backlog: a fresh session should

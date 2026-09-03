@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { money2, todayKey } from "@/lib/format";
 import { btnCls, inputCls } from "@/components/ui";
 import { allocateFifo } from "@/lib/consignment-match";
+import { METHOD_LABEL, WIRE_METHODS } from "@/lib/wire-method";
 import { createWireAction, owedAction, signConsignmentUploadAction } from "./actions";
 
 async function uploadFile(file: File | null) {
@@ -22,10 +23,15 @@ async function uploadFile(file: File | null) {
 
 export function WireForm({
   sellers,
+  accounts,
   defaultSellerId,
   canUpload,
 }: {
   sellers: { id: number; name: string }[];
+  /* Where the money landed. Asked for here so a new payment starts able to
+     produce a receipt, rather than being filled in afterwards the way the first
+     thirteen had to be. */
+  accounts: { id: number; label: string }[];
   defaultSellerId: number | null;
   canUpload: boolean;
 }) {
@@ -35,6 +41,8 @@ export function WireForm({
   const [wiredOn, setWiredOn] = useState(todayKey());
   const [confirmationNo, setConfirmationNo] = useState("");
   const [memo, setMemo] = useState("");
+  const [method, setMethod] = useState("");
+  const [depositAccountId, setDepositAccountId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [owed, setOwed] = useState<
     { report_id: number; reported_on: string; period_start: string | null; period_end: string | null; owed: number }[]
@@ -77,6 +85,8 @@ export function WireForm({
         wiredOn,
         note: memo.trim() || null,
         confirmationNo: confirmationNo.trim() || null,
+        method: method || null,
+        depositAccountId: depositAccountId ? Number(depositAccountId) : null,
         file: uploaded,
       });
       if ("error" in res) throw new Error(res.error);
@@ -107,6 +117,36 @@ export function WireForm({
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Date</span>
           <input type="date" value={wiredOn} onChange={(e) => setWiredOn(e.target.value)} className={inputCls} />
+        </label>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">How it arrived</span>
+          <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>
+            <option value="">Not recorded</option>
+            {WIRE_METHODS.map((m) => (
+              <option key={m} value={m}>{METHOD_LABEL[m]}</option>
+            ))}
+          </select>
+          <span className="text-[11px] text-slate-400">
+            The receipt names the method only when this says one.
+          </span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-slate-500">Deposited into</span>
+          <select
+            value={depositAccountId}
+            onChange={(e) => setDepositAccountId(e.target.value)}
+            className={inputCls}
+          >
+            <option value="">Not recorded</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.label}</option>
+            ))}
+          </select>
+          <span className="text-[11px] text-slate-400">
+            Whose account it landed in. No account, no receipt.
+          </span>
         </label>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">

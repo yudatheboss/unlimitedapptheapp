@@ -7399,3 +7399,91 @@ a document that is already reproducible. Worth doing the day a receipt has to be
 frozen at the moment it was sent; not before.
 
 Both checked by opening the tab and the PDF.
+
+## 2 Sep 2026 — A receipt may only state what the record holds (schema v75)
+
+Thirteen receipts went out and were then read against the bank. Two of the
+findings were not wording problems, they were the same structural bug twice:
+**the template was supplying facts the database never held.**
+
+> "'received by wire' is hardcoded on every receipt, and it's wrong on most of
+> them. Only the June–early July payments were actual wires. Jul 28, Aug 11 and
+> Aug 17 came in as Bank of America P2P pushes; Aug 25 and Aug 31 were internal
+> BofA transfers. R-000009 actually contradicts itself — the body says 'by wire'
+> while its own Payer's reference field says 'ACH, KEMAZ checking'."
+
+> "'RECEIVED BY: Unlimited Appliances Corp' on R-000012 and R-000013, but that
+> money went into Torch12 Corp's Bank of America account. This is the one to
+> care about... this is a document asserting that an entity received funds the
+> bank says it didn't."
+
+The second is right to single out. The first is imprecision; the second is a
+piece of paper that fails the only test a receipt exists to pass.
+
+**The rule, and it is the whole change.** Every clause on a receipt comes from
+the record or is absent. Nothing is defaulted, because the default *was* the
+bug: `?? company.name` on the receiving party is how a document comes to name a
+company that never saw the money.
+
+Missing facts degrade quietly — no method recorded and the sentence reads
+"received on 25 Aug 2026", claiming no rail at all. **One fact refuses instead.**
+A payment that does not say which account it was deposited into produces no
+receipt, and the route answers with a sentence naming the fix rather than a 500.
+An unissued receipt is a task; a wrong one is a liability.
+
+**Schema v75**, additive and idempotent throughout, no backfill:
+
+- `consignment_deposit_accounts` — the accounts money lands in. Entity, bank,
+  and the **last four digits only**. `createDepositAccountAction` strips every
+  non-digit and keeps four, and there is deliberately no column that could hold
+  a whole account number, so there is nothing here to leak.
+- `consignment_wires.method` (CHECK over the eight rails) and
+  `.deposit_account_id`.
+- `buyers.legal_name` — we say VIPLiquidations, the bank says KEMAZ GROUP INC,
+  and a receipt carrying one of those cannot be tied to the other.
+- `employees.title` — `role` is an access level. "Admin" under a signature line
+  on a document sent to another company says nothing.
+
+**No backfill on purpose.** Which rail a payment took and which account it
+reached are facts only somebody holding the statement can supply. Defaulting
+them would have been the original mistake with a migration attached. The cost is
+in `KNOWN_ISSUES.md`: the thirteen existing payments issue nothing until each is
+opened and filled in, which is seconds each and is the feature working.
+
+**"RECEIVED BY" became "DEPOSITED TO", which is the more careful thing to say.**
+Where the money landed is checkable against a statement; who "received" it is a
+claim about a legal entity. So the block names the destination account and the
+acknowledgement is made by the company issuing the document: *"Unlimited
+Appliances Corp confirms that the sum above was received from VIPLiquidations by
+bank-to-bank (P2P) transfer on Aug 14, 2026, deposited to the account of Torch12
+Corp at Bank of America (ending 4471)."* Every clause in that sentence can be
+checked, and none of it puts words in anybody else's mouth.
+
+**The three additions asked for, one of which needed nothing new.**
+
+- **What the payment is applied to** was already in the database.
+  `consignment_wire_allocations` has recorded it since wires were built; the
+  receipt simply never read it. It now prints an APPLIED TO block listing the
+  settlements by period with what each received, and states any remainder as
+  "not yet applied" rather than hiding it.
+- **Issue date, separate from date received.** Several of the thirteen went out
+  two months after the money landed and a single date implied otherwise.
+- **"Issued by name, title"**, the modern stand-in for a signature. It is the
+  person who asked for that copy, so a reprint dates itself and names whoever
+  reprinted it. That makes a second copy honest rather than a duplicate of the
+  first, and it is the one part of the document that is not stable between
+  printings — noted against the guardrail, which previously claimed the whole
+  thing was.
+- **The payer's legal name** prints under the trade name when they differ.
+
+`wire-method.ts` exists as its own file for a dull but real reason: the payment
+form is a client component, and importing the receipt module from it dragged
+`better-sqlite3` into the browser bundle and stopped the build.
+
+Verified by opening the payment screen, saving through it, and rendering the
+receipt for a payment deposited to a second entity — the PDF names Torch12 Corp,
+Bank of America, account ending 4471, the P2P method, both payer names, the
+settlement it was applied to, the unapplied remainder, and the issue block.
+Clearing the method removes the Method row and the words "by wire" from the
+document entirely, which was checked by reading the rendered PDF rather than the
+code. The sandbox was restored to exactly its prior state afterwards.

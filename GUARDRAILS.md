@@ -989,6 +989,48 @@ retiring the last model does not bring all 44 back.
 **Where:** `bootstrap()` in `src/lib/db.ts`, `src/lib/consignment-sku-seed.ts`,
 `importSkusAction`.
 
+## A receipt states what the record holds, and never fills a gap
+
+**Refuses:** `receiptFor` returns `{ok: false}` and the route answers 409 when a
+payment does not say which account it was deposited into. No method recorded,
+no method named — the sentence reads "received on 25 Aug 2026" and claims no
+rail. No legal name, no second line under the payer. No issuer title, no comma
+and a title after the name.
+
+**Why:** thirteen receipts were checked against the bank on 2 Sep 2026 and the
+two real faults were the same bug twice — the template supplying a fact the
+database never held. *"'received by wire' is hardcoded on every receipt, and
+it's wrong on most of them."* And the one that matters: *"'RECEIVED BY:
+Unlimited Appliances Corp' on R-000012 and R-000013, but that money went into
+Torch12 Corp's Bank of America account... a document asserting that an entity
+received funds the bank says it didn't."*
+
+A receipt is the one document whose whole job is to be checkable against a
+statement. Every clause on it must therefore come from the record or be absent.
+Degrading quietly is right for everything except the destination account, which
+refuses instead: an unissued receipt is a task, a wrong one is a liability.
+
+**What this rules out:** any `?? company.name` on the receiving party, any
+default method, any "probably a wire". If the next person adds a field here,
+the question to answer first is what it prints when the record does not know.
+
+**Where:** `src/lib/receipt.ts` (`receiptFor`, the refusal),
+`buildReceiptPdf` in `src/lib/pdf.ts`, `src/lib/wire-method.ts`.
+
+## A bank account number is never stored
+
+**Refuses:** nothing stores one because no column can hold one.
+`consignment_deposit_accounts.account_hint` is the last four digits;
+`createDepositAccountAction` strips every non-digit and keeps the final four, so
+a whole number pasted into the box cannot be saved even by accident.
+
+**Why:** four digits are enough to line a receipt up against a statement and
+useless to anybody who gets hold of the database. There is no version of this
+feature that needs the rest of the number, so the rest of the number is not
+here to leak.
+
+**Where:** the table in `src/lib/db.ts`, `createDepositAccountAction`.
+
 ## A receipt is rendered, never stored
 
 **Refuses:** nothing at runtime. `/api/consignment-receipt/[id]` builds the PDF
@@ -997,8 +1039,11 @@ receipt number is derived from the payment's id, so two prints of one receipt
 cannot disagree.
 
 **Why:** every fact on it — amount, date, their confirmation number, their memo,
-who paid, which building — is already on the payment's row, and `AGENTS.md`
-rules out storing what can be derived. It differs from the client invoice, which
+who paid, which account it reached, which building — is already on the payment's
+row or on the deposit account it points at, and `AGENTS.md` rules out storing
+what can be derived. **The issue block is the exception and says so**: a reprint
+carries the day it was reprinted and the name of whoever asked for it, because
+those are facts about that copy rather than about the payment. It differs from the client invoice, which
 IS stored (`sale-document.ts`), and the difference is the point: an invoice
 quotes a client address and prices that change afterwards, so paperwork somebody
 holds must not silently rewrite itself. A wire is an amount that arrived on a
