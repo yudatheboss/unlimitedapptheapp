@@ -7626,3 +7626,41 @@ quietly missing from the archive.
 
 Measured against production: deals 10 files in 5s, settlements 33 in 14s,
 payments 26 in 9s, every archive verified with `unzip -t`.
+
+## 2 Sep 2026 — Show the document, do not link to it
+
+*"I want the PDFs displayed like they are on the linked page. I want to see it."*
+
+The linking screen has put the PDF beside the lines since it was built, and that
+is the whole reason that screen works: the document and the rows are read at the
+same time. Every other record page offered a filename in blue and made somebody
+open a tab to find out what it was.
+
+**One viewer, four screens.** `src/components/DocumentViewer.tsx` is the pane
+that screen already had, lifted out: the tabs, the "open in a new tab" escape and
+the empty state. The deal, settlement and payment pages use it, **and so does the
+linking screen** — it does not keep a private copy, because four iframes with the
+same job drift apart and this repo has said so about counts often enough that it
+applies to components too. Only the height is the caller's business: the one
+beside a table of lines wants the window, the one under a payment's details wants
+enough to read a bank confirmation.
+
+**A payment shows both halves of its paperwork.** Their proof says the money
+left, our receipt says it arrived, and the reason to open a payment is usually to
+hold one against the other; two links made that two tabs and a memory test. The
+receipt tab appears only when the receipt will actually issue, because a tab that
+opened a 409 would be worse than no tab.
+
+**A deal leads with its agreement** when it came out of a Clients sale, then the
+manifest and any shipping invoice, each named by what it *is* rather than by its
+filename — which is how the list above it was already labelled.
+
+The tab index is clamped rather than trusted. A file list can shrink between
+renders — a document removed in another tab, a receipt that stopped issuing — and
+an index past the end renders a blank frame with no way back to a working one.
+
+**A note for anybody verifying this by screenshot.** Chrome's PDF plugin does not
+draw into captures: a full-page PDF photographs solid black and one in an iframe
+photographs blank white. The linking screen, which has worked for weeks,
+photographs exactly as blank as these do. That comparison is the check — not the
+screenshot on its own.

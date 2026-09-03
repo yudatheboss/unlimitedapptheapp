@@ -2098,6 +2098,18 @@ last time somebody wrote them down.**
   up here**. The violet hero panel is gone — it repeated three figures the panes
   below already printed. Deals, settlements and payments are three equal panes
   across. Checked at 375px.
+- **Every record page shows its PDF (2 Sep 2026).** The linking screen has put
+  the document beside the lines since it was built; the deal, settlement and
+  payment pages offered a filename in blue. `src/components/DocumentViewer.tsx`
+  is that viewer extracted — tabs, the new-tab escape, the empty state — and all
+  four screens use it, including the linking screen, which no longer keeps its
+  own copy. Only the height differs. A payment shows **Their proof** and **Our
+  receipt** as two tabs, the receipt tab appearing only when the receipt will
+  actually issue. The tab index is clamped rather than trusted, so a file list
+  that shrinks between renders cannot leave a blank frame with no way back.
+  **Note for whoever screenshots this**: Chrome's PDF plugin does not render
+  into captures, so the viewer photographs blank on every one of these pages
+  including the linking screen. That is the camera, not the page.
 - **Download all, on each consignment pane (2 Sep 2026).** One zip per side:
   every filed deal, settlement or payment document, plus the generated receipts
   under `Receipts/` on the payments side. **No new dependency** — everything it

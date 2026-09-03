@@ -1612,6 +1612,14 @@ says 45 because that is what the document says; you type 450, because that is
 what it is. When a remembered quantity came from a line whose own number was
 different, the row says so beside the box.
 
+**Every document page shows the document.** Open a deal, a settlement or a
+payment and the PDF is on the page, the same way it has always been on the
+linking screen. Where there is more than one, small tabs above it choose which:
+a deal leads with its signed agreement and then the manifest, and a payment
+shows **Their proof** beside **Our receipt** so the two can be read against each
+other without opening anything. "Open in a new tab" is still there when you want
+the whole screen or a print dialog.
+
 **Download all** sits on the right of the "N documents" line in each of the three
 Consignment panes. It gives you every filed document on that side as one zip:
 all the deals, all the settlements, or all the payments. Nothing to configure and
