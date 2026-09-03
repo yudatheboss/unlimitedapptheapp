@@ -305,58 +305,69 @@ export default async function ConsignmentHome() {
       ) : (
         <>
           {/* ---- the numbers this tab exists for ----
-              **A table, because it is tabular.** This was one big figure and a
-              grey sentence under it reading "3,827 placed · 2,456 sold  Pods
-              7,528 placed · 13,594 sold". Owner, 3 Sep 2026: *"the specific
-              models left, it needs to be more clear... the pods are not very
-              clear... I don't like these little all the same coloured copy."*
+              **A card, and each row is a sentence.** This started as one big
+              figure over a run-on grey line, and was then turned into a bare
+              three-column table, which was worse: *"the numbers are just
+              disconnected... it looks like a bunch of numbers on a spreadsheet,
+              I don't know which is what."*
 
-              Right on all three counts, and the fix is alignment rather than
-              colour. Six numbers in a row of running text have to be read
-              left to right and parsed; the same six in three labelled columns
-              are read by looking. Units carry the weight because that is the
-              question the tab answers, pods sit under them in the same columns,
-              and nothing is tinted to make a point. */}
-          <div className="border-b border-slate-200 pb-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Still out with {t.seller?.name}
-            </div>
-            <table className="mt-2 tabular-nums">
-              <thead>
-                <tr className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                  <th className="w-16 text-left font-medium" />
-                  <th className="px-5 pb-0.5 text-right font-medium">Placed</th>
-                  <th className="px-5 pb-0.5 text-right font-medium">Sold</th>
-                  <th className="pl-6 pb-0.5 text-right font-medium">Still out</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="text-sm text-slate-500">Units</td>
-                  <td className="px-5 text-right text-sm text-slate-600">{count(t.placed.units)}</td>
-                  <td className="px-5 text-right text-sm text-slate-600">
-                    {t.sold.units === null ? "—" : count(t.sold.units)}
-                  </td>
-                  <td className="pl-6 text-right text-[2rem] font-bold leading-tight text-slate-900">
-                    {t.stillOut === null ? "—" : count(t.stillOut)}
-                  </td>
-                </tr>
-                {/* Present, and half the size. A capsule is never added to
-                    the machine count; see the pod rule in
-                    `consignment-skus.ts`. */}
-                <tr>
-                  <td className="text-sm text-slate-500">Pods</td>
-                  <td className="px-5 text-right text-sm text-slate-600">{count(t.placed.pods)}</td>
-                  <td className="px-5 text-right text-sm text-slate-600">
-                    {t.sold.pods === null ? "—" : count(t.sold.pods)}
-                  </td>
-                  <td className="pl-6 text-right text-base font-semibold text-slate-700">
-                    {t.podsStillOut === null ? "—" : count(t.podsStillOut)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+              Both versions made the reader assemble the meaning. A row now
+              carries it: **Units — 3,827 placed less 2,456 sold — 1,371.** The
+              words are the join, the answer sits at the end where the eye lands,
+              and the box around it says the whole thing is one statement rather
+              than six figures that happen to be near each other. Pods are the
+              same sentence underneath, at half the weight. */}
+          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <header className="border-b border-slate-100 px-4 py-2.5">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Still out with {t.seller?.name}
+              </h2>
+            </header>
+            <dl className="divide-y divide-slate-100">
+              {[
+                {
+                  noun: "Units",
+                  placed: t.placed.units,
+                  sold: t.sold.units,
+                  left: t.stillOut,
+                  lead: true,
+                },
+                {
+                  noun: "Pods",
+                  placed: t.placed.pods,
+                  sold: t.sold.pods,
+                  left: t.podsStillOut,
+                  lead: false,
+                },
+              ].map((r) => (
+                <div
+                  key={r.noun}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
+                >
+                  <dt className="flex flex-wrap items-baseline gap-x-2 text-sm text-slate-500">
+                    <span className="w-11 font-medium text-slate-700">{r.noun}</span>
+                    <span className="tabular-nums">
+                      <b className="font-semibold text-slate-700">{count(r.placed)}</b> placed
+                    </span>
+                    <span className="text-slate-400">less</span>
+                    <span className="tabular-nums">
+                      <b className="font-semibold text-slate-700">
+                        {r.sold === null ? "—" : count(r.sold)}
+                      </b>{" "}
+                      sold
+                    </span>
+                  </dt>
+                  <dd
+                    className={`tabular-nums font-bold text-slate-900 ${
+                      r.lead ? "text-[2rem] leading-none" : "text-xl"
+                    }`}
+                  >
+                    {r.left === null ? "—" : count(r.left)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
           {/* ---- deals and settlements reconcile to each other; payments stand alone ---- */}
           {/* **Three panes across, in the order the work happens**: what we

@@ -11,11 +11,20 @@ import { IconQr } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
-/** The badge shown next to the signed-in person's name, one per role. */
+/**
+ * The badge shown next to the signed-in person's name, one per role.
+ *
+ * **All three are the same neutral now.** They used to be amber, sky and
+ * emerald, and the admin badge sat directly beside the warehouse switch — where
+ * amber already means Florida. Two amber chips touching, meaning nothing to do
+ * with each other, is the header teaching a colour and then breaking it. The
+ * buildings own their colours; who you are signed in as is not a status and
+ * does not need one.
+ */
 const ROLE_BADGE: Record<string, { label: string; cls: string }> = {
-  admin: { label: "Admin", cls: "bg-amber-500/15 text-amber-300" },
-  partner: { label: "Partner", cls: "bg-sky-500/15 text-sky-300" },
-  manager: { label: "Manager", cls: "bg-emerald-500/15 text-emerald-300" },
+  admin: { label: "Admin", cls: "bg-white/10 text-slate-300" },
+  partner: { label: "Partner", cls: "bg-white/10 text-slate-300" },
+  manager: { label: "Manager", cls: "bg-white/10 text-slate-300" },
 };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

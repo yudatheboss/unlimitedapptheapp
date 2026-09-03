@@ -7749,3 +7749,42 @@ adding a line of copy: does it say something the labels and figures beside it do
 not? If it explains *why*, it belongs in `OWNERS_MANUAL.md`. What survives is an
 empty state, a refusal that names its fix, and a warning about something that
 would be read wrong otherwise.
+
+## 3 Sep 2026 — Still out reads as a sentence, and a colour collision in the header
+
+**Third attempt at one block, and the first two both failed the same way.** It
+began as a big figure over a run-on grey line, became a bare three-column table,
+and the second was worse than the first: *"the numbers are just disconnected...
+it looks like a bunch of numbers on a spreadsheet. I don't know which is what."*
+
+Both versions made the reader assemble the meaning out of loose figures. The
+table aligned them but never said how they related, so six numbers sat in a grid
+with nothing joining them.
+
+**A row is a sentence now, and the box says it is one statement.**
+
+> **Units** — 3,827 placed *less* 2,456 sold — **1,371**
+
+The words are the join, the answer sits at the end where the eye finishes, and
+the card around it separates the whole thing from the panes below. Pods are the
+same sentence underneath at half the weight. It is the pattern Inventory already
+uses for "in the building", so the two screens now agree.
+
+**The header had two amber chips touching.** The role badge was amber for admin,
+and it sits directly beside the warehouse switch, where amber already means
+Florida. That is the header teaching a colour and then breaking it two
+centimetres later. All three role badges are neutral now: the buildings own
+their colours, and who you are signed in as is not a status.
+
+**What was looked at and deliberately left alone.** Dashboard, Inventory,
+Clients, Team and Finance were each opened and read. They are in good shape —
+the dashboard's dark hero with its area chart, the stat strip, Inventory's
+summary card and stage cards, the Clients two-column layout. Changing them to
+show effort would have been churn, and the brief said not to over-optimise.
+
+**One thing checked and found not to be a bug**, recorded so nobody else chases
+it: the Dashboard and Inventory charts photograph as empty boxes. They are
+Recharts client components and a screenshot taken before hydration catches the
+container without the bars. Reading the live DOM shows two chart surfaces and
+thirty-four bars on the dashboard. **The charts are fine; screenshots of them
+are not evidence.**
