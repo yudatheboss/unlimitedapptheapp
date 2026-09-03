@@ -7,33 +7,29 @@ import { money } from "@/lib/format";
 import { saveOwnersAction } from "../../actions";
 
 /**
- * Who owns this deal.
+ * Who has a stake in this deal, and how big it is.
  *
- * **The money is the input and the percentage is the output.** Owner, 3 Sep
- * 2026: *"When we include the total deal cost and how much each person invested
- * in a deal, you automatically get the percentages."* He is right, and storing
- * it that way round is strictly better: **$15,000 of a $115,000 truck is a fact
- * somebody can check against a bank transfer, where "13.04%" is a number that
- * goes quietly wrong the day the truck's cost is corrected.**
+ * **A stake and a contribution are two different facts.** Owner, 3 Sep 2026:
+ * *"Each one of the parties is gonna have an investment amount or whatever —
+ * none of this amount is stake ownership."*
  *
- * **What nobody funds is ours.** *"We might have a provider that pays for 50%
- * of the product but we might pay for a little of the product."* So the
- * unfunded rest of the cost appears as our own row, computed, not typed — it
- * cannot be forgotten and it cannot be wrong.
+ * For a day this editor derived one from the other: type what somebody paid in
+ * and the percentage followed, with the unfunded rest becoming ours. It reads
+ * well and it is wrong. People take a share for putting in work, for finding
+ * the goods, for carrying the risk. The money on the table is one input to that
+ * conversation and never the conclusion of it.
  *
- * **One number per row, since 3 Sep 2026.** There used to be two — a share of
- * the pool and a smaller share of the sale — because the seller took a cut
- * first and the owners divided what was left. The seller is now simply one of
- * the parties, usually at 50%, so a percentage here is a percentage of
- * everything the deal takes and there is no second figure to reconcile it
- * against. Owner: *"He is simply part deal owner. It doesn't matter if he sells
- * it or buys it, it's irrelevant."*
+ * So there are two columns and neither computes the other. The stakes must
+ * total 100, because they divide everything the deal takes. What each party put
+ * in is recorded beside their stake and left alone.
  *
- * A deal with no contributions recorded falls back to typed percentages, which
- * must total 100. That is every deal entered before this existed.
+ * **The seller is on this list.** They hold a stake in every deal — usually
+ * half — and they are a party like anybody else. What makes them different is
+ * only that their share never travels: it comes off before the money is sent,
+ * so it is never a debt.
  */
 
-type Slice = { key: string; providerId: string; invested: string; pct: string; note: string };
+type Slice = { key: string; providerId: string; pct: string; invested: string; note: string };
 
 const COLOURS = [
   "#0f6b5c", "#4a5b74", "#8a6a1f", "#7d4a63", "#3d6b8a", "#6b6b3d", "#8a4a3a",
@@ -49,104 +45,46 @@ export function OwnersEditor({
   providers,
   initial,
   dealCost,
-  houseId,
-  houseName,
   canEdit,
 }: {
   placementId: number;
-  providers: { id: number; name: string; is_us: number }[];
+  providers: { id: number; name: string; is_us: number; is_seller?: number }[];
   initial: { providerId: number; pct: number; invested: number | null; note: string | null }[];
-  dealCost: number;
-  houseId: number;
-  houseName: string;
+  /** What the deal cost, when somebody has said. Shown, never used to compute. */
+  dealCost: number | null;
   canEdit: boolean;
 }) {
   const router = useRouter();
-  const startedOnMoney = initial.some((o) => (o.invested ?? 0) > 0);
-
-  const [byMoney, setByMoney] = useState(startedOnMoney || initial.length === 0);
   const [slices, setSlices] = useState<Slice[]>(() =>
-    initial.length > 0
-      ? initial.map((o) => ({
-          key: nextKey(),
-          providerId: String(o.providerId),
-          invested: o.invested ? String(o.invested) : "",
-          pct: String(o.pct),
-          note: o.note ?? "",
-        }))
-      : []
+    initial.map((o) => ({
+      key: nextKey(),
+      providerId: String(o.providerId),
+      pct: String(o.pct),
+      invested: o.invested ? String(o.invested) : "",
+      note: o.note ?? "",
+    }))
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const nameOf = (id: string) =>
-    providers.find((p) => String(p.id) === id)?.name ?? "—";
+  const nameOf = (id: string) => providers.find((p) => String(p.id) === id)?.name ?? "—";
 
-  /* The pie, exactly as the server will derive it. Kept in one place so what
-     the screen shows and what the ledger pays out cannot disagree. */
   const pie = useMemo(() => {
     const rows = slices
-      .filter((s) => s.providerId)
+      .filter((s) => s.providerId && (Number(s.pct) || 0) > 0)
       .map((s, i) => ({
         key: s.key,
-        providerId: Number(s.providerId),
         name: nameOf(s.providerId),
+        pct: Number(s.pct) || 0,
         invested: Number(s.invested) || 0,
-        typed: Number(s.pct) || 0,
         colour: COLOURS[i % COLOURS.length],
       }));
-
-    if (!byMoney) {
-      const total = rows.reduce((a, r) => a + r.typed, 0);
-      return {
-        rows: rows.map((r) => ({ ...r, pct: r.typed, implicit: false })),
-        total,
-        funded: 0,
-        unfunded: 0,
-        balanced: Math.abs(total - 100) < 0.005,
-      };
-    }
-
-    const funded = rows.reduce((a, r) => a + r.invested, 0);
-    const denominator = Math.max(funded, dealCost);
-    const out = rows
-      .filter((r) => r.invested > 0)
-      .map((r) => ({
-        ...r,
-        pct: denominator > 0 ? (r.invested / denominator) * 100 : 0,
-        implicit: false,
-      }));
-    const unfunded = denominator - funded;
-    /* Our own row is computed, never typed. If we are already listed as a
-       partner the remainder is added onto that row rather than shown twice. */
-    if (unfunded > 0.005) {
-      const ours = out.find((r) => r.providerId === houseId);
-      if (ours) {
-        ours.invested += unfunded;
-        ours.pct += (unfunded / denominator) * 100;
-      } else {
-        out.push({
-          key: "house",
-          providerId: houseId,
-          name: houseName,
-          invested: unfunded,
-          typed: 0,
-          colour: "#c8ccd2",
-          pct: (unfunded / denominator) * 100,
-          implicit: true,
-        });
-      }
-    }
-    return {
-      rows: out,
-      total: out.reduce((a, r) => a + r.pct, 0),
-      funded,
-      unfunded: Math.max(0, unfunded),
-      /* Money deals always balance: whatever is not funded is ours. */
-      balanced: out.length > 0,
-    };
-  }, [slices, byMoney, dealCost, houseId, houseName, providers]);
+    const total = rows.reduce((a, r) => a + r.pct, 0);
+    const putIn = slices.reduce((a, s) => a + (Number(s.invested) || 0), 0);
+    return { rows, total, putIn, balanced: Math.abs(total - 100) < 0.005 };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slices, providers]);
 
   const set = (key: string, patch: Partial<Slice>) =>
     setSlices((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -154,13 +92,7 @@ export function OwnersEditor({
   const addRow = () =>
     setSlices((r) => [
       ...r,
-      {
-        key: nextKey(),
-        providerId: String(providers.find((p) => !p.is_us)?.id ?? providers[0]?.id ?? ""),
-        invested: "",
-        pct: "",
-        note: "",
-      },
+      { key: nextKey(), providerId: String(providers[0]?.id ?? ""), pct: "", invested: "", note: "" },
     ]);
 
   async function save() {
@@ -172,20 +104,19 @@ export function OwnersEditor({
       if (seen.has(s.providerId)) return setError(`${nameOf(s.providerId)} is on this deal twice.`);
       seen.add(s.providerId);
     }
-    if (byMoney && pie.funded <= 0) return setError("Put in what each partner paid.");
-    if (!byMoney && !pie.balanced) {
-      return setError(`The percentages add up to ${pie.total.toFixed(2)}%. They have to make 100.`);
+    if (!pie.balanced) {
+      return setError(`The stakes add up to ${pie.total.toFixed(2)}%. They have to make 100.`);
     }
 
     setBusy(true);
     const res = await saveOwnersAction({
       placementId,
       slices: slices
-        .filter((s) => (byMoney ? (Number(s.invested) || 0) > 0 : (Number(s.pct) || 0) > 0))
+        .filter((s) => (Number(s.pct) || 0) > 0)
         .map((s) => ({
           providerId: Number(s.providerId),
           pct: Number(s.pct) || 0,
-          invested: byMoney ? Number(s.invested) || 0 : null,
+          invested: (Number(s.invested) || 0) > 0 ? Number(s.invested) : null,
           note: s.note.trim() || null,
         })),
     });
@@ -197,18 +128,13 @@ export function OwnersEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* **The bar, not a donut.** Owner asked for "a pie chart or a bar chart
-          that simply explains who owns how much percentage of a deal". A
-          horizontal bar wins here for one reason: the names fit beside the
-          segments at any number of partners, where a donut needs a legend and a
-          legend is one more thing to read. */}
       {pie.rows.length > 0 && (
         <div>
           <div className="flex h-7 w-full overflow-hidden rounded-md border border-slate-200">
             {pie.rows.map((r) => (
               <div
                 key={r.key}
-                style={{ width: `${Math.max(0, (r.pct / Math.max(pie.total, 100)) * 100)}%`, background: r.colour }}
+                style={{ width: `${(r.pct / Math.max(pie.total, 100)) * 100}%`, background: r.colour }}
                 className="flex items-center justify-center"
                 title={`${r.name} — ${r.pct.toFixed(2)}%`}
               >
@@ -226,139 +152,111 @@ export function OwnersEditor({
                 <span aria-hidden className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: r.colour }} />
                 <span className="font-medium text-slate-800">{r.name}</span>
                 <span className="tabular-nums">{r.pct.toFixed(2)}%</span>
-                {byMoney && <span className="tabular-nums text-slate-400">{money(r.invested)}</span>}
-                {r.implicit && <span className="text-slate-400">the rest, ours</span>}
+                {r.invested > 0 && <span className="tabular-nums text-slate-400">{money(r.invested)} in</span>}
               </span>
             ))}
           </div>
         </div>
       )}
 
-      {/* One line of arithmetic, so the derived percentages are never magic. */}
-      <p className="text-xs text-slate-500">
-        {byMoney ? (
-          <>
-            Deal cost <b className="tabular-nums text-slate-700">{money(dealCost)}</b>
-            {pie.funded > 0 && (
-              <>
-                {" · partners put in "}
-                <b className="tabular-nums text-slate-700">{money(pie.funded)}</b>
-              </>
-            )}
-            {pie.unfunded > 0.005 && (
-              <>
-                {" · the other "}
-                <b className="tabular-nums text-slate-700">{money(pie.unfunded)}</b> is ours
-              </>
-            )}
-            {". These shares divide everything the deal takes, after refunds and any platform fee."}
-          </>
-        ) : (
-          <>
-            No contributions recorded, so these are typed percentages of everything the deal takes,
-            after refunds and any platform fee.
-          </>
-        )}
-      </p>
-
       {slices.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div className="hidden gap-2 text-[11px] uppercase tracking-wide text-slate-400 sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_minmax(0,1fr)_auto]">
-            <span>Partner</span>
-            <span className="text-right">{byMoney ? "Put in" : "% of pool"}</span>
-            <span className="text-right">Owns</span>
+          <div className="hidden gap-2 text-[11px] uppercase tracking-wide text-slate-400 sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_7rem_minmax(0,1fr)_auto]">
+            <span>Party</span>
+            <span className="text-right">Stake %</span>
+            <span className="text-right">Put in</span>
             <span>Why</span>
             <span />
           </div>
-          {slices.map((s) => {
-            const derived = pie.rows.find((r) => r.key === s.key)?.pct ?? 0;
-            return (
-              <div
-                key={s.key}
-                className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_minmax(0,1fr)_auto]"
+          {slices.map((s) => (
+            <div
+              key={s.key}
+              className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_6rem_7rem_minmax(0,1fr)_auto]"
+            >
+              <select
+                aria-label="Party"
+                value={s.providerId}
+                disabled={!canEdit}
+                onChange={(e) => set(s.key, { providerId: e.target.value })}
+                className={`${inputCls} min-w-0`}
               >
-                <select
-                  aria-label="Partner"
-                  value={s.providerId}
-                  disabled={!canEdit}
-                  onChange={(e) => set(s.key, { providerId: e.target.value })}
-                  className={`${inputCls} min-w-0`}
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.is_seller ? `${p.name} (buys from us)` : p.is_us ? `${p.name} (us)` : p.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                aria-label="Stake"
+                type="number" min="0" max="100" step="0.01"
+                value={s.pct}
+                disabled={!canEdit}
+                onChange={(e) => set(s.key, { pct: e.target.value })}
+                className={`${inputCls} tabular-nums`}
+              />
+              <input
+                aria-label="What they put in"
+                type="number" min="0" step="0.01" inputMode="decimal"
+                value={s.invested}
+                disabled={!canEdit}
+                placeholder="—"
+                onChange={(e) => set(s.key, { invested: e.target.value })}
+                className={`${inputCls} tabular-nums`}
+              />
+              <input
+                aria-label="Why"
+                value={s.note}
+                disabled={!canEdit}
+                placeholder="wired 28 Aug"
+                onChange={(e) => set(s.key, { note: e.target.value })}
+                className={`${inputCls} min-w-0`}
+              />
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setSlices((r) => r.filter((x) => x.key !== s.key))}
+                  className="shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
                 >
-                  {providers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.is_us ? `${p.name} (us)` : p.name}
-                    </option>
-                  ))}
-                </select>
-                {byMoney ? (
-                  <input
-                    aria-label="What they put in"
-                    type="number" min="0" step="0.01" inputMode="decimal"
-                    value={s.invested}
-                    disabled={!canEdit}
-                    placeholder="15000"
-                    onChange={(e) => set(s.key, { invested: e.target.value })}
-                    className={`${inputCls} tabular-nums`}
-                  />
-                ) : (
-                  <input
-                    aria-label="Percent of the pool"
-                    type="number" min="0" max="100" step="0.01"
-                    value={s.pct}
-                    disabled={!canEdit}
-                    onChange={(e) => set(s.key, { pct: e.target.value })}
-                    className={`${inputCls} tabular-nums`}
-                  />
-                )}
-                <span className="text-right text-xs font-semibold tabular-nums text-slate-700">
-                  {derived.toFixed(2)}%
-                </span>
-                <input
-                  aria-label="Why they hold it"
-                  value={s.note}
-                  disabled={!canEdit}
-                  placeholder="wired 28 Aug"
-                  onChange={(e) => set(s.key, { note: e.target.value })}
-                  className={`${inputCls} min-w-0`}
-                />
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => setSlices((r) => r.filter((x) => x.key !== s.key))}
-                    className="shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            );
-          })}
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
       {slices.length === 0 && (
-        <p className="text-sm text-slate-500">
-          This deal is ours outright. Add a partner if somebody else paid for part of it.
-        </p>
+        <p className="text-sm text-slate-500">Nobody has a stake in this deal yet.</p>
       )}
+
+      {/* The two facts, side by side, so neither is mistaken for the other. */}
+      <p className="text-xs text-slate-500">
+        Stakes divide everything the deal takes, after refunds and any platform fee.
+        {pie.putIn > 0 && (
+          <>
+            {" "}
+            <b className="tabular-nums text-slate-700">{money(pie.putIn)}</b> has been put in
+            {dealCost != null && dealCost > 0 && <> against a cost of {money(dealCost)}</>}. What
+            somebody put in is recorded, not turned into a stake.
+          </>
+        )}
+      </p>
 
       {canEdit && (
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={`${btnSecondary} px-3 py-1.5 text-xs`} onClick={addRow}>
-            Add a partner
+            Add a party
           </button>
           <button type="button" className={btnCls} disabled={busy} onClick={save}>
             {busy ? "Saving…" : "Save"}
           </button>
-          {/* The escape hatch, not the default. Money is the better record; a
-              percentage is for a deal where no cash changed hands with us. */}
-          <button
-            type="button"
-            onClick={() => { setByMoney((v) => !v); setError(null); }}
-            className="text-xs font-medium text-sky-700 hover:underline"
+          <span
+            className={`text-sm font-semibold tabular-nums ${
+              pie.balanced ? "text-emerald-700" : "text-rose-700"
+            }`}
           >
-            {byMoney ? "Set percentages by hand instead" : "Work it out from what each partner paid"}
-          </button>
+            {pie.total.toFixed(2)}%{pie.balanced ? "" : " — has to make 100"}
+          </span>
           {saved && <span className="text-sm font-semibold text-emerald-700">Saved.</span>}
           {error && <span className="text-sm font-semibold text-rose-700">{error}</span>}
         </div>

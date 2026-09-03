@@ -59,8 +59,9 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   const seller = await consignmentSeller();
   const row = seller ? (await dealBook(scope, seller.id)).find((d) => d.placementId === id) ?? null : null;
   const owners = await ownersFor(id);
+  /* Every party can hold a stake, the seller included: they hold one on every
+     deal. This is the one list where the seller belongs. */
   const providers = await listProviders();
-  const house = providers.find((p) => p.is_us) ?? null;
 
   /* Invoices that could join this deal: anything in the book not already in
      another one. An invoice belongs to exactly one agreement. */
@@ -84,10 +85,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
         <h1 className="text-xl font-bold">{deal.name}</h1>
         <p className="mt-1 text-sm text-slate-500">
           {count(row?.invoices.length ?? 0)} invoice{(row?.invoices.length ?? 0) === 1 ? "" : "s"}
-          {" · "}
-          {deal.size != null
-            ? `${money(deal.size)} stated`
-            : `${money(row?.cost ?? 0)} from the invoices`}
+          {deal.size != null ? ` · ${money(deal.size)}` : " · no cost recorded"}
         </p>
       </div>
 
@@ -165,7 +163,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               <input
                 name="size" type="number" min="0" step="0.01" inputMode="decimal"
                 defaultValue={deal.size ?? ""}
-                placeholder={String(Math.round(row?.cost ?? 0))}
+                placeholder="none"
                 className={`${inputCls} w-36 tabular-nums`}
               />
             </label>
@@ -175,9 +173,14 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             </label>
             <SubmitButton pendingLabel="Saving…">Save</SubmitButton>
           </form>
+          {/* **Nothing is inferred here any more.** It used to add up the cost
+              on the invoice lines, which produced $44,033 for a deal that has
+              no cost at all — a partial sum of 46 of 90 lines dressed up as the
+              price of the goods. A consignment line's cost is a figure on
+              paperwork, not what a deal was bought for. */}
           <p className="mt-2 text-xs text-slate-500">
-            Leave the worth empty and it adds the invoices up, which is the better answer whenever the
-            invoices carry costs. Type one when they do not.
+            Leave the cost empty when there is not one. Most deals of our own product have none, and a
+            figure that was added up from somewhere is worse than a blank.
           </p>
         </Card>
       )}
@@ -193,9 +196,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             invested: o.invested === null ? null : Number(o.invested),
             note: o.note,
           }))}
-          dealCost={row?.cost ?? 0}
-          houseId={house?.id ?? 0}
-          houseName={house?.name ?? "us"}
+          dealCost={row?.cost ?? null}
           canEdit={writable}
         />
       </Card>

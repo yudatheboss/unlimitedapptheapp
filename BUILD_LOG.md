@@ -8191,3 +8191,47 @@ the useful half of what the control did.
 **One percentage per row, not two.** The ownership editor showed a share of the
 pool and a smaller share of the sale, which only made sense while the seller took
 a cut first. A percentage is now a percentage of everything the deal takes.
+
+## 3 Sep 2026 (later still) — Four figures that were lying
+
+All four came from the same habit: computing something that ought to be stated.
+
+**"$44,033 cost" on a deal with no cost.** *"I don't know where the fuck you
+pulled that out of."* It was the sum of `qty × cost` over the invoice lines —
+**46 of 90 lines, the rest having no cost at all** — presented as the price of
+the goods. A consignment line's cost is a figure somebody put on paperwork, not
+what a deal was bought for. `dealCosts()` now returns what somebody typed and
+nothing else, and a deal with no cost says "no cost recorded".
+
+**VIP owed $56,856.29.** *"It's impossible that we both have $56,000. It's not
+true."* Making the seller a party was right; booking their share as a debt was
+not. **Their cut never reaches us** — it comes off before the money is sent — so
+it was claiming we owe VIP money we have never held. The seller's row is `owed =
+0` and reads "kept". Our own row reads "—" for the same class of reason: we
+cannot owe ourselves.
+
+**A stake derived from money.** *"Each one of the parties is gonna have an
+investment amount or whatever — none of this amount is stake ownership."* For a
+day the percentages were computed from what each partner paid in, with the
+unfunded rest becoming ours. It reads well and it is wrong: people take a share
+for work, for finding the goods, for carrying the risk. Two columns now, and
+neither computes the other — the stakes must make 100, and what somebody put in
+is recorded beside their stake and left alone.
+
+**VIP offered as a supplier.** *"VIP Liquidations is impossible because they are
+the seller. They are not a provider."* The "whose goods" picker listed every
+party. It now excludes `is_seller`: that box asks whose goods went out, and the
+seller is who they went to.
+
+**And two screens that had grown into copies of another one.** The People page
+carried a bar of each person's deals, so the same deal was drawn once per person
+holding a slice of it; a person's own page carried the chart and the list again.
+*"I don't know what you duplicated."* Where a stake sits is a fact about a deal
+and the deals page answers it once. People is one line each — deals, put in,
+earned, paid, owed — and a person's page is four figures, the deals they are on
+as plain links, and the form to pay them.
+
+**The deal was named after its parties**, "VIP — everything so far", which reads
+as though the deal were the two companies. *"Our name is Unlimited Appliances —
+it is not us. We are a party just like anyone else."* A deal is product and a
+split, so it is named for what it covers: "Everything so far".

@@ -111,21 +111,20 @@ export async function replaceOwners(
   }
 }
 
-/* ------------------------------------------------- money into percent ----
- * *"When we include the total deal cost and how much each person invested in a
- * deal, you automatically get the percentages, or vice versa."*
+/* ----------------------------------------------------- stake and money ----
+ * **A stake and a contribution are two different facts.** Owner, 3 Sep 2026:
+ * *"Each one of the parties is gonna have an investment amount or whatever —
+ * none of this amount is stake ownership."*
  *
- * Right, and the money is the better of the two to store. **$15,000 of a
- * $115,000 truck is a fact somebody can check against a bank transfer;
- * "13.04%" is a number that silently becomes wrong the day the truck's cost is
- * corrected.** So where a partner's contribution is known, the percentage is
- * derived from it and the typed percentage is not consulted at all.
+ * They were the same thing here for a day: percentages were derived from what
+ * each partner paid in, and whatever nobody funded became ours. It reads well
+ * and it is wrong. People take a share for putting in work, for finding the
+ * goods, for carrying the risk; the money on the table is one input to that
+ * conversation and not the conclusion of it.
  *
- * **What is not funded by a named partner is ours.** *"We might have a provider
- * that pays for 50% of the product but we might pay for a little of the
- * product."* So if the named contributions come to less than the deal cost, the
- * shortfall becomes the house's slice — we funded it, so we own it. No screen
- * has to remember to add that row, and it cannot be forgotten.
+ * So **`pct` is the stake and nothing computes it**. `invested` sits beside it
+ * as a recorded fact — useful, checkable against a bank transfer, and never
+ * silently turned into ownership.
  * ------------------------------------------------------------------------ */
 
 export type DealSlice = {
@@ -134,105 +133,59 @@ export type DealSlice = {
   isUs: number;
   /** True for the party goods are consigned to. Just a party, with a label. */
   isSeller?: number;
-  /** Share of the pool, 0-100. Derived from money where money is known. */
+  /** Share of everything the deal takes, 0-100. Typed by a person. */
   pct: number;
-  /** What they put in, if that is how this deal is described. */
+  /** What they put in, when that is known. Never turned into a percentage. */
   invested: number | null;
   note: string | null;
-  /** True when this row is the house's unfunded remainder, added by us. */
-  implicit?: boolean;
 };
 
 /**
- * The effective pie for one deal, however it was described.
+ * The parties of one deal.
  *
- * Two regimes, and a deal is in exactly one of them:
- *
- * - **Somebody's contribution is recorded** → percentages come from the money.
- *   The denominator is the deal's cost, or the total contributed if that is
- *   larger, so an over-funded deal (a cost entered too low) still adds to 100
- *   rather than paying out more than exists.
- * - **Nothing is recorded** → the typed percentages stand, which is every deal
- *   entered before 3 Sep 2026.
+ * Percentages are normalised rather than trusted: a deal saved at 99.99 divides
+ * 99.99 into a whole rather than paying out 99.99% and losing the rest.
  */
-export function dealSlices(
-  owners: PlacementOwner[],
-  dealCost: number,
-  houseProviderId: number,
-  houseName = "us",
-  houseIsUs = 1
-): DealSlice[] {
-  const base = owners.map((o) => ({
-    providerId: o.provider_id,
-    name: o.provider_name,
-    isUs: o.is_us,
-    isSeller: o.is_seller ?? 0,
-    pct: Number(o.pct),
-    invested: o.invested === null || o.invested === undefined ? null : Number(o.invested),
-    note: o.note,
-  }));
-
-  const funded = base.reduce((a, o) => a + (o.invested ?? 0), 0);
-  if (funded <= 0) return base;
-
-  const denominator = Math.max(funded, dealCost);
-  const out: DealSlice[] = base.map((o) => ({
-    ...o,
-    /* A partner recorded with money but no contribution on a funded deal owns
-       nothing: we are dividing the money that was put in, and they put none. */
-    pct: ((o.invested ?? 0) / denominator) * 100,
-  }));
-
-  const unfunded = denominator - funded;
-  if (unfunded > 0.005) {
-    const existing = out.find((o) => o.providerId === houseProviderId);
-    if (existing) {
-      existing.pct += (unfunded / denominator) * 100;
-      existing.invested = (existing.invested ?? 0) + unfunded;
-    } else {
-      out.push({
-        providerId: houseProviderId,
-        name: houseName,
-        isUs: houseIsUs,
-        pct: (unfunded / denominator) * 100,
-        invested: unfunded,
-        note: "the rest of the cost, funded by us",
-        implicit: true,
-      });
-    }
-  }
-  return out.filter((o) => o.pct > 0);
+export function dealSlices(owners: PlacementOwner[]): DealSlice[] {
+  return owners
+    .map((o) => ({
+      providerId: o.provider_id,
+      name: o.provider_name,
+      isUs: o.is_us,
+      isSeller: o.is_seller ?? 0,
+      pct: Number(o.pct),
+      invested: o.invested === null || o.invested === undefined ? null : Number(o.invested),
+      note: o.note,
+    }))
+    .filter((o) => o.pct > 0);
 }
 
 /**
- * What each deal is worth: the denominator the percentages divide.
+ * What each deal is worth.
  *
- * **The typed size wins where somebody has typed one.** Adding up the invoices
- * is the better answer whenever it exists, but plenty of consignment invoices
- * carry no cost at all, and a partnership whose worth nobody can state is a
- * partnership whose split cannot be derived from money. So `deals.size` is an
- * override, and NULL means "add up the invoices".
+ * **Only what somebody typed.** It used to add up the cost on the invoice
+ * lines, which produced $44,033 for a deal that has no cost at all — a partial
+ * sum of 46 of 90 lines, presented as though it were the price of the goods.
+ * Owner, 3 Sep 2026: *"I don't know where you pulled that out of. Right now the
+ * VIP deal doesn't have a cost — that's our product."*
+ *
+ * A consignment line's "cost" is a value somebody put on the paperwork, not
+ * what a deal was bought for. Adding those up and calling it a deal cost is
+ * inventing a figure, so nothing is inferred: a deal costs what somebody says
+ * it costs, and otherwise it has no cost.
  */
 export async function dealCosts(
   scope: number,
   _sellerId?: number
-): Promise<Map<number, number>> {
+): Promise<Map<number, number | null>> {
   const conn = await db();
-  const rows = await conn.all<{ dealId: number; size: number | null; cost: number }>(
-    `SELECT d.id AS "dealId", d.size,
-            COALESCE(SUM(l.qty * COALESCE(l.cost, 0)), 0) AS cost
-       FROM consignment_deals d
-       LEFT JOIN consignment_placements p ON p.deal_id = d.id
-       LEFT JOIN consignment_placement_lines l ON l.placement_id = p.id
-      WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)
-      GROUP BY d.id, d.size`,
+  const rows = await conn.all<{ dealId: number; size: number | null }>(
+    `SELECT id AS "dealId", size FROM consignment_deals
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
     [scope]
   );
   return new Map(
-    rows.map((r) => [
-      Number(r.dealId),
-      r.size === null || r.size === undefined ? Number(r.cost) : Number(r.size),
-    ])
+    rows.map((r) => [Number(r.dealId), r.size === null || r.size === undefined ? null : Number(r.size)])
   );
 }
 
@@ -438,6 +391,8 @@ export type OwnerLedgerRow = {
   providerId: number;
   name: string;
   isUs: number;
+  /** The party goods are consigned to. Their share is kept, never owed. */
+  isSeller: number;
   /** Their slice of every attributed settlement, after the seller and freight. */
   earned: number;
   /** Wires we have sent them. */
@@ -484,7 +439,7 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
   const { unattributedGross, unattributedQty } = await attribute(scope, sellerId);
 
   const earned = new Map<number, number>();
-  const names = new Map<number, { name: string; isUs: number }>();
+  const names = new Map<number, { name: string; isUs: number; isSeller: number }>();
   let attributedGross = 0;
   let sellerShare = 0;
   for (const d of deals) {
@@ -492,7 +447,11 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
     sellerShare += d.sellerCut;
     for (const e of d.earned) {
       earned.set(e.providerId, (earned.get(e.providerId) ?? 0) + e.amount);
-      names.set(e.providerId, { name: e.name, isUs: e.isUs });
+      names.set(e.providerId, {
+        name: e.name,
+        isUs: e.isUs,
+        isSeller: d.slices.find((sl) => sl.providerId === e.providerId)?.isSeller ?? 0,
+      });
     }
   }
 
@@ -523,7 +482,7 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
         "SELECT name, is_us FROM consignment_providers WHERE id = ?",
         [id]
       );
-      if (p) names.set(id, { name: p.name, isUs: p.is_us });
+      if (p) names.set(id, { name: p.name, isUs: p.is_us, isSeller: 0 });
     }
   }
 
@@ -531,11 +490,25 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
     .map(([providerId, n]) => {
       const e = money(earned.get(providerId) ?? 0);
       const p = money(paid.get(providerId) ?? 0);
-      return { providerId, name: n.name, isUs: n.isUs, earned: e, paid: p, owed: money(e - p) };
+      /* **The seller's share is kept, not owed.** Their cut never reaches us —
+         it comes off before the money is sent — so booking it as a debt said we
+         owed VIP $56,856 that we will never pay and never held. Owner, 3 Sep
+         2026: *"It's impossible that we both have $56,000. It's not true."* */
+      return {
+        providerId,
+        name: n.name,
+        isUs: n.isUs,
+        isSeller: n.isSeller,
+        earned: e,
+        paid: p,
+        owed: n.isSeller ? 0 : money(e - p),
+      };
     })
     .sort((a, b) => b.earned - a.earned || a.name.localeCompare(b.name));
 
-  const totalEarned = rows.reduce((a, r) => a + r.earned, 0);
+  /* What the seller still owes is what everybody EXCEPT the seller has earned:
+     their own share never travels. */
+  const totalEarned = rows.filter((r) => !r.isSeller).reduce((a, r) => a + r.earned, 0);
   const gotIn = money(received?.amount ?? 0);
 
   return {
@@ -569,8 +542,8 @@ export type DealRow = {
   invoices: { id: number; label: string; placedOn: string }[];
   /** A typed total that overrides adding the invoices up, or NULL. */
   size: number | null;
-  /** What this deal cost, from its own lines: the pie's denominator. */
-  cost: number;
+  /** What somebody says the deal cost. NULL when nobody has said. */
+  cost: number | null;
   placedUnits: number;
   placedPods: number;
   soldUnits: number;
@@ -592,10 +565,6 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
   const conn = await db();
   const owners = await allOwners(scope, sellerId);
   const costs = await dealCosts(scope, sellerId);
-  const house = await conn.get<{ id: number; name: string; is_us: number }>(
-    "SELECT id, name, is_us FROM consignment_providers WHERE is_us = 1 ORDER BY id LIMIT 1"
-  );
-
   const deals = await conn.all<{ id: number; name: string; note: string | null; size: number | null }>(
     `SELECT id, name, note, size FROM consignment_deals
       WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
@@ -726,10 +695,7 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       (a, i) => a + (Number(i.freightFromPool) === 1 ? Number(i.freight ?? 0) : 0), 0
     );
     const pool = poolForPlacement(rawPool, freight, true);
-    const slices = dealSlices(
-      owners.get(id) ?? [], costs.get(id) ?? 0,
-      house?.id ?? 0, house?.name ?? "us", house?.is_us ?? 1
-    );
+    const slices = dealSlices(owners.get(id) ?? []);
     const shares = distributePool(pool, slices.map((sl) => ({ providerId: sl.providerId, pct: sl.pct })));
     /* The shop's take is its party's share, not a separate step. */
     for (const sh of shares) {
@@ -750,7 +716,7 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
         id: Number(i.id), label: i.label, placedOn: i.placedOn,
       })),
       size: d.size === null || d.size === undefined ? null : Number(d.size),
-      cost: costs.get(id) ?? 0,
+      cost: costs.get(id) ?? null,
       placedUnits: units,
       placedPods: pods,
       soldUnits, soldPods,

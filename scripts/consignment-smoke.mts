@@ -39,7 +39,7 @@ import {
   settlementBySku,
 } from "../src/lib/consignment-skus.ts";
 import {
-  attribute, dealBook, dealSlices, ledger, ownersFor, providerBook, replaceOwners,
+  attribute, dealBook, dealCosts, dealSlices, ledger, ownersFor, providerBook, replaceOwners,
 } from "../src/lib/consignment-owners.ts";
 import {
   apportionRefunds, distributePool, poolForPlacement, poolOf, splitLine,
@@ -1034,62 +1034,79 @@ check("and switching it off gives it back",
          - split.owners.reduce((a, o) => a + o.earned, 0)) < 0.02, true);
 await conn.run("UPDATE consignment_placements SET freight = NULL, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
 
-/* --- money in, percentages out -------------------------------------------
-   *"When we include the total deal cost and how much each person invested in a
-   deal, you automatically get the percentages."* The assertion that matters is
-   not that the arithmetic divides — it is that **what nobody funded is ours**,
-   because that is the rule nobody has to remember and therefore the one that
-   cannot be forgotten. */
-/* The pod deal was entered without costs, which is normal — a consignment
-   deal often carries none. Give it one here, because a pie derived from money
-   needs a denominator, and put it back afterwards. */
-await conn.run(
-  "UPDATE consignment_placement_lines SET cost = 4 WHERE placement_id = ? AND cost IS NULL",
-  [podPlacement]
-);
-const dealCost = (await conn.get<{ c: number }>(
-  `SELECT COALESCE(SUM(qty * COALESCE(cost, 0)), 0) AS c
-     FROM consignment_placement_lines WHERE placement_id = ?`, [podPlacement]
-))?.c ?? 0;
-check("the test deal has a cost to divide", Number(dealCost) > 0, true);
-
-await conn.tx((c) =>
-  replaceOwners(c, podAgreement, [
-    { providerId: broker.id, pct: 0, invested: Number(dealCost) * 0.25, note: "a quarter of it" },
-  ], 1, nowIso())
-);
-const owners = await ownersFor(podAgreement);
+/* --- a stake and a contribution are two different facts ------------------
+   *"Each one of the parties is gonna have an investment amount or whatever —
+   none of this amount is stake ownership."* For a day the percentage was
+   derived from the money. These assertions say it is not, and that recording
+   what somebody paid in changes nothing about what they own. */
 const houseRow = await conn.get<{ id: number; name: string; is_us: number }>(
   "SELECT id, name, is_us FROM consignment_providers WHERE is_us = 1 ORDER BY id LIMIT 1"
 );
-const derived = dealSlices(owners, Number(dealCost), houseRow!.id, houseRow!.name, houseRow!.is_us);
-const brokerPct = derived.find((d) => d.providerId === broker.id)?.pct ?? 0;
-const housePct = derived.find((d) => d.providerId === houseRow!.id)?.pct ?? 0;
-
-check("a quarter of the cost is a quarter of the deal", Math.abs(brokerPct - 25) < 0.01, true);
-/* The row nobody typed. This is the whole point of deriving it. */
-check("the three quarters nobody funded are ours", Math.abs(housePct - 75) < 0.01, true);
-check("and the two of them make a whole deal",
-  Math.abs(derived.reduce((a, d) => a + d.pct, 0) - 100) < 0.01, true);
-check("our slice is marked as the unfunded rest",
-  derived.find((d) => d.providerId === houseRow!.id)?.implicit, true);
-
-/* Overfunding is not an error and must not pay out more than exists: the
-   denominator becomes what was actually put in. */
-const over = dealSlices(
-  [{ ...owners[0], invested: Number(dealCost) * 2 }],
-  Number(dealCost), houseRow!.id, houseRow!.name, houseRow!.is_us
+const sellerRow = await conn.get<{ id: number }>(
+  "SELECT id FROM consignment_providers WHERE is_seller = 1 ORDER BY id LIMIT 1"
 );
-check("a partner who funded more than the deal cost owns all of it",
-  Math.abs((over.find((d) => d.providerId === broker.id)?.pct ?? 0) - 100) < 0.01, true);
-check("and nobody else appears out of nowhere", over.length, 1);
 
-const moneyLedger = await ledger(0, seller.id);
-const brokerEarned = moneyLedger.owners.find((o) => o.providerId === broker.id)?.earned ?? 0;
-check("the broker earns off a deal described only by money", brokerEarned > 0, true);
-check("the book still pays out exactly its pools",
-  Math.abs(moneyLedger.owners.reduce((a, o) => a + o.earned, 0)
-         - (await dealBook(0, seller.id)).reduce((a, d) => a + d.pool, 0)) < 0.5, true);
+await conn.tx((c) =>
+  replaceOwners(c, podAgreement, [
+    { providerId: sellerRow!.id, pct: 50, invested: null, note: null },
+    { providerId: houseRow!.id, pct: 30, invested: null, note: null },
+    { providerId: broker.id, pct: 20, invested: null, note: "for finding it" },
+  ], 1, nowIso())
+);
+const stakesOnly = await ledger(0, seller.id);
+const brokerStakeEarn = stakesOnly.owners.find((o) => o.providerId === broker.id)?.earned ?? 0;
+check("a party with a stake and no money in still earns", brokerStakeEarn > 0, true);
+
+/* Now record a contribution against the same stakes. Nothing may move. */
+await conn.tx((c) =>
+  replaceOwners(c, podAgreement, [
+    { providerId: sellerRow!.id, pct: 50, invested: null, note: null },
+    { providerId: houseRow!.id, pct: 30, invested: 9000, note: null },
+    { providerId: broker.id, pct: 20, invested: 1000, note: "for finding it" },
+  ], 1, nowIso())
+);
+const withMoney = await ledger(0, seller.id);
+check("recording what people put in does not change what they own",
+  Math.abs((withMoney.owners.find((o) => o.providerId === broker.id)?.earned ?? 0) - brokerStakeEarn) < 0.005,
+  true);
+check("and the money is kept as a fact",
+  (await ownersFor(podAgreement)).find((o) => o.provider_id === broker.id)?.invested, 1000);
+/* The party who put in nine times as much still owns only their stake. */
+const slicesNow = dealSlices(await ownersFor(podAgreement));
+check("nine tenths of the money is still a thirty percent stake",
+  Math.abs((slicesNow.find((x) => x.providerId === houseRow!.id)?.pct ?? 0) - 30) < 0.005, true);
+check("and nobody is added for the part nobody funded", slicesNow.length, 3);
+
+/* --- the seller's share is kept, never owed ------------------------------
+   *"It's impossible that we both have $56,000. It's not true."* Their cut comes
+   off before the money is sent, so booking it as a debt claims we owe them
+   money we never held. */
+const sellerLedgerRow = withMoney.owners.find((o) => o.providerId === sellerRow!.id);
+check("the seller earns their share", (sellerLedgerRow?.earned ?? 0) > 0, true);
+check("but is never owed it", sellerLedgerRow?.owed, 0);
+check("and what the seller still owes us excludes their own share",
+  withMoney.sellerOwesUs <= withMoney.owners
+    .filter((o) => o.providerId !== sellerRow!.id)
+    .reduce((a, o) => a + o.earned, 0) + 0.005,
+  true);
+
+/* --- a deal costs what somebody says it costs ----------------------------
+   The old rule added up the cost on the invoice lines and produced $44,033 for
+   a deal with no cost at all. Nothing is inferred now. */
+const costs = await dealCosts(0, seller.id);
+check("a deal nobody has priced has no cost", costs.get(podAgreement) ?? null, null);
+await conn.run("UPDATE consignment_deals SET size = 12345 WHERE id = ?", [podAgreement]);
+check("and takes exactly the cost it is given",
+  (await dealCosts(0, seller.id)).get(podAgreement), 12345);
+await conn.run("UPDATE consignment_deals SET size = NULL WHERE id = ?", [podAgreement]);
+
+/* Put the deal back on the two owners the rest of the run expects. */
+await conn.tx((c) =>
+  replaceOwners(c, podAgreement, [
+    { providerId: usProvider.id, pct: 60, invested: null, note: null },
+    { providerId: broker.id, pct: 40, invested: null, note: "smoke test" },
+  ], 1, nowIso())
+);
 
 /* --- a person's answer beats the inference ------------------------------
    *"When I upload a statement from Kevin, I should be able to select which deal

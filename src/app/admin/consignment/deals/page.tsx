@@ -37,7 +37,9 @@ export default async function DealsPage() {
   const seller = await consignmentSeller();
   const deals = seller ? await dealBook(scope, seller.id) : [];
 
-  const totalCost = deals.reduce((a, d) => a + d.cost, 0);
+  /* Only deals somebody has actually priced. A deal with no cost is the normal
+     case — it is our own product — and adding nothing up is the honest total. */
+  const totalCost = deals.reduce((a, d) => a + (d.cost ?? 0), 0);
   const totalPool = deals.reduce((a, d) => a + d.pool, 0);
 
   return (
@@ -95,7 +97,9 @@ export default async function DealsPage() {
                     <b className="text-slate-800">{count(d.soldUnits)}</b> sold
                     {d.soldPods > 0 && ` · ${count(d.soldPods)} pods`}
                   </span>
-                  {d.cost > 0 && <span><b className="text-slate-800">{money(d.cost)}</b> cost</span>}
+                  {d.cost != null && d.cost > 0 && (
+                    <span><b className="text-slate-800">{money(d.cost)}</b> cost</span>
+                  )}
                   <span><b className="text-slate-800">{money(d.gross)}</b> gross</span>
                   <span className="ml-auto font-semibold text-slate-900">
                     {money(d.pool)} to divide

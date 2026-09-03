@@ -1907,6 +1907,20 @@ traced-to-nothing row is a job, not a discrepancy.** Settlement lines nobody has
 linked to a model belong to no deal, so they are not in the earned figure even
 though the money for them has been banked. Link them and the gap closes.
 
+**A stake and a contribution are two different things.** The stake is what
+somebody owns — type it, and the stakes on a deal must make 100. What they put
+in is recorded beside it, and it never becomes a percentage on its own. Somebody
+can hold 20% for finding the goods and have paid nothing; somebody can pay half
+and hold a third. Both are ordinary.
+
+**A deal costs what you say it costs, or nothing.** Most deals of our own
+product have no cost. The app never adds one up from the invoices — it did once,
+and produced $44,033 for a deal with no cost at all.
+
+**The seller is never owed.** VIP holds a stake like anybody else, but their
+share comes off before the money is sent, so it is theirs already. Their Owed
+column reads "kept". Ours reads "—", because we cannot owe ourselves.
+
 **A deal is described by money, not percentages.** On the deal page, put in what
 each partner paid. The percentages follow, and **whatever nobody funded is
 ours** — you never type our own row and it can never be forgotten. $15,000 of a

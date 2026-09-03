@@ -164,34 +164,29 @@ export async function saveOwnersAction(payload: {
   if (!Number.isFinite(dealId) || dealId <= 0) {
     return { error: "That is not a deal." };
   }
-  /* **A deal is described one of two ways and the money wins.** Either
-     somebody records what each partner put in, and the percentages follow from
-     that, or nothing is recorded and the percentages are typed. So the sum-to-
-     100 rule only applies to the second kind: contributions that come to less
-     than the deal cost are not an error, they are us funding the rest. */
-  const byMoney = (payload.slices ?? []).some((s) => (s.invested ?? 0) > 0);
+  /* **A stake is typed and a contribution is recorded beside it.** For a day
+     the percentages were derived from what each partner paid in. Owner, 3 Sep
+     2026: *"Each one of the parties is gonna have an investment amount or
+     whatever — none of this amount is stake ownership."* Right: people take a
+     share for work, for finding the goods, for carrying the risk, and the money
+     on the table is one input to that and not the conclusion. So the stakes
+     must make 100 and the money is never consulted. */
   const slices = (payload.slices ?? []).filter(
-    (s) =>
-      Number.isFinite(s.providerId) && s.providerId > 0 &&
-      (byMoney ? (s.invested ?? 0) > 0 : Number.isFinite(s.pct) && s.pct > 0)
+    (s) => Number.isFinite(s.providerId) && s.providerId > 0 && Number.isFinite(s.pct) && s.pct > 0
   );
-  if (slices.length === 0) {
-    return { error: byMoney ? "Every partner needs an amount." : "A deal needs at least one owner." };
-  }
+  if (slices.length === 0) return { error: "A deal needs at least one party." };
 
   const seen = new Set<number>();
   for (const s of slices) {
-    if (seen.has(s.providerId)) return { error: "The same owner is on this deal twice." };
+    if (seen.has(s.providerId)) return { error: "The same party is on this deal twice." };
     seen.add(s.providerId);
-    if (!byMoney && s.pct > 100) return { error: "No slice can be more than 100%." };
-    if (byMoney && !((s.invested ?? 0) > 0)) return { error: "Every partner needs an amount." };
+    if (s.pct > 100) return { error: "No stake can be more than 100%." };
+    if ((s.invested ?? 0) < 0) return { error: "A contribution cannot be negative." };
   }
-  if (!byMoney) {
-    const total = slices.reduce((a, s) => a + s.pct, 0);
-    /* Rounded before comparing: 33.34 + 33.33 + 33.33 is a finished pie. */
-    if (Math.abs(total - 100) > 0.005) {
-      return { error: `The slices add up to ${total.toFixed(2)}%. They have to make 100.` };
-    }
+  const total = slices.reduce((a, s) => a + s.pct, 0);
+  /* Rounded before comparing: 33.34 + 33.33 + 33.33 is a finished pie. */
+  if (Math.abs(total - 100) > 0.005) {
+    return { error: `The stakes add up to ${total.toFixed(2)}%. They have to make 100.` };
   }
 
   const conn = await db();
@@ -214,11 +209,8 @@ export async function saveOwnersAction(payload: {
         dealId,
         slices.map((s) => ({
           providerId: s.providerId,
-          /* On a money deal the stored percentage is never read — `dealSlices`
-             derives it — but 0 rather than a stale figure means a row read
-             straight out of the table cannot mislead anybody either. */
-          pct: byMoney ? 0 : s.pct,
-          invested: byMoney ? (s.invested ?? 0) : null,
+          pct: s.pct,
+          invested: (s.invested ?? 0) > 0 ? (s.invested as number) : null,
           note: s.note,
         })),
         me.id,

@@ -2581,8 +2581,12 @@ async function migrate(c: Conn) {
 
       if (distinct.size === 1 && orphans.length > 1) {
         const first = orphans[0];
+        /* Named for what it covers, not for who is in it. "VIP — everything so
+           far" read as though the deal were the two companies, and the owner
+           objected: *"our name is Unlimited Appliances — it is not us. We are a
+           party just like anyone else."* A deal is product and a split. */
         const dealId = await makeDeal(
-          "VIP — everything so far", first.warehouse_id, first.created_by
+          "Everything so far", first.warehouse_id, first.created_by
         );
         await copyOwners(dealId, first.id);
         for (const o of orphans) {

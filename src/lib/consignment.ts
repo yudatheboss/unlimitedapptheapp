@@ -34,6 +34,8 @@ export type Provider = {
   id: number;
   name: string;
   is_us: number;
+  /** v79 — the party goods are consigned to. Holds stakes, supplies nothing. */
+  is_seller?: number;
   notes: string | null;
 };
 
@@ -325,7 +327,7 @@ export function paidByProvider(book: Book): Map<number, number> {
 export async function figuresByProvider(scope: number): Promise<ProviderFigures[]> {
   const conn = await db();
   const providers = await conn.all<Provider>(
-    "SELECT id, name, is_us, notes FROM consignment_providers ORDER BY is_us DESC, name"
+    "SELECT id, name, is_us, is_seller, notes FROM consignment_providers ORDER BY is_seller, is_us DESC, name"
   );
   const book = await loadBook(scope);
   const paid = paidByProvider(book);
@@ -487,7 +489,7 @@ export async function updateWireRecord(
 export async function listProviders(): Promise<Provider[]> {
   const conn = await db();
   return conn.all<Provider>(
-    "SELECT id, name, is_us, notes FROM consignment_providers ORDER BY is_us DESC, name"
+    "SELECT id, name, is_us, is_seller, notes FROM consignment_providers ORDER BY is_seller, is_us DESC, name"
   );
 }
 

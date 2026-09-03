@@ -83,9 +83,14 @@ export default async function LinkPage({
             [scope]
           )
         ).map((r) => ({ id: Number(r.id), label: r.label }))
+      /* **Never the seller.** Owner, 3 Sep 2026: *"VIP Liquidations is
+         impossible because they are the seller. They are not a provider."*
+         Right: this box asks whose goods went out, and the seller is who they
+         went to. They hold a stake in the deal, which is a different question
+         asked on a different screen. */
       : (await listProviders())
-          .filter((p) => !p.is_us)
-          .map((p) => ({ id: p.id, label: p.name }));
+          .filter((p) => !p.is_seller)
+          .map((p) => ({ id: p.id, label: p.is_us ? `${p.name} (us)` : p.name }));
 
   const attributed: Record<number, number | null> = {};
   if (rows.length > 0) {

@@ -12,24 +12,20 @@ export const dynamic = "force-dynamic";
 
 const count = (n: number) => n.toLocaleString("en-US");
 
-const COLOURS = ["#0f6b5c", "#4a5b74", "#8a6a1f", "#7d4a63", "#3d6b8a", "#6b6b3d", "#8a4a3a"];
-
 /**
- * Everybody who is in on a deal.
+ * Everybody who can hold a stake.
  *
- * **The other page that was missing.** Owner, 3 Sep 2026: *"Where are the
- * people?"* He had asked for *"a sort of users page, or people's page, or
- * investors page, that shows who the people who are involved in the deals are,
- * where we can see stats on each person — how much they provided, how much they
- * invested, what their total return is."*
+ * **One line each, and that is the whole page.** Owner, 3 Sep 2026: *"The
+ * people tab is extremely complicated. I don't know what you duplicated — a
+ * bunch of columns for each person. That should not be the case. It's very
+ * simple."*
  *
- * One row per person, each carrying the five figures and a bar of which deals
- * their stake sits in. Nobody has to open anything to compare two people, which
- * is the entire point of a list.
- *
- * Us included, and deliberately: we are the largest owner in the book and a
- * page of everyone that leaves out the biggest holder is not a page of everyone.
- * Our row simply shows no debt, because we are not owed by ourselves.
+ * He is right, and the reason it grew was that it was trying to be the deals
+ * page as well: every person carried a bar of their deals, so the same
+ * information was drawn once per person who held a slice of it. **Where a stake
+ * sits is a question about a deal**, and the deals page answers it once. This
+ * page answers the only question that is genuinely about a person: what have
+ * they earned, what have they been paid, what do we still owe them.
  */
 export default async function PeoplePage() {
   const me = await requireFinanceView();
@@ -45,38 +41,30 @@ export default async function PeoplePage() {
 
   const people = providers
     .map((p) => {
-      const on = deals
-        .map((d) => {
-          const slice = d.slices.find((s) => s.providerId === p.id);
-          if (!slice) return null;
-          return {
-            id: d.placementId,
-            label: d.label,
-            pct: slice.pct,
-            invested: slice.invested ?? 0,
-            earned: d.earned.find((e) => e.providerId === p.id)?.amount ?? 0,
-            sent: (d.placedUnits * slice.pct) / 100,
-          };
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null);
+      const on = deals.filter((d) => d.slices.some((s) => s.providerId === p.id));
       const row = book?.owners.find((o) => o.providerId === p.id) ?? null;
       return {
         provider: p,
-        deals: on,
-        invested: on.reduce((a, x) => a + x.invested, 0),
-        earned: on.reduce((a, x) => a + x.earned, 0),
-        sent: on.reduce((a, x) => a + x.sent, 0),
+        deals: on.length,
+        putIn: deals.reduce(
+          (a, d) => a + (d.slices.find((s) => s.providerId === p.id)?.invested ?? 0),
+          0
+        ),
+        earned: row?.earned ?? 0,
         paid: row?.paid ?? 0,
         owed: row?.owed ?? 0,
+        isSeller: Number(p.is_seller ?? 0) === 1,
       };
     })
-    /* Biggest stake first: a list of people sorted by name makes you hunt for
-       the one who matters. */
-    .sort((a, b) => b.earned - a.earned || b.deals.length - a.deals.length);
+    .sort((a, b) => b.earned - a.earned || a.provider.name.localeCompare(b.provider.name));
 
+  /* **Two parties are never owed anything, for different reasons.** The seller
+     keeps their share — it never reaches us. And we cannot owe ourselves: our
+     own earnings are money VIP owes us, which is a different question from what
+     we have to pay out. Both read as a dash rather than a figure. */
   const owedOut = people
-    .filter((x) => !x.provider.is_us && x.owed > 0.005)
-    .reduce((a, x) => a + x.owed, 0);
+    .filter((x) => !x.isSeller && !x.provider.is_us)
+    .reduce((a, x) => a + Math.max(0, x.owed), 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -85,7 +73,7 @@ export default async function PeoplePage() {
           <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
           <h1 className="text-xl font-bold">People</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {count(people.filter((p) => p.deals.length > 0).length)} on deals
+            {count(people.length)} {people.length === 1 ? "party" : "parties"}
             {owedOut > 0.005 && ` · ${money(owedOut)} owed out`}
           </p>
         </div>
@@ -97,75 +85,62 @@ export default async function PeoplePage() {
         )}
       </div>
 
-      <div className="flex flex-col gap-3">
-        {people.map((x) => {
-          const barTotal = x.deals.reduce((a, d) => a + Math.max(d.pct, 0.01), 0) || 1;
-          return (
-            <section key={x.provider.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <Link
-                  href={`/admin/consignment/providers/${x.provider.id}`}
-                  className="text-sm font-semibold text-sky-700 hover:underline"
-                >
-                  {x.provider.name}
-                </Link>
-                {x.provider.is_us ? (
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">US</span>
-                ) : null}
-                <span className="ml-auto text-sm font-bold tabular-nums text-slate-900">
-                  {x.provider.is_us ? "—" : money(Math.abs(x.owed))}
-                  <span className="ml-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                    {x.provider.is_us ? "ours" : x.owed < -0.005 ? "overpaid" : "owed"}
-                  </span>
-                </span>
-              </div>
-
-              <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs tabular-nums text-slate-500">
-                <span><b className="text-slate-800">{count(x.deals.length)}</b> deals</span>
-                <span><b className="text-slate-800">{count(Math.round(x.sent))}</b> units sent</span>
-                <span>
-                  <b className="text-slate-800">{x.invested > 0 ? money(x.invested) : "—"}</b> put in
-                </span>
-                <span><b className="text-slate-800">{money(x.earned)}</b> earned</span>
-                <span><b className="text-slate-800">{money(x.paid)}</b> paid</span>
-              </div>
-
-              {x.deals.length > 0 ? (
-                <>
-                  <div className="mt-3 flex h-6 w-full overflow-hidden rounded-md border border-slate-200">
-                    {x.deals.map((d, i) => (
-                      <div
-                        key={d.id}
-                        style={{ width: `${(Math.max(d.pct, 0.01) / barTotal) * 100}%`, background: COLOURS[i % COLOURS.length] }}
-                        title={`${d.label} — ${d.pct.toFixed(2)}% · ${money(d.earned)}`}
-                      />
-                    ))}
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-                    {x.deals.map((d, i) => (
-                      <span key={d.id} className="flex items-baseline gap-1.5 text-xs">
-                        <span aria-hidden className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: COLOURS[i % COLOURS.length] }} />
-                        <Link
-                          href={`/admin/consignment/deals/${d.id}`}
-                          className="font-medium text-slate-800 hover:underline"
-                        >
-                          {d.label}
-                        </Link>
-                        <span className="tabular-nums text-slate-500">{d.pct.toFixed(0)}%</span>
-                        {d.earned > 0 && (
-                          <span className="font-semibold tabular-nums text-slate-700">{money(d.earned)}</span>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <p className="mt-2 text-xs text-slate-400">Not on any deal yet.</p>
-              )}
-            </section>
-          );
-        })}
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
+              <th className="px-4 py-2 text-left font-medium">Name</th>
+              <th className="px-4 py-2 text-right font-medium">Deals</th>
+              <th className="px-4 py-2 text-right font-medium">Put in</th>
+              <th className="px-4 py-2 text-right font-medium">Earned</th>
+              <th className="px-4 py-2 text-right font-medium">Paid</th>
+              <th className="px-4 py-2 text-right font-medium">Owed</th>
+            </tr>
+          </thead>
+          <tbody className="tabular-nums">
+            {people.map((x) => (
+              <tr key={x.provider.id} className="border-b border-slate-100 last:border-0">
+                <td className="px-4 py-2.5 text-sm">
+                  <Link
+                    href={`/admin/consignment/providers/${x.provider.id}`}
+                    className="font-medium text-sky-700 hover:underline"
+                  >
+                    {x.provider.name}
+                  </Link>
+                  {/* Said once, quietly. The seller is a party like the rest;
+                      the only thing that differs is that their share is kept
+                      rather than owed, which the Owed column already shows. */}
+                  {x.isSeller ? (
+                    <span className="ml-2 text-[11px] text-slate-400">buys from us</span>
+                  ) : x.provider.is_us ? (
+                    <span className="ml-2 text-[11px] text-slate-400">us</span>
+                  ) : null}
+                </td>
+                <td className="px-4 py-2.5 text-right text-sm text-slate-600">{count(x.deals)}</td>
+                <td className="px-4 py-2.5 text-right text-sm text-slate-600">
+                  {x.putIn > 0 ? money(x.putIn) : "—"}
+                </td>
+                <td className="px-4 py-2.5 text-right text-sm text-slate-600">{money(x.earned)}</td>
+                <td className="px-4 py-2.5 text-right text-sm text-slate-600">{money(x.paid)}</td>
+                <td className="px-4 py-2.5 text-right text-sm font-semibold text-slate-900">
+                  {x.isSeller ? (
+                    <span className="font-normal text-slate-400">kept</span>
+                  ) : x.provider.is_us ? (
+                    <span className="font-normal text-slate-400">—</span>
+                  ) : (
+                    money(x.owed)
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
+
+      <p className="text-xs text-slate-400">
+        Which deals a stake sits in is on the{" "}
+        <Link href="/admin/consignment/deals" className="text-sky-700 hover:underline">deals page</Link>.
+      </p>
     </div>
   );
 }
