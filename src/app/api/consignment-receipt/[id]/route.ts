@@ -39,14 +39,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (!Number.isFinite(wireId)) return text("There is no payment with that number.", 404);
 
   try {
-    /* The person asking is the person the receipt names as having issued it,
-       and the day they ask is its issue date. Both are facts about this copy,
-       not about the payment, which is why neither is stored. */
-    const r = await receiptFor(
-      wireId,
-      { name: user.name, title: user.title ?? null },
-      etToday()
-    );
+    /* The day it is asked for is its issue date: a fact about this copy, not
+       about the payment, which is why it is not stored. Who asked is
+       deliberately not on the document. */
+    const r = await receiptFor(wireId, etToday());
     /* **A refusal is a sentence, not a 500.** The one that matters says the
        payment has no deposit account, and it names the fix, because whoever
        clicked is the person who can make it. */

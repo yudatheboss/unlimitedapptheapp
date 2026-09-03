@@ -1625,9 +1625,9 @@ receipt opens as a PDF: our letterhead, who paid, the amount as a figure and
 written out in words, the day it landed, their confirmation number, their memo,
 and a line saying the money was received with thanks. It also carries **what the
 payment was applied to** — the settlements it covers, from the allocation made
-when it was entered — the day it was **issued**, which is not the day the money
-landed, and the name and title of whoever produced it. Save it from the browser
-and send it on.
+when it was entered — and the day it was **issued**, which is not the day the money
+landed. **No person is named on it.** It is issued by the company and signs off
+that way. Save it from the browser and send it on.
 
 The receipt number is `R-` and the payment's own number, so the same payment
 always produces the same receipt.

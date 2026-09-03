@@ -102,8 +102,6 @@ export type ReceiptInput = {
   unapplied: number;
   /** The day THIS copy was produced, which is not the day the money arrived. */
   issuedOn: string;
-  /** Who produced this copy. The modern stand-in for a signature. */
-  issuedBy: { name: string; title: string | null };
 };
 
 /** `R-` and the payment's id, padded so a list of them sorts and aligns. */
@@ -121,13 +119,15 @@ export type ReceiptResult =
  * Incoming only. An outgoing wire is us paying somebody, and the receipt for
  * that is theirs to issue, not ours.
  *
- * `issuer` is the person asking for it: the receipt records who produced this
- * copy and when, which is what makes a reprint honest rather than a forgery of
- * the first one.
+ * **No person is named.** The document is issued by the company, and the first
+ * version signed it with whoever happened to click — which printed the login
+ * "Yehuda67" on paperwork going to another company. Owner, 2 Sep 2026: *"take
+ * out Yehuda67, we don't have to mention anyone."* Right, and it also makes the
+ * document stable: two prints of one receipt now differ only by the day they
+ * were issued.
  */
 export async function receiptFor(
   wireId: number,
-  issuer: { name: string; title: string | null },
   today: string
 ): Promise<ReceiptResult> {
   const conn = await db();
@@ -212,7 +212,6 @@ export async function receiptFor(
       appliedTo,
       unapplied,
       issuedOn: today,
-      issuedBy: issuer,
     },
   };
 }

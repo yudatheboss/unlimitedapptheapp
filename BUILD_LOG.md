@@ -7544,3 +7544,21 @@ proofs show the account nickname "KEMAZ CHECKING 9987" and not the entity name.
 allocation rows exist, and inventing them would put a guess inside a document.
 That and the issuer's name, which currently prints the login "Yehuda67" with no
 title, are in `KNOWN_ISSUES.md`.
+
+## 2 Sep 2026 — Nobody signs the receipt
+
+The issue block named whoever asked for the copy, which is how the owner's login
+came to be printed on paperwork going to another company. *"Take out Yehuda67,
+we don't have to mention anyone."*
+
+Right on the face of it, and right underneath as well. A person's name on this
+document is not something the counterparty can check against anything, and it
+was the only field that made two prints of one receipt differ for a reason
+nobody cares about. The footer is now one line: **Issued 2 Sep 2026 by Unlimited
+Appliances Corp**. The company is the party acknowledging the money, and it is
+already named twice above.
+
+`employees.title` was added an hour earlier for exactly that signature line and
+now prints nowhere. It stays: it is nullable, empty on every row, and dropping a
+column from production is a larger risk than leaving an unused one. The type
+comment says so plainly so nobody wires it back up expecting it to appear.

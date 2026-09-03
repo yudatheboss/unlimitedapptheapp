@@ -2116,9 +2116,10 @@ last time somebody wrote them down.**
   to each payment, recorded on `/admin/consignment/wires/[id]`. Also added,
   because the review asked for them: what the payment was applied to (read from
   the allocations that already existed, no new storage), an issue date separate
-  from the date received, "Issued by name, title" as the stand-in for a
-  signature, and the payer's legal name beside the trade name so a receipt ties
-  back to a statement. **No backfill** — see `KNOWN_ISSUES.md`: the thirteen
+  from the date received, and the payer's legal name beside the trade name so a
+  receipt ties back to a statement. A signature line naming whoever clicked was
+  added and removed the same day: it printed a login on paperwork going to
+  another company, and the document is issued by the company. **No backfill** — see `KNOWN_ISSUES.md`: the thirteen
   existing payments issue nothing until somebody records the two facts, which is
   the feature rather than a bug.
 - **A payment carries two documents (2 Sep 2026).** The bank confirmation VIP

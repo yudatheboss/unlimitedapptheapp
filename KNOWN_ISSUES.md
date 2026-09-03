@@ -37,22 +37,6 @@ Raised 2 Sep 2026.
 
 ---
 
-## The name on an issued receipt is an app username
-
-"Issued by" prints `employees.name`, which for the owner's account is
-**Yehuda67**. That is a login, not a person's name, and it goes out on a document
-to another company above the line "for Unlimited Appliances Corp". `employees`
-has a `title` column (v75) and nobody has one set, so no title prints either.
-
-Both are one edit each and neither is guessable from here: a legal name and a job
-title are the owner's to state.
-
-**What sets it off:** sending a receipt without looking at the bottom of it.
-
-Raised 2 Sep 2026.
-
----
-
 ## Vertuo capsules: 12,680 sold against 5,848 placed
 
 Every pod line on both sides is now linked and multiplied at the rates in

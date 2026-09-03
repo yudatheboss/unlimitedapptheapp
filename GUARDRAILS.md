@@ -994,8 +994,8 @@ retiring the last model does not bring all 44 back.
 **Refuses:** `receiptFor` returns `{ok: false}` and the route answers 409 when a
 payment does not say which account it was deposited into. No method recorded,
 no method named — the sentence reads "received on 25 Aug 2026" and claims no
-rail. No legal name, no second line under the payer. No issuer title, no comma
-and a title after the name.
+rail. No legal name, no second line under the payer. No allocation rows, no
+Applied to block.
 
 **Why:** thirteen receipts were checked against the bank on 2 Sep 2026 and the
 two real faults were the same bug twice — the template supplying a fact the
@@ -1041,9 +1041,11 @@ cannot disagree.
 **Why:** every fact on it — amount, date, their confirmation number, their memo,
 who paid, which account it reached, which building — is already on the payment's
 row or on the deposit account it points at, and `AGENTS.md` rules out storing
-what can be derived. **The issue block is the exception and says so**: a reprint
-carries the day it was reprinted and the name of whoever asked for it, because
-those are facts about that copy rather than about the payment. It differs from the client invoice, which
+what can be derived. **The issue date is the exception and says so**: a reprint
+carries the day it was reprinted, which is a fact about that copy rather than
+about the payment. No person is named — the document is issued by the company,
+and signing it with whoever clicked put a login on paperwork sent to another
+company. It differs from the client invoice, which
 IS stored (`sale-document.ts`), and the difference is the point: an invoice
 quotes a client address and prices that change afterwards, so paperwork somebody
 holds must not silently rewrite itself. A wire is an amount that arrived on a

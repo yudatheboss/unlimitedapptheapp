@@ -221,11 +221,13 @@ export interface Employee {
   stations: string | null;
   language: Language;
   /**
-   * Job title, printed after this person's name on a document they issue.
+   * Job title. **Nothing prints it today.**
    *
-   * Not the same thing as `role`, which is an access level. "Admin" under a
-   * signature line on a receipt sent to another company says nothing. Null is
-   * common and prints the name alone rather than inventing one.
+   * Added in v75 for a signature line on the payment receipt, which was removed
+   * the same day at the owner's request: a receipt is issued by the company and
+   * naming whoever clicked put a login on paperwork going to another company.
+   * The column stays because it is nullable and empty, and dropping a column
+   * from production is a larger risk than leaving an unused one.
    */
   title: string | null;
   hourly_wage: number;

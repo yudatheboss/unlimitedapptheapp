@@ -333,19 +333,18 @@ export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
     L, doc.y, { width: W }
   );
 
-  /* **Issued, and by whom.** Separate from the date received on purpose: these
-     went out two months after some of the money landed, and a single date would
-     have implied otherwise. A reprint dates itself, which is what makes a
-     second copy honest rather than a duplicate of the first. */
+  /* **Issued, and when.** Separate from the date received on purpose: these went
+     out two months after some of the money landed, and a single date would have
+     implied otherwise.
+
+     **Nobody is named.** This was a signature block carrying whoever clicked,
+     which printed the login "Yehuda67" on paperwork going to another company.
+     The document is issued by the company and says so; a person's name adds
+     nothing a counterparty can check and made two prints of one receipt differ
+     for no reason. */
   doc.moveDown(1.1);
   doc.fillColor(MUTED).font("Helvetica").fontSize(8.5)
-     .text(`Issued ${fmtYmd(r.issuedOn)}`, L, doc.y, { width: W });
-  doc.fillColor(INK).font("Helvetica-Bold").fontSize(9.5).text(
-    r.issuedBy.title ? `${r.issuedBy.name}, ${r.issuedBy.title}` : r.issuedBy.name,
-    L, doc.y + 1, { width: W }
-  );
-  doc.fillColor(MUTED).font("Helvetica").fontSize(8.5)
-     .text(`for ${r.company.name}`, L, doc.y, { width: W });
+     .text(`Issued ${fmtYmd(r.issuedOn)} by ${r.company.name}`, L, doc.y, { width: W });
 
   doc.end();
   return done;
