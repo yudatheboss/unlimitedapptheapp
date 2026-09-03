@@ -37,6 +37,28 @@ Raised 2 Sep 2026.
 
 ---
 
+## `refunds` holds two different things
+
+The column is named for buyer refunds and it now also carries VIP's per-unit
+**allowance**, because there is nowhere else to put it and the arithmetic is the
+same: it comes off the gross before the split.
+
+- **Genuine refunds.** Jul 13-17 ($2,676, 60 orders) and Aug 10-14 ($482.10).
+  Both are stated as refunds on the document.
+- **An allowance.** Aug 17-21 states it in words: *"Nespresso machine allowance,
+  320 units @ $2.00, ($640.00) gross, ($320.00) supplier."* Aug 24-28 charges
+  $2.00 a unit on all 755 units, $1,510, and does **not** itemise it.
+
+Every settlement reconciles to its document with the figures stored this way, so
+nothing is wrong with the numbers. What is wrong is that the field cannot say
+which of the two a row is, and the two behave differently: a refund is money
+returned to a buyer, an allowance is a charge for handling. If VIP keeps
+charging it, this wants a column of its own.
+
+Checked 3 Sep 2026: all 34 settlements reconcile.
+
+---
+
 ## Vertuo capsules: 12,680 sold against 5,848 placed
 
 Every pod line on both sides is now linked and multiplied at the rates in
