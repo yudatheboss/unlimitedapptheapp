@@ -13,7 +13,6 @@ import {
 } from "@/lib/consignment-skus";
 import { LinkPanes } from "../../LinkPanes";
 import { db } from "@/lib/db";
-import { listProviders } from "@/lib/consignment";
 
 export const dynamic = "force-dynamic";
 
@@ -72,25 +71,23 @@ export default async function LinkPage({
      here rather than in the client so a stale tab cannot offer a deal from
      another building — the action checks it again on the way in. */
   const conn = await db();
-  const targets =
-    side === "sold"
-      ? (
-          await conn.all<{ id: number; label: string }>(
-            `SELECT d.id, d.name AS label
-               FROM consignment_deals d
-              WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)
-              ORDER BY d.name`,
-            [scope]
-          )
-        ).map((r) => ({ id: Number(r.id), label: r.label }))
-      /* **Never the seller.** Owner, 3 Sep 2026: *"VIP Liquidations is
-         impossible because they are the seller. They are not a provider."*
-         Right: this box asks whose goods went out, and the seller is who they
-         went to. They hold a stake in the deal, which is a different question
-         asked on a different screen. */
-      : (await listProviders())
-          .filter((p) => !p.is_seller)
-          .map((p) => ({ id: p.id, label: p.is_us ? `${p.name} (us)` : p.name }));
+  /* **Both sides name a deal.** Owner, 3 Sep 2026: *"Every line item on an
+     invoice, every line item on a settlement belongs to a deal, and that deal
+     is owned in percentages by different people. That's how simple it is."*
+
+     The invoice side used to ask whose goods a line was, which was a second
+     way of saying the same thing and a worse one: whose goods it is follows
+     from the deal, because the deal is where the parties are. A mixed truck is
+     lines pointing at different deals. */
+  const targets = (
+    await conn.all<{ id: number; label: string }>(
+      `SELECT d.id, d.name AS label
+         FROM consignment_deals d
+        WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)
+        ORDER BY d.name`,
+      [scope]
+    )
+  ).map((r) => ({ id: Number(r.id), label: r.label }));
 
   const attributed: Record<number, number | null> = {};
   if (rows.length > 0) {
@@ -104,7 +101,7 @@ export default async function LinkPage({
             rows.map((r) => r.id)
           )
         : await conn.all<{ id: number; target: number | null }>(
-            `SELECT id, provider_id AS target FROM consignment_placement_lines WHERE id IN (${holes})`,
+            `SELECT id, deal_id AS target FROM consignment_placement_lines WHERE id IN (${holes})`,
             rows.map((r) => r.id)
           );
     for (const g of got) attributed[Number(g.id)] = g.target === null ? null : Number(g.target);

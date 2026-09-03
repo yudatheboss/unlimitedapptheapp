@@ -8235,3 +8235,29 @@ as plain links, and the form to pay them.
 as though the deal were the two companies. *"Our name is Unlimited Appliances —
 it is not us. We are a party just like anyone else."* A deal is product and a
 split, so it is named for what it covers: "Everything so far".
+
+## 3 Sep 2026 (last) — Every line belongs to a deal
+
+*"Every line item on an invoice, every line item on a settlement belongs to a
+deal, and that deal is owned in percentages by different people. That's how
+simple it is."*
+
+The settlement side had this. The invoice side asked a different question —
+*whose goods is this line* — which was a second way of saying the same thing and
+a worse one: **whose goods it is follows from the deal, because the deal is
+where the parties are.** Both sides now name a deal, and the picker on an
+invoice line defaults to "the invoice's deal" rather than to a person.
+
+**A mixed truck is lines of one invoice pointing at different deals.** So supply,
+placed counts and attribution all group by `COALESCE(line.deal_id,
+invoice.deal_id)`. Grouping by invoice — which is what they did until now — put
+a whole mixed truck onto whichever deal the invoice happened to name, which is
+exactly the case the feature exists for.
+
+The assertion that matters is that re-pointing a line moves goods and never
+makes any: the book held 452 units before and after, with the line's own goods
+landing on the deal it names and coming off the one it left.
+
+`consignment_placement_lines.provider_id` from v77 is left in place and no longer
+read. It was a right instinct expressed against the wrong object, and the column
+is the only record of anything anybody set through it.

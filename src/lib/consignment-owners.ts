@@ -223,9 +223,14 @@ export async function dealOfPlacement(scope: number): Promise<Map<number, number
  * with them nobody could say which was right.
  * ------------------------------------------------------------------------ */
 
-/** One deal's supply of one model, and what has been drawn from it. */
+/** One invoice's supply of one model, and what has been drawn from it. */
 type Supply = {
   placementId: number;
+  /** **The deal this supply belongs to, taken from the line.**
+   *  A line may name its own deal, and only then does it differ from the
+   *  invoice's. That is how a mixed truck works: *"every line item on an
+   *  invoice belongs to a deal."* */
+  dealId: number | null;
   placedOn: string;
   skuId: number;
   qty: number;
@@ -236,6 +241,8 @@ type Supply = {
 export type Attribution = {
   reportLineId: number;
   placementId: number;
+  /** The deal this chunk belongs to, from the supplying line. */
+  dealId: number | null;
   qty: number;
   /** Money this chunk carries: the line's gross for these units. */
   gross: number;
@@ -260,8 +267,13 @@ export async function attribute(
 }> {
   const conn = await db();
 
+  /* Grouped by the deal the LINE belongs to, not the invoice's. A line that
+     names its own deal is one line of a mixed truck, and its goods have to
+     count towards that deal rather than towards whatever the rest of the
+     invoice belongs to. */
   const supply = await conn.all<Omit<Supply, "used">>(
     `SELECT p.id AS "placementId", p.placed_on AS "placedOn",
+            COALESCE(l.deal_id, p.deal_id) AS "dealId",
             ls.sku_id AS "skuId", SUM(ls.qty) AS qty
        FROM consignment_placement_lines l
        JOIN consignment_placements p ON p.id = l.placement_id
@@ -270,7 +282,7 @@ export async function attribute(
       WHERE p.seller_id = ?
         AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
         AND ${droppedSql("l", "placed")}
-      GROUP BY p.id, p.placed_on, ls.sku_id
+      GROUP BY p.id, p.placed_on, COALESCE(l.deal_id, p.deal_id), ls.sku_id
       ORDER BY p.placed_on, p.id`,
     [sellerId, scope]
   );
@@ -298,7 +310,13 @@ export async function attribute(
   const bySku = new Map<number, Supply[]>();
   for (const s of supply) {
     const list = bySku.get(Number(s.skuId)) ?? [];
-    list.push({ ...s, skuId: Number(s.skuId), qty: Number(s.qty), used: 0 });
+    list.push({
+      ...s,
+      skuId: Number(s.skuId),
+      qty: Number(s.qty),
+      dealId: s.dealId === null || s.dealId === undefined ? null : Number(s.dealId),
+      used: 0,
+    });
     bySku.set(Number(s.skuId), list);
   }
 
@@ -341,7 +359,7 @@ export async function attribute(
        against. */
     const supply = bySku.get(Number(line.skuId)) ?? [];
     const pool = line.saidDeal
-      ? supply.filter((x) => dealOf.get(x.placementId) === Number(line.saidDeal))
+      ? supply.filter((x) => x.dealId === Number(line.saidDeal))
       : supply;
 
     let left = want;
@@ -355,6 +373,7 @@ export async function attribute(
       rows.push({
         reportLineId: Number(line.lineId),
         placementId: s.placementId,
+        dealId: s.dealId,
         qty: take,
         gross: money(take * perUnit),
       });
@@ -364,12 +383,13 @@ export async function attribute(
        invoice, because the paperwork is what is incomplete, not the person.
        Only an unnamed line can end up traced to nothing. */
     if (left > 0 && line.saidDeal) {
-      const fallback = pool[0] ?? supply.find((x) => dealOf.get(x.placementId) === Number(line.saidDeal));
+      const fallback = pool[0] ?? supply.find((x) => x.dealId === Number(line.saidDeal));
       const onto = fallback?.placementId ?? firstPlacementOfDeal.get(Number(line.saidDeal));
       if (onto) {
         rows.push({
           reportLineId: Number(line.lineId),
           placementId: onto,
+          dealId: Number(line.saidDeal),
           qty: left,
           gross: money(left * perUnit),
         });
@@ -597,20 +617,28 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
   );
   const invoiceById = new Map(invoices.map((i) => [Number(i.id), i]));
 
-  /* Placed, split units from capsules the way the whole tab does. */
-  const placed = await conn.all<{ placementId: number; units: number; pods: number }>(
-    `SELECT l.placement_id AS "placementId",
+  /* Placed, counted against **the deal each line belongs to**, which is the
+     line's own if it names one and otherwise the invoice's. A mixed truck is
+     lines of one invoice pointing at different deals, so grouping by invoice
+     would put all of it on whichever deal the invoice happens to name. */
+  const placed = await conn.all<{ dealId: number | null; units: number; pods: number }>(
+    `SELECT COALESCE(l.deal_id, p.deal_id) AS "dealId",
             COALESCE(SUM(CASE WHEN ${podSql("sk")} THEN 0 ELSE ls.qty END), 0) AS units,
             COALESCE(SUM(CASE WHEN ${podSql("sk")} THEN ls.qty ELSE 0 END), 0) AS pods
        FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
        JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
                                    AND ls.confirmed_at IS NOT NULL
        JOIN consignment_skus sk ON sk.id = ls.sku_id
       WHERE ${droppedSql("l", "placed")}
-      GROUP BY l.placement_id`
+        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+      GROUP BY COALESCE(l.deal_id, p.deal_id)`,
+    [scope]
   );
   const placedBy = new Map(
-    placed.map((r) => [Number(r.placementId), { units: Number(r.units), pods: Number(r.pods) }])
+    placed
+      .filter((r) => r.dealId != null)
+      .map((r) => [Number(r.dealId), { units: Number(r.units), pods: Number(r.pods) }])
   );
 
   /* Sold, from attribution, so a stated deal wins and the rest is inferred. */
@@ -663,8 +691,9 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
   for (const d of deals) {
     const id = Number(d.id);
     const mineInvoices = invoices.filter((i) => Number(i.dealId) === id);
-    const mineIds = new Set(mineInvoices.map((i) => Number(i.id)));
-    const mine = attributions.filter((a) => mineIds.has(a.placementId));
+    /* Every chunk whose supplying LINE belongs to this deal, wherever the
+       invoice around it was assigned. */
+    const mine = attributions.filter((a) => a.dealId === id);
 
     let soldUnits = 0;
     let soldPods = 0;
@@ -701,12 +730,9 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
     for (const sh of shares) {
       if (slices.find((sl) => sl.providerId === sh.providerId)?.isSeller) sellerCut += sh.amount;
     }
-    let units = 0;
-    let pods = 0;
-    for (const i of mineInvoices) {
-      const p = placedBy.get(Number(i.id));
-      if (p) { units += p.units; pods += p.pods; }
-    }
+    const placedHere = placedBy.get(id) ?? { units: 0, pods: 0 };
+    const units = placedHere.units;
+    const pods = placedHere.pods;
 
     out.push({
       placementId: id,

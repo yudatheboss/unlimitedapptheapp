@@ -497,7 +497,7 @@ export function LinkPanes({
                   {targets.length > 0 && (
                     <label className="flex w-44 min-w-0 flex-col gap-1">
                       <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                        {doc.side === "sold" ? "Off which deal" : "Whose goods"}
+                        {doc.side === "sold" ? "Off which deal" : "Which deal"}
                       </span>
                       <select
                         value={whose[row.id] ?? "0"}
@@ -506,7 +506,7 @@ export function LinkPanes({
                         className={`${inputCls} min-w-0`}
                       >
                         <option value="0">
-                          {doc.side === "sold" ? "Work it out" : "Ours"}
+                          {doc.side === "sold" ? "Work it out" : "The invoice's deal"}
                         </option>
                         {targets.map((tg) => (
                           <option key={tg.id} value={tg.id}>{tg.label}</option>

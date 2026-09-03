@@ -364,12 +364,11 @@ export async function confirmManyAction(payload: {
  *
  * **Two sides, two questions, one control.** Owner, 3 Sep 2026:
  *
- * - On a deal: *"Every time I upload a deal I wanna be able to select which
- *   line items go to which provider, because we could send a mixed truck."*
- *   So a placed line names **whose goods** it is.
+ * - On an invoice: which deal these goods are part of. A mixed truck is lines
+ *   pointing at different deals, and whose goods they are follows from the
+ *   deal, because that is where the parties are.
  * - On a settlement: *"When I upload a statement from Kevin, I should be able
- *   to select which deal each line belongs to."* So a sold line names **which
- *   deal** it came off.
+ *   to select which deal each line belongs to."*
  *
  * They are the same shape and they save the same way: on their own, the moment
  * the choice is made, with no Confirm. Attributing a line is not a claim about
@@ -386,7 +385,7 @@ export async function attributeLineAction(payload: {
   side: string;
   docId: number;
   lineId: number;
-  /** A placement id on the sold side, a provider id on the placed side. */
+  /** The deal this line belongs to, on either side. */
   targetId: number | null;
 }): Promise<{ error: string } | { ok: true }> {
   const me = await requireAdmin();
@@ -408,34 +407,22 @@ export async function attributeLineAction(payload: {
   const conn = await db();
 
   if (target !== null) {
-    /* The target has to exist and, for a deal, be in this building's book —
-       otherwise a stale tab could post a line onto another warehouse's deal
-       and the money would follow it there. */
-    const ok =
-      side === "sold"
-        ? await conn.get<{ n: number }>(
-            `SELECT COUNT(*) AS n FROM consignment_deals
-              WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
-            [target, scope]
-          )
-        : await conn.get<{ n: number }>(
-            "SELECT COUNT(*) AS n FROM consignment_providers WHERE id = ?",
-            [target]
-          );
-    if (Number(ok?.n ?? 0) === 0) {
-      return { error: side === "sold" ? "That deal is not in this book." : "No such provider." };
-    }
+    /* The deal has to be in this building's book — otherwise a stale tab could
+       post a line onto another warehouse's deal and the money would follow it
+       there. */
+    const ok = await conn.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM consignment_deals
+        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+      [target, scope]
+    );
+    if (Number(ok?.n ?? 0) === 0) return { error: "That deal is not in this book." };
   }
 
   try {
     if (side === "sold") {
-      await conn.run("UPDATE consignment_report_lines SET deal_id = ? WHERE id = ?", [
-        target, lineId,
-      ]);
+      await conn.run("UPDATE consignment_report_lines SET deal_id = ? WHERE id = ?", [target, lineId]);
     } else {
-      await conn.run("UPDATE consignment_placement_lines SET provider_id = ? WHERE id = ?", [
-        target, lineId,
-      ]);
+      await conn.run("UPDATE consignment_placement_lines SET deal_id = ? WHERE id = ?", [target, lineId]);
     }
   } catch {
     return { error: "That was not saved." };

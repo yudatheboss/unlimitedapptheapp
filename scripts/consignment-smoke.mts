@@ -1108,6 +1108,48 @@ await conn.tx((c) =>
   ], 1, nowIso())
 );
 
+/* --- a mixed truck: one invoice, two deals ------------------------------
+   *"Every line item on an invoice belongs to a deal."* An invoice's lines can
+   point at different deals, and each line's goods must count towards the deal
+   the LINE names — not towards whatever the invoice around it says. Grouping by
+   invoice would put a whole mixed truck on one deal.
+
+   The pod invoice is the one with confirmed model links, so it is the only one
+   whose goods count at all; an unlinked line contributes nothing and moving it
+   would prove nothing. */
+const mixedLines = await conn.all<{ id: number }>(
+  `SELECT l.id FROM consignment_placement_lines l
+     JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+                                 AND ls.confirmed_at IS NOT NULL
+    WHERE l.placement_id = ? ORDER BY l.id`,
+  [podPlacement]
+);
+check("the mixed-truck test has linked lines to move", mixedLines.length >= 2, true);
+
+const awayAgreement = await dealOf(ourPlacement);
+const homeAgreement = podAgreement;
+const goodsBefore = await dealBook(0, seller.id);
+const homeBefore = goodsBefore.find((d) => d.placementId === homeAgreement)!;
+const awayBefore = goodsBefore.find((d) => d.placementId === awayAgreement)!;
+
+await conn.run("UPDATE consignment_placement_lines SET deal_id = ? WHERE id = ?",
+  [awayAgreement, mixedLines[0].id]);
+const goodsAfter = await dealBook(0, seller.id);
+const homeAfter = goodsAfter.find((d) => d.placementId === homeAgreement)!;
+const awayAfter = goodsAfter.find((d) => d.placementId === awayAgreement)!;
+
+const goodsIn = (d: { placedUnits: number; placedPods: number }) => d.placedUnits + d.placedPods;
+check("moving one line moves its goods off the invoice's deal",
+  goodsIn(homeAfter) < goodsIn(homeBefore), true);
+check("and onto the deal the line names", goodsIn(awayAfter) > goodsIn(awayBefore), true);
+/* Goods cannot be created by re-pointing a line. */
+const total = (rows: typeof goodsAfter) => rows.reduce((a, d) => a + goodsIn(d), 0);
+check("the book still holds exactly the same goods", total(goodsAfter), total(goodsBefore));
+await conn.run("UPDATE consignment_placement_lines SET deal_id = NULL WHERE id = ?", [mixedLines[0].id]);
+check("and putting it back restores the invoice's deal",
+  goodsIn((await dealBook(0, seller.id)).find((d) => d.placementId === homeAgreement)!),
+  goodsIn(homeBefore));
+
 /* --- a person's answer beats the inference ------------------------------
    *"When I upload a statement from Kevin, I should be able to select which deal
    each line belongs to."* Oldest-first is a guess; this is not, so it has to
