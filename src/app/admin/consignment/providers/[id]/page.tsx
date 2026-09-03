@@ -199,7 +199,7 @@ export default async function ProviderPage({
                 <li key={b.id} className="flex flex-wrap items-baseline gap-x-3 py-1.5 text-sm">
                   <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: COLOURS[i % COLOURS.length] }} />
                   <Link
-                    href={`/admin/consignment/placements/${b.id}`}
+                    href={`/admin/consignment/deals/${b.id}`}
                     className="font-medium text-sky-700 hover:underline"
                   >
                     {b.label}

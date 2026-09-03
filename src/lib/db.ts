@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 77;
+const SCHEMA_VERSION = 78;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -790,6 +790,52 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
      * `.provider_of_remainder_pct` describe one partner and one number; they are
      * superseded by this table and deliberately not dropped, so an old figure
      * stays checkable against what replaced it. */
+    /* v78 — **a deal is an agreement, not an invoice.**
+     *
+     * This is the correction of a modelling mistake. Until now a "deal" was one
+     * placement — one invoice to VIP — and ownership hung off it. The owner set
+     * it straight on 3 Sep 2026: *"It's not a specific deal, it's more of like a
+     * lifetime deal with that person. I should be able to apply the first 11
+     * invoices to one VIP deal in which we both are 50-50."*
+     *
+     * So the agreement is the thing that has owners, and invoices belong to it.
+     * One 50-50 partnership can carry twenty shipments; adding the twenty-first
+     * should not mean typing the split again, and it certainly should not mean
+     * twenty chances to type it differently.
+     *
+     * `size` is an override for the total the percentages divide. Normally the
+     * cost of the invoices in the deal answers that, but plenty of consignment
+     * invoices carry no cost at all, and a partnership whose worth nobody can
+     * state is a partnership whose split cannot be derived. */
+    t("consignment_deals", `
+      __ID__,
+      name TEXT NOT NULL,
+      note TEXT,
+      /* What the whole deal is worth, when the invoices cannot say. NULL means
+         "add up the invoices", which is the better answer whenever it exists. */
+      size DOUBLE PRECISION,
+      warehouse_id INTEGER NOT NULL DEFAULT 1,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
+    t("consignment_deal_owners", `
+      __ID__,
+      deal_id INTEGER NOT NULL REFERENCES consignment_deals(id),
+      provider_id INTEGER NOT NULL REFERENCES consignment_providers(id),
+      /* Share of the owners' pool, used when nobody has recorded what was put
+         in. Where a contribution is set on any row of a deal, this is ignored
+         and the percentages are derived from the money instead. */
+      pct DOUBLE PRECISION NOT NULL,
+      /* What they actually paid into the deal. The better record of the two:
+         checkable against a bank transfer, where a percentage silently goes
+         wrong the day the deal's size is corrected. */
+      invested DOUBLE PRECISION,
+      note TEXT,
+      created_by INTEGER NOT NULL REFERENCES employees(id),
+      created_at TEXT NOT NULL`),
+    /* Superseded by consignment_deal_owners above and no longer read. Kept
+       because it is the only record of what ownership was before the deal
+       became its own thing, and a table that is dropped cannot be compared
+       against. */
     t("consignment_placement_owners", `
       __ID__,
       placement_id INTEGER NOT NULL REFERENCES consignment_placements(id),
@@ -2352,6 +2398,126 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v78 — a deal is an agreement, and invoices belong to it.
+   *
+   * The correction of a modelling mistake. A "deal" was one invoice to VIP, and
+   * ownership hung off it, so a 50-50 partnership running across eleven
+   * shipments had to be typed eleven times — eleven chances to type it
+   * differently. Owner, 3 Sep 2026: *"It's not a specific deal, it's more of
+   * like a lifetime deal with that person. I should be able to apply the first
+   * 11 invoices to one VIP deal in which we both are 50-50."*
+   *
+   * **The backfill collapses rather than multiplies, and only when it is safe
+   * to.** Checked against production first: all eleven invoices carry exactly
+   * one owner row, us at 100%, with nothing invested. Identical ownership means
+   * one agreement, so they become one deal and every figure must come out
+   * unchanged. If a book is ever found where the owner sets differ, each
+   * invoice keeps its own deal instead — merging two different agreements would
+   * pay somebody out of a truck they were never in.
+   *
+   * `report_lines.deal_id` replaces the `placement_id` added in v77, and the
+   * old column is carried across rather than read twice. Attribution now names
+   * the agreement; which invoice inside it supplied the goods stays an
+   * inference, because that is genuinely what it is. */
+  for (const ddl of [
+    "ALTER TABLE consignment_placements ADD COLUMN deal_id INTEGER REFERENCES consignment_deals(id)",
+    "ALTER TABLE consignment_placement_lines ADD COLUMN deal_id INTEGER REFERENCES consignment_deals(id)",
+    "ALTER TABLE consignment_report_lines ADD COLUMN deal_id INTEGER REFERENCES consignment_deals(id)",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  for (const ddl of [
+    "CREATE UNIQUE INDEX IF NOT EXISTS consignment_deal_owners_one ON consignment_deal_owners (deal_id, provider_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_deal_owners_provider ON consignment_deal_owners (provider_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_placements_deal ON consignment_placements (deal_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_report_lines_dealid ON consignment_report_lines (deal_id)",
+  ]) {
+    try { await c.run(ddl); } catch { /* index already there */ }
+  }
+  try {
+    const orphans = await c.all<{ id: number; label: string; warehouse_id: number; created_by: number }>(
+      `SELECT p.id, COALESCE(p.order_number, 'Deal ' || p.id) AS label,
+              p.warehouse_id, p.created_by
+         FROM consignment_placements p
+        WHERE p.deal_id IS NULL
+        ORDER BY p.id`
+    );
+    if (orphans.length > 0) {
+      /* One signature per invoice: the owner rows it carries, sorted, as text.
+         Identical signatures are one agreement; anything else is not. */
+      const sigs = new Map<number, string>();
+      for (const o of orphans) {
+        const rows = await c.all<{ provider_id: number; pct: number; invested: number | null }>(
+          `SELECT provider_id, pct, invested FROM consignment_placement_owners
+            WHERE placement_id = ? ORDER BY provider_id`,
+          [o.id]
+        );
+        sigs.set(
+          o.id,
+          rows.map((r) => `${r.provider_id}:${Number(r.pct)}:${r.invested ?? ""}`).join(",")
+        );
+      }
+      const distinct = new Set(sigs.values());
+      const now = nowIso();
+
+      const makeDeal = async (name: string, warehouseId: number, by: number) => {
+        await c.run(
+          `INSERT INTO consignment_deals (name, note, warehouse_id, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+          [name, "made when deals became their own record", warehouseId, by, now]
+        );
+        const row = await c.get<{ id: number }>(
+          `SELECT id FROM consignment_deals WHERE name = ? ORDER BY id DESC LIMIT 1`,
+          [name]
+        );
+        return Number(row!.id);
+      };
+      const copyOwners = async (dealId: number, fromPlacement: number) => {
+        const rows = await c.all<{ provider_id: number; pct: number; invested: number | null; note: string | null; created_by: number }>(
+          `SELECT provider_id, pct, invested, note, created_by
+             FROM consignment_placement_owners WHERE placement_id = ?`,
+          [fromPlacement]
+        );
+        for (const r of rows) {
+          try {
+            await c.run(
+              `INSERT INTO consignment_deal_owners
+                 (deal_id, provider_id, pct, invested, note, created_by, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              [dealId, r.provider_id, r.pct, r.invested, r.note, r.created_by, now]
+            );
+          } catch { /* the unique index already holds this slice */ }
+        }
+      };
+
+      if (distinct.size === 1 && orphans.length > 1) {
+        const first = orphans[0];
+        const dealId = await makeDeal(
+          "VIP — everything so far", first.warehouse_id, first.created_by
+        );
+        await copyOwners(dealId, first.id);
+        for (const o of orphans) {
+          await c.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [dealId, o.id]);
+        }
+      } else {
+        for (const o of orphans) {
+          const dealId = await makeDeal(o.label, o.warehouse_id, o.created_by);
+          await copyOwners(dealId, o.id);
+          await c.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [dealId, o.id]);
+        }
+      }
+      /* Carry v77's per-line statements across to the agreement they now name. */
+      await c.run(
+        `UPDATE consignment_report_lines SET deal_id = (
+           SELECT p.deal_id FROM consignment_placements p
+            WHERE p.id = consignment_report_lines.placement_id
+         ) WHERE placement_id IS NOT NULL AND deal_id IS NULL`
+      );
+    }
+  } catch {
+    // the tables are not there yet on this driver, or the work is already done
   }
 
   /* v77 — the deal becomes the thing everything hangs off.

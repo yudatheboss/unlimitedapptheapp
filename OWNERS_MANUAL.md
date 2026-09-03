@@ -1828,6 +1828,44 @@ still want a press, because a link that applies itself is the thing that made
 the last two versions untrusted. Pressing Confirm on an already-correct row
 costs a second; a figure nobody agreed to costs the whole tab.
 
+### How a deal works
+
+*Set out 3 Sep 2026 night, after the deal became its own record.*
+
+**A deal is an agreement with somebody, not a shipment.** One deal can carry
+twenty invoices to VIP. You set the split once, on the deal, and it applies to
+everything in it.
+
+**Consignment → Deals** lists them. To set one up:
+
+1. **Make it** — type a name on the Deals page. Call it what it is: "VIP 50/50
+   with Avi".
+2. **Open it** and set three things:
+   - **Name and total worth.** Leave the worth empty and it adds up the invoices
+     in the deal. Type one when the invoices carry no costs, which most
+     consignment invoices do not.
+   - **Who owns it.** Either type what each partner paid in — the percentages
+     follow, and whatever nobody funded shows as ours — or set percentages by
+     hand.
+   - **Which invoices are in it.** Add them from the dropdown at the bottom;
+     "Take out" removes one.
+3. That is the whole setup. An invoice's own page now only asks which deal it is
+   part of.
+
+**Worked example.** Put invoices #003 and #007 into one deal and it is worth
+$43,880 between them. Record that Avi paid in $20,000 and he owns 45.58%, with
+54.42% ours. Decide the deal is really worth $50,000 and type that as the worth
+— now Avi is 40% and we are 60%, with nothing else to change.
+
+**When a settlement arrives**, each line has an **Off which deal** box. Choose
+the deal and that is the answer. Leave it on "Work it out" and the app traces it
+by model, oldest first. Which invoice inside the deal supplied it is always
+worked out, because a deal has many.
+
+**VIP's split stays on the invoice**, not the deal, because it is agreed per
+shipment. A deal running six months can have different splits on different
+trucks and each is honoured.
+
 ### Who owns a deal, and who owes whom
 
 *Rewritten 3 Sep 2026 evening, after the owner set out the whole flow rather

@@ -160,8 +160,8 @@ export async function saveOwnersAction(payload: {
   slices: { providerId: number; pct: number; invested: number | null; note: string | null }[];
 }): Promise<{ error: string } | { ok: true }> {
   const me = await requireAdmin();
-  const placementId = Number(payload.placementId);
-  if (!Number.isFinite(placementId) || placementId <= 0) {
+  const dealId = Number(payload.placementId);
+  if (!Number.isFinite(dealId) || dealId <= 0) {
     return { error: "That is not a deal." };
   }
   /* **A deal is described one of two ways and the money wins.** Either
@@ -201,9 +201,9 @@ export async function saveOwnersAction(payload: {
   /* The deal has to be one this person can see, or the id in the payload is a
      way into another building's book. */
   const deal = await conn.get<{ id: number }>(
-    `SELECT id FROM consignment_placements
+    `SELECT id FROM consignment_deals
       WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
-    [placementId, scope]
+    [dealId, scope]
   );
   if (!deal) return { error: "That deal is not in this building's book." };
 
@@ -211,7 +211,7 @@ export async function saveOwnersAction(payload: {
     await conn.tx((c) =>
       replaceOwners(
         c,
-        placementId,
+        dealId,
         slices.map((s) => ({
           providerId: s.providerId,
           /* On a money deal the stored percentage is never read — `dealSlices`
@@ -229,8 +229,112 @@ export async function saveOwnersAction(payload: {
     return { error: "The ownership was not saved." };
   }
   revalidateAll();
-  revalidatePath(`/admin/consignment/placements/${placementId}`);
+  revalidatePath(`/admin/consignment/deals/${dealId}`);
   return { ok: true };
+}
+
+/**
+ * Make a deal.
+ *
+ * **A deal is an agreement, not a shipment.** Owner, 3 Sep 2026: *"It's not a
+ * specific deal, it's more of like a lifetime deal with that person."* So it is
+ * created once, named after who it is with, and invoices are pointed at it
+ * afterwards — which is why this takes a name and nothing else. Everything a
+ * deal knows beyond its name is either edited on its page or derived from the
+ * invoices assigned to it.
+ */
+export async function createDealAction(formData: FormData) {
+  const me = await requireAdmin();
+  const name = String(formData.get("name") ?? "").trim();
+  if (!name) return;
+  const here = await currentWarehouse(me);
+  const conn = await db();
+  await conn.run(
+    `INSERT INTO consignment_deals (name, warehouse_id, created_by, created_at)
+     VALUES (?, ?, ?, ?)`,
+    [name, here.id, me.id, nowIso()]
+  );
+  revalidateAll();
+  redirect("/admin/consignment/deals");
+}
+
+/**
+ * Rename a deal, or state what the whole thing is worth.
+ *
+ * **The size is an override and normally should not be set.** Adding up the
+ * invoices is the better answer whenever it exists, because it cannot drift
+ * from the paperwork. But plenty of consignment invoices carry no cost at all,
+ * and a partnership whose worth nobody can state is one whose split cannot be
+ * worked out from what each person paid in. Clearing the box goes back to
+ * adding the invoices up.
+ */
+export async function updateDealAction(formData: FormData) {
+  const me = await requireAdmin();
+  const id = Number(formData.get("deal_id"));
+  if (!Number.isFinite(id) || id <= 0) return;
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+  const deal = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_deals
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [id, scope]
+  );
+  if (!deal) return;
+
+  const name = String(formData.get("name") ?? "").trim();
+  const rawSize = String(formData.get("size") ?? "").trim();
+  const size = rawSize === "" ? null : Number(rawSize);
+  const note = String(formData.get("note") ?? "").trim() || null;
+  if (!name) return;
+  if (size !== null && (!Number.isFinite(size) || size < 0)) return;
+
+  await conn.run(
+    "UPDATE consignment_deals SET name = ?, size = ?, note = ? WHERE id = ?",
+    [name, size, note, id]
+  );
+  revalidateAll();
+  revalidatePath(`/admin/consignment/deals/${id}`);
+}
+
+/**
+ * Put an invoice into a deal, or take it out.
+ *
+ * *"I should be able to apply the first 11 invoices to one VIP deal in which we
+ * both are 50-50."* This is that. An invoice belongs to exactly one agreement,
+ * so this is an assignment rather than a link table: two agreements over one
+ * shipment would be two answers to whose goods those were.
+ */
+export async function assignInvoiceAction(formData: FormData) {
+  const me = await requireAdmin();
+  const placementId = Number(formData.get("placement_id"));
+  const raw = String(formData.get("deal_id") ?? "").trim();
+  const dealId = raw === "" || raw === "0" ? null : Number(raw);
+  if (!Number.isFinite(placementId) || placementId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+  const inv = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_placements
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [placementId, scope]
+  );
+  if (!inv) return;
+  if (dealId !== null) {
+    const deal = await conn.get<{ id: number }>(
+      `SELECT id FROM consignment_deals
+        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+      [dealId, scope]
+    );
+    if (!deal) return;
+  }
+  await conn.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [dealId, placementId]);
+  revalidateAll();
+  revalidatePath(`/admin/consignment/placements/${placementId}`);
+  if (dealId) revalidatePath(`/admin/consignment/deals/${dealId}`);
 }
 
 export async function createProviderAction(formData: FormData) {

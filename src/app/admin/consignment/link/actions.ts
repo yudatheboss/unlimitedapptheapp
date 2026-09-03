@@ -414,7 +414,7 @@ export async function attributeLineAction(payload: {
     const ok =
       side === "sold"
         ? await conn.get<{ n: number }>(
-            `SELECT COUNT(*) AS n FROM consignment_placements
+            `SELECT COUNT(*) AS n FROM consignment_deals
               WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
             [target, scope]
           )
@@ -429,7 +429,7 @@ export async function attributeLineAction(payload: {
 
   try {
     if (side === "sold") {
-      await conn.run("UPDATE consignment_report_lines SET placement_id = ? WHERE id = ?", [
+      await conn.run("UPDATE consignment_report_lines SET deal_id = ? WHERE id = ?", [
         target, lineId,
       ]);
     } else {

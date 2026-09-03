@@ -354,6 +354,21 @@ it.
   green PDF badge opens the document; payments have no page, so their label
   opens the document. `TallyDoc.fileId` is what makes that possible — it used to
   be a count, which could say a document existed but not where.
+- **A deal is an agreement, not an invoice (3 Sep 2026, night).** `consignment_deals`
+  has the name, the worth and the owners; invoices carry `deal_id` and settlement
+  lines carry `deal_id`. One 50-50 partnership can hold twenty shipments and the
+  split is typed once. Everything about a deal is edited on
+  `/admin/consignment/deals/[id]`: name, worth, owners, and which invoices are in
+  it. An invoice page asks only which deal it belongs to.
+
+  **The v78 backfill collapses production's eleven invoices into one deal**
+  because their owner sets are identical; it would have kept them separate had
+  they differed. The deal is called "VIP — everything so far" and should be
+  renamed to whatever the agreement actually is.
+
+  Terms stay on the invoice — VIP's split is agreed per shipment — so a chunk is
+  split under its own invoice's terms and the deal only divides the result.
+
 - **Four columns, and the deal is the unit of account (3 Sep 2026, evening).**
   Deals, settlements, payments in, payments out. Above them a reconciliation
   strip, because a derived "earned" figure sat $20,672 below the bank and read

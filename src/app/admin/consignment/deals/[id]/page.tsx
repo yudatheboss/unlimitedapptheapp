@@ -1,0 +1,249 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { canWrite, requireFinanceView } from "@/lib/auth";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
+import { Card, backCls, inputCls } from "@/components/ui";
+import { SubmitButton } from "@/components/SubmitButton";
+import { money } from "@/lib/format";
+import { db } from "@/lib/db";
+import { consignmentSeller, listProviders } from "@/lib/consignment";
+import { dealBook, ownersFor } from "@/lib/consignment-owners";
+import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
+import { assignInvoiceAction, updateDealAction } from "../../actions";
+
+export const dynamic = "force-dynamic";
+
+const count = (n: number) => n.toLocaleString("en-US");
+const COLOURS = ["#0f6b5c", "#4a5b74", "#8a6a1f", "#7d4a63", "#3d6b8a", "#6b6b3d", "#8a4a3a"];
+
+/**
+ * One deal: the agreement, not the shipment.
+ *
+ * **Everything about a deal is edited here, and that is the point.** Owner,
+ * 3 Sep 2026: *"How do I edit the deal ownership percentage? How do I edit the
+ * total deal size? There's a lot of things that you just left me to figure
+ * out."* Fair — the split was buried on an invoice page and the size could not
+ * be edited at all, because it was only ever derived from line costs that most
+ * consignment invoices do not carry.
+ *
+ * Four things, top to bottom, in the order somebody sets a deal up:
+ *
+ * 1. **What it is called and what it is worth.** The name is how you find it
+ *    again; the size is the total the percentages divide, and it is only typed
+ *    when the invoices cannot answer it.
+ * 2. **Who owns it**, by money or by percentage.
+ * 3. **Which invoices are in it** — *"apply the first 11 invoices to one VIP
+ *    deal"* — added and removed here, not on each invoice one at a time.
+ * 4. **What it has done**: sent, sold, what the seller kept, what is left, and
+ *    each owner's share of that.
+ */
+export default async function DealPage({ params }: { params: Promise<{ id: string }> }) {
+  const me = await requireFinanceView();
+  const writable = canWrite(me);
+  const { id: rawId } = await params;
+  const id = Number(rawId);
+  if (!id) notFound();
+
+  const here = await currentWarehouse(me);
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
+
+  const conn = await db();
+  const deal = await conn.get<{ id: number; name: string; note: string | null; size: number | null }>(
+    `SELECT id, name, note, size FROM consignment_deals
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [id, scope]
+  );
+  if (!deal) notFound();
+
+  const seller = await consignmentSeller();
+  const row = seller ? (await dealBook(scope, seller.id)).find((d) => d.placementId === id) ?? null : null;
+  const owners = await ownersFor(id);
+  const providers = await listProviders();
+  const house = providers.find((p) => p.is_us) ?? null;
+
+  /* Invoices that could join this deal: anything in the book not already in
+     another one. An invoice belongs to exactly one agreement. */
+  const free = await conn.all<{ id: number; label: string; placedOn: string }>(
+    `SELECT p.id, COALESCE(p.order_number, 'Invoice ' || p.id) AS label,
+            p.placed_on AS "placedOn"
+       FROM consignment_placements p
+      WHERE p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+        AND (p.deal_id IS NULL OR p.deal_id <> ?)
+      ORDER BY p.placed_on DESC, p.id DESC`,
+    [scope, id]
+  );
+
+  const slices = (row?.slices ?? []).filter((s) => s.pct > 0);
+  const sliceTotal = slices.reduce((a, s) => a + s.pct, 0) || 100;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <Link href="/admin/consignment/deals" className={backCls}>← Deals</Link>
+        <h1 className="text-xl font-bold">{deal.name}</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {count(row?.invoices.length ?? 0)} invoice{(row?.invoices.length ?? 0) === 1 ? "" : "s"}
+          {" · "}
+          {deal.size != null
+            ? `${money(deal.size)} stated`
+            : `${money(row?.cost ?? 0)} from the invoices`}
+        </p>
+      </div>
+
+      {/* ---- what it has done ---- */}
+      {row && (
+        <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-baseline gap-x-10 gap-y-4 px-4 py-4 tabular-nums">
+            {[
+              { label: "Sent", value: `${count(row.placedUnits)}${row.placedPods > 0 ? ` + ${count(row.placedPods)} pods` : ""}` },
+              { label: "Sold", value: `${count(row.soldUnits)}${row.soldPods > 0 ? ` + ${count(row.soldPods)} pods` : ""}` },
+              { label: "Gross", value: money(row.gross) },
+              { label: "Seller kept", value: money(row.sellerCut) },
+            ].map((f) => (
+              <div key={f.label}>
+                <div className="text-[11px] uppercase tracking-wide text-slate-400">{f.label}</div>
+                <div className="text-xl font-semibold text-slate-900">{f.value}</div>
+              </div>
+            ))}
+            <div className="ml-auto">
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">Left to divide</div>
+              <div className="text-[2rem] font-bold leading-none text-slate-900">{money(row.pool)}</div>
+            </div>
+          </div>
+          {slices.length > 0 && (
+            <div className="border-t border-slate-100 px-4 py-3">
+              <div className="flex h-6 w-full overflow-hidden rounded-md border border-slate-200">
+                {slices.map((s, i) => (
+                  <div
+                    key={s.providerId}
+                    style={{ width: `${(s.pct / sliceTotal) * 100}%`, background: COLOURS[i % COLOURS.length] }}
+                    title={`${s.name} — ${s.pct.toFixed(2)}%`}
+                    className="flex items-center justify-center"
+                  >
+                    {s.pct >= 14 && (
+                      <span className="truncate px-1 text-[10px] font-semibold text-white">{s.pct.toFixed(0)}%</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <ul className="mt-2 flex flex-col divide-y divide-slate-100">
+                {slices.map((s, i) => (
+                  <li key={s.providerId} className="flex flex-wrap items-baseline gap-x-3 py-1.5 text-sm">
+                    <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: COLOURS[i % COLOURS.length] }} />
+                    <Link href={`/admin/consignment/providers/${s.providerId}`} className="font-medium text-slate-800 hover:underline">
+                      {s.name}
+                    </Link>
+                    <span className="text-xs tabular-nums text-slate-500">{s.pct.toFixed(2)}%</span>
+                    {s.invested != null && s.invested > 0 && (
+                      <span className="text-xs tabular-nums text-slate-400">{money(s.invested)} in</span>
+                    )}
+                    <span className="ml-auto font-semibold tabular-nums text-slate-900">
+                      {money(row.earned.find((e) => e.providerId === s.providerId)?.amount ?? 0)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ---- 1. name and size ---- */}
+      {writable && (
+        <Card title="The deal itself">
+          <form action={updateDealAction} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="deal_id" value={deal.id} />
+            <label className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Name</span>
+              <input name="name" defaultValue={deal.name} required className={inputCls} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Total worth</span>
+              <input
+                name="size" type="number" min="0" step="0.01" inputMode="decimal"
+                defaultValue={deal.size ?? ""}
+                placeholder={String(Math.round(row?.cost ?? 0))}
+                className={`${inputCls} w-36 tabular-nums`}
+              />
+            </label>
+            <label className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Note</span>
+              <input name="note" defaultValue={deal.note ?? ""} className={inputCls} />
+            </label>
+            <SubmitButton pendingLabel="Saving…">Save</SubmitButton>
+          </form>
+          <p className="mt-2 text-xs text-slate-500">
+            Leave the worth empty and it adds the invoices up, which is the better answer whenever the
+            invoices carry costs. Type one when they do not.
+          </p>
+        </Card>
+      )}
+
+      {/* ---- 2. who owns it ---- */}
+      <Card title="Who owns it">
+        <OwnersEditor
+          placementId={deal.id}
+          providers={providers.map((p) => ({ id: p.id, name: p.name, is_us: p.is_us }))}
+          initial={owners.map((o) => ({
+            providerId: o.provider_id,
+            pct: Number(o.pct),
+            invested: o.invested === null ? null : Number(o.invested),
+            note: o.note,
+          }))}
+          dealCost={row?.cost ?? 0}
+          sellerSplitPct={50}
+          sellerName={seller?.name ?? "The seller"}
+          houseId={house?.id ?? 0}
+          houseName={house?.name ?? "us"}
+          canEdit={writable}
+        />
+      </Card>
+
+      {/* ---- 3. which invoices are in it ---- */}
+      <Card title="Invoices in this deal">
+        {(row?.invoices.length ?? 0) === 0 ? (
+          <p className="text-sm text-slate-500">No invoices yet.</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-slate-100">
+            {row!.invoices.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-baseline gap-x-3 py-2 text-sm">
+                <Link href={`/admin/consignment/placements/${i.id}`} className="font-medium text-sky-700 hover:underline">
+                  {i.label}
+                </Link>
+                <span className="text-xs tabular-nums text-slate-400">{i.placedOn}</span>
+                {writable && (
+                  <form action={assignInvoiceAction} className="ml-auto">
+                    <input type="hidden" name="placement_id" value={i.id} />
+                    <input type="hidden" name="deal_id" value="" />
+                    <button
+                      type="submit"
+                      className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      Take out
+                    </button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {writable && free.length > 0 && (
+          <form action={assignInvoiceAction} className="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="deal_id" value={deal.id} />
+            <label className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Add an invoice</span>
+              <select name="placement_id" className={inputCls}>
+                {free.map((f) => (
+                  <option key={f.id} value={f.id}>{f.label} · {f.placedOn}</option>
+                ))}
+              </select>
+            </label>
+            <SubmitButton pendingLabel="Adding…">Add</SubmitButton>
+          </form>
+        )}
+      </Card>
+    </div>
+  );
+}

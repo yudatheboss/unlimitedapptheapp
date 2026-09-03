@@ -100,6 +100,14 @@ async function sweepLeftovers(): Promise<string[]> {
       );
       await t.run("DELETE FROM consignment_placement_owners WHERE placement_id = ?", [id]);
       await t.run("UPDATE consignment_report_lines SET placement_id = NULL WHERE placement_id = ?", [id]);
+      await t.run(
+        `DELETE FROM consignment_deal_owners WHERE deal_id IN
+           (SELECT deal_id FROM consignment_placements WHERE id = ?)`, [id]
+      );
+      await t.run(
+        `UPDATE consignment_report_lines SET deal_id = NULL WHERE deal_id IN
+           (SELECT deal_id FROM consignment_placements WHERE id = ?)`, [id]
+      );
     }
     for (const b of sellers) {
       const id = Number(b.id);
@@ -137,10 +145,20 @@ async function sweepLeftovers(): Promise<string[]> {
       await t.run("DELETE FROM consignment_placement_owners WHERE provider_id = ?", [Number(pr.id)]);
       await t.run("UPDATE consignment_placement_lines SET provider_id = NULL WHERE provider_id = ?", [Number(pr.id)]);
     }
+    const dealIds = new Set<number>();
     for (const d of deals) {
+      const owner = await t.get<{ deal_id: number | null }>(
+        "SELECT deal_id FROM consignment_placements WHERE id = ?", [Number(d.id)]
+      );
+      if (owner?.deal_id != null) dealIds.add(Number(owner.deal_id));
       await t.run("DELETE FROM consignment_files WHERE placement_id = ?", [Number(d.id)]);
       await t.run("DELETE FROM consignment_placement_lines WHERE placement_id = ?", [Number(d.id)]);
       await t.run("DELETE FROM consignment_placements WHERE id = ?", [Number(d.id)]);
+    }
+    for (const dealId of dealIds) {
+      await t.run("DELETE FROM consignment_deal_owners WHERE deal_id = ?", [dealId]);
+      await t.run("UPDATE consignment_report_lines SET deal_id = NULL WHERE deal_id = ?", [dealId]);
+      await t.run("DELETE FROM consignment_deals WHERE id = ?", [dealId]);
     }
     for (const pr of provs) await t.run("DELETE FROM consignment_providers WHERE id = ?", [Number(pr.id)]);
     for (const src of sources) {
@@ -946,7 +964,15 @@ check("a model with no heading is a unit", isPodCategory(null), false);
    changing who owns a deal changes who is owed, and by exactly the pie. */
 console.log("\nthe pie, end to end");
 
-const podDealOwners = await ownersFor(podPlacement);
+/* v78 — ownership hangs off the agreement, and `insertPlacement` makes one per
+   invoice, so the deal to ask about is the one this invoice was put into. */
+const dealOf = async (placementId: number) =>
+  Number((await conn.get<{ d: number }>(
+    "SELECT deal_id AS d FROM consignment_placements WHERE id = ?", [placementId]
+  ))!.d);
+const podAgreement = await dealOf(podPlacement);
+check("a new invoice is put into a deal of its own", podAgreement > 0, true);
+const podDealOwners = await ownersFor(podAgreement);
 check("a new deal is backfilled to one owner at 100%",
   podDealOwners.map((o) => [o.pct, o.is_us]), [[100, 1]]);
 
@@ -958,7 +984,7 @@ check("and nobody else is on the book yet",
 
 /* Hand the broker 40% of this one deal. */
 await conn.tx((c) =>
-  replaceOwners(c, podPlacement, [
+  replaceOwners(c, podAgreement, [
     { providerId: usProvider.id, pct: 60, invested: null, note: null },
     { providerId: broker.id, pct: 40, invested: null, note: "smoke test" },
   ], 1, nowIso())
@@ -1028,11 +1054,11 @@ const dealCost = (await conn.get<{ c: number }>(
 check("the test deal has a cost to divide", Number(dealCost) > 0, true);
 
 await conn.tx((c) =>
-  replaceOwners(c, podPlacement, [
+  replaceOwners(c, podAgreement, [
     { providerId: broker.id, pct: 0, invested: Number(dealCost) * 0.25, note: "a quarter of it" },
   ], 1, nowIso())
 );
-const owners = await ownersFor(podPlacement);
+const owners = await ownersFor(podAgreement);
 const houseRow = await conn.get<{ id: number; name: string; is_us: number }>(
   "SELECT id, name, is_us FROM consignment_providers WHERE is_us = 1 ORDER BY id LIMIT 1"
 );
@@ -1077,12 +1103,17 @@ check("the inference traced something to start with", beforeSaid.rows.length > 0
 const soldLineId = beforeSaid.rows[0].reportLineId;
 const wentTo = beforeSaid.rows[0].placementId;
 
-/* Point it at a different deal on purpose. */
-const otherDeal = [ourPlacement, nespresso, podPlacement].find((x) => x !== wentTo)!;
-await conn.run("UPDATE consignment_report_lines SET placement_id = ? WHERE id = ?", [otherDeal, soldLineId]);
+/* Point it at a different **agreement** on purpose. v78: the column names the
+   deal, and which invoice inside that deal supplied the units is still worked
+   out — so the assertion is that the money lands on the right agreement, not on
+   a particular shipment. */
+const otherPlacement = [ourPlacement, nespresso, podPlacement].find((x) => x !== wentTo)!;
+const otherDeal = await dealOf(otherPlacement);
+await conn.run("UPDATE consignment_report_lines SET deal_id = ? WHERE id = ?", [otherDeal, soldLineId]);
 const afterSaid = await attribute(0, seller.id);
 const chunks = afterSaid.rows.filter((a) => a.reportLineId === soldLineId);
-check("the stated deal takes the line", chunks.map((c) => c.placementId), [otherDeal]);
+const landedOn = await Promise.all(chunks.map((c) => dealOf(c.placementId)));
+check("the stated deal takes the line", [...new Set(landedOn)], [otherDeal]);
 check("and takes all of it, not a share", chunks.length, 1);
 check("the line's money did not change on the way",
   Math.abs(chunks[0].gross
@@ -1092,12 +1123,12 @@ check("the line's money did not change on the way",
 check("the book's traced total is unchanged",
   Math.abs(afterSaid.rows.reduce((a, r) => a + r.gross, 0)
          - beforeSaid.rows.reduce((a, r) => a + r.gross, 0)) < 0.02, true);
-await conn.run("UPDATE consignment_report_lines SET placement_id = NULL WHERE id = ?", [soldLineId]);
+await conn.run("UPDATE consignment_report_lines SET deal_id = NULL WHERE id = ?", [soldLineId]);
 
 /* Put the deal back exactly as it was found. */
 await conn.run("UPDATE consignment_placement_lines SET cost = NULL WHERE placement_id = ? AND cost = 4", [podPlacement]);
 await conn.tx((c) =>
-  replaceOwners(c, podPlacement, [
+  replaceOwners(c, podAgreement, [
     { providerId: usProvider.id, pct: 60, invested: null, note: null },
     { providerId: broker.id, pct: 40, invested: null, note: "smoke test" },
   ], 1, nowIso())
@@ -1206,6 +1237,17 @@ await conn.tx(async (c) => {
   await c.run("DELETE FROM consignment_wires WHERE direction = 'out' AND provider_id IN (?, ?)", [broker.id, wfProvider.id]);
   for (const p of placements) {
     await c.run("DELETE FROM consignment_placement_owners WHERE placement_id = ?", [p]);
+    /* v78 — and the agreement the invoice was put into, with its owners and any
+       settlement line that named it. Deals are made by `insertPlacement`, so a
+       run that does not remove them leaves one behind per invoice. */
+    await c.run(
+      `DELETE FROM consignment_deal_owners WHERE deal_id IN
+         (SELECT deal_id FROM consignment_placements WHERE id = ?)`, [p]
+    );
+    await c.run(
+      `UPDATE consignment_report_lines SET deal_id = NULL WHERE deal_id IN
+         (SELECT deal_id FROM consignment_placements WHERE id = ?)`, [p]
+    );
   }
   await c.run("DELETE FROM consignment_report_lines WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
   await c.run("DELETE FROM consignment_files WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
@@ -1213,7 +1255,13 @@ await conn.tx(async (c) => {
   for (const p of placements) {
     await c.run("DELETE FROM consignment_files WHERE placement_id = ?", [p]);
     await c.run("DELETE FROM consignment_placement_lines WHERE placement_id = ?", [p]);
+    const owner = await c.get<{ deal_id: number | null }>(
+      "SELECT deal_id FROM consignment_placements WHERE id = ?", [p]
+    );
     await c.run("DELETE FROM consignment_placements WHERE id = ?", [p]);
+    if (owner?.deal_id != null) {
+      await c.run("DELETE FROM consignment_deals WHERE id = ?", [owner.deal_id]);
+    }
   }
   await c.run("DELETE FROM consignment_providers WHERE id = ?", [broker.id]);
   await c.run("DELETE FROM consignment_providers WHERE id = ?", [wfProvider.id]);
@@ -1258,6 +1306,12 @@ const survivors = {
     "SELECT name FROM buyers WHERE name LIKE 'Smoke%'")).map((r) => r.name),
   sources: (await conn.all<{ name: string }>(
     "SELECT name FROM sources WHERE name LIKE 'Smoke%'")).map((r) => r.name),
+  /* A deal is made per invoice now, so a run that forgets one leaves an
+     agreement behind that owns nothing. */
+  deals: (await conn.all<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM consignment_deals d
+      WHERE NOT EXISTS (SELECT 1 FROM consignment_placements p WHERE p.deal_id = d.id)
+        AND d.note LIKE 'made with the invoice%'`))[0]?.n ?? 0,
   units: (await conn.all<{ serial: string }>(
     "SELECT serial FROM units WHERE serial LIKE 'SMOKE-%'")).map((r) => r.serial),
   owners: (await conn.all<{ n: number }>(

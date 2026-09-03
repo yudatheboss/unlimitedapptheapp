@@ -51,6 +51,8 @@ export type PlacementLine = {
 
 export type Placement = {
   id: number;
+  /** v78 — which agreement this invoice belongs to. NULL until somebody says. */
+  deal_id: number | null;
   seller_id: number;
   seller_name: string;
   provider_id: number;
@@ -627,7 +629,7 @@ export async function placementsForProvider(
      two implementations of one rule are how a page ends up right in one place
      and wrong in another. */
   const rows = await conn.all<Placement>(
-    `SELECT p.id, p.seller_id, b.name AS seller_name, p.provider_id, pr.name AS provider_name,
+    `SELECT p.id, p.deal_id, p.seller_id, b.name AS seller_name, p.provider_id, pr.name AS provider_name,
             pr.is_us AS provider_is_us, p.placed_on, p.terms, p.platform_fee_pct, p.order_number,
             p.freight, p.bulk_move_buyer_id, p.bulk_move_at,
             p.seller_split_pct, p.provider_of_remainder_pct, p.note, p.warehouse_id, p.created_at
@@ -657,7 +659,7 @@ export async function placementsForProvider(
 export async function getPlacement(id: number): Promise<Placement | undefined> {
   const conn = await db();
   return conn.get<Placement>(
-    `SELECT p.id, p.seller_id, b.name AS seller_name, p.provider_id, pr.name AS provider_name,
+    `SELECT p.id, p.deal_id, p.seller_id, b.name AS seller_name, p.provider_id, pr.name AS provider_name,
             pr.is_us AS provider_is_us, p.placed_on, p.terms, p.platform_fee_pct, p.order_number,
             p.freight, p.bulk_move_buyer_id, p.bulk_move_at,
             p.seller_split_pct, p.provider_of_remainder_pct, p.note, p.warehouse_id, p.created_at
@@ -931,12 +933,35 @@ export async function insertPlacement(
      behaviour before ownership existed. The editor on the deal page is then a
      change to a complete pie rather than the act of creating one, and a deal
      nobody has apportioned still pays out to somebody. */
+  /* v78 — and the pie hangs off the **agreement**, so a new invoice gets an
+     agreement of its own. That is also the honest default: until somebody says
+     this shipment is part of a standing partnership, it is its own one-off.
+     Moving it into a bigger deal afterwards is one dropdown. */
   await c.run(
-    `INSERT INTO consignment_placement_owners
-       (placement_id, provider_id, pct, note, created_by, created_at)
-     VALUES (?, ?, 100, NULL, ?, ?)`,
-    [placed.id, row.providerId, row.createdBy, row.createdAt]
+    `INSERT INTO consignment_deals (name, note, warehouse_id, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [
+      row.orderNumber?.trim() || `Deal for invoice ${placed.id}`,
+      "made with the invoice; move it into a bigger deal if it belongs to one",
+      row.warehouseId,
+      row.createdBy,
+      row.createdAt,
+    ]
   );
+  const madeDeal = await c.get<{ id: number }>(
+    `SELECT id FROM consignment_deals WHERE created_at = ? AND created_by = ?
+      ORDER BY id DESC LIMIT 1`,
+    [row.createdAt, row.createdBy]
+  );
+  if (madeDeal) {
+    await c.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [madeDeal.id, placed.id]);
+    await c.run(
+      `INSERT INTO consignment_deal_owners
+         (deal_id, provider_id, pct, note, created_by, created_at)
+       VALUES (?, ?, 100, NULL, ?, ?)`,
+      [madeDeal.id, row.providerId, row.createdBy, row.createdAt]
+    );
+  }
 
   let i = 0;
   for (const line of row.lines) {

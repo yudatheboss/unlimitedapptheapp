@@ -146,7 +146,7 @@ export default async function PeoplePage() {
                       <span key={d.id} className="flex items-baseline gap-1.5 text-xs">
                         <span aria-hidden className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: COLOURS[i % COLOURS.length] }} />
                         <Link
-                          href={`/admin/consignment/placements/${d.id}`}
+                          href={`/admin/consignment/deals/${d.id}`}
                           className="font-medium text-slate-800 hover:underline"
                         >
                           {d.label}

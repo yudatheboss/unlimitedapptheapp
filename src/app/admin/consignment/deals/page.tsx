@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { backCls } from "@/components/ui";
+import { backCls, inputCls } from "@/components/ui";
+import { SubmitButton } from "@/components/SubmitButton";
+import { createDealAction } from "../actions";
 import { money } from "@/lib/format";
 import { consignmentSeller } from "@/lib/consignment";
 import { dealBook } from "@/lib/consignment-owners";
@@ -50,12 +52,10 @@ export default async function DealsPage() {
             {totalPool > 0 && ` · ${money(totalPool)} to divide`}
           </p>
         </div>
-        <Link
-          href="/admin/consignment/placements/new"
-          className="shrink-0 rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-700"
-        >
-          + New deal
-        </Link>
+        <form action={createDealAction} className="flex shrink-0 items-end gap-2">
+          <input name="name" placeholder="New deal, e.g. VIP 50/50 with Avi" required className={inputCls} />
+          <SubmitButton pendingLabel="Making…">Make a deal</SubmitButton>
+        </form>
       </div>
 
       {deals.length === 0 ? (
@@ -75,12 +75,15 @@ export default async function DealsPage() {
               <section key={d.placementId} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <Link
-                    href={`/admin/consignment/placements/${d.placementId}`}
+                    href={`/admin/consignment/deals/${d.placementId}`}
                     className="text-sm font-semibold text-sky-700 hover:underline"
                   >
                     {d.label}
                   </Link>
-                  <span className="text-xs tabular-nums text-slate-400">{d.placedOn}</span>
+                  <span className="text-xs tabular-nums text-slate-400">
+                    {d.invoices.length} invoice{d.invoices.length === 1 ? "" : "s"}
+                    {d.placedOn ? ` · from ${d.placedOn}` : ""}
+                  </span>
                 </div>
 
                 <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs tabular-nums text-slate-500">

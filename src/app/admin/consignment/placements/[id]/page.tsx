@@ -2,11 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireFinanceView, canWrite } from "@/lib/auth";
 import { money, money2 } from "@/lib/format";
-import { Card, backCls, tdCls, thCls } from "@/components/ui";
+import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
+import { SubmitButton } from "@/components/SubmitButton";
+import { assignInvoiceAction } from "../../actions";
 import { DOC_LABEL, consignmentSeller, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
-import { OwnersEditor } from "./OwnersEditor";
-import { dealBook, ownersFor } from "@/lib/consignment-owners";
+import { db } from "@/lib/db";
+import { dealBook } from "@/lib/consignment-owners";
 import { listProviders } from "@/lib/consignment";
 import { docProgress } from "@/lib/consignment-skus";
 import { DeletePlacementButton } from "../../DeletePlacementButton";
@@ -24,7 +26,6 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
      Copying it into a second table would be two rows for one document, and
      they would disagree the day one is regenerated. */
   const lot = await importedLotFor(placement);
-  const owners = await ownersFor(placement.id);
   const providers = await listProviders();
   /* Whose money funds the unnamed part of a deal: ours. One well-known row. */
   const house = providers.find((p) => p.is_us) ?? null;
@@ -33,11 +34,20 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
      wired, X owed."* Read from the same function the tab and every partner page
      read, so a figure here cannot disagree with the same figure there. */
   const seller = await consignmentSeller();
-  const row = seller
+  /* This invoice's figures are its deal's figures, so the scoreboard follows
+     the agreement it belongs to rather than pretending an invoice has owners. */
+  const row = seller && placement.deal_id
     ? (await dealBook(placement.warehouse_id ?? 0, seller.id)).find(
-        (d) => d.placementId === placement.id
+        (d) => d.placementId === placement.deal_id
       ) ?? null
     : null;
+  const conn = await db();
+  const allDeals = await conn.all<{ id: number; name: string }>(
+    `SELECT id, name FROM consignment_deals
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
+      ORDER BY name`,
+    [placement.warehouse_id ?? 0]
+  );
 
   /* The signed agreement first when the deal came out of a Clients sale: that
      is the document, and the manifest and any shipping invoice sit behind it.
@@ -175,87 +185,45 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
         </p>
       </div>
 
-      {/* **Who owns this deal.** A deal stopped being ours — other people's
-          product goes to VIP through us and each truck has its own funding — so
-          the pie sits above the document, ahead of what was placed. It is the
-          thing that decides where this deal's money goes. */}
-      {/* ---- what this deal has done ----
-          Four figures across the top, in the order the deal moves: what went
-          out, what sold, what the seller kept, what is left for the owners. The
-          per-owner split sits underneath, because "how much of this is mine"
-          is the question the page exists to answer. */}
-      {row && (
-        <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-baseline gap-x-10 gap-y-4 px-4 py-4 tabular-nums">
-            {[
-              {
-                label: "Sent",
-                value: `${row.placedUnits.toLocaleString("en-US")}${
-                  row.placedPods > 0 ? ` + ${row.placedPods.toLocaleString("en-US")} pods` : ""
-                }`,
-              },
-              {
-                label: "Sold",
-                value: `${row.soldUnits.toLocaleString("en-US")}${
-                  row.soldPods > 0 ? ` + ${row.soldPods.toLocaleString("en-US")} pods` : ""
-                }`,
-              },
-              { label: "Gross", value: money(row.gross) },
-              { label: `${placement.seller_name ?? "Seller"} kept`, value: money(row.sellerCut) },
-            ].map((f) => (
-              <div key={f.label}>
-                <div className="text-[11px] uppercase tracking-wide text-slate-400">{f.label}</div>
-                <div className="text-xl font-semibold text-slate-900">{f.value}</div>
-              </div>
-            ))}
-            <div className="ml-auto">
-              <div className="text-[11px] uppercase tracking-wide text-slate-400">
-                Left to divide
-              </div>
-              <div className="text-[2rem] font-bold leading-none text-slate-900">
-                {money(row.pool)}
-              </div>
-            </div>
-          </div>
-          {row.earned.length > 0 && (
-            <ul className="divide-y divide-slate-100 border-t border-slate-100">
-              {row.earned.map((e) => (
-                <li key={e.providerId} className="flex flex-wrap items-baseline gap-x-3 px-4 py-2 text-sm">
-                  <span className="font-medium text-slate-800">{e.name}</span>
-                  {e.isUs ? <span className="text-[11px] text-slate-400">us</span> : null}
-                  <span className="text-xs tabular-nums text-slate-500">
-                    {(row.slices.find((sl) => sl.providerId === e.providerId)?.pct ?? 0).toFixed(2)}%
-                  </span>
-                  <span className="ml-auto font-semibold tabular-nums text-slate-900">
-                    {money(e.amount)}
-                  </span>
-                </li>
+      {/* **Which agreement this invoice belongs to.**
+          Ownership used to sit here, and that was the modelling mistake: a deal
+          is *"more of like a lifetime deal with that person"* and one agreement
+          can carry twenty shipments. Typing the split on every invoice was
+          twenty chances to type it differently. So the split lives on the deal
+          and an invoice simply says which deal it is part of. */}
+      <Card title="Part of which deal">
+        <form action={assignInvoiceAction} className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="placement_id" value={placement.id} />
+          <label className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">Deal</span>
+            <select name="deal_id" defaultValue={String(placement.deal_id ?? "")} className={inputCls}>
+              <option value="">Not in a deal yet</option>
+              {allDeals.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
               ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      <Card title="Who owns this deal">
-        <OwnersEditor
-          placementId={placement.id}
-          providers={providers.map((p) => ({ id: p.id, name: p.name, is_us: p.is_us }))}
-          initial={owners.map((o) => ({
-            providerId: o.provider_id,
-            pct: Number(o.pct),
-            invested: o.invested === null ? null : Number(o.invested),
-            note: o.note,
-          }))}
-          /* The denominator for every derived percentage: what this deal cost,
-             from its own lines. Read here rather than in the client so the
-             screen and the ledger divide by the same number. */
-          dealCost={lines.reduce((a, l) => a + Number(l.qty) * Number(l.cost ?? 0), 0)}
-          sellerSplitPct={Number(placement.seller_split_pct ?? 50)}
-          sellerName={placement.seller_name ?? "The seller"}
-          houseId={house?.id ?? 0}
-          houseName={house?.name ?? "us"}
-          canEdit={canWrite(me)}
-        />
+            </select>
+          </label>
+          {canWrite(me) && <SubmitButton pendingLabel="Saving…">Save</SubmitButton>}
+        </form>
+        {placement.deal_id ? (
+          <p className="mt-2 text-xs text-slate-500">
+            Who owns it, and what each partner put in, is set on{" "}
+            <Link
+              href={`/admin/consignment/deals/${placement.deal_id}`}
+              className="font-semibold text-sky-700 hover:underline"
+            >
+              the deal
+            </Link>
+            , and applies to every invoice in it.
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-slate-500">
+            Until this is in a deal, what it sells is not attributed to anybody.{" "}
+            <Link href="/admin/consignment/deals" className="font-semibold text-sky-700 hover:underline">
+              Deals
+            </Link>
+          </p>
+        )}
       </Card>
 
       {/* **Shown, not linked to.** A deal's manifest is the thing somebody

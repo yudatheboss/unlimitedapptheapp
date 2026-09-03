@@ -8089,3 +8089,64 @@ gap it explained is still visible where it belongs, on the settlements pane.
 **The ownership bar draws the pie, not the earnings.** A deal that has not sold
 yet still has owners, and drawing it by what it earned leaves it blank, which
 reads as "nobody owns this" rather than "nothing has sold".
+
+## 3 Sep 2026 (night) — A deal is an agreement, not an invoice
+
+*"How do I edit the deal ownership percentage? How do I edit the total deal
+size? There's a lot of things that you just left me to figure out."*
+
+Both questions had the same answer and it was a bad one: **ownership was buried
+on an invoice page, and the size could not be edited at all.** But the deeper
+problem was the model underneath them, which he named exactly:
+
+> *"It's not a specific deal, it's more of like a lifetime deal with that
+> person. I should be able to apply the first 11 invoices to one VIP deal in
+> which we both are 50-50, and then add different people to the deal."*
+
+A deal was one shipment. So a partnership running across eleven shipments had to
+be typed eleven times — eleven chances to type it differently — and there was no
+object anywhere that stood for the agreement itself.
+
+**`consignment_deals` is that object.** It has a name, a worth, and owners.
+Invoices point at it. Settlement lines point at it. Everything else follows:
+
+- **Ownership is edited on the deal**, once, and applies to every invoice in it.
+- **The worth is editable**, because most consignment invoices carry no cost and
+  a partnership whose worth nobody can state is one whose split cannot be
+  derived from what each person paid in. Empty means "add the invoices up",
+  which is the better answer whenever it exists.
+- **Invoices are added and removed on the deal page** — *"apply the first 11
+  invoices to one VIP deal"* — rather than one invoice at a time.
+- **An invoice page now asks one question about ownership**: which deal is this
+  part of.
+
+**The backfill collapses rather than multiplies.** Production's eleven invoices
+all carry exactly one owner row — us at 100% — so they are one agreement and
+become one deal, with every figure unchanged. Where owner sets differ, each
+invoice keeps its own deal instead: merging two different agreements would pay
+somebody out of a truck they were never in. The sandbox, which has three
+different owners, correctly stayed at three.
+
+**Terms stay on the invoice, and that is not a compromise.** VIP's split is
+agreed per shipment and a deal can run for months, so rolling the split up to
+the agreement would make one number stand for several that are allowed to
+differ. Each attributed chunk is split under its own invoice's terms; the deal
+only divides what is left.
+
+**A stated deal no longer names an invoice, because a deal has many.** Which
+shipment inside the agreement supplied the units stays an inference — oldest
+first, asked only within the deal the person named — and the money lands on the
+right agreement either way, which is the figure anybody is owed against. If the
+named deal has run out on paper, the remainder still goes to it: the paperwork
+is what is incomplete, not the person.
+
+**Proved end to end** before shipping: make a deal, apply two invoices ($43,880
+of stock between them), split it 50/50 by hand, switch it to money — $20,000 of
+$43,880 reads 45.58% with the rest ours — then state the worth as $50,000 and
+watch it become 40/60. Rolled back byte-identical.
+
+**One bug caught by opening the page**, which is the whole reason for the rule:
+the invoice's deal selector defaulted to "Not in a deal yet" on an invoice that
+was plainly in one. `getPlacement` was not selecting the new column — the patch
+had landed on `placementsForProvider`, a query four functions earlier with a
+nearly identical first line.

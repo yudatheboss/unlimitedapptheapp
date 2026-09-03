@@ -76,10 +76,10 @@ export default async function LinkPage({
     side === "sold"
       ? (
           await conn.all<{ id: number; label: string }>(
-            `SELECT p.id, COALESCE(p.order_number, 'Deal ' || p.id) || ' · ' || p.placed_on AS label
-               FROM consignment_placements p
-              WHERE p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
-              ORDER BY p.placed_on DESC, p.id DESC`,
+            `SELECT d.id, d.name AS label
+               FROM consignment_deals d
+              WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)
+              ORDER BY d.name`,
             [scope]
           )
         ).map((r) => ({ id: Number(r.id), label: r.label }))
@@ -95,7 +95,7 @@ export default async function LinkPage({
     const got =
       side === "sold"
         ? await conn.all<{ id: number; target: number | null }>(
-            `SELECT id, placement_id AS target FROM consignment_report_lines WHERE id IN (${holes})`,
+            `SELECT id, deal_id AS target FROM consignment_report_lines WHERE id IN (${holes})`,
             rows.map((r) => r.id)
           )
         : await conn.all<{ id: number; target: number | null }>(

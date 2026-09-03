@@ -26,7 +26,8 @@ import {
 
 export type PlacementOwner = {
   id: number;
-  placement_id: number;
+  /** v78 — ownership belongs to the agreement, not to one invoice. */
+  deal_id: number;
   provider_id: number;
   provider_name: string;
   is_us: number;
@@ -37,42 +38,41 @@ export type PlacementOwner = {
 };
 
 /** Every slice of one deal, biggest first so the pie reads top-down. */
-export async function ownersFor(placementId: number): Promise<PlacementOwner[]> {
+export async function ownersFor(dealId: number): Promise<PlacementOwner[]> {
   const conn = await db();
   /* scope-ok: one deal by id, on a page the finance guard already covers. */
   return conn.all<PlacementOwner>(
-    `SELECT o.id, o.placement_id, o.provider_id, o.pct, o.invested, o.note,
+    `SELECT o.id, o.deal_id, o.provider_id, o.pct, o.invested, o.note,
             p.name AS provider_name, p.is_us
-       FROM consignment_placement_owners o
+       FROM consignment_deal_owners o
        JOIN consignment_providers p ON p.id = o.provider_id
-      WHERE o.placement_id = ?
-      ORDER BY o.pct DESC, p.is_us DESC, p.name`,
-    [placementId]
+      WHERE o.deal_id = ?
+      ORDER BY o.pct DESC, o.invested DESC, p.is_us DESC, p.name`,
+    [dealId]
   );
 }
 
 /** Every slice of every deal, for the ledger. One query, not one per deal. */
 export async function allOwners(
   scope: number,
-  sellerId: number
+  _sellerId?: number
 ): Promise<Map<number, PlacementOwner[]>> {
   const conn = await db();
   const rows = await conn.all<PlacementOwner>(
-    `SELECT o.id, o.placement_id, o.provider_id, o.pct, o.invested, o.note,
+    `SELECT o.id, o.deal_id, o.provider_id, o.pct, o.invested, o.note,
             pr.name AS provider_name, pr.is_us
-       FROM consignment_placement_owners o
+       FROM consignment_deal_owners o
        JOIN consignment_providers pr ON pr.id = o.provider_id
-       JOIN consignment_placements p ON p.id = o.placement_id
-      WHERE p.seller_id = ?
-        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
-      ORDER BY o.placement_id, o.pct DESC`,
-    [sellerId, scope]
+       JOIN consignment_deals d ON d.id = o.deal_id
+      WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)
+      ORDER BY o.deal_id, o.pct DESC`,
+    [scope]
   );
   const by = new Map<number, PlacementOwner[]>();
   for (const r of rows) {
-    const list = by.get(r.placement_id) ?? [];
+    const list = by.get(r.deal_id) ?? [];
     list.push(r);
-    by.set(r.placement_id, list);
+    by.set(r.deal_id, list);
   }
   return by;
 }
@@ -90,22 +90,22 @@ export async function allOwners(
  */
 export async function replaceOwners(
   c: Conn,
-  placementId: number,
+  dealId: number,
   slices: { providerId: number; pct: number; invested: number | null; note: string | null }[],
   employeeId: number,
   now: string
 ): Promise<void> {
-  await c.run("DELETE FROM consignment_placement_owners WHERE placement_id = ?", [placementId]);
+  await c.run("DELETE FROM consignment_deal_owners WHERE deal_id = ?", [dealId]);
   for (const s of slices) {
     /* A slice with money in it counts even at 0% typed: the percentage is
        derived from the money, and refusing the row would throw away the fact
        somebody actually paid. */
     if (!(s.pct > 0) && !((s.invested ?? 0) > 0)) continue;
     await c.run(
-      `INSERT INTO consignment_placement_owners
-         (placement_id, provider_id, pct, invested, note, created_by, created_at)
+      `INSERT INTO consignment_deal_owners
+         (deal_id, provider_id, pct, invested, note, created_by, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [placementId, s.providerId, s.pct, s.invested, s.note, employeeId, now]
+      [dealId, s.providerId, s.pct, s.invested, s.note, employeeId, now]
     );
   }
 }
@@ -200,23 +200,49 @@ export function dealSlices(
   return out.filter((o) => o.pct > 0);
 }
 
-/** What a deal cost us, from its own lines. The denominator for the pie. */
+/**
+ * What each deal is worth: the denominator the percentages divide.
+ *
+ * **The typed size wins where somebody has typed one.** Adding up the invoices
+ * is the better answer whenever it exists, but plenty of consignment invoices
+ * carry no cost at all, and a partnership whose worth nobody can state is a
+ * partnership whose split cannot be derived from money. So `deals.size` is an
+ * override, and NULL means "add up the invoices".
+ */
 export async function dealCosts(
   scope: number,
-  sellerId: number
+  _sellerId?: number
 ): Promise<Map<number, number>> {
   const conn = await db();
-  const rows = await conn.all<{ placementId: number; cost: number }>(
-    `SELECT p.id AS "placementId",
+  const rows = await conn.all<{ dealId: number; size: number | null; cost: number }>(
+    `SELECT d.id AS "dealId", d.size,
             COALESCE(SUM(l.qty * COALESCE(l.cost, 0)), 0) AS cost
-       FROM consignment_placements p
+       FROM consignment_deals d
+       LEFT JOIN consignment_placements p ON p.deal_id = d.id
        LEFT JOIN consignment_placement_lines l ON l.placement_id = p.id
-      WHERE p.seller_id = ?
-        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
-      GROUP BY p.id`,
-    [sellerId, scope]
+      WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)
+      GROUP BY d.id, d.size`,
+    [scope]
   );
-  return new Map(rows.map((r) => [Number(r.placementId), Number(r.cost)]));
+  return new Map(
+    rows.map((r) => [
+      Number(r.dealId),
+      r.size === null || r.size === undefined ? Number(r.cost) : Number(r.size),
+    ])
+  );
+}
+
+/** Which deal each invoice belongs to, so attribution can roll up to it. */
+export async function dealOfPlacement(scope: number): Promise<Map<number, number>> {
+  const conn = await db();
+  const rows = await conn.all<{ id: number; dealId: number | null }>(
+    `SELECT id, deal_id AS "dealId" FROM consignment_placements
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [scope]
+  );
+  const m = new Map<number, number>();
+  for (const r of rows) if (r.dealId != null) m.set(Number(r.id), Number(r.dealId));
+  return m;
 }
 
 /* ---------------------------------------------------------- attribution ----
@@ -298,7 +324,7 @@ export async function attribute(
   }>(
     `SELECT l.id AS "lineId", r.id AS "reportId", r.period_start AS "periodStart",
             ls.sku_id AS "skuId", ls.qty AS qty,
-            l.placement_id AS "saidDeal",
+            l.deal_id AS "saidDeal",
             COALESCE(l.qty_sold * l.avg_price, 0) AS gross
        FROM consignment_report_lines l
        JOIN consignment_reports r ON r.id = l.report_id
@@ -317,6 +343,18 @@ export async function attribute(
     const list = bySku.get(Number(s.skuId)) ?? [];
     list.push({ ...s, skuId: Number(s.skuId), qty: Number(s.qty), used: 0 });
     bySku.set(Number(s.skuId), list);
+  }
+
+  /* Which agreement each invoice belongs to, and the earliest invoice of each
+     agreement, so a named deal always has somewhere to land. */
+  const dealOf = await dealOfPlacement(scope);
+  /* Built from every invoice in the book, not only the ones with confirmed
+     links. A deal whose invoices are all still unlinked is exactly the case
+     where somebody has to state the deal by hand, so it is the one case that
+     must not fall through. */
+  const firstPlacementOfDeal = new Map<number, number>();
+  for (const [placementId, dealId] of [...dealOf.entries()].sort((a, b) => a[0] - b[0])) {
+    if (!firstPlacementOfDeal.has(dealId)) firstPlacementOfDeal.set(dealId, placementId);
   }
 
   const rows: Attribution[] = [];
@@ -338,26 +376,19 @@ export async function attribute(
        something the model list cannot work out, and the whole point of asking
        them is that their answer is not then second-guessed.
 
-       The supply is still drawn down, so the next line the app does have to
-       infer cannot hand out units this one already took. And it is drawn down
-       even past zero: if the named deal has run out on paper, the paperwork is
-       what is wrong, not the person. */
-    if (line.saidDeal) {
-      const named = (bySku.get(Number(line.skuId)) ?? []).find(
-        (x) => x.placementId === Number(line.saidDeal)
-      );
-      if (named) named.used += want;
-      rows.push({
-        reportLineId: Number(line.lineId),
-        placementId: Number(line.saidDeal),
-        qty: want,
-        gross: money(gross),
-      });
-      continue;
-    }
+       **A deal can hold many invoices**, so naming the deal does not name the
+       invoice. Which shipment inside the agreement supplied these units is
+       still worked out oldest-first — that part genuinely is an inference and
+       it is only ever asked within the deal the person named. The money lands
+       on the right agreement either way, which is the figure anybody is owed
+       against. */
+    const supply = bySku.get(Number(line.skuId)) ?? [];
+    const pool = line.saidDeal
+      ? supply.filter((x) => dealOf.get(x.placementId) === Number(line.saidDeal))
+      : supply;
 
     let left = want;
-    for (const s of bySku.get(Number(line.skuId)) ?? []) {
+    for (const s of pool) {
       if (left <= 0) break;
       const free = s.qty - s.used;
       if (free <= 0) continue;
@@ -370,6 +401,23 @@ export async function attribute(
         qty: take,
         gross: money(take * perUnit),
       });
+    }
+    /* The named deal has run out on paper but the person has still said it is
+       theirs. Their answer stands: the remainder goes to that deal's earliest
+       invoice, because the paperwork is what is incomplete, not the person.
+       Only an unnamed line can end up traced to nothing. */
+    if (left > 0 && line.saidDeal) {
+      const fallback = pool[0] ?? supply.find((x) => dealOf.get(x.placementId) === Number(line.saidDeal));
+      const onto = fallback?.placementId ?? firstPlacementOfDeal.get(Number(line.saidDeal));
+      if (onto) {
+        rows.push({
+          reportLineId: Number(line.lineId),
+          placementId: onto,
+          qty: left,
+          gross: money(left * perUnit),
+        });
+        left = 0;
+      }
     }
     if (left > 0) {
       unattributedGross += money(left * perUnit);
@@ -430,6 +478,9 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
   /* The pie is derived, not read: where a deal records what each partner put
      in, the percentages come from the money and the unfunded rest is ours. */
   const costs = await dealCosts(scope, sellerId);
+  /* Ownership lives on the agreement, so every attributed chunk is looked up
+     through the invoice's deal rather than through the invoice. */
+  const dealOf = await dealOfPlacement(scope);
   const house = await conn.get<{ id: number; name: string; is_us: number }>(
     "SELECT id, name, is_us FROM consignment_providers WHERE is_us = 1 ORDER BY id LIMIT 1"
   );
@@ -488,7 +539,8 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
 
   for (const a of attributions) {
     const deal = dealById.get(a.placementId);
-    const slices = owners.get(a.placementId) ?? [];
+    const dealId = dealOf.get(a.placementId) ?? 0;
+    const slices = owners.get(dealId) ?? [];
     if (!deal) continue;
     attributedGross += a.gross;
 
@@ -512,7 +564,7 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
     const pool = poolForPlacement(raw - take, 0, false);
 
     const effective = dealSlices(
-      slices, costs.get(a.placementId) ?? 0,
+      slices, costs.get(dealId) ?? 0,
       house?.id ?? 0, house?.name ?? "us", house?.is_us ?? 1
     );
     const pie: Owner[] = effective.map((s) => ({ providerId: s.providerId, pct: s.pct }));
@@ -585,9 +637,14 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
  * ------------------------------------------------------------------------ */
 
 export type DealRow = {
+  /** The agreement's id. Named `placementId` no longer; see `dealId`. */
   placementId: number;
   label: string;
   placedOn: string;
+  /** The invoices assigned to this agreement, oldest first. */
+  invoices: { id: number; label: string; placedOn: string }[];
+  /** A typed total that overrides adding the invoices up, or NULL. */
+  size: number | null;
   /** What this deal cost, from its own lines: the pie's denominator. */
   cost: number;
   placedUnits: number;
@@ -615,12 +672,26 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
     "SELECT id, name, is_us FROM consignment_providers WHERE is_us = 1 ORDER BY id LIMIT 1"
   );
 
-  const deals = await conn.all<{
-    id: number; label: string; placedOn: string; terms: Terms;
+  const deals = await conn.all<{ id: number; name: string; note: string | null; size: number | null }>(
+    `SELECT id, name, note, size FROM consignment_deals
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
+      ORDER BY id`,
+    [scope]
+  );
+
+  /* **The terms stay on the invoice, and that is not a compromise.** A deal can
+     run for months and the split VIP takes is agreed per shipment; rolling it
+     up to the agreement would make one number stand for several that are
+     genuinely allowed to differ. So each attributed chunk is split under the
+     terms of the invoice it came off, and the deal is only where the result is
+     divided between owners. */
+  const invoices = await conn.all<{
+    id: number; dealId: number | null; label: string; placedOn: string; terms: Terms;
     sellerSplitPct: number; platformFeePct: number;
     freight: number | null; freightFromPool: number;
   }>(
-    `SELECT p.id, COALESCE(p.order_number, 'Deal ' || p.id) AS label,
+    `SELECT p.id, p.deal_id AS "dealId",
+            COALESCE(p.order_number, 'Invoice ' || p.id) AS label,
             p.placed_on AS "placedOn", p.terms,
             p.seller_split_pct AS "sellerSplitPct",
             p.platform_fee_pct AS "platformFeePct", p.freight,
@@ -628,9 +699,10 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
        FROM consignment_placements p
       WHERE p.seller_id = ?
         AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
-      ORDER BY p.placed_on DESC, p.id DESC`,
+      ORDER BY p.placed_on, p.id`,
     [sellerId, scope]
   );
+  const invoiceById = new Map(invoices.map((i) => [Number(i.id), i]));
 
   /* Placed, split units from capsules the way the whole tab does. */
   const placed = await conn.all<{ placementId: number; units: number; pods: number }>(
@@ -697,7 +769,9 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
   const out: DealRow[] = [];
   for (const d of deals) {
     const id = Number(d.id);
-    const mine = attributions.filter((a) => a.placementId === id);
+    const mineInvoices = invoices.filter((i) => Number(i.dealId) === id);
+    const mineIds = new Set(mineInvoices.map((i) => Number(i.id)));
+    const mine = attributions.filter((a) => mineIds.has(a.placementId));
 
     let soldUnits = 0;
     let soldPods = 0;
@@ -708,36 +782,50 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       if (podLines.has(a.reportLineId)) soldPods += a.qty;
       else soldUnits += a.qty;
       gross += a.gross;
+      const inv = invoiceById.get(a.placementId);
       const rate = refundRate.get(lineReport.get(a.reportLineId) ?? -1) ?? 0;
       const split = splitLine(
         { gross: a.gross, refund: a.gross * rate, baseCost: 0 },
         {
-          terms: d.terms,
-          sellerSplitPct: Number(d.sellerSplitPct),
+          terms: inv?.terms ?? "straight",
+          sellerSplitPct: Number(inv?.sellerSplitPct ?? 50),
           providerOfRemainderPct: 0,
-          platformFeePct: Number(d.platformFeePct),
+          platformFeePct: Number(inv?.platformFeePct ?? 0),
         }
       );
       sellerCut += split.sellerShare;
       rawPool += poolOf(split);
     }
 
-    const freight = Number(d.freightFromPool) === 1 ? Number(d.freight ?? 0) : 0;
+    /* Freight is per invoice, so a deal's freight is the sum of the ones that
+       take it out of the pool. */
+    const freight = mineInvoices.reduce(
+      (a, i) => a + (Number(i.freightFromPool) === 1 ? Number(i.freight ?? 0) : 0), 0
+    );
     const pool = poolForPlacement(rawPool, freight, true);
     const slices = dealSlices(
       owners.get(id) ?? [], costs.get(id) ?? 0,
       house?.id ?? 0, house?.name ?? "us", house?.is_us ?? 1
     );
     const shares = distributePool(pool, slices.map((sl) => ({ providerId: sl.providerId, pct: sl.pct })));
-    const p = placedBy.get(id) ?? { units: 0, pods: 0 };
+    let units = 0;
+    let pods = 0;
+    for (const i of mineInvoices) {
+      const p = placedBy.get(Number(i.id));
+      if (p) { units += p.units; pods += p.pods; }
+    }
 
     out.push({
       placementId: id,
-      label: d.label,
-      placedOn: d.placedOn,
+      label: d.name,
+      placedOn: mineInvoices[0]?.placedOn ?? "",
+      invoices: mineInvoices.map((i) => ({
+        id: Number(i.id), label: i.label, placedOn: i.placedOn,
+      })),
+      size: d.size === null || d.size === undefined ? null : Number(d.size),
       cost: costs.get(id) ?? 0,
-      placedUnits: p.units,
-      placedPods: p.pods,
+      placedUnits: units,
+      placedPods: pods,
       soldUnits, soldPods,
       gross: money(gross),
       sellerCut: money(sellerCut),
@@ -802,76 +890,26 @@ export async function providerBook(
   sellerId: number,
   providerId: number
 ): Promise<ProviderBook> {
-  const conn = await db();
-  const owners = await allOwners(scope, sellerId);
-
-  /* Their share of each deal they are on. */
-  const share = new Map<number, number>();
-  for (const [placementId, slices] of owners) {
-    const mine = slices.find((s) => s.provider_id === providerId);
-    if (mine && Number(mine.pct) > 0) share.set(placementId, Number(mine.pct) / 100);
-  }
-  if (share.size === 0) {
-    return {
-      placedUnits: 0, placedPods: 0, soldUnits: 0, soldPods: 0,
-      attributedGross: 0, earned: 0, paid: 0, owed: 0, deals: 0,
-    };
-  }
-
-  /* What was placed on those deals, split units from pods the same way the tab
-     does everywhere else. */
-  const placed = await conn.all<{ placementId: number; units: number; pods: number }>(
-    `SELECT p.id AS "placementId",
-            COALESCE(SUM(CASE WHEN ${podSql("sk")} THEN 0 ELSE ls.qty END), 0) AS units,
-            COALESCE(SUM(CASE WHEN ${podSql("sk")} THEN ls.qty ELSE 0 END), 0) AS pods
-       FROM consignment_placements p
-       JOIN consignment_placement_lines l ON l.placement_id = p.id
-       JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
-                                   AND ls.confirmed_at IS NOT NULL
-       JOIN consignment_skus sk ON sk.id = ls.sku_id
-      WHERE p.seller_id = ?
-        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
-        AND ${droppedSql("l", "placed")}
-      GROUP BY p.id`,
-    [sellerId, scope]
-  );
-
-  let placedUnits = 0;
-  let placedPods = 0;
-  for (const row of placed) {
-    const f = share.get(Number(row.placementId));
-    if (!f) continue;
-    placedUnits += Number(row.units) * f;
-    placedPods += Number(row.pods) * f;
-  }
-
-  /* What sold off those deals, from attribution, and whether each chunk was a
-     pod or a machine. */
-  const { rows } = await attribute(scope, sellerId);
-  const podLines = new Set<number>(
-    (
-      await conn.all<{ lineId: number }>(
-        `SELECT ls.line_id AS "lineId"
-           FROM consignment_line_sku ls
-           JOIN consignment_skus sk ON sk.id = ls.sku_id
-          WHERE ls.side = 'sold' AND ls.confirmed_at IS NOT NULL AND ${podSql("sk")}`
-      )
-    ).map((r) => Number(r.lineId))
-  );
-
-  let soldUnits = 0;
-  let soldPods = 0;
-  let attributedGross = 0;
-  for (const a of rows) {
-    const f = share.get(a.placementId);
-    if (!f) continue;
-    if (podLines.has(a.reportLineId)) soldPods += a.qty * f;
-    else soldUnits += a.qty * f;
-    attributedGross += a.gross * f;
-  }
-
+  /* Read straight off `dealBook`, which is the same thing every other screen
+     reads. Working it out again here is how two screens come to disagree about
+     one person. */
+  const deals = await dealBook(scope, sellerId);
   const book = await ledger(scope, sellerId);
   const mine = book.owners.find((o) => o.providerId === providerId);
+
+  let placedUnits = 0, placedPods = 0, soldUnits = 0, soldPods = 0;
+  let attributedGross = 0, on = 0;
+  for (const d of deals) {
+    const slice = d.slices.find((s) => s.providerId === providerId);
+    if (!slice || slice.pct <= 0) continue;
+    on += 1;
+    const f = slice.pct / 100;
+    placedUnits += d.placedUnits * f;
+    placedPods += d.placedPods * f;
+    soldUnits += d.soldUnits * f;
+    soldPods += d.soldPods * f;
+    attributedGross += d.gross * f;
+  }
 
   return {
     placedUnits: Math.round(placedUnits),
@@ -882,7 +920,7 @@ export async function providerBook(
     earned: mine?.earned ?? 0,
     paid: mine?.paid ?? 0,
     owed: mine?.owed ?? 0,
-    deals: share.size,
+    deals: on,
   };
 }
 
