@@ -21,9 +21,13 @@ import { saveOwnersAction } from "../../actions";
  * unfunded rest of the cost appears as our own row, computed, not typed — it
  * cannot be forgotten and it cannot be wrong.
  *
- * **Two numbers per row, because they are not the same number.** A partner's
- * 40% is 40% of the pool but 20% of the sale, once the seller has taken half.
- * Showing only the first invites promising a share nobody meant.
+ * **One number per row, since 3 Sep 2026.** There used to be two — a share of
+ * the pool and a smaller share of the sale — because the seller took a cut
+ * first and the owners divided what was left. The seller is now simply one of
+ * the parties, usually at 50%, so a percentage here is a percentage of
+ * everything the deal takes and there is no second figure to reconcile it
+ * against. Owner: *"He is simply part deal owner. It doesn't matter if he sells
+ * it or buys it, it's irrelevant."*
  *
  * A deal with no contributions recorded falls back to typed percentages, which
  * must total 100. That is every deal entered before this existed.
@@ -45,8 +49,6 @@ export function OwnersEditor({
   providers,
   initial,
   dealCost,
-  sellerSplitPct,
-  sellerName,
   houseId,
   houseName,
   canEdit,
@@ -55,8 +57,6 @@ export function OwnersEditor({
   providers: { id: number; name: string; is_us: number }[];
   initial: { providerId: number; pct: number; invested: number | null; note: string | null }[];
   dealCost: number;
-  sellerSplitPct: number;
-  sellerName: string;
   houseId: number;
   houseName: string;
   canEdit: boolean;
@@ -80,7 +80,6 @@ export function OwnersEditor({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const poolPctOfGross = Math.max(0, 100 - sellerSplitPct);
   const nameOf = (id: string) =>
     providers.find((p) => String(p.id) === id)?.name ?? "—";
 
@@ -252,25 +251,22 @@ export function OwnersEditor({
                 <b className="tabular-nums text-slate-700">{money(pie.unfunded)}</b> is ours
               </>
             )}
-            {". "}
-            {sellerName} takes {sellerSplitPct}% of each sale, so the {poolPctOfGross}% left over is
-            what these shares divide.
+            {". These shares divide everything the deal takes, after refunds and any platform fee."}
           </>
         ) : (
           <>
-            No contributions recorded, so these are typed percentages of the pool. {sellerName} takes{" "}
-            {sellerSplitPct}% of each sale; the pool is the other {poolPctOfGross}%.
+            No contributions recorded, so these are typed percentages of everything the deal takes,
+            after refunds and any platform fee.
           </>
         )}
       </p>
 
       {slices.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div className="hidden gap-2 text-[11px] uppercase tracking-wide text-slate-400 sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_6rem_minmax(0,1fr)_auto]">
+          <div className="hidden gap-2 text-[11px] uppercase tracking-wide text-slate-400 sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_minmax(0,1fr)_auto]">
             <span>Partner</span>
             <span className="text-right">{byMoney ? "Put in" : "% of pool"}</span>
             <span className="text-right">Owns</span>
-            <span className="text-right">of gross</span>
             <span>Why</span>
             <span />
           </div>
@@ -279,7 +275,7 @@ export function OwnersEditor({
             return (
               <div
                 key={s.key}
-                className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_6rem_minmax(0,1fr)_auto]"
+                className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_minmax(0,1fr)_auto]"
               >
                 <select
                   aria-label="Partner"
@@ -316,9 +312,6 @@ export function OwnersEditor({
                 )}
                 <span className="text-right text-xs font-semibold tabular-nums text-slate-700">
                   {derived.toFixed(2)}%
-                </span>
-                <span className="text-right text-xs tabular-nums text-slate-500">
-                  {((derived / 100) * poolPctOfGross).toFixed(2)}%
                 </span>
                 <input
                   aria-label="Why they hold it"

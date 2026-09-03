@@ -354,6 +354,19 @@ it.
   green PDF badge opens the document; payments have no page, so their label
   opens the document. `TallyDoc.fileId` is what makes that possible — it used to
   be a count, which could say a document existed but not where.
+- **The seller is a party (3 Sep 2026, late).** `consignment_providers.is_seller`
+  marks VIP, who now holds an ordinary percentage of every deal. The two-step
+  split — seller cut, then owners divide the rest — is gone: `distributableOf()`
+  is handed whole to `distributePool` across all parties. Same figures to the
+  cent, one rule instead of two, and it generalises when goods go somewhere
+  other than VIP.
+
+  `ledger()` reads `dealBook()` rather than distributing again. They used to
+  round independently and drifted 13c apart, which is two answers to "what is
+  this person owed".
+
+  The tab's provider dropdown is gone; Deals and People are buttons at the top.
+
 - **A deal is an agreement, not an invoice (3 Sep 2026, night).** `consignment_deals`
   has the name, the worth and the owners; invoices carry `deal_id` and settlement
   lines carry `deal_id`. One 50-50 partnership can hold twenty shipments and the

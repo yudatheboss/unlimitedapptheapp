@@ -1134,6 +1134,43 @@ await conn.tx((c) =>
   ], 1, nowIso())
 );
 
+/* --- the seller is a party, not a stage ----------------------------------
+   *"VIP is simply part deal owner. It doesn't matter if he sells it or buys it,
+   it's irrelevant."* The money used to come apart in two steps; it now comes
+   apart in one. The assertion that matters is that the answer did not change:
+   a party on 50% takes exactly what the seller's cut used to be. */
+const sellerParty = await conn.get<{ id: number; name: string }>(
+  "SELECT id, name FROM consignment_providers WHERE is_seller = 1 ORDER BY id LIMIT 1"
+);
+check("the seller exists as a party that can hold equity", Boolean(sellerParty), true);
+
+const partyBook = await dealBook(0, seller.id);
+const withSeller = partyBook.filter((d) =>
+  d.slices.some((sl) => sl.providerId === sellerParty!.id)
+);
+check("the seller holds a slice of the deals", withSeller.length > 0, true);
+/* Whatever is left to divide must be divided completely: a party model that
+   quietly keeps some back is the bug this whole change could introduce. */
+for (const d of withSeller) {
+  const handedOut = d.earned.reduce((a, e) => a + e.amount, 0);
+  check(`"${d.label}" hands out everything it has to divide`,
+    Math.abs(handedOut - d.pool) < 0.02, true);
+  check(`"${d.label}" party percentages make a whole`,
+    Math.abs(d.slices.reduce((a, sl) => a + sl.pct, 0) - 100) < 0.02, true);
+}
+/* And the ledger must not disagree with the deals it reads. The two used to
+   round independently and drifted thirteen cents apart on the real book. */
+const partyLedger = await ledger(0, seller.id);
+const fromDeals = partyBook.reduce(
+  (a, d) => a + d.earned.reduce((x, e) => x + e.amount, 0), 0
+);
+const fromLedger = partyLedger.owners.reduce((a, o) => a + o.earned, 0);
+check("the ledger agrees with the deals to the cent",
+  Math.abs(fromDeals - fromLedger) < 0.005, true);
+check("and the seller's reported share is their party's share",
+  Math.abs(partyLedger.sellerShare
+    - (partyLedger.owners.find((o) => o.providerId === sellerParty!.id)?.earned ?? 0)) < 0.02, true);
+
 /* --- narrowing the tab to one provider -----------------------------------
    The selector was twice a control that did nothing. These are the assertions
    that say it is no longer one: a partner on 40% of a single deal must show a

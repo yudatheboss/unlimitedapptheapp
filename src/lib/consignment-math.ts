@@ -175,6 +175,24 @@ export function money(n: number): number {
  * to whoever fronted the cost of the goods, not proceeds to be split — which is
  * how `splitLine` already treats it, adding it to our side before any split.
  */
+/**
+ * What a line leaves to be divided among the deal's parties.
+ *
+ * **One division, not two.** The money used to come apart in two steps — the
+ * seller took a cut, then the owners shared what was left — and the first step
+ * had no reason to exist. Owner, 3 Sep 2026: *"VIP is simply part deal owner.
+ * It doesn't matter if he sells it or buys it, it's irrelevant."*
+ *
+ * So this is everything after the deductions that are genuinely costs — refunds
+ * off the top, the platform's fee, and any base cost recovered — and it is
+ * handed whole to `distributePool` across every party including the seller.
+ * Identical arithmetic to the old two-step whenever the seller's percentage is
+ * the party row's percentage, which is how the migration set it.
+ */
+export function distributableOf(split: Split): number {
+  return Math.max(0, split.remainder);
+}
+
 export function poolOf(split: Split): number {
   return Math.max(0, split.remainder - split.sellerShare);
 }

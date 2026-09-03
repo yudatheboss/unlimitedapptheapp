@@ -1828,6 +1828,30 @@ still want a press, because a link that applies itself is the thing that made
 the last two versions untrusted. Pressing Confirm on an already-correct row
 costs a second; a figure nobody agreed to costs the whole tab.
 
+### The shape of the whole thing
+
+*Set out 3 Sep 2026 night. This is the model everything else follows from.*
+
+**People.** Everybody who can hold a share of a deal: us, Avi, Isaac, and
+**VIPLiquidations**. VIP is a person like any other. They are not a special
+stage in the arithmetic — they simply hold a share of each deal, usually 50%.
+That is why nothing breaks the day we sell through somebody other than VIP.
+
+**Deals.** An agreement, owned in percentages by people. Not an invoice and not
+a settlement.
+
+**Invoices** are what we sent. **Settlements** are what they sold. **Payments in**
+is their money arriving. **Payments out** is us paying the people on the deals.
+Every one of those hangs off a deal, and the deal says whose money it is.
+
+So the whole flow reads: goods go out on an invoice → the invoice belongs to a
+deal → the settlement says what sold → that sale belongs to the same deal → the
+deal's takings are divided among its people → we pay them out.
+
+**Nothing is taken off the top except real costs**: refunds, the platform's fee,
+and any base cost recovered. Everything after that is divided by percentage, and
+VIP's 50% is one of those percentages.
+
 ### How a deal works
 
 *Set out 3 Sep 2026 night, after the deal became its own record.*

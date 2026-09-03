@@ -34,8 +34,8 @@ const COLOURS = ["#0f6b5c", "#4a5b74", "#8a6a1f", "#7d4a63", "#3d6b8a", "#6b6b3d
  * 2. **Who owns it**, by money or by percentage.
  * 3. **Which invoices are in it** — *"apply the first 11 invoices to one VIP
  *    deal"* — added and removed here, not on each invoice one at a time.
- * 4. **What it has done**: sent, sold, what the seller kept, what is left, and
- *    each owner's share of that.
+ * 4. **What it has done**: sent, sold, gross, what is left to divide, and each
+ *    party's share of it — the seller included, because the seller is a party.
  */
 export default async function DealPage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireFinanceView();
@@ -98,8 +98,10 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             {[
               { label: "Sent", value: `${count(row.placedUnits)}${row.placedPods > 0 ? ` + ${count(row.placedPods)} pods` : ""}` },
               { label: "Sold", value: `${count(row.soldUnits)}${row.soldPods > 0 ? ` + ${count(row.soldPods)} pods` : ""}` },
+              /* No "seller kept" line any more: the seller is one of the
+                 parties listed underneath, so it would be the same figure
+                 twice under two different names. */
               { label: "Gross", value: money(row.gross) },
-              { label: "Seller kept", value: money(row.sellerCut) },
             ].map((f) => (
               <div key={f.label}>
                 <div className="text-[11px] uppercase tracking-wide text-slate-400">{f.label}</div>
@@ -192,8 +194,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             note: o.note,
           }))}
           dealCost={row?.cost ?? 0}
-          sellerSplitPct={50}
-          sellerName={seller?.name ?? "The seller"}
           houseId={house?.id ?? 0}
           houseName={house?.name ?? "us"}
           canEdit={writable}

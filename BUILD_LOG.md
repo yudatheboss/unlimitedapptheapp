@@ -8150,3 +8150,44 @@ the invoice's deal selector defaulted to "Not in a deal yet" on an invoice that
 was plainly in one. `getPlacement` was not selecting the new column — the patch
 had landed on `placementsForProvider`, a query four functions earlier with a
 nearly identical first line.
+
+## 3 Sep 2026 (late night) — The seller is a party
+
+*"VIP is not gonna be set in stone as 50% always — he is simply part deal owner.
+It doesn't matter if he sells it or buys it, it's irrelevant."*
+
+That one sentence removes a whole layer. The money came apart in two steps: the
+seller took a cut, and then the owners divided what was left. **There was never a
+reason for the first step to exist.** A deal's takings are divided among its
+parties, and VIP is one of them, usually at 50%.
+
+One rule instead of two — and it generalises for free the day goods go to
+somebody other than VIP, which is the point of a brokerage.
+
+**The figures do not move, and that is checkable.** An owner who held 40% of the
+pool held 40% of the half that was left, which is 20% of the takings. So the
+migration scales every existing slice by the share that was *not* the seller's
+and adds the seller at their own split. Production came out at
+$56,856.29 / $56,856.29 — the same to the cent as the two-step arithmetic.
+
+**A thirteen-cent bug the change exposed.** With both parties at 50% the ledger
+and the deal page disagreed: $56,856.42 against $56,856.29. Neither was wrong
+exactly — the ledger distributed one settlement line at a time and the deal page
+distributed once per deal, and 142 roundings landed differently. **Two answers to
+"what is Avi owed" is one too many**, so `ledger()` now reads `dealBook()` rather
+than computing it again. The smoke test asserts they agree to the cent.
+
+**The nav says what the section is for.** *"The deals and the people buttons are
+main buttons — they do not belong next to the model list in settings."* Deals and
+People are buttons at the top now; By model, Model list and Settings are small
+grey text below, because they are machinery.
+
+**The provider selector is gone.** *"There is no point in that, because the page
+will always stay the same. You can look at deals and people to filter down."* A
+dropdown that reorders one page is a worse version of a page per party, and both
+of those now exist. Arriving from a person's page still narrows the tab, which is
+the useful half of what the control did.
+
+**One percentage per row, not two.** The ownership editor showed a share of the
+pool and a smaller share of the sale, which only made sense while the seller took
+a cut first. A percentage is now a percentage of everything the deal takes.

@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 78;
+const SCHEMA_VERSION = 79;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -2398,6 +2398,93 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v79 — **the seller is a party, not a stage in the maths.**
+   *
+   * Owner, 3 Sep 2026, describing the whole business rather than a screen:
+   * *"VIP is not gonna be set in stone as 50% always — he is simply part deal
+   * owner. It doesn't matter if he sells it or buys it, it's irrelevant."*
+   *
+   * That collapses a whole layer. The money used to come apart in two steps:
+   * the seller took a cut, and then the owners divided what was left. There is
+   * no reason for the first step to exist. **A deal's takings are divided among
+   * its parties, and VIP is one of them, usually at 50%.** One rule instead of
+   * two, and it generalises for free the day goods go to somebody other than
+   * VIP — which is the point of a brokerage.
+   *
+   * **The figures must not move, and they do not.** An owner who held 40% of
+   * the pool under the old rule held 40% of the half that was left, which is
+   * 20% of the takings. So every existing slice is scaled by the share that was
+   * NOT the seller's, and the seller is added at their own split. On this book
+   * that is 50/50 either way, and `check:consignment` asserts the totals across
+   * the change.
+   *
+   * `is_seller` marks the party goods are consigned to, so a screen can say
+   * which one is the shop rather than inferring it from a name. */
+  for (const ddl of [
+    "ALTER TABLE consignment_providers ADD COLUMN is_seller INTEGER NOT NULL DEFAULT 0",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  try {
+    const already = await c.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM consignment_providers WHERE is_seller = 1"
+    );
+    if (Number(already?.n ?? 0) === 0) {
+      /* The seller is a `buyers` row — that is who goods are consigned to — and
+         it becomes a party under the same name so it can hold equity. */
+      const sellers = await c.all<{ id: number; name: string }>(
+        `SELECT DISTINCT b.id, b.name
+           FROM consignment_placements p JOIN buyers b ON b.id = p.seller_id`
+      );
+      const now = nowIso();
+      for (const sel of sellers) {
+        await c.run(
+          `INSERT INTO consignment_providers (name, is_us, is_seller, notes, created_at)
+           VALUES (?, 0, 1, ?, ?)`,
+          [sel.name, "the party goods are consigned to", now]
+        );
+      }
+      const party = await c.get<{ id: number }>(
+        "SELECT id FROM consignment_providers WHERE is_seller = 1 ORDER BY id LIMIT 1"
+      );
+
+      if (party) {
+        /* Every deal: scale the existing slices down by what was not the
+           seller's, and give the seller their own row. The seller's split is
+           agreed per invoice, so a deal takes it from its earliest one. */
+        const deals = await c.all<{ id: number }>("SELECT id FROM consignment_deals");
+        for (const d of deals) {
+          const inv = await c.get<{ pct: number; created_by: number }>(
+            `SELECT p.seller_split_pct AS pct, p.created_by
+               FROM consignment_placements p
+              WHERE p.deal_id = ? ORDER BY p.placed_on, p.id LIMIT 1`,
+            [d.id]
+          );
+          const sellerPct = Number(inv?.pct ?? 50);
+          const keep = (100 - sellerPct) / 100;
+          if (!(sellerPct > 0)) continue;
+          const rows = await c.all<{ id: number; pct: number; invested: number | null }>(
+            "SELECT id, pct, invested FROM consignment_deal_owners WHERE deal_id = ?",
+            [d.id]
+          );
+          for (const r of rows) {
+            await c.run("UPDATE consignment_deal_owners SET pct = ? WHERE id = ?", [
+              Number(r.pct) * keep, r.id,
+            ]);
+          }
+          await c.run(
+            `INSERT INTO consignment_deal_owners
+               (deal_id, provider_id, pct, note, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [d.id, party.id, sellerPct, "the seller's share, made a party", inv?.created_by ?? 1, now]
+          );
+        }
+      }
+    }
+  } catch {
+    // the tables are not there yet on this driver, or the work is already done
   }
 
   /* v78 — a deal is an agreement, and invoices belong to it.

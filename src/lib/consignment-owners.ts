@@ -18,8 +18,8 @@
 import { db, type Conn } from "./db";
 import { droppedSql, podSql } from "./consignment-skus";
 import {
-  addSplit, apportionRefunds, distributePool, emptySplit, money, poolForPlacement,
-  poolOf, splitLine, type Owner, type Terms,
+  addSplit, apportionRefunds, distributableOf, distributePool, emptySplit, money,
+  poolForPlacement, splitLine, type Owner, type Terms,
 } from "./consignment-math";
 
 /* ------------------------------------------------------------ ownership ---- */
@@ -31,6 +31,7 @@ export type PlacementOwner = {
   provider_id: number;
   provider_name: string;
   is_us: number;
+  is_seller?: number;
   pct: number;
   /** v77 — what they actually put in. NULL when only a percentage was typed. */
   invested: number | null;
@@ -43,7 +44,7 @@ export async function ownersFor(dealId: number): Promise<PlacementOwner[]> {
   /* scope-ok: one deal by id, on a page the finance guard already covers. */
   return conn.all<PlacementOwner>(
     `SELECT o.id, o.deal_id, o.provider_id, o.pct, o.invested, o.note,
-            p.name AS provider_name, p.is_us
+            p.name AS provider_name, p.is_us, p.is_seller
        FROM consignment_deal_owners o
        JOIN consignment_providers p ON p.id = o.provider_id
       WHERE o.deal_id = ?
@@ -60,7 +61,7 @@ export async function allOwners(
   const conn = await db();
   const rows = await conn.all<PlacementOwner>(
     `SELECT o.id, o.deal_id, o.provider_id, o.pct, o.invested, o.note,
-            pr.name AS provider_name, pr.is_us
+            pr.name AS provider_name, pr.is_us, pr.is_seller
        FROM consignment_deal_owners o
        JOIN consignment_providers pr ON pr.id = o.provider_id
        JOIN consignment_deals d ON d.id = o.deal_id
@@ -131,6 +132,8 @@ export type DealSlice = {
   providerId: number;
   name: string;
   isUs: number;
+  /** True for the party goods are consigned to. Just a party, with a label. */
+  isSeller?: number;
   /** Share of the pool, 0-100. Derived from money where money is known. */
   pct: number;
   /** What they put in, if that is how this deal is described. */
@@ -163,6 +166,7 @@ export function dealSlices(
     providerId: o.provider_id,
     name: o.provider_name,
     isUs: o.is_us,
+    isSeller: o.is_seller ?? 0,
     pct: Number(o.pct),
     invested: o.invested === null || o.invested === undefined ? null : Number(o.invested),
     note: o.note,
@@ -471,106 +475,24 @@ export type Ledger = {
  */
 export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
   const conn = await db();
-  const [{ rows: attributions, unattributedGross, unattributedQty }, owners] = [
-    await attribute(scope, sellerId),
-    await allOwners(scope, sellerId),
-  ];
-  /* The pie is derived, not read: where a deal records what each partner put
-     in, the percentages come from the money and the unfunded rest is ours. */
-  const costs = await dealCosts(scope, sellerId);
-  /* Ownership lives on the agreement, so every attributed chunk is looked up
-     through the invoice's deal rather than through the invoice. */
-  const dealOf = await dealOfPlacement(scope);
-  const house = await conn.get<{ id: number; name: string; is_us: number }>(
-    "SELECT id, name, is_us FROM consignment_providers WHERE is_us = 1 ORDER BY id LIMIT 1"
-  );
-
-  const deals = await conn.all<{
-    id: number; terms: Terms; sellerSplitPct: number; platformFeePct: number;
-    freight: number | null; freightFromPool: number;
-  }>(
-    `SELECT id, terms, seller_split_pct AS "sellerSplitPct",
-            platform_fee_pct AS "platformFeePct", freight,
-            freight_from_pool AS "freightFromPool"
-       FROM consignment_placements
-      WHERE seller_id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
-    [sellerId, scope]
-  );
-  const dealById = new Map(deals.map((d) => [Number(d.id), d]));
-
-  /* Refunds belong to a settlement and are spread across its lines by what each
-     line sold, so a chunk's share of a refund follows its share of the gross. */
-  const refunds = await conn.all<{ reportId: number; refunds: number; gross: number }>(
-    `SELECT r.id AS "reportId", COALESCE(r.refunds, 0) AS refunds,
-            COALESCE((SELECT SUM(l.qty_sold * l.avg_price)
-                        FROM consignment_report_lines l
-                       WHERE l.report_id = r.id), 0) AS gross
-       FROM consignment_reports r
-      WHERE r.seller_id = ? AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)`,
-    [sellerId, scope]
-  );
-  const lineToReport = new Map<number, number>();
-  for (const l of await conn.all<{ id: number; report_id: number }>(
-    `SELECT l.id, l.report_id FROM consignment_report_lines l
-       JOIN consignment_reports r ON r.id = l.report_id
-      WHERE r.seller_id = ? AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)`,
-    [sellerId, scope]
-  )) lineToReport.set(Number(l.id), Number(l.report_id));
-  const refundRate = new Map<number, number>();
-  for (const r of refunds) {
-    const g = Number(r.gross);
-    refundRate.set(Number(r.reportId), g > 0 ? Number(r.refunds) / g : 0);
-  }
+  /* **Read off `dealBook`, never worked out again.** Both used to distribute
+     the money independently — one settlement line at a time here, once per deal
+     there — and the two roundings drifted thirteen cents apart on the real
+     book. Two answers to "what is Avi owed" is one too many, so there is now
+     one calculation and this reads its result. */
+  const deals = await dealBook(scope, sellerId);
+  const { unattributedGross, unattributedQty } = await attribute(scope, sellerId);
 
   const earned = new Map<number, number>();
   const names = new Map<number, { name: string; isUs: number }>();
   let attributedGross = 0;
   let sellerShare = 0;
-
-  /* Freight comes off a deal's pool once, not once per settlement line, so it is
-     drawn down as chunks of that deal are paid out. */
-  const freightLeft = new Map<number, number>();
   for (const d of deals) {
-    freightLeft.set(
-      Number(d.id),
-      Number(d.freightFromPool) === 1 ? Number(d.freight ?? 0) : 0
-    );
-  }
-
-  for (const a of attributions) {
-    const deal = dealById.get(a.placementId);
-    const dealId = dealOf.get(a.placementId) ?? 0;
-    const slices = owners.get(dealId) ?? [];
-    if (!deal) continue;
-    attributedGross += a.gross;
-
-    const rate = refundRate.get(lineToReport.get(a.reportLineId) ?? -1) ?? 0;
-    const split = splitLine(
-      { gross: a.gross, refund: a.gross * rate, baseCost: 0 },
-      {
-        terms: deal.terms,
-        sellerSplitPct: Number(deal.sellerSplitPct),
-        providerOfRemainderPct: 0,
-        platformFeePct: Number(deal.platformFeePct),
-      }
-    );
-    sellerShare += split.sellerShare;
-
-    /* Freight is taken from this deal's pool until it is used up. */
-    const raw = poolOf(split);
-    const owe = freightLeft.get(a.placementId) ?? 0;
-    const take = Math.min(owe, raw);
-    freightLeft.set(a.placementId, owe - take);
-    const pool = poolForPlacement(raw - take, 0, false);
-
-    const effective = dealSlices(
-      slices, costs.get(dealId) ?? 0,
-      house?.id ?? 0, house?.name ?? "us", house?.is_us ?? 1
-    );
-    const pie: Owner[] = effective.map((s) => ({ providerId: s.providerId, pct: s.pct }));
-    for (const s of effective) names.set(s.providerId, { name: s.name, isUs: s.isUs });
-    for (const share of distributePool(pool, pie)) {
-      earned.set(share.providerId, (earned.get(share.providerId) ?? 0) + share.amount);
+    attributedGross += d.gross;
+    sellerShare += d.sellerCut;
+    for (const e of d.earned) {
+      earned.set(e.providerId, (earned.get(e.providerId) ?? 0) + e.amount);
+      names.set(e.providerId, { name: e.name, isUs: e.isUs });
     }
   }
 
@@ -592,7 +514,9 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
     [sellerId, scope]
   );
 
-  /* Every provider that holds a slice anywhere, plus anybody we have wired. */
+  /* Somebody can have been paid without being on a deal — an advance, or a deal
+     since edited — and a payment that vanishes from the ledger is worse than an
+     odd-looking negative. */
   for (const id of paid.keys()) {
     if (!names.has(id)) {
       const p = await conn.get<{ name: string; is_us: number }>(
@@ -620,9 +544,9 @@ export async function ledger(scope: number, sellerId: number): Promise<Ledger> {
     unattributedGross,
     unattributedQty,
     sellerShare: money(sellerShare),
-    /* **The seller owes the whole pool, not our slice of it.** When VIP pays
-       late the money outstanding is partly other people's, and a tab that
-       showed it as ours would be lying about whose it is. */
+    /* **The seller owes the whole of it, not our slice.** When VIP pays late the
+       money outstanding is partly other people's, and a tab that showed it as
+       ours would be lying about whose it is. */
     sellerOwesUs: money(Math.max(0, totalEarned - gotIn)),
     receivedFromSeller: gotIn,
   };
@@ -793,8 +717,7 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
           platformFeePct: Number(inv?.platformFeePct ?? 0),
         }
       );
-      sellerCut += split.sellerShare;
-      rawPool += poolOf(split);
+      rawPool += distributableOf(split);
     }
 
     /* Freight is per invoice, so a deal's freight is the sum of the ones that
@@ -808,6 +731,10 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       house?.id ?? 0, house?.name ?? "us", house?.is_us ?? 1
     );
     const shares = distributePool(pool, slices.map((sl) => ({ providerId: sl.providerId, pct: sl.pct })));
+    /* The shop's take is its party's share, not a separate step. */
+    for (const sh of shares) {
+      if (slices.find((sl) => sl.providerId === sh.providerId)?.isSeller) sellerCut += sh.amount;
+    }
     let units = 0;
     let pods = 0;
     for (const i of mineInvoices) {

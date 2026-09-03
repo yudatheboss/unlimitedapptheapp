@@ -2,13 +2,12 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { count, fmtYmd, money, money2 } from "@/lib/format";
-import { Card, inputCls } from "@/components/ui";
+import { Card } from "@/components/ui";
 import {
   consignmentSeller, consignmentTally, listProviders, type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
 import { ledger, providerBook } from "@/lib/consignment-owners";
-import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -284,11 +283,6 @@ export default async function ConsignmentHome({
   const scope = whView.all ? 0 : here.id;
 
   const seller = await consignmentSeller();
-  /* **Partners only.** We are the house, not a provider: narrowing the tab to
-     ourselves shows the tab, and our own partner page answered questions that
-     are meaningless about us. `listProviders` still returns everyone — the
-     ownership editor needs us in its list, since we own most deals. */
-  const partners = (await listProviders()).filter((p) => !p.is_us);
   /* 0 is every provider, the same token the warehouse scope uses. */
   const chosenProvider = Number((await searchParams).provider) || 0;
   const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
@@ -332,61 +326,49 @@ export default async function ConsignmentHome({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold">Consignment</h1>
-          {/* The subtitle used to explain what a consignment book is. The
-              table below says "Still out with VIPLiquidations" and the three
-              panes are named; a paragraph repeating that is the copy the owner
-              threw this page out for the second time. */}
-          {/* The two screens the linking is made of. A deal or a settlement is
-              linked from its own row below; these are the list both sides
-              point at, and what it adds up to. */}
-          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {/* **Deals and People come first.** They were built as per-record
-                pages only — one deal, one person, reachable by drilling in —
-                which is the same as not existing. Owner, 3 Sep 2026: *"Where
-                are the deals breakdown? Where are the people? Where are the bar
-                charts for who owns how much of the deals?"* They are lists now,
-                and they are the first two links because they are the two
-                questions this section is for. */}
-            <Link href="/admin/consignment/deals" className="font-semibold text-sky-700 hover:underline">
-              Deals
-            </Link>
-            <Link href="/admin/consignment/people" className="font-semibold text-sky-700 hover:underline">
-              People
-            </Link>
-            <Link href="/admin/consignment/by-sku" className="font-semibold text-sky-700 hover:underline">
-              By model
-            </Link>
-            <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
-              Model list
-            </Link>
-            {/* **Where the two forms went.** Deposit accounts and providers were
-                cards on this page, which made a dashboard half settings screen. */}
-            <Link href="/admin/consignment/settings" className="font-semibold text-sky-700 hover:underline">
-              Settings
-            </Link>
-          </p>
         </div>
-        {/* **Whose goods.** A GET form, so the choice is in the URL and a
-            narrowed view can be linked and reloaded. */}
-        {partners.length > 0 && (
-          <form className="flex items-end gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Provider
-              </span>
-              <select name="provider" defaultValue={String(chosenProvider)} className={inputCls}>
-                <option value="0">All providers</option>
-                {partners.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.is_us ? `${p.name} (us)` : p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <SubmitButton pendingLabel="…">Show</SubmitButton>
-          </form>
-        )}
+
+        {/* **The two ways into the book, as buttons.** Owner, 3 Sep 2026:
+            *"The deals and the people buttons are main buttons — they do not
+            belong next to the model list in settings."* Right: the model list
+            is machinery, and Deals and People are the two questions this whole
+            section exists to answer. Buttons, at the top, apart from the
+            plumbing.
+
+            **The provider selector is gone with them.** *"There is no point in
+            that, because the page will always stay the same. You can look at
+            deals and people to filter down which parts of the settlements and
+            payments belong to different deals and people."* He is right — a
+            dropdown that reorders one page is a worse version of a page per
+            party, and both of those now exist. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/consignment/deals"
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+          >
+            Deals
+          </Link>
+          <Link
+            href="/admin/consignment/people"
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+          >
+            People
+          </Link>
+        </div>
       </div>
+
+      {/* The machinery, small and out of the way. */}
+      <p className="-mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+        <Link href="/admin/consignment/by-sku" className="hover:text-sky-700 hover:underline">
+          By model
+        </Link>
+        <Link href="/admin/consignment/skus" className="hover:text-sky-700 hover:underline">
+          Model list
+        </Link>
+        <Link href="/admin/consignment/settings" className="hover:text-sky-700 hover:underline">
+          Settings
+        </Link>
+      </p>
 
       {!t ? (
         <Card title="No deals yet">
