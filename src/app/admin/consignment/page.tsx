@@ -2,11 +2,12 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { count, fmtYmd, money, money2 } from "@/lib/format";
-import { Card } from "@/components/ui";
+import { Card, inputCls } from "@/components/ui";
 import {
-  consignmentSeller, consignmentTally, type TallyDoc,
+  consignmentSeller, consignmentTally, listProviders, type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +86,11 @@ function Figure({ value, noun }: { value: string; noun: string }) {
   );
 }
 
-export default async function ConsignmentHome() {
+export default async function ConsignmentHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ provider?: string }>;
+}) {
   const me = await requireFinanceView();
   const writable = canWrite(me);
   const here = await currentWarehouse(me);
@@ -93,14 +98,21 @@ export default async function ConsignmentHome() {
   const scope = whView.all ? 0 : here.id;
 
   const seller = await consignmentSeller();
-  /* **The whole book, always.** This tab used to carry a provider dropdown and
-     it could not do its job: a settlement never says whose goods sold and a
-     wire never says whose goods it paid for, so narrowing moved the deals and
-     left the money and the sold figure exactly where they were. Owner, 3 Sep
-     2026: *"I selected a provider, everything stayed the same."* Each provider
-     has its own page, reachable from Settings, which works out what it can from
-     what is actually matched. */
-  const t = seller ? await consignmentTally(scope, seller.id, 0) : null;
+  const providers = await listProviders();
+  /* 0 is every provider, the same token the warehouse scope uses. */
+  const chosenProvider = Number((await searchParams).provider) || 0;
+  const t = seller ? await consignmentTally(scope, seller.id, chosenProvider) : null;
+  /* **Narrowed, and every pane has to answer for it.** The first version of
+     this control was removed because choosing a provider moved the deals and
+     left the money and the sold figure exactly where they were: *"I selected a
+     provider, everything stayed the same."*
+
+     The cause is in the data and has not changed — a settlement never says
+     whose goods sold and a wire never says whose goods it paid for. What has
+     changed is that the screen no longer pretends otherwise. Deals narrow for
+     real; the two panes that cannot narrow print **—** and say so, which is a
+     screen that visibly responded rather than one that quietly did not. */
+  const narrowed = t?.provider ?? null;
   /* How far through the linking each document is, so the tab says which
      paperwork still needs a person rather than only what it adds up to. Two
      queries for the whole book, not one per row. */
@@ -302,6 +314,26 @@ export default async function ConsignmentHome() {
             </Link>
           </p>
         </div>
+        {/* **Whose goods.** A GET form, so the choice is in the URL and a
+            narrowed view can be linked and reloaded. */}
+        {providers.length > 0 && (
+          <form className="flex items-end gap-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Provider
+              </span>
+              <select name="provider" defaultValue={String(chosenProvider)} className={inputCls}>
+                <option value="0">All providers</option>
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.is_us ? `${p.name} (us)` : p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <SubmitButton pendingLabel="…">Show</SubmitButton>
+          </form>
+        )}
       </div>
 
       {!t ? (
@@ -325,9 +357,26 @@ export default async function ConsignmentHome() {
               same sentence underneath, at half the weight. */}
           <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
             <header className="border-b border-slate-100 px-4 py-2.5">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Still out with {t.seller?.name}
+              <h2 className="flex flex-wrap items-baseline gap-x-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <span>Still out with {t.seller?.name}</span>
+                {narrowed && (
+                  <>
+                    <span className="text-slate-300">/</span>
+                    <span className="text-slate-700">{narrowed.name}</span>
+                  </>
+                )}
               </h2>
+              {narrowed && (
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Placed is theirs. Sold is not recorded per provider.{" "}
+                  <Link
+                    href={`/admin/consignment/providers/${narrowed.id}`}
+                    className="font-medium text-sky-700 hover:underline"
+                  >
+                    Their page
+                  </Link>
+                </p>
+              )}
             </header>
             <dl className="divide-y divide-slate-100">
               {[
