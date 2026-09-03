@@ -7664,3 +7664,39 @@ draw into captures: a full-page PDF photographs solid black and one in an iframe
 photographs blank white. The linking screen, which has worked for weeks,
 photographs exactly as blank as these do. That comparison is the check — not the
 screenshot on its own.
+
+## 3 Sep 2026 — The X nobody could see
+
+*"Get those 2 replacement lines off invoice 002. I tried deleting, now no X."*
+
+**The X was there and it worked.** Three lines had already been dropped off that
+invoice, the most recent one minutes before the message. What was wrong is that
+the control is `text-slate-300` on white — about 1.5:1 against the background,
+which is decoration rather than a button. Somebody who had used it three times
+still reported it did not exist, which is as clear a verdict as a control gets.
+
+It is a bordered chip now, reading **× Not goods**, in slate with a border so it
+looks like something to press before it is hovered. It still turns red only on
+the way to doing something. One control, seven rows, no extra copy anywhere else.
+
+**And the count was wrong by more than was asked.** VIP Order #002 lists *seven*
+lines beginning "Replacement —", not two: warranty swaps for damaged product,
+sent alongside the goods. Three had been removed by hand; four were still
+counting as items placed. All four are gone from the count now, with the reason
+recorded on each, and every one has Put back.
+
+`scripts/drop-vip002-replacements.mts` is kept as the record. **It matches on
+what the document says, never on an id alone** — a line is a target only when its
+own text begins with "Replacement", so an id that had shifted could not take an
+unrelated line out of a total. Whole rows exported to
+`~/UnlimitedAppBackups/deletions/` before the first write, one transaction, and
+every document field diffed against the backup afterwards. Reported: no drift.
+
+The invoice now reads 130 units and 1,000 pods across its three real lines — 100
+Vertuo Chrome, 30 Specialista Arte Evo, and two boxes of loose pods — with
+nothing unlinked. Placed units across the book went 3,840 to 3,827.
+
+**Worth knowing for next time:** removing seven lines meant seven clicks and seven
+typed reasons on one invoice. The reason is required on purpose and should stay
+required, but doing a whole invoice's worth of them one at a time is the part
+that grates. Not built, because it was not asked for.

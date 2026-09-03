@@ -349,20 +349,28 @@ export function LinkPanes({
                     the file says <b className="text-slate-700">{row.docQty}</b>
                     {row.each != null ? ` at ${money2(row.each)}` : ""}
                     {canEdit && (
+                      /* **It was `text-slate-300` and nobody could find it.**
+                         A bare glyph at that weight is decoration, not a
+                         control: the owner dropped three lines off one invoice
+                         and then reported there was no X at all. It is a
+                         bordered chip now, so it reads as a button before it is
+                         hovered, and it still goes red only on the way to
+                         doing something. */
                       <button
                         type="button"
                         aria-label={`Remove ${row.text} from the count`}
-                        title="Not consignment goods"
+                        title="Not consignment goods — remove from the count"
                         onClick={() => {
                           setDropping(dropping === row.id ? null : row.id);
                           setReason("");
                           setDropError(null);
                         }}
-                        className="rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-rose-500"
+                        className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-rose-500"
                       >
-                        <svg viewBox="0 0 14 14" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                        <svg viewBox="0 0 14 14" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                           <path d="M3 3l8 8M11 3l-8 8" />
                         </svg>
+                        Not goods
                       </button>
                     )}
                   </span>
