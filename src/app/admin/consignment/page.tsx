@@ -7,6 +7,7 @@ import {
   consignmentSeller, consignmentTally, listProviders, type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
+import { ledger } from "@/lib/consignment-owners";
 import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
@@ -118,6 +119,9 @@ export default async function ConsignmentHome({
      queries for the whole book, not one per row. */
   const placedProgress = await linkProgress("placed", scope);
   const soldProgress = await linkProgress("sold", scope);
+  /* Earned, paid and owed for every owner in the book. Derived from the pies on
+     the deals and the settlement money traced back to them. */
+  const book = seller ? await ledger(scope, seller.id) : null;
 
   /* A tallied section: one figure is the headline, one grey line carries
      everything else about it, and the documents sit behind a disclosure that
@@ -478,6 +482,59 @@ export default async function ConsignmentHome({
               exportSide="payments"
             />
           </div>
+
+          {/* **Who is owed what.** The tab used to answer only what a
+              counterparty is holding. Now that a deal has owners, the other
+              question is whose money the settlements are — and the answer has
+              to be visible without opening anything. */}
+          {book && book.owners.length > 0 && (
+            <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+              <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Owners
+                </h2>
+                <span className="text-[11px] tabular-nums text-slate-400">
+                  {money(book.attributedGross)} of settlements traced to a deal
+                  {book.unattributedGross > 0 && ` · ${money(book.unattributedGross)} not traced`}
+                </span>
+              </header>
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
+                    <th className="px-4 py-1.5 text-left font-medium">Owner</th>
+                    <th className="px-4 py-1.5 text-right font-medium">Earned</th>
+                    <th className="px-4 py-1.5 text-right font-medium">Paid</th>
+                    <th className="px-4 py-1.5 text-right font-medium">Owed</th>
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {book.owners.map((o) => (
+                    <tr key={o.providerId} className="border-b border-slate-100 last:border-0">
+                      <td className="px-4 py-2 text-sm">
+                        <Link
+                          href={`/admin/consignment/providers/${o.providerId}`}
+                          className="font-medium text-sky-700 hover:underline"
+                        >
+                          {o.name}
+                        </Link>
+                        {o.isUs ? <span className="ml-2 text-xs text-slate-400">us</span> : null}
+                      </td>
+                      <td className="px-4 py-2 text-right text-sm text-slate-600">{money(o.earned)}</td>
+                      <td className="px-4 py-2 text-right text-sm text-slate-600">{money(o.paid)}</td>
+                      {/* Ours is not a debt: we are not owed by ourselves. */}
+                      <td className="px-4 py-2 text-right text-sm font-semibold text-slate-900">
+                        {o.isUs ? "—" : money(o.owed)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
+                Traced from the confirmed model links, oldest deal first. {money(book.sellerShare)}{" "}
+                went to {t.seller?.name}.
+              </p>
+            </section>
+          )}
         </>
       )}
 

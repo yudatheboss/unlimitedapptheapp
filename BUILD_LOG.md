@@ -7874,3 +7874,70 @@ real payout ever disagrees with them, the model is wrong and not the payout.
 **Not built yet:** the ownership editor, attribution of settlement money to
 deals, the owed-to/owed-by ledger, outgoing wires, and the provider selector
 that all of it finally makes honest. `CONSIGNMENT_SPLITS.md` §5 onward.
+
+## 3 Sep 2026 — The pie, the ledger, and paying partners
+
+*"Why is that next? Do it now. I'm not asking for half features."*
+
+Fair. The previous entry shipped a schema and an arithmetic function and called
+it progress, which left a model nobody could use. This is the rest of it.
+
+**The ownership editor.** `OwnersEditor` on the deal page: rows of owner and
+percent, a donut, a running total that must reach 100 before it will save, and —
+the part that matters — **the share-of-gross figure beside every row**. The
+percentage people negotiate is not the percentage they receive: a partner's 40%
+is 40% of the pool but 20% of the sale once the seller has taken half. Showing
+only the first invites somebody to promise a share they did not mean, so both
+sit on the row and both update as it is typed.
+
+**Attribution, derived rather than stored.** `attribute()` walks every confirmed
+settlement link back to the deals that placed that model, oldest first, and
+money follows units so a line split across two deals splits its gross the same
+way. It reports what it could **not** trace as plainly as what it could — on
+production, $121,593 traced and $10,037 not. Nothing is written down: an
+attribution row would be a second record of something the links already
+determine, and the day it disagreed nobody could say which was right.
+
+**The ledger.** Earned, paid and owed per owner, on the tab and on each
+provider's page. Each settlement line is split under **its own deal's terms** —
+which is why attribution has to happen first, since two deals in one settlement
+can be on different terms — then freight comes off that deal's pool if it
+shares freight, then the pie divides the rest.
+
+**Outgoing wires.** `direction = 'out'` has been in the schema since v70,
+described then as *"schema-ready, first UI is incoming"*. That UI now exists on
+the provider page, prefilled with what they are owed. Recorded against a running
+balance, not allocated: *"the money's not gonna add up. It's about the items
+adding up."* Overpaying is allowed and shows as a negative — a figure somebody
+can see and correct beats a refusal that hides a mistake already made at the
+bank.
+
+**Two real holes the tests found**, both of which prose review had missed:
+
+- **A deal created by the app got no owner row.** The v76 migration backfilled
+  the eleven that existed; `insertPlacement` did not. So a new deal's money was
+  attributed to a deal nobody owned and then distributed across an empty pie —
+  which is to say it vanished. The assertion that caught it was "we earn
+  something before any partner is added", which came back false. `insertPlacement`
+  now seeds the deal's own provider at 100%, exactly the behaviour before
+  ownership existed.
+- **A module-level counter was being mutated during render** to generate row
+  keys, and a prefix sum in the donut was being accumulated the same way. The
+  React compiler was right to object; both are pure now.
+
+**The assertion worth keeping** is that the pie moves money between owners and
+never creates any: hand a broker 40% of a deal and our earnings fall by exactly
+what theirs rise, the book's total is unchanged, and the seller's cut does not
+move. That is the one check that would catch a split paying out more than came
+in.
+
+**Verified by hand as well.** The editor was driven in a browser: rows add, 60
+reads as 30% of gross and 40 as 20%, the total turns green at 100, the donut
+splits, and putting the same owner on twice is refused by name. The one thing
+that could not be driven is the native `<select>` dropdown, which macOS renders
+outside the page — an automation limit, not a code one, and the save path is
+covered at the data layer instead.
+
+**Still not built**, and said plainly rather than left implied: the manual
+override on an attribution — FIFO decides and nobody can correct one chunk by
+hand — and the provider selector, which attribution now makes honestly possible.

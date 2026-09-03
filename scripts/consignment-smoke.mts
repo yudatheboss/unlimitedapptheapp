@@ -38,6 +38,7 @@ import {
   saveLink,
   settlementBySku,
 } from "../src/lib/consignment-skus.ts";
+import { ledger, ownersFor, replaceOwners } from "../src/lib/consignment-owners.ts";
 import {
   apportionRefunds, distributePool, poolForPlacement, poolOf, splitLine,
 } from "../src/lib/consignment-math.ts";
@@ -831,6 +832,75 @@ check("PODS is what counts as pods", isPodCategory("pods"), true);
 check("and nothing else is", isPodCategory("VERTUO"), false);
 check("a model with no heading is a unit", isPodCategory(null), false);
 
+// --- the pie, on money that really moved ---------------------------------
+/* **The whole chain, on the fixture's own linked lines.** The pod section above
+   linked a machine and a pod line on both sides and confirmed them, so there is
+   attributable money in this book. This proves what the unit tests cannot: that
+   changing who owns a deal changes who is owed, and by exactly the pie. */
+console.log("\nthe pie, end to end");
+
+const podDealOwners = await ownersFor(podPlacement);
+check("a new deal is backfilled to one owner at 100%",
+  podDealOwners.map((o) => [o.pct, o.is_us]), [[100, 1]]);
+
+const base = await ledger(0, seller.id);
+const oursBase = base.owners.find((o) => o.providerId === usProvider.id)?.earned ?? 0;
+check("we earn something before any partner is added", oursBase > 0, true);
+check("and nobody else is on the book yet",
+  base.owners.filter((o) => o.providerId !== usProvider.id && o.earned > 0).length, 0);
+
+/* Hand the broker 40% of this one deal. */
+await conn.tx((c) =>
+  replaceOwners(c, podPlacement, [
+    { providerId: usProvider.id, pct: 60, note: null },
+    { providerId: broker.id, pct: 40, note: "smoke test" },
+  ], 1, nowIso())
+);
+const split = await ledger(0, seller.id);
+const oursSplit = split.owners.find((o) => o.providerId === usProvider.id)?.earned ?? 0;
+const theirs = split.owners.find((o) => o.providerId === broker.id)?.earned ?? 0;
+
+check("the broker now earns from that deal", theirs > 0, true);
+check("we earn less by exactly what they gained",
+  Math.abs((oursBase - oursSplit) - theirs) < 0.02, true);
+/* **The pie moves money between owners; it never creates any.** The one
+   assertion that would catch a split paying out more than came in. */
+check("the book's total earnings did not change",
+  Math.abs(base.owners.reduce((a, o) => a + o.earned, 0)
+         - split.owners.reduce((a, o) => a + o.earned, 0)) < 0.02, true);
+check("and the seller's cut did not move either",
+  Math.abs(base.sellerShare - split.sellerShare) < 0.02, true);
+
+/* Paying them clears the balance and nothing else. */
+const owedToBroker = split.owners.find((o) => o.providerId === broker.id)?.owed ?? 0;
+check("what they are owed is what they earned, before any payment", Math.abs(owedToBroker - theirs) < 0.005, true);
+await conn.tx(async (c) => {
+  await c.run(
+    `INSERT INTO consignment_wires (provider_id, direction, amount, wired_on, warehouse_id, created_by, created_at)
+     VALUES (?, 'out', ?, ?, 1, 1, ?)`,
+    [broker.id, owedToBroker, "2026-09-03", nowIso()]
+  );
+});
+const settled = await ledger(0, seller.id);
+const brokerNow = settled.owners.find((o) => o.providerId === broker.id)!;
+check("paying them clears the balance", Math.abs(brokerNow.owed) < 0.02, true);
+check("and does not touch what they earned", Math.abs(brokerNow.earned - theirs) < 0.005, true);
+check("nor what we earned",
+  Math.abs((settled.owners.find((o) => o.providerId === usProvider.id)?.earned ?? 0) - oursSplit) < 0.005, true);
+
+/* Freight is a per-deal switch, and it comes out of the pool before the pie. */
+await conn.run("UPDATE consignment_placements SET freight = 500, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
+const withFreight = await ledger(0, seller.id);
+const afterFreight = withFreight.owners.reduce((a, o) => a + o.earned, 0);
+check("freight off the pool reduces what the owners share",
+  afterFreight < split.owners.reduce((a, o) => a + o.earned, 0), true);
+await conn.run("UPDATE consignment_placements SET freight_from_pool = 0 WHERE id = ?", [podPlacement]);
+const freeShipping = await ledger(0, seller.id);
+check("and switching it off gives it back",
+  Math.abs(freeShipping.owners.reduce((a, o) => a + o.earned, 0)
+         - split.owners.reduce((a, o) => a + o.earned, 0)) < 0.02, true);
+await conn.run("UPDATE consignment_placements SET freight = NULL, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
+
 // --- the combined view ----------------------------------------------------
 console.log("\ncombined view (warehouse 0)");
 const all = await figuresByProvider(0);
@@ -882,6 +952,12 @@ await conn.tx(async (c) => {
     );
   }
   await c.run("DELETE FROM consignment_wires WHERE seller_id = ?", [seller.id]);
+  /* The outgoing wire the pie test made, and every ownership row on these
+     deals: owners point at a placement, so they go before the placements do. */
+  await c.run("DELETE FROM consignment_wires WHERE direction = 'out' AND provider_id IN (?, ?)", [broker.id, wfProvider.id]);
+  for (const p of placements) {
+    await c.run("DELETE FROM consignment_placement_owners WHERE placement_id = ?", [p]);
+  }
   await c.run("DELETE FROM consignment_report_lines WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
   await c.run("DELETE FROM consignment_files WHERE report_id IN (SELECT id FROM consignment_reports WHERE seller_id = ?)", [seller.id]);
   await c.run("DELETE FROM consignment_reports WHERE seller_id = ?", [seller.id]);

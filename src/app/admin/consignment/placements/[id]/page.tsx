@@ -5,6 +5,9 @@ import { money2 } from "@/lib/format";
 import { Card, backCls, tdCls, thCls } from "@/components/ui";
 import { DOC_LABEL, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
+import { OwnersEditor } from "./OwnersEditor";
+import { ownersFor } from "@/lib/consignment-owners";
+import { listProviders } from "@/lib/consignment";
 import { docProgress } from "@/lib/consignment-skus";
 import { DeletePlacementButton } from "../../DeletePlacementButton";
 
@@ -21,6 +24,8 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
      Copying it into a second table would be two rows for one document, and
      they would disagree the day one is regenerated. */
   const lot = await importedLotFor(placement);
+  const owners = await ownersFor(placement.id);
+  const providers = await listProviders();
 
   /* The signed agreement first when the deal came out of a Clients sale: that
      is the document, and the manifest and any shipping invoice sit behind it.
@@ -157,6 +162,21 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
           </Link>
         </p>
       </div>
+
+      {/* **Who owns this deal.** A deal stopped being ours — other people's
+          product goes to VIP through us and each truck has its own funding — so
+          the pie sits above the document, ahead of what was placed. It is the
+          thing that decides where this deal's money goes. */}
+      <Card title="Ownership">
+        <OwnersEditor
+          placementId={placement.id}
+          providers={providers.map((p) => ({ id: p.id, name: p.name, is_us: p.is_us }))}
+          initial={owners.map((o) => ({ providerId: o.provider_id, pct: Number(o.pct), note: o.note }))}
+          sellerSplitPct={Number(placement.seller_split_pct ?? 50)}
+          sellerName={placement.seller_name ?? "The seller"}
+          canEdit={canWrite(me)}
+        />
+      </Card>
 
       {/* **Shown, not linked to.** A deal's manifest is the thing somebody
           opened this page to read, and it used to be a filename in blue. Same

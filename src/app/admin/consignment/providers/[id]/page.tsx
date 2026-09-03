@@ -3,7 +3,13 @@ import { notFound } from "next/navigation";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { money2 } from "@/lib/format";
-import { Card, backCls, tdCls, thCls } from "@/components/ui";
+import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
+import { SubmitButton } from "@/components/SubmitButton";
+import { consignmentSeller } from "@/lib/consignment";
+import { ledger } from "@/lib/consignment-owners";
+import { METHOD_LABEL, WIRE_METHODS } from "@/lib/wire-method";
+import { payProviderAction } from "../../actions";
+import { money, todayKey } from "@/lib/format";
 import {
   figuresByProvider,
   getProvider,
@@ -14,7 +20,12 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function ProviderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProviderPage({
+  params, searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ paid?: string; error?: string }>;
+}) {
   const me = await requireFinanceView();
   const writable = canWrite(me);
   const { id } = await params;
@@ -27,6 +38,12 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
   const placements = await placementsForProvider(provider.id, scope);
   const reports = await reportsForProvider(provider.id, scope);
   const wires = await wiresForProvider(provider.id, scope);
+  const { paid: justPaid, error } = await searchParams;
+  /* What their slices have actually earned, traced from the settlements back to
+     the deals they own. This is the figure a payment is made against. */
+  const seller = await consignmentSeller();
+  const book = seller ? await ledger(scope, seller.id) : null;
+  const mine = book?.owners.find((o) => o.providerId === provider.id) ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -54,6 +71,90 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
           </div>
         )}
       </div>
+
+      {justPaid && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          Payment recorded.
+        </p>
+      )}
+      {error === "amount" && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          A payment needs an amount above zero.
+        </p>
+      )}
+
+      {/* **What their slices earned, and what is still theirs.** Everything
+          below this is quantities and paperwork; this is the money, which is the
+          question somebody opens a partner's page to answer. */}
+      {mine && (
+        <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <header className="border-b border-slate-100 px-4 py-2.5">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Their share of the book
+            </h2>
+          </header>
+          <div className="flex flex-wrap items-baseline gap-x-10 gap-y-3 px-4 py-3 tabular-nums">
+            <div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">Earned</div>
+              <div className="text-xl font-semibold text-slate-900">{money(mine.earned)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">Paid</div>
+              <div className="text-xl font-semibold text-slate-900">{money(mine.paid)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">
+                {mine.isUs ? "Ours" : mine.owed < 0 ? "Overpaid" : "We owe them"}
+              </div>
+              <div className="text-[2rem] font-bold leading-none text-slate-900">
+                {mine.isUs ? "—" : money(Math.abs(mine.owed))}
+              </div>
+            </div>
+          </div>
+          <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
+            Traced from the confirmed model links, oldest deal first.
+          </p>
+        </section>
+      )}
+
+      {/* Paying them. Not for us: we do not wire ourselves. */}
+      {writable && !provider.is_us && (
+        <Card title="Record a payment to them">
+          <form action={payProviderAction} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="provider_id" value={provider.id} />
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Amount</span>
+              <input
+                name="amount" type="number" min="0.01" step="0.01" required
+                defaultValue={mine && mine.owed > 0 ? mine.owed.toFixed(2) : ""}
+                className={`${inputCls} w-32 tabular-nums`}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Date</span>
+              <input name="wired_on" type="date" defaultValue={todayKey()} className={inputCls} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">How</span>
+              <select name="method" className={inputCls}>
+                <option value="">Not recorded</option>
+                {WIRE_METHODS.map((m) => (
+                  <option key={m} value={m}>{METHOD_LABEL[m]}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Confirmation #</span>
+              <input name="confirmation_no" className={`${inputCls} w-40`} />
+            </label>
+            <label className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Note</span>
+              <input name="note" className={inputCls} />
+            </label>
+            <SubmitButton pendingLabel="Recording…">Record payment</SubmitButton>
+          </form>
+        </Card>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[

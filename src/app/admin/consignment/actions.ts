@@ -16,6 +16,7 @@ import {
   insertDepositAccount,
   insertFile,
   insertIncomingWire,
+  insertOutgoingWire,
   insertPlacement,
   insertReport,
   linesFromBulkMoveGroup,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/consignment";
 import { allocateFifo } from "@/lib/consignment-match";
 import { isWireMethod } from "@/lib/wire-method";
+import { replaceOwners } from "@/lib/consignment-owners";
 
 function revalidateAll() {
   revalidatePath("/admin/consignment");
@@ -102,6 +104,112 @@ export async function updateWireAction(formData: FormData) {
   revalidateAll();
   revalidatePath(`/admin/consignment/wires/${id}`);
   redirect(`/admin/consignment/wires/${id}?saved=1`);
+}
+
+/**
+ * Replace a deal's ownership.
+ *
+ * **The slices must make 100 and the check is here, not in the schema.** A deal
+ * being typed passes through totals that do not add up, so the table stays
+ * permissive and the one write path enforces the invariant. A pie at 90% would
+ * leave a tenth of the money with no claimant and no error.
+ *
+ * Replace rather than merge: editing a pie is one decision about the whole pie,
+ * so a partner removed and another added land in the same transaction and the
+ * deal is never half-edited.
+ */
+/**
+ * Pay a partner what their slices earned.
+ *
+ * Recorded, not allocated: the ledger is earned-less-paid, so a payment simply
+ * reduces the balance. Overpaying is allowed and shows as a negative owed — a
+ * figure somebody can see and correct is better than a refusal that hides a
+ * mistake already made at the bank.
+ */
+export async function payProviderAction(formData: FormData) {
+  const me = await requireAdmin();
+  const here = await currentWarehouse(me);
+  const providerId = Number(formData.get("provider_id"));
+  const amount = Number(formData.get("amount"));
+  if (!Number.isFinite(providerId) || providerId <= 0) redirect("/admin/consignment");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    redirect(`/admin/consignment/providers/${providerId}?error=amount`);
+  }
+  const rawMethod = String(formData.get("method") ?? "").trim();
+  const conn = await db();
+  await conn.tx((c) =>
+    insertOutgoingWire(c, {
+      providerId,
+      amount,
+      wiredOn: validDay(String(formData.get("wired_on") ?? "")),
+      note: String(formData.get("note") ?? "").trim() || null,
+      confirmationNo: String(formData.get("confirmation_no") ?? "").trim() || null,
+      method: isWireMethod(rawMethod) ? rawMethod : null,
+      warehouseId: here.id,
+      createdBy: me.id,
+      createdAt: nowIso(),
+    })
+  );
+  revalidateAll();
+  revalidatePath(`/admin/consignment/providers/${providerId}`);
+  redirect(`/admin/consignment/providers/${providerId}?paid=1`);
+}
+
+export async function saveOwnersAction(payload: {
+  placementId: number;
+  slices: { providerId: number; pct: number; note: string | null }[];
+}): Promise<{ error: string } | { ok: true }> {
+  const me = await requireAdmin();
+  const placementId = Number(payload.placementId);
+  if (!Number.isFinite(placementId) || placementId <= 0) {
+    return { error: "That is not a deal." };
+  }
+  const slices = (payload.slices ?? []).filter(
+    (s) => Number.isFinite(s.pct) && s.pct > 0 && Number.isFinite(s.providerId) && s.providerId > 0
+  );
+  if (slices.length === 0) return { error: "A deal needs at least one owner." };
+
+  const seen = new Set<number>();
+  for (const s of slices) {
+    if (seen.has(s.providerId)) return { error: "The same owner is on this deal twice." };
+    seen.add(s.providerId);
+    if (s.pct > 100) return { error: "No slice can be more than 100%." };
+  }
+  const total = slices.reduce((a, s) => a + s.pct, 0);
+  /* Rounded before comparing: 33.34 + 33.33 + 33.33 is a finished pie. */
+  if (Math.abs(total - 100) > 0.005) {
+    return { error: `The slices add up to ${total.toFixed(2)}%. They have to make 100.` };
+  }
+
+  const conn = await db();
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  /* The deal has to be one this person can see, or the id in the payload is a
+     way into another building's book. */
+  const deal = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_placements
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [placementId, scope]
+  );
+  if (!deal) return { error: "That deal is not in this building's book." };
+
+  try {
+    await conn.tx((c) =>
+      replaceOwners(
+        c,
+        placementId,
+        slices.map((s) => ({ providerId: s.providerId, pct: s.pct, note: s.note })),
+        me.id,
+        nowIso()
+      )
+    );
+  } catch {
+    return { error: "The ownership was not saved." };
+  }
+  revalidateAll();
+  revalidatePath(`/admin/consignment/placements/${placementId}`);
+  return { ok: true };
 }
 
 export async function createProviderAction(formData: FormData) {

@@ -1,9 +1,10 @@
 # Brokered deals: who owns what, and who is owed what
 
-**Status: the model and the arithmetic are built and tested. The screens are
-not.** §0–§4 describe what now exists in code (schema v76, `distributePool`,
-`poolOf`, `poolForPlacement`, and both of the owner's deals asserted in the
-smoke test). §5 onward is still design.
+**Status: built.** Schema v76, the arithmetic, the ownership editor with its
+pie, attribution, the owner ledger and outgoing payments all exist and are
+covered by the smoke test. What is **not** built is the manual override on an
+attribution (§5) — FIFO decides, and nobody can yet correct it by hand — and the
+provider selector still narrows only what it honestly can.
 
 Originally written Written 3 Sep 2026 from the owner's account of how
 the deals actually work. Nothing in here is in the code yet. Read `§9 Open
@@ -283,7 +284,28 @@ a real partner is a deal that has not been entered yet.
 
 ---
 
-## 8. What gets built, in order
+## 8. What got built
+
+1. **The owners table and the migration** — done. `consignment_placement_owners`,
+   backfilled to one owner at 100% per deal, every figure verified unchanged.
+   `insertPlacement` also seeds a row, so a deal created after the migration is
+   never without a pie — the smoke test caught that hole.
+2. **The pie on a deal** — done. `OwnersEditor` on the deal page: rows of owner
+   and percent, a running total that must reach 100, a donut, and the
+   share-of-gross column beside every row so 40% of the pool is visibly 20% of
+   the sale before anybody saves.
+3. **Attribution** — done, by model and oldest deal first, derived on read.
+   `attribute()` returns what it could not trace as well as what it could.
+   **The manual override is not built**: FIFO decides and there is no way to
+   correct one chunk by hand yet.
+4. **The owner ledger** — done. Earned, paid and owed per owner, on the tab and
+   on each provider's page.
+5. **Outgoing wires** — done. A payment form on the provider page, recorded
+   against the running balance rather than allocated.
+6. **The provider selector** — still narrows only deals. Attribution now makes a
+   real per-provider figure possible; wiring the tab to it is the remaining step.
+
+### The original order, for reference
 
 Each step leaves the app working and every figure checkable.
 

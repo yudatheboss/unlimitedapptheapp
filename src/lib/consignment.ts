@@ -920,6 +920,24 @@ export async function insertPlacement(
     ]
   );
   if (!placed?.id) throw new Error("placement id missing");
+
+  /* **A deal is never without a pie.** The v76 migration gave every existing
+     deal one owner row at 100%, but a deal created afterwards had none — so its
+     settlement money was attributed to a deal nobody owned and then distributed
+     across an empty set of slices, which is to say it vanished. The smoke test
+     caught it: "we earn something before any partner is added" came back false.
+
+     So the deal's own provider starts at 100% of the pool, which is exactly the
+     behaviour before ownership existed. The editor on the deal page is then a
+     change to a complete pie rather than the act of creating one, and a deal
+     nobody has apportioned still pays out to somebody. */
+  await c.run(
+    `INSERT INTO consignment_placement_owners
+       (placement_id, provider_id, pct, note, created_by, created_at)
+     VALUES (?, ?, 100, NULL, ?, ?)`,
+    [placed.id, row.providerId, row.createdBy, row.createdAt]
+  );
+
   let i = 0;
   for (const line of row.lines) {
     await c.run(
@@ -1078,6 +1096,49 @@ export async function owedOnReports(
       ),
     }))
     .filter((r) => r.owed > 0);
+}
+
+/**
+ * Money going out to a provider.
+ *
+ * **The other half of a brokered deal.** Once other people own slices of a
+ * truck, VIP's wire arrives holding their money as well as ours, and paying them
+ * is a wire of our own. The table has carried `direction = 'out'` and a
+ * `provider_id` since v70, described then as *"schema-ready, first UI is
+ * incoming"* — so this is the write path that was waiting, not a new idea.
+ *
+ * No allocation rows. An outgoing wire is a payment against a running balance —
+ * earned less paid — and the owner's own objection to allocating incoming wires
+ * applies twice over here: *"the money's not gonna add up. It's about the items
+ * adding up."* So it is a payment to a partner on a date, and the ledger
+ * subtracts it.
+ */
+export async function insertOutgoingWire(
+  c: Conn,
+  row: {
+    providerId: number;
+    amount: number;
+    wiredOn: string;
+    note: string | null;
+    confirmationNo: string | null;
+    method: string | null;
+    warehouseId: number;
+    createdBy: number;
+    createdAt: string;
+  }
+): Promise<number> {
+  const wire = await c.get<{ id: number }>(
+    `INSERT INTO consignment_wires
+       (provider_id, direction, amount, wired_on, note, confirmation_no, method,
+        warehouse_id, created_by, created_at)
+     VALUES (?, 'out', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    [
+      row.providerId, row.amount, row.wiredOn, row.note, row.confirmationNo,
+      row.method, row.warehouseId, row.createdBy, row.createdAt,
+    ]
+  );
+  if (!wire?.id) throw new Error("wire id missing");
+  return wire.id;
 }
 
 export async function insertIncomingWire(
