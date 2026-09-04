@@ -51,7 +51,7 @@ export default async function PeoplePage() {
       const row = book?.owners.find((o) => o.providerId === p.id) ?? null;
       const pie: Slice[] = deals
         .map((d) => ({
-          key: d.placementId,
+          key: `deal-${d.placementId}`,
           label: d.label,
           value: d.earned.find((e) => e.providerId === p.id)?.amount ?? 0,
           href: `/admin/consignment/deals/${d.placementId}`,
@@ -61,7 +61,7 @@ export default async function PeoplePage() {
          chart says "no deals", which is a different and wrong claim. */
       const stakePie: Slice[] = deals
         .map((d) => ({
-          key: d.placementId,
+          key: `deal-${d.placementId}`,
           label: d.label,
           value: d.slices.find((sl) => sl.providerId === p.id)?.pct ?? 0,
           href: `/admin/consignment/deals/${d.placementId}`,

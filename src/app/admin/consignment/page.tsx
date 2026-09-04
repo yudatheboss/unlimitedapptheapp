@@ -179,7 +179,9 @@ function Section({
           whole ring, which is the honest picture of a book with one deal. */}
       {pie && pie.length > 0 && (
         <div className="mt-3 border-t border-slate-100 pt-3">
-          <Donut slices={pie} caption={pieCaption} />
+          {/* Small and stacked: a quarter-width column has no room for a ring
+              and a legend side by side, and the names truncated to nothing. */}
+          <Donut slices={pie} size={92} thickness={18} caption={pieCaption} stack />
         </div>
       )}
     </div>
@@ -335,7 +337,11 @@ export default async function ConsignmentHome({
   const deals = seller ? await dealBook(scope, seller.id) : [];
   const sentPie: Slice[] = deals
     .map((d) => ({
-      key: d.placementId,
+      /* Namespaced so a deal's colour is a deal's colour and a party's is a
+         party's: ids collide across the two, and the same number landing on
+         the same hue in two different kinds of chart is the confusion this
+         whole change exists to remove. */
+      key: `deal-${d.placementId}`,
       label: d.label,
       value: d.placedUnits + d.placedPods,
       href: `/admin/consignment/deals/${d.placementId}`,
@@ -343,7 +349,7 @@ export default async function ConsignmentHome({
     .filter((x) => x.value > 0);
   const soldPie: Slice[] = deals
     .map((d) => ({
-      key: d.placementId,
+      key: `deal-${d.placementId}`,
       label: d.label,
       value: d.gross,
       href: `/admin/consignment/deals/${d.placementId}`,
@@ -354,7 +360,7 @@ export default async function ConsignmentHome({
       acc[w.label] = (acc[w.label] ?? 0) + w.money;
       return acc;
     }, {})
-  ).map(([label, value]) => ({ key: label, label, value }));
+  ).map(([label, value]) => ({ key: `party-${label}`, label, value }));
 
   /* Never us and never the seller: we cannot owe ourselves, and the seller's
      share never travels. */

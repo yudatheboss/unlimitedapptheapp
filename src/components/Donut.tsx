@@ -20,27 +20,53 @@ import Link from "next/link";
  */
 
 /**
- * **Bright, and different hues rather than different shades.**
+ * **Eight hues, distinct but not adversarial.**
  *
- * The first set was muted and close together — teal, slate, ochre, plum — which
- * looked considered and failed at the only job a chart palette has. Owner,
- * 4 Sep 2026: *"I can barely see the colours because they're similar colours.
- * I want to know exactly who is who."*
+ * The first set was muted and close together and failed at the only job a chart
+ * palette has. The second fixed that and introduced a new problem: red opposite
+ * blue on a two-party deal reads as a contest. Owner, 4 Sep 2026: *"I don't like
+ * the red and blue, it makes it look like it's a competition."*
  *
- * These are eight saturated hues spread around the wheel, so two slices are
- * never confusable even when they sit next to each other and even when one is a
- * sliver. Legibility beats taste on a chart somebody reads money off.
+ * These are spread far enough apart that no two slices are confusable, with no
+ * pure red and no pure blue, so the commonest chart in the book — two parties,
+ * fifty-fifty — looks like a split rather than a fight. **No neutral in the
+ * set**: a grey among seven colours always looks like the one that failed to
+ * load, and whoever it lands on is usually the biggest holder.
  */
 export const SLICE_COLOURS = [
-  "#2563eb", // blue
-  "#dc2626", // red
-  "#16a34a", // green
-  "#f59e0b", // amber
-  "#9333ea", // purple
-  "#0891b2", // cyan
+  "#0d9488", // teal
+  "#7c3aed", // violet
+  "#ea580c", // orange
+  "#0284c7", // sky
+  "#ca8a04", // gold
   "#db2777", // pink
   "#65a30d", // lime
+  "#4338ca", // indigo
 ];
+
+/**
+ * The colour for one subject, anywhere it appears.
+ *
+ * **A party's colour has to be theirs, not their position in a list.** Owner,
+ * 4 Sep 2026: *"I'm looking at different pie charts for the people and the
+ * deals — different parties, different colours on every pie. It doesn't make
+ * any sense."* He is right, and it was a real defect rather than a preference:
+ * the colour came from the slice's index within its own chart, so Avi was teal
+ * on one card and orange on the next, and reading two charts side by side meant
+ * re-learning the legend each time.
+ *
+ * Keyed off the subject's id instead, so a party or a deal keeps one colour for
+ * as long as it exists. Multiplied and offset before the modulo because
+ * consecutive ids — which is exactly what a small book has — would otherwise
+ * land on neighbouring hues and undo the spacing the palette was chosen for.
+ */
+export function colourFor(key: string | number): string {
+  const n =
+    typeof key === "number"
+      ? Math.abs(Math.trunc(key))
+      : Math.abs([...key].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7));
+  return SLICE_COLOURS[(n * 3) % SLICE_COLOURS.length];
+}
 
 export type Slice = {
   key: string | number;
@@ -56,6 +82,7 @@ export function Donut({
   centre,
   caption,
   empty = "Nothing yet",
+  stack = false,
 }: {
   slices: Slice[];
   size?: number;
@@ -64,6 +91,15 @@ export function Donut({
   centre?: string;
   caption?: string;
   empty?: string;
+  /**
+   * Put the legend under the ring instead of beside it.
+   *
+   * **For narrow columns.** Beside a 132px ring in a quarter-width column there
+   * is nothing left for the names, and they truncated to two characters: *"I
+   * cannot see the words on the main page — since the pie chart is so big the
+   * words get cut out."* Under it they have the whole column.
+   */
+  stack?: boolean;
 }) {
   const live = slices.filter((s) => s.value > 0);
   const total = live.reduce((a, s) => a + s.value, 0);
@@ -75,7 +111,7 @@ export function Donut({
   const c = 2 * Math.PI * r;
 
   return (
-    <div className="flex items-start gap-3">
+    <div className={stack ? "flex flex-col items-center gap-2" : "flex items-start gap-3"}>
       <svg
         width={size}
         height={size}
@@ -89,6 +125,9 @@ export function Donut({
           fill="none" stroke="#eef1f5" strokeWidth={thickness}
         />
         {live.map((s, i) => {
+          /* Each arc starts where everything before it ended. A prefix sum
+             rather than a running accumulator, so nothing is reassigned while
+             the list is being rendered. */
           const before = live.slice(0, i).reduce((a, x) => a + x.value, 0) / total;
           const frac = s.value / total;
           return (
@@ -96,7 +135,7 @@ export function Donut({
               key={s.key}
               cx={size / 2} cy={size / 2} r={r}
               fill="none"
-              stroke={SLICE_COLOURS[i % SLICE_COLOURS.length]}
+              stroke={colourFor(s.key)}
               strokeWidth={thickness}
               strokeDasharray={`${c * frac} ${c}`}
               strokeDashoffset={-c * before}
@@ -116,13 +155,13 @@ export function Donut({
         )}
       </svg>
 
-      <ul className="min-w-0 flex-1 space-y-0.5">
-        {live.map((s, i) => (
+      <ul className={stack ? "w-full space-y-0.5" : "min-w-0 flex-1 space-y-0.5"}>
+        {live.map((s) => (
           <li key={s.key} className="flex items-baseline gap-2 text-sm leading-snug">
             <span
               aria-hidden
               className="mt-[5px] h-3 w-3 shrink-0 rounded-sm"
-              style={{ background: SLICE_COLOURS[i % SLICE_COLOURS.length] }}
+              style={{ background: colourFor(s.key) }}
             />
             {s.href ? (
               <Link href={s.href} className="min-w-0 truncate text-slate-700 hover:underline">

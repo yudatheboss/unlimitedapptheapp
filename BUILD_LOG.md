@@ -8497,3 +8497,35 @@ poached from this one; with nothing free, the control does not appear at all.
 and the deals agree to the cent — but $10,962 of settlements is still linked to
 no deal, so nobody's figure includes their share of it. That is now printed at
 the top rather than left to be discovered as a discrepancy.
+
+## 4 Sep 2026 (late) — A colour belongs to the party, not to the position
+
+**It was a defect, not a preference.** Owner: *"I'm looking at different pie
+charts for the people and the deals — different parties, different colours on
+every pie. It doesn't make any sense."* The colour came from the slice's index
+within its own chart, so Avi was teal on one card and orange on the next, and
+reading two charts side by side meant re-learning the legend each time.
+
+`colourFor(key)` hashes the subject's own id instead, so a party keeps one
+colour for as long as it exists. **Keys are namespaced** — `party-3`, `deal-3` —
+because ids collide across the two and the same number landing on the same hue
+in two different kinds of chart is the confusion this was meant to remove.
+Verified across pages: VIPLiquidations is `#0d9488` on every deal card, and each
+deal holds its own colour on every person.
+
+The multiply-before-modulo matters: consecutive ids, which is exactly what a
+small book has, would otherwise land on neighbouring hues and undo the spacing
+the palette was picked for.
+
+**Red opposite blue read as a contest.** *"It makes it look like it's a
+competition."* Fair — a two-party fifty-fifty deal is the commonest chart here
+and it should look like a split. Teal, violet, orange, sky, gold, pink, lime,
+indigo: far enough apart to tell at a glance, with no pure red and no pure blue.
+And **no neutral in the set** — a grey among seven colours always looks like the
+one that failed to load, and it had landed on the biggest holder.
+
+**The legend was being cut off on the tab.** A 132px ring beside a legend in a
+quarter-width column leaves nothing for the names, and they truncated to almost
+nothing: *"I cannot see the words — since the pie chart is so big the words get
+cut out."* `stack` puts the legend under the ring, and the tab's rings are 92px,
+so the full deal names read across the whole column.

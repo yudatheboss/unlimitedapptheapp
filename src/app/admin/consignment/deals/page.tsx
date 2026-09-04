@@ -75,7 +75,7 @@ export default async function DealsPage() {
             const pie: Slice[] = d.slices
               .filter((s) => s.pct > 0)
               .map((s) => ({
-                key: s.providerId,
+                key: `party-${s.providerId}`,
                 label: s.name,
                 value: s.pct,
                 href: "/admin/consignment/people",
@@ -111,7 +111,7 @@ export default async function DealsPage() {
                 </div>
 
                 <div className="mt-3 border-t border-slate-100 pt-3">
-                  <Donut slices={pie} caption="who owns it" empty="No parties yet" />
+                  <Donut slices={pie} size={104} thickness={20} caption="who owns it" empty="No parties yet" />
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-2 text-[11px] tabular-nums text-slate-500">

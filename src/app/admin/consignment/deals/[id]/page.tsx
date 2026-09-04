@@ -88,7 +88,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
 
   const slices = (row?.slices ?? []).filter((s) => s.pct > 0);
   const pie: Slice[] = slices.map((s) => ({
-    key: s.providerId,
+    key: `party-${s.providerId}`,
     label: s.name,
     value: s.pct,
     href: "/admin/consignment/people",
