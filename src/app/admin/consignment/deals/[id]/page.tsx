@@ -107,8 +107,20 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               </div>
             ))}
             <div className="ml-auto">
-              <div className="text-[11px] uppercase tracking-wide text-slate-400">Left to divide</div>
-              <div className="text-[2rem] font-bold leading-none text-slate-900">{money(row.pool)}</div>
+              {/* **The headline is what was handed out, not the pool.** The
+                  base price comes back on top of the pool, so a headline of
+                  just the pool was smaller than the party rows beneath it —
+                  $80,090 over rows totalling $113,712, which reads as a
+                  mistake. */}
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">Shared out</div>
+              <div className="text-[2rem] font-bold leading-none text-slate-900">
+                {money(row.pool + row.recoveredCost)}
+              </div>
+              {row.recoveredCost > 0 && (
+                <div className="mt-1 text-[11px] text-slate-400">
+                  {money(row.recoveredCost)} of it is base price coming back
+                </div>
+              )}
             </div>
           </div>
           {slices.length > 0 && (

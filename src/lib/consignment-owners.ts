@@ -180,13 +180,18 @@ export async function dealCosts(
 ): Promise<Map<number, number | null>> {
   const conn = await db();
   const rows = await conn.all<{ dealId: number; size: number | null; base: number }>(
+    /* **By the line's deal, not the invoice's.** A line of a mixed truck that
+       names its own deal carries its base price there too; grouping by invoice
+       put the whole truck's cost on whichever deal the invoice named. */
     `SELECT d.id AS "dealId", d.size,
-            COALESCE(SUM(l.qty * COALESCE(l.cost, 0)), 0) AS base
+            COALESCE((
+              SELECT SUM(l.qty * COALESCE(l.cost, 0))
+                FROM consignment_placement_lines l
+                JOIN consignment_placements p ON p.id = l.placement_id
+               WHERE COALESCE(l.deal_id, p.deal_id) = d.id
+            ), 0) AS base
        FROM consignment_deals d
-       LEFT JOIN consignment_placements p ON p.deal_id = d.id
-       LEFT JOIN consignment_placement_lines l ON l.placement_id = p.id
-      WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)
-      GROUP BY d.id, d.size`,
+      WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)`,
     [scope]
   );
   return new Map(
@@ -249,7 +254,9 @@ type Supply = {
 
 export type Attribution = {
   reportLineId: number;
-  placementId: number;
+  /** **NULL when the deal has no invoice yet.** A person can say a sale came
+   *  off a deal before the paperwork for it exists, and their answer stands. */
+  placementId: number | null;
   /** The deal this chunk belongs to, from the supplying line. */
   dealId: number | null;
   qty: number;
@@ -392,18 +399,24 @@ export async function attribute(
        invoice, because the paperwork is what is incomplete, not the person.
        Only an unnamed line can end up traced to nothing. */
     if (left > 0 && line.saidDeal) {
+      /* **The deal takes it even with nothing to draw from.** A person can say
+         a sale came off a deal before the invoice for it exists — that is the
+         ordinary order of events when the settlement arrives first — and the
+         old code silently dropped the line into "traced to nothing", which is
+         the app overruling somebody who knows. $8,038 of shoes sat there.
+
+         The invoice is only wanted for its terms, so a deal without one falls
+         back to a straight split with no fee, which is what a deal with no
+         paperwork can honestly be assumed to be. */
       const fallback = pool[0] ?? supply.find((x) => x.dealId === Number(line.saidDeal));
-      const onto = fallback?.placementId ?? firstPlacementOfDeal.get(Number(line.saidDeal));
-      if (onto) {
-        rows.push({
-          reportLineId: Number(line.lineId),
-          placementId: onto,
-          dealId: Number(line.saidDeal),
-          qty: left,
-          gross: money(left * perUnit),
-        });
-        left = 0;
-      }
+      rows.push({
+        reportLineId: Number(line.lineId),
+        placementId: fallback?.placementId ?? firstPlacementOfDeal.get(Number(line.saidDeal)) ?? null,
+        dealId: Number(line.saidDeal),
+        qty: left,
+        gross: money(left * perUnit),
+      });
+      left = 0;
     }
     if (left > 0) {
       unattributedGross += money(left * perUnit);
@@ -756,14 +769,18 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       if (podLines.has(a.reportLineId)) soldPods += a.qty;
       else soldUnits += a.qty;
       gross += a.gross;
-      const inv = invoiceById.get(a.placementId);
+      /* No invoice when the deal has none yet: straight terms, no fee, no cost
+         to recover, which is all a deal with no paperwork can claim. */
+      const inv = a.placementId === null ? undefined : invoiceById.get(a.placementId);
       const rate = refundRate.get(lineReport.get(a.reportLineId) ?? -1) ?? 0;
       /* What these units cost us, recovered before anything is divided. Only
          on waterfall terms — `splitLine` ignores it on a straight split, which
          is right: a straight deal is a share of the sale, not of the profit. */
       const baseCost =
-        (baseCostPerUnit.get(`${a.placementId}:${skuOfSoldLine.get(a.reportLineId) ?? -1}`) ?? 0) *
-        a.qty;
+        a.placementId === null
+          ? 0
+          : (baseCostPerUnit.get(`${a.placementId}:${skuOfSoldLine.get(a.reportLineId) ?? -1}`) ?? 0) *
+            a.qty;
       const split = splitLine(
         { gross: a.gross, refund: a.gross * rate, baseCost },
         {

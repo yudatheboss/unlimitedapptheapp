@@ -408,6 +408,8 @@ type Uploaded = { path: string; name: string; type: string; size: number };
 export async function createPlacementAction(payload: {
   sellerId: number;
   providerId: number;
+  /** The agreement this invoice joins. NULL makes it one of its own. */
+  dealId?: number | null;
   placedOn: string;
   /* Which agreement this deal was written under. Both regimes are live, so
      it is stored and never assumed. */
@@ -483,6 +485,10 @@ export async function createPlacementAction(payload: {
       const placementId = await insertPlacement(c, {
         sellerId: payload.sellerId,
         providerId,
+        /* Join an existing agreement, or let `insertPlacement` make one. A deal
+           from another building is refused rather than silently ignored: an
+           invoice's money would then be divided by another warehouse's pie. */
+        dealId: payload.dealId ?? null,
         placedOn: validDay(payload.placedOn),
         terms: payload.terms === "waterfall" ? "waterfall" : "straight",
         /* A fee only exists under the waterfall. Storing one on a straight

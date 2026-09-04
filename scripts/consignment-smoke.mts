@@ -1108,6 +1108,49 @@ await conn.tx((c) =>
   ], 1, nowIso())
 );
 
+/* --- a deal can take a sale before it has an invoice --------------------
+   The settlement often arrives before the paperwork for the goods. A person who
+   says "this sale came off that deal" is right whether or not an invoice exists
+   yet, and the old code quietly dropped the line into "traced to nothing" —
+   $8,038 of shoes sat there on the real book. */
+const emptyDeal = await conn.tx(async (c) => {
+  await c.run(
+    "INSERT INTO consignment_deals (name, warehouse_id, created_by, created_at) VALUES (?, 1, 1, ?)",
+    ["SmokeEmptyDeal", nowIso()]
+  );
+  const row = await c.get<{ id: number }>(
+    "SELECT id FROM consignment_deals WHERE name = ? ORDER BY id DESC LIMIT 1", ["SmokeEmptyDeal"]
+  );
+  await c.run(
+    `INSERT INTO consignment_deal_owners (deal_id, provider_id, pct, note, created_by, created_at)
+     VALUES (?, ?, 100, NULL, 1, ?)`,
+    [row!.id, broker.id, nowIso()]
+  );
+  return row!.id;
+});
+check("the empty deal has no invoices",
+  (await conn.all("SELECT 1 FROM consignment_placements WHERE deal_id = ?", [emptyDeal])).length, 0);
+
+const strayLine = (await attribute(0, seller.id)).rows[0].reportLineId;
+const grossBefore = (await attribute(0, seller.id)).rows
+  .filter((r) => r.reportLineId === strayLine).reduce((a, r) => a + r.gross, 0);
+await conn.run("UPDATE consignment_report_lines SET deal_id = ? WHERE id = ?", [emptyDeal, strayLine]);
+
+const withEmpty = await attribute(0, seller.id);
+const landed = withEmpty.rows.filter((r) => r.reportLineId === strayLine);
+check("a deal with no invoice still takes the line", landed.map((r) => r.dealId), [emptyDeal]);
+check("and it carries no invoice with it", landed[0]?.placementId, null);
+check("the money did not change on the way",
+  Math.abs(landed.reduce((a, r) => a + r.gross, 0) - grossBefore) < 0.02, true);
+const emptyRow = (await dealBook(0, seller.id)).find((d) => d.placementId === emptyDeal)!;
+check("and the deal shows what it took", Math.abs(emptyRow.gross - grossBefore) < 0.02, true);
+check("with no base cost to recover", emptyRow.recoveredCost, 0);
+check("and it pays its only party", emptyRow.earned.length, 1);
+
+await conn.run("UPDATE consignment_report_lines SET deal_id = NULL WHERE id = ?", [strayLine]);
+await conn.run("DELETE FROM consignment_deal_owners WHERE deal_id = ?", [emptyDeal]);
+await conn.run("DELETE FROM consignment_deals WHERE id = ?", [emptyDeal]);
+
 /* --- a mixed truck: one invoice, two deals ------------------------------
    *"Every line item on an invoice belongs to a deal."* An invoice's lines can
    point at different deals, and each line's goods must count towards the deal

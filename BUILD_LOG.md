@@ -8313,3 +8313,55 @@ row says so in words.
 **The pay form moved off a person's page** to `/admin/consignment/pay`, reached
 from the column that counts these payments. *"That is already on the paid out
 column on the main page."*
+
+## 4 Sep 2026 — The shoes had nowhere to land
+
+*"I linked the PSUDO shoes to the deal but the deal did not display the amount
+or the price. Something is wrong with the link."*
+
+Something was. The settlement line was linked to a model **and** assigned to the
+PSUDO deal, and attribution threw it away — because that deal has no invoice
+yet, and the code needed a placement to hang the chunk on. **$8,038 of shoes
+sat in "traced to nothing" while the person who knew where it belonged had
+already said so.**
+
+That is the app overruling somebody who is right. A settlement often arrives
+before the paperwork for the goods, and a stated deal now takes the line whether
+or not an invoice exists. The invoice was only ever wanted for its terms, so a
+deal without one falls back to a straight split and no base cost — all a deal
+with no paperwork can honestly claim. `Attribution.placementId` is nullable and
+says so.
+
+**The deal's cost was following the invoice, not the line.** Same bug in a
+second place: a line of a mixed truck that names its own deal carries its base
+price there too. Both now group by `COALESCE(line.deal_id, invoice.deal_id)`.
+
+### The $80,000 question
+
+*"It says we did $80K on Coffee Appliances when we really received $77K."*
+
+The number was right and the label was not. **$80,090 was the pool — the part
+divided by stake — and the base price comes back on top of it**, so the card's
+own party rows added to $113,712 under a headline of $80,090. Of course that
+looks wrong. The headline is now what the deal actually handed out, pool plus
+recovery, and it matches the rows beneath it. For the record: our share is
+$73,667 against $77,528 received, the difference being the settlements nobody
+has linked.
+
+### The invoice form asked the wrong question
+
+*"It says who is selling these. It doesn't really matter who is selling these —
+what matters is who's buying and who's providing. Isaac and Avi went 50-50 on
+this one, so they're not a provider, it's a mix of both."*
+
+Exactly the case a single provider field cannot describe. So the invoice no
+longer asks it: **Seller became "Going to"**, which is the one thing an invoice
+genuinely records, and **Provider became Deal** — whose goods these are follows
+from the deal's parties, and a deal can have several. An invoice can now join an
+existing deal on the way in rather than always making its own.
+
+**The seller-split and provider-share fields are gone** with it. They set who
+took what before parties existed; every share is a stake on the deal now, and
+two places to say the same thing is one place to get it wrong. Terms stay,
+because they still decide whether the platform fee and the base price come off
+before anything is divided.

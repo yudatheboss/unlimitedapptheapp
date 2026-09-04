@@ -5,6 +5,7 @@ import { storageConfigured } from "@/lib/storage";
 import { Card, backCls } from "@/components/ui";
 import { existingConsignmentMoves, listProviders, listSellers } from "@/lib/consignment";
 import { PlacementForm } from "../../PlacementForm";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,15 @@ export default async function NewPlacementPage({
   const scope = whView.all ? 0 : here.id;
   const sellers = await listSellers();
   const providers = await listProviders();
+  /* The agreements this invoice could join. Whose goods these are is a question
+     about the deal's parties, not about one field on an invoice — the shoes are
+     Avi and Isaac 50-50, which no single provider box can say. */
+  const deals = (await (await db()).all<{ id: number; name: string }>(
+    `SELECT id, name FROM consignment_deals
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
+      ORDER BY name`,
+    [here.id]
+  )).map((d) => ({ id: Number(d.id), name: d.name }));
   const existingMoves = await existingConsignmentMoves(scope);
 
   return (
@@ -43,6 +53,7 @@ export default async function NewPlacementPage({
             providers={providers}
             existingMoves={existingMoves}
             defaultProviderId={provider ? Number(provider) : null}
+            deals={deals}
             canUpload={storageConfigured()}
           />
         </Card>

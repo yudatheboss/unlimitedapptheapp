@@ -21,10 +21,10 @@ const count = (n: number) => n.toLocaleString("en-US");
  * chart. It just looks like shit."* It was a row of small grey figures with a
  * thin bar underneath, which reads as a spreadsheet line rather than a thing.
  *
- * The headline is **what is left to divide**, because that is the number a deal
- * exists to produce. The pie is who it goes to. Everything else — sent, sold,
- * base price — sits underneath in one quiet line, because it is how the
- * headline was arrived at rather than the answer itself.
+ * The headline is **what the deal has handed out** — the pool shared by stake
+ * plus any base price that came back first — because that is the number a deal
+ * exists to produce, and because it is the one the party rows add up to. The
+ * pie is who it went to. Everything else sits underneath in one quiet line.
  */
 export default async function DealsPage() {
   const me = await requireFinanceView();
@@ -35,7 +35,12 @@ export default async function DealsPage() {
   const seller = await consignmentSeller();
   const deals = seller ? await dealBook(scope, seller.id) : [];
 
-  const totalPool = deals.reduce((a, d) => a + d.pool, 0);
+  /* **What was handed out, not what was left to divide.** The pool is the part
+     shared by stake; the base price comes back on top of it. Showing the pool as
+     the headline made the card's own party rows add to more than its headline —
+     $80,090 over rows totalling $113,712 — which reads as an error and prompted
+     exactly that question. */
+  const totalPool = deals.reduce((a, d) => a + d.pool + d.recoveredCost, 0);
   const totalBase = deals.reduce((a, d) => a + (d.cost ?? 0), 0);
 
   return (
@@ -47,7 +52,7 @@ export default async function DealsPage() {
           <p className="mt-1 text-sm text-slate-500">
             {count(deals.length)} deal{deals.length === 1 ? "" : "s"}
             {totalBase > 0 && ` · ${money(totalBase)} of goods`}
-            {totalPool > 0 && ` · ${money(totalPool)} to divide`}
+            {totalPool > 0 && ` · ${money(totalPool)} shared out`}
           </p>
         </div>
         <form action={createDealAction} className="flex shrink-0 items-end gap-2">
@@ -90,12 +95,12 @@ export default async function DealsPage() {
                 </div>
 
                 <div className="mt-1 text-[1.9rem] font-bold leading-none tabular-nums text-slate-900">
-                  {money(d.pool)}
+                  {money(d.pool + d.recoveredCost)}
                 </div>
                 <div className="mt-1 text-[11px] text-slate-400">
-                  to divide
+                  shared out
                   {d.gross > 0 && ` · ${money(d.gross)} sold`}
-                  {d.recoveredCost > 0 && ` · ${money(d.recoveredCost)} cost back first`}
+                  {d.recoveredCost > 0 && ` · includes ${money(d.recoveredCost)} of base price back`}
                 </div>
 
                 <div className="mt-3 border-t border-slate-100 pt-3">

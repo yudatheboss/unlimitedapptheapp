@@ -887,6 +887,8 @@ export async function insertPlacement(
     terms: Terms;
     platformFeePct: number;
     orderNumber: string | null;
+    /** Join this agreement instead of making one. NULL makes one. */
+    dealId?: number | null;
     freight: number | null;
     bulkMoveBuyerId: number | null;
     bulkMoveAt: string | null;
@@ -935,10 +937,21 @@ export async function insertPlacement(
      behaviour before ownership existed. The editor on the deal page is then a
      change to a complete pie rather than the act of creating one, and a deal
      nobody has apportioned still pays out to somebody. */
-  /* v78 — and the pie hangs off the **agreement**, so a new invoice gets an
-     agreement of its own. That is also the honest default: until somebody says
+  /* v78 — and the pie hangs off the **agreement**. An invoice can join one
+     that already exists, and otherwise gets one of its own: until somebody says
      this shipment is part of a standing partnership, it is its own one-off.
-     Moving it into a bigger deal afterwards is one dropdown. */
+     Moving it later is one dropdown either way. */
+  if (row.dealId) {
+    const joining = await c.get<{ id: number }>(
+      `SELECT id FROM consignment_deals
+        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+      [row.dealId, row.warehouseId]
+    );
+    if (joining) {
+      await c.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [joining.id, placed.id]);
+      return placed.id;
+    }
+  }
   await c.run(
     `INSERT INTO consignment_deals (name, note, warehouse_id, created_by, created_at)
      VALUES (?, ?, ?, ?, ?)`,

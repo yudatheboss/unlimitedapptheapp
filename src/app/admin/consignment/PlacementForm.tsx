@@ -86,19 +86,26 @@ export function PlacementForm({
   providers,
   existingMoves,
   defaultProviderId,
+  deals,
   canUpload,
 }: {
   sellers: { id: number; name: string; deals: number }[];
   providers: { id: number; name: string; is_us: number }[];
   existingMoves: ClientsLot[];
   defaultProviderId: number | null;
+  /** The agreements this invoice could join. Blank makes it one of its own. */
+  deals: { id: number; name: string }[];
   canUpload: boolean;
 }) {
   const router = useRouter();
   const us = providers.find((p) => p.is_us);
   const [mode, setMode] = useState<Mode>(existingMoves.length > 0 ? "clients" : "manifest");
   const [lot, setLot] = useState<ClientsLot | null>(null);
-  const [providerId, setProviderId] = useState(String(defaultProviderId ?? us?.id ?? providers[0]?.id ?? ""));
+  /* Kept because the row still records who brought the goods in, but it is no
+     longer asked for: it defaults to us and the deal's parties are what decide
+     any money. */
+  const [providerId] = useState(String(defaultProviderId ?? us?.id ?? providers[0]?.id ?? ""));
+  const [dealId, setDealId] = useState("");
   /* **Nobody is pre-selected.** This used to default to `sellers[0]`, which is
      the first client alphabetically — Dan Heisler, a bulk buyer who has never
      taken a consignment. A form that opens with the wrong answer already filled
@@ -220,6 +227,7 @@ export function PlacementForm({
       }
       setBusy("Saving…");
       const res = await createPlacementAction({
+        dealId: dealId ? Number(dealId) : null,
         sellerId: Number(sellerId),
         providerId: mode === "clients" ? Number(us?.id ?? providerId) : Number(providerId),
         placedOn,
@@ -321,8 +329,15 @@ export function PlacementForm({
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* **"Who is selling these" was the wrong question.** Owner, 4 Sep
+            2026: *"It doesn't really matter who is selling these. What really
+            matters is who's buying and who's providing."* This box is who the
+            goods go to, which is the one thing an invoice genuinely records.
+            Who provided them is a question about the deal — on the shoes, Avi
+            and Isaac went 50-50 on the cost, which no single provider field can
+            express and the deal's parties express exactly. */}
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">Seller</span>
+          <span className="text-xs font-medium text-slate-500">Going to</span>
           <select
             value={sellerId}
             onChange={(e) => setSellerId(e.target.value)}
@@ -332,7 +347,7 @@ export function PlacementForm({
             {sellers.length === 0 ? (
               <option value="">Add a client first</option>
             ) : (
-              <option value="">Who is selling these?</option>
+              <option value="">Who is it going to?</option>
             )}
             {sellers.map((s) => (
               <option key={s.id} value={s.id}>
@@ -343,25 +358,19 @@ export function PlacementForm({
             ))}
           </select>
         </label>
+        {/* **Which deal, not which provider.** Whose goods these are follows
+            from the deal's parties, and a deal can have several — which is the
+            case the single provider field could not describe. A blank means the
+            invoice makes its own deal, which is the honest default until
+            somebody says it belongs to a standing one. */}
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">Provider</span>
-          {mode === "clients" ? (
-            <input value={us?.name ?? "Us"} disabled className={`${inputCls} bg-slate-100 text-slate-500`} />
-          ) : (
-            <select
-              value={providerId}
-              onChange={(e) => {
-                setProviderId(e.target.value);
-                const next = providers.find((p) => String(p.id) === e.target.value);
-                setProviderSplit(next && !next.is_us ? "50" : "0");
-              }}
-              className={inputCls}
-            >
-              {providers.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}{p.is_us ? " (us)" : ""}</option>
-              ))}
-            </select>
-          )}
+          <span className="text-xs font-medium text-slate-500">Deal</span>
+          <select value={dealId} onChange={(e) => setDealId(e.target.value)} className={inputCls}>
+            <option value="">A new deal for this invoice</option>
+            {deals.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </select>
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Date</span>
@@ -392,17 +401,17 @@ export function PlacementForm({
             <input type="number" min="0" max="100" step="1" value={platformFee} onChange={(e) => setPlatformFee(e.target.value)} className={inputCls} />
           </label>
         )}
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">Seller split %</span>
-          <input type="number" min="0" max="100" step="1" value={sellerSplit} onChange={(e) => setSellerSplit(e.target.value)} className={inputCls} />
-        </label>
-        {brokered && (
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">Provider share of our remainder %</span>
-            <input type="number" min="0" max="100" step="1" value={providerSplit} onChange={(e) => setProviderSplit(e.target.value)} className={inputCls} />
-          </label>
-        )}
+        {/* **The split fields are gone.** They set who took what before the
+            parties existed; now every share is a party's stake on the deal, and
+            two places to say the same thing is one place to get it wrong. The
+            terms above still matter, because they decide whether the platform's
+            fee and the base price come off before anything is divided. */}
       </div>
+
+      <p className="text-xs text-slate-500">
+        Who gets what is set on the deal, not here. A deal divides everything after refunds, the
+        platform fee, and the base price coming back.
+      </p>
 
       {mode === "manifest" && (
         <label className="flex flex-col gap-1">
