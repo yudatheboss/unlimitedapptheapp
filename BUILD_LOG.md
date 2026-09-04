@@ -8687,3 +8687,26 @@ noticed.
 **Still estimating from scans: the Finance page's payroll series.** It computes
 hours the old first-to-last way in SQL, so it will not agree with this page.
 Worth switching to the punches, and deliberately not done in the same pass.
+
+### The same afternoon — and Finance now reads the same clock
+
+Left as a flag an hour ago, which was the wrong call: the Finance page worked its
+payroll out from the scan log while the Team page read the reader, so the two
+would have reported different wages for one week. **One of them would have been
+wrong and there was no way to tell which.**
+
+`clockedHoursByDay` is the one place either gets hours from now, and all three
+estimates went through it — `payrollInRange`, the finance daily series, and the
+daily rows in `metrics.ts`. Piece pay still comes from the scans, because the two
+halves of a worker's pay are two different facts: a shift is time on the clock,
+a piece rate is machines moved.
+
+**A worker with no PIN contributes no hours at all**, rather than falling back to
+the old estimate. The temptation is the fallback — the total then "looks
+complete" — but it mixes a measured figure and an invented one under one heading
+with no way to tell them apart. Payroll reading low is a question somebody asks;
+payroll reading plausibly wrong is not.
+
+**Which means until PINs are assigned, hours read zero everywhere.** On the book
+today that is every worker: piece pay still lands ($160 of it), hours do not.
+The Team page names the unclaimed PIN so the fix is one box.

@@ -2,6 +2,7 @@
    to sum both buildings. Per-building costs are read through the scoped calls in
    metrics.ts. */
 import { db } from "@/lib/db";
+import { clockedHoursByDay } from "@/lib/timeclock";
 import { dailyMoney } from "@/lib/amazon-money";
 import { BUSINESS_START } from "@/lib/business";
 
@@ -42,26 +43,46 @@ export async function financeSeries(start: string, end: string): Promise<Finance
   const from = start < BUSINESS_START ? BUSINESS_START : start;
   const money = await dailyMoney(from, end);
 
-  /* Payroll, per person per day, exactly as `employeeProfit` computes it: the
-     day's first and last scan bound a shift, plus a piece rate on machines
-     moved forward. Summed per day afterwards, never across days — a person's
-     Monday and Tuesday are two separate shifts. */
-  const pay = await conn.all<{ d: string; total: number }>(
-    `SELECT d, SUM(hourly + piece) AS total FROM (
-       SELECT ${ET_DAY("s.scanned_at")}::text AS d,
-              EXTRACT(EPOCH FROM (MAX(s.scanned_at::timestamptz) - MIN(s.scanned_at::timestamptz)))
-                / 3600.0 * e.hourly_wage AS hourly,
-              COUNT(*) FILTER (
-                WHERE s.to_state IN ('REPAIRED','CLEANED','NEW','FULFILLED')
-              ) * COALESCE(e.per_machine, 0) AS piece
-         FROM scans s
-         JOIN employees e ON e.id = s.employee_id
-        WHERE s.accepted = 1 AND s.bookkeeping = 0 AND e.role = 'worker'
-          AND s.scanned_at >= ? AND s.scanned_at < ?
-        GROUP BY 1, s.employee_id, e.hourly_wage, e.per_machine
-     ) x GROUP BY d`,
+  /* **Piece pay from the scans, hours from the reader.** The hourly half used
+     to be the gap between a worker's first and last scan of the day, which
+     counts lunch as work and misses the hour before the first machine. Since
+     4 Sep 2026 there is a fingerprint terminal and `clockedHoursByDay` is the
+     one place either page gets hours from — Finance and Team reporting
+     different wages for the same week is one number too many.
+
+     Summed per day, never across days: a person's Monday and Tuesday are two
+     separate shifts, and a rate change between them must land on the right one. */
+  const piece = await conn.all<{ d: string; total: number }>(
+    `SELECT ${ET_DAY("s.scanned_at")}::text AS d,
+            SUM(COALESCE(e.per_machine, 0)) AS total
+       FROM scans s
+       JOIN employees e ON e.id = s.employee_id
+      WHERE s.accepted = 1 AND s.bookkeeping = 0 AND e.role = 'worker'
+        AND s.to_state IN ('REPAIRED','CLEANED','NEW','FULFILLED')
+        AND s.scanned_at >= ? AND s.scanned_at < ?
+      GROUP BY 1`,
     [from, end]
   );
+
+  const wageByPin = new Map<string, number>(
+    (
+      await conn.all<{ device_pin: string; hourly_wage: number }>(
+        `SELECT device_pin, hourly_wage FROM employees
+          WHERE device_pin IS NOT NULL AND role = 'worker'`
+      )
+    ).map((r) => [String(r.device_pin), Number(r.hourly_wage ?? 0)])
+  );
+  const clocked = await clockedHoursByDay(0, from, end);
+  const hourlyByDay = new Map<string, number>();
+  for (const [key, hours] of clocked) {
+    const [pin, day] = key.split("|");
+    hourlyByDay.set(day, (hourlyByDay.get(day) ?? 0) + hours * (wageByPin.get(pin) ?? 0));
+  }
+
+  const pay = [...new Set([...piece.map((p) => p.d), ...hourlyByDay.keys()])].map((d) => ({
+    d,
+    total: (piece.find((p) => p.d === d)?.total ?? 0) + (hourlyByDay.get(d) ?? 0),
+  }));
 
   const exp = await conn.all<{ d: string; total: number }>(
     `SELECT date AS d, SUM(amount) AS total FROM expenses

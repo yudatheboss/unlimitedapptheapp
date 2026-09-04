@@ -240,3 +240,55 @@ export async function timesheet(
 
   return { rows, unclaimed };
 }
+
+/* ------------------------------------------------------------- payroll ---- */
+
+/**
+ * Hours on the clock, per person per day, for anything that costs payroll.
+ *
+ * **One source, so two pages cannot disagree.** The Finance page worked its
+ * payroll out in SQL from the scan log — first scan to last scan of each day —
+ * and the Team page now reads the fingerprint reader. Those are different
+ * numbers about the same wages, and the moment both are on screen one of them
+ * is wrong. This is the one both read.
+ *
+ * **A person with no PIN contributes nothing rather than an estimate.** The
+ * temptation is to fall back to the scan-derived guess for anybody not yet
+ * enrolled, so the total "looks complete". That would mix a measured figure and
+ * an invented one under a single heading with no way to tell which is which.
+ * Better that payroll reads low and the Team page names who is unenrolled.
+ */
+export async function clockedHoursByDay(
+  scope: number,
+  start: string,
+  end: string
+): Promise<Map<string, number>> {
+  const conn = await db();
+  const rows = await conn.all<{ pin: string; punched_at: string }>(
+    `SELECT p.pin, p.punched_at
+       FROM time_punches p
+       JOIN employees e ON e.device_pin = p.pin
+      WHERE p.punched_at >= ? AND p.punched_at < ?
+        AND e.warehouse_id = COALESCE(NULLIF(?,0), e.warehouse_id)
+      ORDER BY p.punched_at`,
+    [start.slice(0, 10), end.slice(0, 10), scope]
+  );
+
+  const byPin = new Map<string, string[]>();
+  for (const r of rows) {
+    const list = byPin.get(r.pin) ?? [];
+    list.push(r.punched_at);
+    byPin.set(r.pin, list);
+  }
+
+  /* Keyed by pin and day, because a wage belongs to a person and a shift
+     belongs to a day; summing hours across days before applying a rate would
+     quietly pay somebody's Monday at Tuesday's wage the day a rate changes. */
+  const out = new Map<string, number>();
+  for (const [pin, times] of byPin) {
+    for (const d of pairPunches(times)) {
+      if (d.hours > 0) out.set(`${pin}|${d.day}`, d.hours);
+    }
+  }
+  return out;
+}

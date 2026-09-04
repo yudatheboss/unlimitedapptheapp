@@ -1,4 +1,5 @@
 import { db, localDay } from "./db";
+import { clockedHoursByDay } from "./timeclock";
 import { dayKey, etDayStart, etDayStartOf, etMinutesOfDay, etToday, shiftYmd, etHourOfDay } from "./format";
 import type { Employee, Scan, Station } from "./types";
 import { isQrCoded } from "./work";
@@ -693,26 +694,37 @@ export async function payrollInRange(warehouseId: number, start: string, end: st
     `SELECT * FROM employees WHERE role = 'worker' ${warehouseId ? "AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)" : ""} ORDER BY name`,
     warehouseId ? [warehouseId] : []
   );
-  /* Deliberately a sequential loop, not `Promise.all`.
-     `employeeProfit` runs a three-table join over `scans`. Firing one per worker
-     at once turned a queue into a stampede: with a pool of five it starved every
-     other query on the page, and a single one of these was still `active` on the
-     server after two minutes. One at a time this costs about 450ms in total,
-     which is cheaper than the contention. */
+  /* **Hours from the reader, machines from the scan log.** The two halves of a
+     worker's pay come from two different records because they are two different
+     facts: a shift is time on the clock, and a piece rate is machines moved.
+     Hours used to be the gap between the day's first and last scan, which
+     counted lunch and missed the hour before the first machine.
+
+     Still a sequential loop, not `Promise.all`: `machinesMoved` runs a join over
+     `scans`, and firing one per worker at once turned a queue into a stampede —
+     with a pool of five it starved every other query on the page. */
+  const clocked = await clockedHoursByDay(warehouseId, start, end);
   const rows: PayrollRow[] = [];
   for (const w of workers) {
-    const p = await employeeProfit(w, start, end, warehouseId);
-    if (p.hours === 0 && p.machines === 0) continue; // nobody who did nothing
+    const pin = w.device_pin?.trim() || null;
+    let hours = 0;
+    if (pin) {
+      for (const [k, h] of clocked) if (k.startsWith(`${pin}|`)) hours += h;
+    }
+    const machines = await machinesMoved(w.id, start, end, warehouseId);
+    if (hours === 0 && machines === 0) continue; // nobody who did nothing
+    const hourlyPay = hours * Number(w.hourly_wage ?? 0);
+    const piecePay = machines * Number(w.per_machine ?? 0);
     rows.push({
       employeeId: w.id,
       name: w.name,
       hourlyWage: w.hourly_wage,
       perMachine: w.per_machine ?? 0,
-      hours: p.hours,
-      machines: p.machines,
-      hourlyPay: p.hourlyPay,
-      piecePay: p.piecePay,
-      total: p.cost,
+      hours,
+      machines,
+      hourlyPay,
+      piecePay,
+      total: hourlyPay + piecePay,
     });
   }
   return rows.sort((a, b) => b.total - a.total);
@@ -1583,8 +1595,11 @@ export async function financeDailySeries(r: {
     if (r) r.revenue -= Number(ret.refund ?? 0);
   }
 
-  // Payroll per day, mirroring employeeProfit: hours are first-to-last accepted
-  // scan within each ET day; machines are productive moves only.
+  /* Payroll per day: **piece pay from the scans, hours from the reader.** The
+     hourly half was first-to-last scan within each ET day, which counts lunch
+     and misses the hour before the first machine. `clockedHoursByDay` is now
+     the single source both this and the Team page read, because two pages
+     reporting different wages for one week is one number too many. */
   const workScans = await conn.all<{
     employee_id: number; scanned_at: string; to_state: string | null;
     hourly_wage: number; per_machine: number | null;
@@ -1614,8 +1629,24 @@ export async function financeDailySeries(r: {
   for (const [k, d] of perWorkerDay) {
     const r = at(k.split("|")[1]);
     if (!r) continue;
-    const hours = (+new Date(d.last) - +new Date(d.first)) / 3_600_000;
-    r.payroll += hours * d.wage + d.machines * d.bonus;
+    r.payroll += d.machines * d.bonus;
+  }
+
+  /* Hours on the clock, priced at each person's wage. A worker with no PIN
+     contributes nothing rather than an estimate: mixing a measured figure with
+     an invented one under one heading leaves no way to tell which is which. */
+  const wageByPin = new Map<string, number>(
+    (
+      await conn.all<{ device_pin: string; hourly_wage: number }>(
+        `SELECT device_pin, hourly_wage FROM employees
+          WHERE device_pin IS NOT NULL AND role = 'worker'`
+      )
+    ).map((x) => [String(x.device_pin), Number(x.hourly_wage ?? 0)])
+  );
+  for (const [key, hours] of await clockedHoursByDay(0, startIso, endIso)) {
+    const [pin, day] = key.split("|");
+    const r = at(day);
+    if (r) r.payroll += hours * (wageByPin.get(pin) ?? 0);
   }
 
   // Expenses land on their entered date (already a YYYY-MM-DD business day).

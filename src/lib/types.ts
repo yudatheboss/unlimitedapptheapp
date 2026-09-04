@@ -206,6 +206,8 @@ export const CONDITIONS = [
 ] as const;
 
 export interface Employee {
+  /** v82 — the number the fingerprint reader knows them by. */
+  device_pin?: string | null;
   id: number;
   name: string;
   /** The building this person works in. */
