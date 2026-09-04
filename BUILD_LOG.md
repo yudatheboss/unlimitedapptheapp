@@ -8261,3 +8261,55 @@ landing on the deal it names and coming off the one it left.
 `consignment_placement_lines.provider_id` from v77 is left in place and no longer
 read. It was a right instinct expressed against the wrong object, and the column
 is the only record of anything anybody set through it.
+
+## 3 Sep 2026 (night, second pass) — The money was wrong, and so was the picture
+
+**The base price was being given away.** *"Why does it say $113,000 is the total
+to divide? It's not true, we received about $77,000."*
+
+He was right and the arithmetic proves it. Five of the eleven invoices are
+waterfall terms carrying **$44,033 of base cost**, and every split was being run
+with `baseCost: 0` — so our own cost recovery was never taken. Turn it on and
+our side goes from **$56,856.29 to $73,667.13** against **$77,528.33** actually
+wired, the remaining $3,861 being the settlements nobody has linked yet. That is
+the whole discrepancy, and it was one hard-coded zero.
+
+**Recovered cost goes back to whoever bought the goods**, not to the shop: it is
+repayment before profit, and the seller took delivery rather than paying for
+anything. So it is divided among the supply-side parties by stake, which on a
+deal with one supplier is all of it to that supplier.
+
+**And the deal's size is the base price**, which is what he asked for and also
+what makes the recovery legible: the same $44,033 appears as the goods' price
+and as the cost coming back.
+
+### The picture
+
+**"Units 3,827 placed less 2,456 sold" is an equation, not an answer.** The
+question is how far through the stock is, so it is a bar now: what has gone,
+what is still sitting there, with the figures under it for anybody who wants
+them.
+
+**Pies under the columns**, asked for by name: what percent of what we sent
+belongs to which deal, the same for what sold, and for money out, who got it.
+Money *in* gets none — it all arrives from one seller, so its pie would be a
+single ring saying 100%, which is decoration.
+
+**The first column is Invoices, not Deals.** A deal is an agreement; that column
+lists shipments, and calling both "deals" is what made the distinction hard to
+hold on to in the first place.
+
+**People is a name, a number and a pie.** *"I want their name and their number
+under, and maybe a pie chart from different deals."* The number is what they
+earned; the pie is which deals it came from. A party with nothing sold yet gets
+their stake drawn instead, because an empty chart says "no deals", which is a
+different and wrong claim.
+
+**Nobody is labelled any more.** The "us" and "buys from us" chips are gone:
+*"These people are parties. I don't know why you're putting them into boxes."*
+Where the difference still matters — money that is kept rather than owed — the
+row says so in words.
+
+**The pay form moved off a person's page** to `/admin/consignment/pay`, reached
+from the column that counts these payments. *"That is already on the paid out
+column on the main page."*

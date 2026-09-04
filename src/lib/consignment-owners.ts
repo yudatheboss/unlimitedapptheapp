@@ -161,31 +161,40 @@ export function dealSlices(owners: PlacementOwner[]): DealSlice[] {
 }
 
 /**
- * What each deal is worth.
+ * What each deal is worth: the base price of the goods in it.
  *
- * **Only what somebody typed.** It used to add up the cost on the invoice
- * lines, which produced $44,033 for a deal that has no cost at all — a partial
- * sum of 46 of 90 lines, presented as though it were the price of the goods.
- * Owner, 3 Sep 2026: *"I don't know where you pulled that out of. Right now the
- * VIP deal doesn't have a cost — that's our product."*
+ * **The base price is a real recorded figure, and it is what we paid.** Owner,
+ * 3 Sep 2026: *"We have to enable the ability for base price, and that should be
+ * included in the deal size, because the first amount of invoices had a base
+ * price."* Five of the eleven invoices carry one, $44,033 between them, and it
+ * is the same number the split recovers before anything is divided.
  *
- * A consignment line's "cost" is a value somebody put on the paperwork, not
- * what a deal was bought for. Adding those up and calling it a deal cost is
- * inventing a figure, so nothing is inferred: a deal costs what somebody says
- * it costs, and otherwise it has no cost.
+ * **A typed size still wins**, for a deal whose worth is known but whose
+ * invoices do not say it. And a deal whose invoices carry no base price has no
+ * cost, which is the ordinary case for our own product — nothing is invented to
+ * fill the gap.
  */
 export async function dealCosts(
   scope: number,
   _sellerId?: number
 ): Promise<Map<number, number | null>> {
   const conn = await db();
-  const rows = await conn.all<{ dealId: number; size: number | null }>(
-    `SELECT id AS "dealId", size FROM consignment_deals
-      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+  const rows = await conn.all<{ dealId: number; size: number | null; base: number }>(
+    `SELECT d.id AS "dealId", d.size,
+            COALESCE(SUM(l.qty * COALESCE(l.cost, 0)), 0) AS base
+       FROM consignment_deals d
+       LEFT JOIN consignment_placements p ON p.deal_id = d.id
+       LEFT JOIN consignment_placement_lines l ON l.placement_id = p.id
+      WHERE d.warehouse_id = COALESCE(NULLIF(?,0), d.warehouse_id)
+      GROUP BY d.id, d.size`,
     [scope]
   );
   return new Map(
-    rows.map((r) => [Number(r.dealId), r.size === null || r.size === undefined ? null : Number(r.size)])
+    rows.map((r) => {
+      if (r.size !== null && r.size !== undefined) return [Number(r.dealId), Number(r.size)];
+      const base = Number(r.base);
+      return [Number(r.dealId), base > 0 ? base : null];
+    })
   );
 }
 
@@ -574,6 +583,8 @@ export type DealRow = {
   sellerCut: number;
   /** What is left for the owners after the seller and this deal's freight. */
   pool: number;
+  /** Base cost handed back to the supply side before anything was divided. */
+  recoveredCost: number;
   /** The effective pie, money-derived where the deal records contributions. */
   slices: DealSlice[];
   /** Each owner's share of this deal's pool. */
@@ -654,6 +665,46 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
     ).map((r) => Number(r.lineId))
   );
 
+  /* **What we paid for the goods, per unit, per invoice and model.**
+     Owner, 3 Sep 2026: *"We have to enable the ability for base price, and that
+     should be included in the deal size, because the first amount of invoices
+     had a base price."*
+
+     Five of the eleven invoices are waterfall terms with $44,033 of base cost
+     recorded on their lines, and the split was being run with `baseCost: 0` —
+     so we were giving away our own cost recovery. That is the whole of the
+     $56,856-versus-$77,528 gap he spotted: with recovery on, our side comes to
+     $73,667 and the remaining $3,861 is the settlements nobody has linked yet.
+
+     Per unit rather than per line, because a chunk of a settlement line is some
+     number of units of a model, not a whole invoice line. */
+  const baseCostPerUnit = new Map<string, number>();
+  for (const r of await conn.all<{ pid: number; sku: number; qty: number; cost: number }>(
+    `SELECT l.placement_id AS pid, ls.sku_id AS sku,
+            SUM(ls.qty) AS qty, SUM(l.qty * COALESCE(l.cost, 0)) AS cost
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+       JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+                                   AND ls.confirmed_at IS NOT NULL
+      WHERE p.seller_id = ?
+        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+        AND ${droppedSql("l", "placed")}
+      GROUP BY l.placement_id, ls.sku_id`,
+    [sellerId, scope]
+  )) {
+    if (Number(r.qty) > 0) {
+      baseCostPerUnit.set(`${r.pid}:${r.sku}`, Number(r.cost) / Number(r.qty));
+    }
+  }
+  const skuOfSoldLine = new Map<number, number>(
+    (
+      await conn.all<{ lineId: number; skuId: number }>(
+        `SELECT line_id AS "lineId", sku_id AS "skuId" FROM consignment_line_sku
+          WHERE side = 'sold' AND confirmed_at IS NOT NULL`
+      )
+    ).map((r) => [Number(r.lineId), Number(r.skuId)])
+  );
+
   /* Refunds come off the gross before anybody's split, apportioned across a
      settlement's lines in proportion to what each sold — the same rule the
      documents state and the rest of the app already follows. */
@@ -700,14 +751,21 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
     let gross = 0;
     let sellerCut = 0;
     let rawPool = 0;
+    let recoveredCost = 0;
     for (const a of mine) {
       if (podLines.has(a.reportLineId)) soldPods += a.qty;
       else soldUnits += a.qty;
       gross += a.gross;
       const inv = invoiceById.get(a.placementId);
       const rate = refundRate.get(lineReport.get(a.reportLineId) ?? -1) ?? 0;
+      /* What these units cost us, recovered before anything is divided. Only
+         on waterfall terms — `splitLine` ignores it on a straight split, which
+         is right: a straight deal is a share of the sale, not of the profit. */
+      const baseCost =
+        (baseCostPerUnit.get(`${a.placementId}:${skuOfSoldLine.get(a.reportLineId) ?? -1}`) ?? 0) *
+        a.qty;
       const split = splitLine(
-        { gross: a.gross, refund: a.gross * rate, baseCost: 0 },
+        { gross: a.gross, refund: a.gross * rate, baseCost },
         {
           terms: inv?.terms ?? "straight",
           sellerSplitPct: Number(inv?.sellerSplitPct ?? 50),
@@ -716,6 +774,7 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
         }
       );
       rawPool += distributableOf(split);
+      recoveredCost += split.baseCostRecovered;
     }
 
     /* Freight is per invoice, so a deal's freight is the sum of the ones that
@@ -730,6 +789,18 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
     for (const sh of shares) {
       if (slices.find((sl) => sl.providerId === sh.providerId)?.isSeller) sellerCut += sh.amount;
     }
+
+    /* **Recovered cost goes back to whoever bought the goods, not to the shop.**
+       It is repayment before profit, and the seller did not pay for anything —
+       they took delivery. So it is divided among the parties on the supply side
+       in proportion to their stakes, which on a deal with one supplier is all
+       of it to that supplier. */
+    const supplySide = slices.filter((sl) => !sl.isSeller);
+    const supplyShares = distributePool(
+      money(recoveredCost),
+      supplySide.map((sl) => ({ providerId: sl.providerId, pct: sl.pct }))
+    );
+    const recoveredBy = new Map(supplyShares.map((r) => [r.providerId, r.amount]));
     const placedHere = placedBy.get(id) ?? { units: 0, pods: 0 };
     const units = placedHere.units;
     const pods = placedHere.pods;
@@ -750,13 +821,16 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       sellerCut: money(sellerCut),
       pool: money(pool),
       slices,
+      recoveredCost: money(recoveredCost),
       earned: shares.map((sh) => {
         const who = slices.find((sl) => sl.providerId === sh.providerId);
         return {
           providerId: sh.providerId,
           name: who?.name ?? "—",
           isUs: who?.isUs ?? 0,
-          amount: sh.amount,
+          /* Their share of the profit, plus their share of the cost coming
+             back. Both are money the deal owes them. */
+          amount: money(sh.amount + (recoveredBy.get(sh.providerId) ?? 0)),
         };
       }),
     });

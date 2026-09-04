@@ -3,6 +3,7 @@ import { requireFinanceView, canWrite } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { backCls, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
+import { Donut, type Slice } from "@/components/Donut";
 import { money } from "@/lib/format";
 import { consignmentSeller, listProviders } from "@/lib/consignment";
 import { dealBook, ledger } from "@/lib/consignment-owners";
@@ -10,22 +11,21 @@ import { createProviderAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-const count = (n: number) => n.toLocaleString("en-US");
-
 /**
  * Everybody who can hold a stake.
  *
- * **One line each, and that is the whole page.** Owner, 3 Sep 2026: *"The
- * people tab is extremely complicated. I don't know what you duplicated — a
- * bunch of columns for each person. That should not be the case. It's very
- * simple."*
+ * **A name, one number, and a pie.** Owner, 3 Sep 2026: *"The people page looks
+ * like shit. I want their name and their number under, and maybe a pie chart
+ * from different deals — just make it more visual."*
  *
- * He is right, and the reason it grew was that it was trying to be the deals
- * page as well: every person carried a bar of their deals, so the same
- * information was drawn once per person who held a slice of it. **Where a stake
- * sits is a question about a deal**, and the deals page answers it once. This
- * page answers the only question that is genuinely about a person: what have
- * they earned, what have they been paid, what do we still owe them.
+ * The number is what they have earned, because that is what a party is for.
+ * The pie is which deals it came from, which is the only per-person breakdown
+ * that is not just the deals page repeated.
+ *
+ * **Nobody is labelled.** They were tagged "us" and "buys from us", and the
+ * owner threw that out: *"These people are parties. I don't know why you're
+ * putting them into boxes."* The one place a difference still matters is the
+ * money owed, and that says so in words on the row it belongs to.
  */
 export default async function PeoplePage() {
   const me = await requireFinanceView();
@@ -41,27 +41,42 @@ export default async function PeoplePage() {
 
   const people = providers
     .map((p) => {
-      const on = deals.filter((d) => d.slices.some((s) => s.providerId === p.id));
       const row = book?.owners.find((o) => o.providerId === p.id) ?? null;
+      const pie: Slice[] = deals
+        .map((d) => ({
+          key: d.placementId,
+          label: d.label,
+          value: d.earned.find((e) => e.providerId === p.id)?.amount ?? 0,
+          href: `/admin/consignment/deals/${d.placementId}`,
+        }))
+        .filter((x) => x.value > 0);
+      /* Before anything has sold, show where their stake sits instead: an empty
+         chart says "no deals", which is a different and wrong claim. */
+      const stakePie: Slice[] = deals
+        .map((d) => ({
+          key: d.placementId,
+          label: d.label,
+          value: d.slices.find((sl) => sl.providerId === p.id)?.pct ?? 0,
+          href: `/admin/consignment/deals/${d.placementId}`,
+        }))
+        .filter((x) => x.value > 0);
       return {
         provider: p,
-        deals: on.length,
-        putIn: deals.reduce(
-          (a, d) => a + (d.slices.find((s) => s.providerId === p.id)?.invested ?? 0),
-          0
-        ),
         earned: row?.earned ?? 0,
         paid: row?.paid ?? 0,
         owed: row?.owed ?? 0,
         isSeller: Number(p.is_seller ?? 0) === 1,
+        putIn: deals.reduce(
+          (a, d) => a + (d.slices.find((sl) => sl.providerId === p.id)?.invested ?? 0),
+          0
+        ),
+        pie: pie.length > 0 ? pie : stakePie,
+        byEarnings: pie.length > 0,
+        deals: stakePie.length,
       };
     })
     .sort((a, b) => b.earned - a.earned || a.provider.name.localeCompare(b.provider.name));
 
-  /* **Two parties are never owed anything, for different reasons.** The seller
-     keeps their share — it never reaches us. And we cannot owe ourselves: our
-     own earnings are money VIP owes us, which is a different question from what
-     we have to pay out. Both read as a dash rather than a figure. */
   const owedOut = people
     .filter((x) => !x.isSeller && !x.provider.is_us)
     .reduce((a, x) => a + Math.max(0, x.owed), 0);
@@ -73,8 +88,8 @@ export default async function PeoplePage() {
           <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
           <h1 className="text-xl font-bold">People</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {count(people.length)} {people.length === 1 ? "party" : "parties"}
-            {owedOut > 0.005 && ` · ${money(owedOut)} owed out`}
+            {people.length} {people.length === 1 ? "party" : "parties"}
+            {owedOut > 0.005 && ` · ${money(owedOut)} to pay out`}
           </p>
         </div>
         {writable && (
@@ -85,62 +100,46 @@ export default async function PeoplePage() {
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
-              <th className="px-4 py-2 text-left font-medium">Name</th>
-              <th className="px-4 py-2 text-right font-medium">Deals</th>
-              <th className="px-4 py-2 text-right font-medium">Put in</th>
-              <th className="px-4 py-2 text-right font-medium">Earned</th>
-              <th className="px-4 py-2 text-right font-medium">Paid</th>
-              <th className="px-4 py-2 text-right font-medium">Owed</th>
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {people.map((x) => (
-              <tr key={x.provider.id} className="border-b border-slate-100 last:border-0">
-                <td className="px-4 py-2.5 text-sm">
-                  <Link
-                    href={`/admin/consignment/providers/${x.provider.id}`}
-                    className="font-medium text-sky-700 hover:underline"
-                  >
-                    {x.provider.name}
-                  </Link>
-                  {/* Said once, quietly. The seller is a party like the rest;
-                      the only thing that differs is that their share is kept
-                      rather than owed, which the Owed column already shows. */}
-                  {x.isSeller ? (
-                    <span className="ml-2 text-[11px] text-slate-400">buys from us</span>
-                  ) : x.provider.is_us ? (
-                    <span className="ml-2 text-[11px] text-slate-400">us</span>
-                  ) : null}
-                </td>
-                <td className="px-4 py-2.5 text-right text-sm text-slate-600">{count(x.deals)}</td>
-                <td className="px-4 py-2.5 text-right text-sm text-slate-600">
-                  {x.putIn > 0 ? money(x.putIn) : "—"}
-                </td>
-                <td className="px-4 py-2.5 text-right text-sm text-slate-600">{money(x.earned)}</td>
-                <td className="px-4 py-2.5 text-right text-sm text-slate-600">{money(x.paid)}</td>
-                <td className="px-4 py-2.5 text-right text-sm font-semibold text-slate-900">
-                  {x.isSeller ? (
-                    <span className="font-normal text-slate-400">kept</span>
-                  ) : x.provider.is_us ? (
-                    <span className="font-normal text-slate-400">—</span>
-                  ) : (
-                    money(x.owed)
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {people.map((x) => (
+          <section key={x.provider.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <Link
+              href={`/admin/consignment/providers/${x.provider.id}`}
+              className="text-sm font-semibold text-sky-700 hover:underline"
+            >
+              {x.provider.name}
+            </Link>
 
-      <p className="text-xs text-slate-400">
-        Which deals a stake sits in is on the{" "}
-        <Link href="/admin/consignment/deals" className="text-sky-700 hover:underline">deals page</Link>.
-      </p>
+            {/* The number, big, directly under the name — asked for in exactly
+                those terms. */}
+            <div className="mt-1 text-[1.9rem] font-bold leading-none tabular-nums text-slate-900">
+              {money(x.earned)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400">
+              earned
+              {x.putIn > 0 && ` · ${money(x.putIn)} put in`}
+              {x.paid > 0 && ` · ${money(x.paid)} paid`}
+              {x.isSeller
+                ? " · their share is kept, not owed"
+                : x.provider.is_us
+                  ? ""
+                  : x.owed > 0.005
+                    ? ` · ${money(x.owed)} still owed`
+                    : ""}
+            </div>
+
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <Donut
+                slices={x.pie}
+                size={64}
+                thickness={12}
+                caption={x.byEarnings ? "of what they earned, by deal" : "their stake, by deal"}
+                empty="Not on a deal yet"
+              />
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

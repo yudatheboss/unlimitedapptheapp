@@ -1913,6 +1913,16 @@ in is recorded beside it, and it never becomes a percentage on its own. Somebody
 can hold 20% for finding the goods and have paid nothing; somebody can pay half
 and hold a third. Both are ordinary.
 
+**The base price comes back to you before anything is split.** On waterfall
+terms, the platform's fee comes off, then what you paid for the goods comes back
+to whoever bought them, and only what is left is divided by stake. Five of the
+first invoices carry a base price; that is why our share of them is more than
+half.
+
+**A deal's cost is the base price on its invoices**, or a figure you type if the
+invoices do not carry one. A deal whose product was ours with no recorded cost
+has none, and nothing is invented to fill the gap.
+
 **A deal costs what you say it costs, or nothing.** Most deals of our own
 product have no cost. The app never adds one up from the invoices — it did once,
 and produced $44,033 for a deal with no cost at all.

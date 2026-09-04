@@ -1,14 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { canWrite, requireFinanceView } from "@/lib/auth";
+import { requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { Card, backCls, inputCls } from "@/components/ui";
-import { SubmitButton } from "@/components/SubmitButton";
+import { Card, backCls } from "@/components/ui";
 import { consignmentSeller, getProvider } from "@/lib/consignment";
 import { dealBook, ledger } from "@/lib/consignment-owners";
-import { METHOD_LABEL, WIRE_METHODS } from "@/lib/wire-method";
-import { payProviderAction } from "../../actions";
-import { money, todayKey } from "@/lib/format";
+import { money } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +32,6 @@ export default async function ProviderPage({
   searchParams: Promise<{ paid?: string; error?: string }>;
 }) {
   const me = await requireFinanceView();
-  const writable = canWrite(me);
   const { id } = await params;
   const provider = await getProvider(Number(id));
   if (!provider) notFound();
@@ -65,14 +61,9 @@ export default async function ProviderPage({
     <div className="flex flex-col gap-5">
       <div>
         <Link href="/admin/consignment/people" className={backCls}>← People</Link>
-        <h1 className="text-xl font-bold">
-          {provider.name}
-          {isSeller ? (
-            <span className="ml-2 text-sm font-normal text-slate-400">buys from us</span>
-          ) : provider.is_us ? (
-            <span className="ml-2 text-sm font-normal text-slate-400">us</span>
-          ) : null}
-        </h1>
+        {/* No badge. *"These people are parties. I don't know why you're
+            putting them into boxes."* */}
+        <h1 className="text-xl font-bold">{provider.name}</h1>
       </div>
 
       {justPaid && (
@@ -139,44 +130,10 @@ export default async function ProviderPage({
         </Card>
       )}
 
-      {/* Paying them. Not the seller, whose share never travels, and not us. */}
-      {writable && !isSeller && !provider.is_us && (
-        <Card title="Record a payment to them">
-          <form action={payProviderAction} className="flex flex-wrap items-end gap-2">
-            <input type="hidden" name="provider_id" value={provider.id} />
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Amount</span>
-              <input
-                name="amount" type="number" min="0.01" step="0.01" required
-                defaultValue={mine && mine.owed > 0 ? mine.owed.toFixed(2) : ""}
-                className={`${inputCls} w-32 tabular-nums`}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Date</span>
-              <input name="wired_on" type="date" defaultValue={todayKey()} className={inputCls} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">How</span>
-              <select name="method" className={inputCls}>
-                <option value="">Not recorded</option>
-                {WIRE_METHODS.map((m) => (
-                  <option key={m} value={m}>{METHOD_LABEL[m]}</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Confirmation #</span>
-              <input name="confirmation_no" className={`${inputCls} w-40`} />
-            </label>
-            <label className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Note</span>
-              <input name="note" className={inputCls} />
-            </label>
-            <SubmitButton pendingLabel="Recording…">Record payment</SubmitButton>
-          </form>
-        </Card>
-      )}
+      {/* **The pay form is gone from here.** Owner, 3 Sep 2026: *"The whole
+          record of payment to them when you click on their name is bullshit —
+          that is already on the paid out column on the main page."* Right: one
+          way to do a thing, in the place that counts them. */}
     </div>
   );
 }

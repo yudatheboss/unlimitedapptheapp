@@ -7,7 +7,8 @@ import {
   consignmentSeller, consignmentTally, listProviders, type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
-import { ledger, providerBook } from "@/lib/consignment-owners";
+import { dealBook, ledger, providerBook } from "@/lib/consignment-owners";
+import { Donut, type Slice } from "@/components/Donut";
 
 export const dynamic = "force-dynamic";
 
@@ -95,7 +96,7 @@ function Figure({ value, noun }: { value: string; noun: string }) {
 }
 
 function Section({
-  step, title, value, noun, meta, docs, unit, href, action,
+  step, title, value, noun, meta, docs, unit, href, action, pie, pieCaption,
   recordHref, linkHref, receiptHref, exportSide, progress, dated, showMoney = true,
   writable,
 }: {
@@ -138,6 +139,9 @@ function Section({
      was the file's one standing lint error, four times over once the fourth
      column arrived. */
   writable: boolean;
+  /** Whose this column's contents are. Drawn under the figure. */
+  pie?: Slice[];
+  pieCaption?: string;
 }) {
   return (
   /* Full height with the disclosure pushed to the foot, so three panes side
@@ -170,6 +174,14 @@ function Section({
       <div className="mt-1.5 text-xs tabular-nums text-slate-400">
         {meta.filter(Boolean).join(" · ")}
       </div>
+      {/* **Whose it is, under how much it is.** The figure answers one question
+          and the pie answers the other; a book with one deal draws a single
+          whole ring, which is the honest picture of a book with one deal. */}
+      {pie && pie.length > 0 && (
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <Donut slices={pie} caption={pieCaption} />
+        </div>
+      )}
     </div>
 
     {/* **The download sits on the row that counts the documents**, which is
@@ -313,7 +325,42 @@ export default async function ConsignmentHome({
   /* What is still owed to everybody who is not us, and whoever is owed the
      most — so the fourth column's action button goes straight to the person
      the money is going to rather than to a list of people. */
-  const owedRows = (book?.owners ?? []).filter((o) => !o.isUs && o.owed > 0.005);
+  /* **Whose is what, per column.** Owner, 3 Sep 2026: *"Maybe you can make a
+     pie chart under each column that shows what each thing is attributed to —
+     what percent of the invoices belong to which deals, same with the
+     settlements, and for the money we send out, who we sent it to."*
+
+     Money in gets none: it all arrives from one seller, so a pie of it would be
+     one ring saying 100%, which is decoration rather than an answer. */
+  const deals = seller ? await dealBook(scope, seller.id) : [];
+  const sentPie: Slice[] = deals
+    .map((d) => ({
+      key: d.placementId,
+      label: d.label,
+      value: d.placedUnits + d.placedPods,
+      href: `/admin/consignment/deals/${d.placementId}`,
+    }))
+    .filter((x) => x.value > 0);
+  const soldPie: Slice[] = deals
+    .map((d) => ({
+      key: d.placementId,
+      label: d.label,
+      value: d.gross,
+      href: `/admin/consignment/deals/${d.placementId}`,
+    }))
+    .filter((x) => x.value > 0);
+  const paidOutPie: Slice[] = Object.entries(
+    (t?.outgoing ?? []).reduce<Record<string, number>>((acc, w) => {
+      acc[w.label] = (acc[w.label] ?? 0) + w.money;
+      return acc;
+    }, {})
+  ).map(([label, value]) => ({ key: label, label, value }));
+
+  /* Never us and never the seller: we cannot owe ourselves, and the seller's
+     share never travels. */
+  const owedRows = (book?.owners ?? []).filter(
+    (o) => !o.isUs && !o.isSeller && o.owed > 0.005
+  );
   const owedOut = owedRows.reduce((a, o) => a + o.owed, 0);
   const owedTo = owedRows[0] ?? null;
 
@@ -376,106 +423,79 @@ export default async function ConsignmentHome({
         </Card>
       ) : (
         <>
-          {/* ---- the numbers this tab exists for ----
-              **A card, and each row is a sentence.** This started as one big
-              figure over a run-on grey line, and was then turned into a bare
-              three-column table, which was worse: *"the numbers are just
-              disconnected... it looks like a bunch of numbers on a spreadsheet,
-              I don't know which is what."*
+          {/* ---- how much of what we sent has sold ----
+              **Three attempts, and the first two made the reader do the work.**
+              A run-on grey line, then a bare three-column table, then a sentence
+              per row: *"Units — 3,827 placed less 2,456 sold — 1,371."* Owner,
+              3 Sep 2026: *"I don't know what the fuck that means. It looks like
+              shit."*
 
-              Both versions made the reader assemble the meaning. A row now
-              carries it: **Units — 3,827 placed less 2,456 sold — 1,371.** The
-              words are the join, the answer sits at the end where the eye lands,
-              and the box around it says the whole thing is one statement rather
-              than six figures that happen to be near each other. Pods are the
-              same sentence underneath, at half the weight. */}
+              He is right, and the reason is that "placed less sold" is an
+              equation, not an answer. **The question is how far through the
+              stock is**, and a bar answers that before any number is read: what
+              has gone, what is still sitting there. The figures sit under it for
+              anybody who wants them. */}
           <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            <header className="border-b border-slate-100 px-4 py-2.5">
-              <h2 className="flex flex-wrap items-baseline gap-x-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <span>Still out with {t.seller?.name}</span>
-                {narrowed && (
-                  <>
-                    <span className="text-slate-300">/</span>
-                    <span className="text-slate-700">{narrowed.name}</span>
-                  </>
-                )}
+            <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-slate-100 px-4 py-2.5">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                With {t.seller?.name}
+                {narrowed && <span className="ml-2 text-slate-700">{narrowed.name}</span>}
               </h2>
-              {/* **Why the narrowed total does not match the unnarrowed one.**
-                  Sold counts only what traced back to a deal, so a settlement
-                  line whose model was never placed belongs to nobody and shows
-                  up as a shortfall against the book. Saying the figure out loud
-                  turns that gap from a discrepancy into a job: link the lines. */}
-              {narrowed && mine && (
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Their share of {count(mine.deals)} deal{mine.deals === 1 ? "" : "s"}.
-                  {book && book.unattributedQty > 0
-                    ? ` ${count(book.unattributedQty)} sold across the book traced to no deal.`
-                    : ""}{" "}
-                  <Link
-                    href={`/admin/consignment/providers/${narrowed.id}`}
-                    className="font-medium text-sky-700 hover:underline"
-                  >
-                    Their page
-                  </Link>
-                </p>
+              {book && book.unattributedQty > 0 && (
+                <span className="text-[11px] text-slate-400">
+                  {count(book.unattributedQty)} sold traced to no deal
+                </span>
               )}
             </header>
-            <dl className="divide-y divide-slate-100">
+            <div className="flex flex-col gap-4 px-4 py-4">
               {[
                 {
-                  noun: "Units",
+                  noun: "Machines",
                   placed: mine ? mine.placedUnits : t.placed.units,
-                  sold: mine ? mine.soldUnits : t.sold.units,
-                  /* Not clamped at zero. A provider whose goods sold faster than
-                     the linking recorded them reads as negative, which is a
-                     figure somebody can chase. */
-                  left: mine ? mine.placedUnits - mine.soldUnits : t.stillOut,
+                  sold: mine ? mine.soldUnits ?? 0 : t.sold.units ?? 0,
                   lead: true,
                 },
                 {
                   noun: "Pods",
                   placed: mine ? mine.placedPods : t.placed.pods,
-                  sold: mine ? mine.soldPods : t.sold.pods,
-                  left: mine ? mine.placedPods - mine.soldPods : t.podsStillOut,
+                  sold: mine ? mine.soldPods ?? 0 : t.sold.pods ?? 0,
                   lead: false,
                 },
-              ].map((r) => (
-                <div
-                  key={r.noun}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3"
-                >
-                  <dt className="flex flex-wrap items-baseline gap-x-2 text-sm text-slate-500">
-                    <span className="w-11 font-medium text-slate-700">{r.noun}</span>
-                    <span className="tabular-nums">
-                      <b className="font-semibold text-slate-700">{count(r.placed)}</b> placed
-                    </span>
-                    <span className="text-slate-400">less</span>
-                    <span className="tabular-nums">
-                      <b className="font-semibold text-slate-700">
-                        {r.sold === null ? "—" : count(r.sold)}
-                      </b>{" "}
-                      sold
-                    </span>
-                  </dt>
-                  <dd
-                    className={`tabular-nums font-bold text-slate-900 ${
-                      r.lead ? "text-[2rem] leading-none" : "text-xl"
-                    }`}
-                  >
-                    {r.left === null ? "—" : count(r.left)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+              ]
+                .filter((r) => r.placed > 0 || r.sold > 0)
+                .map((r) => {
+                  const left = Math.max(0, r.placed - r.sold);
+                  const pct = r.placed > 0 ? Math.min(100, (r.sold / r.placed) * 100) : 0;
+                  return (
+                    <div key={r.noun}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <span className={`font-medium text-slate-700 ${r.lead ? "text-sm" : "text-xs"}`}>
+                          {r.noun}
+                        </span>
+                        <span className="text-xs tabular-nums text-slate-500">
+                          <b className="text-slate-800">{count(r.sold)}</b> of {count(r.placed)} sold
+                        </span>
+                        <span
+                          className={`ml-auto tabular-nums font-bold text-slate-900 ${
+                            r.lead ? "text-[1.75rem] leading-none" : "text-lg"
+                          }`}
+                        >
+                          {count(left)}
+                          <span className="ml-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                            still there
+                          </span>
+                        </span>
+                      </div>
+                      {/* The bar carries the reading; the numbers confirm it. */}
+                      <div className={`mt-1.5 overflow-hidden rounded-full bg-slate-100 ${r.lead ? "h-2.5" : "h-1.5"}`}>
+                        <div className="h-full rounded-full bg-slate-800" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
           </section>
 
-          {/* ---- deals and settlements reconcile to each other; payments stand alone ---- */}
-          {/* **Three panes across, in the order the work happens**: what we
-              placed, what they sold, what they paid. Deals and settlements used
-              to share a column because they reconcile against each other and
-              each was tall enough to need the room. Four lines each, they do
-              not, and stacking them left Payments alone beside half a page of
-              nothing. */}
           {/* **Four columns, in the order the money moves.** Owner, 3 Sep
               2026: *"There will be units sent received by VIP which is the
               deals, then units sold by VIP settlements, then payments which is
@@ -488,19 +508,21 @@ export default async function ConsignmentHome({
           <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
               <Section
                 writable={writable}
-                step={1} title="Deals"
+                step={1} title="Invoices"
                 value={count(mine ? mine.placedUnits : t.placed.units)} noun="units placed"
                 meta={[
                   (mine ? mine.placedPods : t.placed.pods) > 0 &&
                     `${count(mine ? mine.placedPods : t.placed.pods)} pods`,
-                  t.baseCost > 0 && `${money(t.baseCost)} cost`,
+                  t.baseCost > 0 && `${money(t.baseCost)} base price`,
                   t.placed.openLines > 0 && `${count(t.placed.openQty)} unlinked`,
                 ]}
-                docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New deal"
+                docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New invoice"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
                 linkHref={(d) => `/admin/consignment/link/placed/${d.id}`}
                 exportSide="deals"
                 progress={placedProgress}
+                pie={sentPie}
+                pieCaption="of what we sent, by deal"
               />
               <Section
                 writable={writable}
@@ -527,6 +549,8 @@ export default async function ConsignmentHome({
                 linkHref={(d) => `/admin/consignment/link/sold/${d.id}`}
                 exportSide="settlements"
                 progress={soldProgress}
+                pie={soldPie}
+                pieCaption="of what sold, by deal"
               />
 
             <Section
@@ -565,9 +589,10 @@ export default async function ConsignmentHome({
                 book && owedOut > 0 ? `${money(owedOut)} still owed` : false,
               ]}
               docs={t.outgoing} dated
-              href={owedTo ? `/admin/consignment/providers/${owedTo.providerId}` : undefined}
-              action={owedTo ? `Pay ${owedTo.name}` : undefined}
-              recordHref={(d) => `/admin/consignment/providers/${d.id}`}
+              pie={paidOutPie}
+              pieCaption="of what we sent out, by who got it"
+              href={writable ? `/admin/consignment/pay${owedTo ? `?to=${owedTo.providerId}` : ""}` : undefined}
+              action={writable ? (owedTo ? `Pay ${owedTo.name}` : "+ Record") : undefined}
               exportSide="payments"
             />
           </div>
