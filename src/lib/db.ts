@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 79;
+const SCHEMA_VERSION = 80;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -722,6 +722,20 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          them. */
       placement_line_id INTEGER REFERENCES consignment_placement_lines(id),
       match_confidence TEXT,
+      /* v80 — **what the settlement says comes back to us for this line.**
+         VIP's settlements print a Supplier column against every SKU: 465 PSUDO
+         Shoes, $8,038.31 of revenue, **$3,554.16 to the supplier**. We were
+         ignoring it and recomputing the figure from a 50/50 model, which gave
+         $3,706.55 — near enough to look right and wrong enough to be wrong. On
+         that settlement VIP's actual share runs 42% to 50% by line and 46.1%
+         overall, so no single percentage reproduces it.
+
+         **A figure the counterparty has stated is not ours to derive.** Where
+         this is filled in it is the answer, the seller's cut is the difference
+         from gross, and no fee or refund is applied on top: the number is
+         already final. NULL keeps the computed split, which is all the older
+         settlements can offer. */
+      supplier_amount DOUBLE PRECISION,
       /* v77 — **which deal this sale came off, said by a person.**
          *"When I upload a statement from Kevin, I should be able to select
          which deal each line belongs to."*
@@ -2398,6 +2412,16 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v80 — what the settlement states comes back to us, per line. Additive and
+   * nullable, and deliberately not backfilled: the older settlements were read
+   * without capturing it, and inventing one from a percentage is exactly the
+   * habit this column exists to end. */
+  for (const ddl of [
+    "ALTER TABLE consignment_report_lines ADD COLUMN supplier_amount DOUBLE PRECISION",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
   }
 
   /* v79 — **the seller is a party, not a stage in the maths.**

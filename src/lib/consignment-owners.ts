@@ -254,6 +254,8 @@ type Supply = {
 
 export type Attribution = {
   reportLineId: number;
+  /** What the settlement says comes back to us for this chunk, when it says. */
+  supplier: number | null;
   /** **NULL when the deal has no invoice yet.** A person can say a sale came
    *  off a deal before the paperwork for it exists, and their answer stands. */
   placementId: number | null;
@@ -305,11 +307,12 @@ export async function attribute(
 
   const sold = await conn.all<{
     lineId: number; reportId: number; periodStart: string; skuId: number;
-    qty: number; gross: number; saidDeal: number | null;
+    qty: number; gross: number; saidDeal: number | null; saidSupplier: number | null;
   }>(
     `SELECT l.id AS "lineId", r.id AS "reportId", r.period_start AS "periodStart",
             ls.sku_id AS "skuId", ls.qty AS qty,
             l.deal_id AS "saidDeal",
+            l.supplier_amount AS "saidSupplier",
             COALESCE(l.qty_sold * l.avg_price, 0) AS gross
        FROM consignment_report_lines l
        JOIN consignment_reports r ON r.id = l.report_id
@@ -392,6 +395,9 @@ export async function attribute(
         dealId: s.dealId,
         qty: take,
         gross: money(take * perUnit),
+        supplier: line.saidSupplier === null || line.saidSupplier === undefined
+          ? null
+          : money((Number(line.saidSupplier) / want) * take),
       });
     }
     /* The named deal has run out on paper but the person has still said it is
@@ -415,6 +421,9 @@ export async function attribute(
         dealId: Number(line.saidDeal),
         qty: left,
         gross: money(left * perUnit),
+        supplier: line.saidSupplier === null || line.saidSupplier === undefined
+          ? null
+          : money((Number(line.saidSupplier) / want) * left),
       });
       left = 0;
     }
@@ -733,9 +742,19 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
   /* Refunds come off the gross before anybody's split, apportioned across a
      settlement's lines in proportion to what each sold — the same rule the
      documents state and the rest of the app already follows. */
+  /* **Refunds spread only across the lines the settlement did not price.**
+     Owner, 4 Sep 2026: *"How the fuck are you calculating refunds? Where are you
+     getting refunds info on the PSUDO shoes?"*
+
+     A settlement carries one refund total for the whole document, and the app
+     was spreading it across every line in proportion to gross — including a
+     shoe line that belongs to a different deal with different owners. That moves
+     money between deals on a guess. A line the settlement has already priced
+     needs no such guess, so it is left out of both the total and the share. */
   const reportTotals = await conn.all<{ reportId: number; gross: number; refunds: number }>(
     `SELECT r.id AS "reportId",
-            COALESCE(SUM(l.qty_sold * l.avg_price), 0) AS gross,
+            COALESCE(SUM(CASE WHEN l.supplier_amount IS NULL
+                              THEN l.qty_sold * l.avg_price ELSE 0 END), 0) AS gross,
             r.refunds AS refunds
        FROM consignment_reports r
        LEFT JOIN consignment_report_lines l ON l.report_id = r.id
@@ -779,6 +798,10 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
     let recoveredCost = 0;
     let refunds = 0;
     let platformFee = 0;
+    /* Lines whose settlement states the payout are divided among the supply
+       side alone; the seller's share of those is read off the document. */
+    let statedPool = 0;
+    let statedSellerCut = 0;
     for (const a of mine) {
       if (podLines.has(a.reportLineId)) soldPods += a.qty;
       else soldUnits += a.qty;
@@ -795,6 +818,21 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
           ? 0
           : (baseCostPerUnit.get(`${a.placementId}:${skuOfSoldLine.get(a.reportLineId) ?? -1}`) ?? 0) *
             a.qty;
+      /* **Where the settlement states what comes back to us, that is the
+         answer.** No fee and no refund on top: the counterparty's figure is
+         already final, and applying our model to it would be arguing with the
+         document. The seller's cut is simply the difference from gross. */
+      if (a.supplier !== null) {
+        /* The seller has already taken theirs — the difference from gross is
+           exactly what they kept — so this money is divided among the supply
+           side only. Sharing it with the seller's stake as well would pay them
+           twice for one sale. */
+        statedSellerCut += Math.max(0, a.gross - a.supplier);
+        const recover = Math.min(baseCost, a.supplier);
+        recoveredCost += recover;
+        statedPool += Math.max(0, a.supplier - recover);
+        continue;
+      }
       const split = splitLine(
         { gross: a.gross, refund: a.gross * rate, baseCost },
         {
@@ -823,15 +861,24 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       if (slices.find((sl) => sl.providerId === sh.providerId)?.isSeller) sellerCut += sh.amount;
     }
 
+    /* And the part the settlement already decided, divided among the supply
+       side by their stakes relative to one another. */
+    const supplyOnly = slices.filter((sl) => !sl.isSeller);
+    const statedShares = distributePool(
+      money(statedPool),
+      supplyOnly.map((sl) => ({ providerId: sl.providerId, pct: sl.pct }))
+    );
+    const statedBy = new Map(statedShares.map((r) => [r.providerId, r.amount]));
+    sellerCut += statedSellerCut;
+
     /* **Recovered cost goes back to whoever bought the goods, not to the shop.**
        It is repayment before profit, and the seller did not pay for anything —
        they took delivery. So it is divided among the parties on the supply side
        in proportion to their stakes, which on a deal with one supplier is all
        of it to that supplier. */
-    const supplySide = slices.filter((sl) => !sl.isSeller);
     const supplyShares = distributePool(
       money(recoveredCost),
-      supplySide.map((sl) => ({ providerId: sl.providerId, pct: sl.pct }))
+      supplyOnly.map((sl) => ({ providerId: sl.providerId, pct: sl.pct }))
     );
     const recoveredBy = new Map(supplyShares.map((r) => [r.providerId, r.amount]));
     const placedHere = placedBy.get(id) ?? { units: 0, pods: 0 };
@@ -857,7 +904,7 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       platformFee: money(platformFee),
       freight: money(freight),
       sellerCut: money(sellerCut),
-      pool: money(pool),
+      pool: money(pool + statedPool),
       slices,
       recoveredCost: money(recoveredCost),
       earned: shares.map((sh) => {
@@ -868,7 +915,15 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
           isUs: who?.isUs ?? 0,
           /* Their share of the profit, plus their share of the cost coming
              back. Both are money the deal owes them. */
-          amount: money(sh.amount + (recoveredBy.get(sh.providerId) ?? 0)),
+          /* Their stake share of the unpriced lines, plus their share of the
+             cost coming back, plus — for the seller only — what the settlement
+             itself says they kept. */
+          amount: money(
+            sh.amount
+            + (recoveredBy.get(sh.providerId) ?? 0)
+            + (statedBy.get(sh.providerId) ?? 0)
+            + (who?.isSeller ? statedSellerCut : 0)
+          ),
         };
       }),
     });

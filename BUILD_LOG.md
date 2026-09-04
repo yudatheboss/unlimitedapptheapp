@@ -8404,3 +8404,50 @@ sale looks less like freight than like what the shoes cost. If that is what it
 is, it belongs as the base price on the invoice lines under waterfall terms,
 where it comes back to the people who bought them before anything is split —
 rather than as freight, which is simply taken off the top and shared away.
+
+## 4 Sep 2026 (evening) — Reading the settlement instead of arguing with it
+
+Both documents were downloaded and read. They settle every question asked.
+
+**The purchase invoice** (ReallyTech #04531, 19 Aug): 9,000 PSUDO shoes at $1.50
+= **$13,500**, plus $8,000 of electrolyte sticks, $21,500 total. So the shoes
+cost $1.50 each and the $7,000 in the freight box is neither the freight nor the
+cost of the shoes.
+
+**VIP's settlement** (24–28 Aug) prints a **Supplier column against every SKU**:
+
+```
+PSUDO Shoes    465    $8,038.31 revenue    $3,554.16 supplier
+TOTAL          755   $19,414.09           $8,952.05
+```
+
+**We were ignoring that column and recomputing the figure from a 50/50 model**,
+which gave $3,706.55. Near enough to look right and wrong enough to be wrong —
+and on that settlement the seller's actual share runs 42% to 50% by line and
+46.1% overall, so no single percentage reproduces it.
+
+**A figure the counterparty has stated is not ours to derive.**
+`consignment_report_lines.supplier_amount` holds it, and where it is filled in
+the seller's cut is simply the difference from gross, nothing is computed, and
+the rest goes to the supply-side parties alone — sharing it with the seller's
+stake as well would pay them twice for one sale. Entered on the settlement's own
+screen, in a box called **We get**, straight off the document.
+
+With the eight figures typed in, the shoes come out exactly right: VIP kept
+$4,484.15, Avi and Isaac take $1,777.08 each, and $1,777.08 × 2 is $3,554.16.
+
+**Where the refunds were coming from.** *"How the fuck are you calculating
+refunds? We did not make any refund logic."* A settlement carries one refund
+total for the whole document, and the app spread it across every line in
+proportion to gross — including a shoe line belonging to a different deal with
+different owners, which took $625 off it. **That moves money between deals on a
+guess.** A line the settlement has already priced needs no guess, so priced lines
+are now out of both the total and the share.
+
+**And the deal page is one page again.** *"It's extremely complex for no reason.
+A deal is a deal — you open the deal page and everything should be there."* The
+paperwork sits on the right in the same viewer used everywhere else; the money is
+one column of rows from what sold down to what each party got; the shares are
+edited in place; the invoices are listed with their freight rather than behind a
+link to another screen. Five explanatory paragraphs are gone: a row that needs a
+sentence under it is a row that is named wrongly.

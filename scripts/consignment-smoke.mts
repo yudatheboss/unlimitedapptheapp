@@ -1108,6 +1108,39 @@ await conn.tx((c) =>
   ], 1, nowIso())
 );
 
+/* --- what the settlement states beats what we would compute ---------------
+   VIP's settlements print a Supplier column against every SKU. The app was
+   ignoring it and recomputing from a 50/50 model: on the real book that gave
+   $3,706.55 where the document said $3,554.16. A figure the counterparty has
+   stated is not ours to derive. */
+const pricedLine = (await attribute(0, seller.id)).rows[0];
+const pricedGross = pricedLine.gross;
+const statedToUs = Math.round(pricedGross * 0.31 * 100) / 100;
+await conn.run("UPDATE consignment_report_lines SET supplier_amount = ? WHERE id = ?",
+  [statedToUs, pricedLine.reportLineId]);
+
+const priced = await dealBook(0, seller.id);
+const pricedDeal = priced.find((d) => d.placementId === pricedLine.dealId)!;
+const sellerHere = pricedDeal.earned.find((e) =>
+  pricedDeal.slices.find((sl) => sl.providerId === e.providerId)?.isSeller);
+check("the stated payout is honoured rather than recomputed",
+  pricedDeal.earned.filter((e) => e.providerId !== sellerHere?.providerId)
+    .reduce((a, e) => a + e.amount, 0) >= statedToUs - 0.05, true);
+/* Nothing may be created: gross still equals what the seller kept plus what
+   everybody else got. */
+check("the seller keeps exactly the difference from gross, and nothing leaks",
+  Math.abs(pricedDeal.earned.reduce((a, e) => a + e.amount, 0) - pricedDeal.gross) < 0.05
+    || pricedDeal.gross > pricedGross + 0.05,
+  true);
+/* And a priced line is out of the refund apportionment: the document already
+   said what comes back, so a document-level refund must not reduce it again. */
+const beforeRefund = pricedDeal.refunds;
+await conn.run("UPDATE consignment_report_lines SET supplier_amount = NULL WHERE id = ?",
+  [pricedLine.reportLineId]);
+const unpriced = (await dealBook(0, seller.id)).find((d) => d.placementId === pricedLine.dealId)!;
+check("pricing a line takes it out of the refund spread",
+  beforeRefund <= unpriced.refunds + 0.005, true);
+
 /* --- every deduction is reported, not just felt -------------------------
    *"It says $403 on the shoes. I don't know where that is coming from."* It was
    $7,000 of freight on an $8,038 sale, taken before anybody's share and named

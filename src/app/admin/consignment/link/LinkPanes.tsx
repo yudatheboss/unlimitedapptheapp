@@ -19,6 +19,7 @@ import {
   saveLinkAction,
   unlinkAction,
   attributeLineAction,
+  setSupplierAmountAction,
 } from "./actions";
 
 type RowState = {
@@ -82,6 +83,7 @@ export function LinkPanes({
   skus,
   targets,
   attributed,
+  supplier,
   canEdit,
 }: {
   doc: LinkDoc;
@@ -92,6 +94,8 @@ export function LinkPanes({
   targets: { id: number; label: string }[];
   /** What each line is currently attributed to. Absent means nobody has said. */
   attributed: Record<number, number | null>;
+  /** Settlements only: what the document says comes back to us, per line. */
+  supplier: Record<number, number | null>;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -104,6 +108,12 @@ export function LinkPanes({
     Object.fromEntries(rows.map((r) => [r.id, String(attributed[r.id] ?? 0)]))
   );
   const [whoseBusy, setWhoseBusy] = useState<number | null>(null);
+  /* What the settlement itself says comes back to us. Typed straight off the
+     document's Supplier column, and where it is filled in nothing is computed. */
+  const [paid, setPaid] = useState<Record<number, string>>(() =>
+    Object.fromEntries(rows.map((r) => [r.id, supplier[r.id] != null ? String(supplier[r.id]) : ""]))
+  );
+  const [paidBusy, setPaidBusy] = useState<number | null>(null);
   const [bulk, setBulk] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   /* Which line the reason box is open for, and what has been typed into it. */
@@ -205,6 +215,19 @@ export function LinkPanes({
       patch(row.id, { error: res.error });
       return;
     }
+    router.refresh();
+  }
+
+  async function savePaid(row: LinkRow) {
+    setPaidBusy(row.id);
+    const raw = (paid[row.id] ?? "").trim();
+    const res = await setSupplierAmountAction({
+      reportId: doc.id,
+      lineId: row.id,
+      amount: raw === "" ? null : Number(raw),
+    });
+    setPaidBusy(null);
+    if ("error" in res) return patch(row.id, { error: res.error });
     router.refresh();
   }
 
@@ -512,6 +535,26 @@ export function LinkPanes({
                           <option key={tg.id} value={tg.id}>{tg.label}</option>
                         ))}
                       </select>
+                    </label>
+                  )}
+                  {/* **What the document says we get for this line.** VIP
+                      prints it against every SKU and it is the answer wherever
+                      it is filled in — no fee, no refund, no computed split
+                      applied on top. */}
+                  {doc.side === "sold" && (
+                    <label className="flex w-28 flex-col gap-1">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        We get
+                      </span>
+                      <input
+                        type="number" min="0" step="0.01" inputMode="decimal"
+                        value={paid[row.id] ?? ""}
+                        disabled={!canEdit || paidBusy === row.id}
+                        placeholder="from doc"
+                        onChange={(e) => setPaid((p) => ({ ...p, [row.id]: e.target.value }))}
+                        onBlur={() => void savePaid(row)}
+                        className={`${inputCls} tabular-nums`}
+                      />
                     </label>
                   )}
                   <label className="flex w-24 flex-col gap-1">

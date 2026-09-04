@@ -430,3 +430,53 @@ export async function attributeLineAction(payload: {
   revalidateFor(side, docId);
   return { ok: true };
 }
+
+/**
+ * Record what the settlement says comes back to us for one line.
+ *
+ * **The counterparty already did this arithmetic and printed it.** VIP's
+ * settlements carry a Supplier column against every SKU — 465 PSUDO Shoes,
+ * $8,038.31 of revenue, **$3,554.16 to the supplier** — and the app was
+ * ignoring it and recomputing from a 50/50 model, which produced $3,706.55.
+ * Near enough to look right and wrong enough to be wrong. On that settlement
+ * the seller's actual share runs 42% to 50% by line, so no single percentage
+ * reproduces it.
+ *
+ * Where this is filled in it is the answer: the seller's cut is the difference
+ * from gross, no fee or refund is applied on top, and the rest is divided among
+ * the supply side. Clearing it goes back to the computed split.
+ */
+export async function setSupplierAmountAction(payload: {
+  reportId: number;
+  lineId: number;
+  amount: number | null;
+}): Promise<{ error: string } | { ok: true }> {
+  const me = await requireAdmin();
+  const lineId = Number(payload.lineId);
+  const docId = Number(payload.reportId);
+  if (!lineId || !docId) return { error: "That line is not on this settlement." };
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  if (!(await lineBelongsTo("sold", lineId, docId, scope))) {
+    return { error: "That line is not on this settlement." };
+  }
+
+  const amount =
+    payload.amount === null || payload.amount === undefined ? null : Number(payload.amount);
+  if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+    return { error: "That is not an amount." };
+  }
+
+  const conn = await db();
+  try {
+    await conn.run("UPDATE consignment_report_lines SET supplier_amount = ? WHERE id = ?", [
+      amount, lineId,
+    ]);
+  } catch {
+    return { error: "That was not saved." };
+  }
+  revalidateFor("sold", docId);
+  return { ok: true };
+}
