@@ -8626,3 +8626,64 @@ gives up, so losing a capture row is cheaper than losing the device.
 
 Not yet decided, and next after the capture is read: which building a terminal
 belongs to, and what a punch means to this business.
+
+## 4 Sep 2026 — The team page becomes a payroll sheet
+
+**Two numbers on that page were invented and one device on the wall knew better.**
+
+**"Value produced" is gone from everywhere.** Every worker carried the retail
+value of the machines they cleaned or repaired, and a net line of that minus
+their wages. Owner: *"Our finance metrics per item are not set in stone, so that
+entire metric is bullshit. Strip it from everywhere."* He is right, and the
+reason is worth keeping: **a figure built on catalog prices nobody has agreed to
+is worse than no figure, because it looks like a fact.** Deleted —
+`valueProducedByPerson`, `TeamValueChart`, the profit column, and the
+output-vs-pay card on each person. `employeeProfit` no longer prices anything;
+what survives of it is `machinesMoved`, a count of things that happened.
+
+**The hours were a guess too.** They were the gap between a person's first and
+last scan of the day, which counts lunch as work and misses the hour before the
+first machine. There is a ZKTeco reader on the wall now, posting ATTLOG batches
+to `/iclock/cdata`. That route was written to record and understand nothing; this
+is the part that understands.
+
+**Three decisions in the parser, each because the obvious thing is wrong:**
+
+- **Pair punches in time order, ignore the device's in/out flag.** People press
+  whichever key is under their thumb. Trust the flag and one wrong press turns a
+  day into sixteen hours or none. Ordering is a fact; the flag is a button. The
+  byte is stored anyway, so a better rule stays possible.
+- **Two presses within a minute are one press.** The real capture has somebody
+  at 00:22:26 and again at 00:22:35 — a finger that did not read the first time.
+  Counting both books a nine-second shift and inverts every pair after it.
+- **An odd punch leaves the day open and uncounted**, and the page says so. A
+  half-finished day is something a person can fix; a day quietly rounded to a
+  plausible number is not.
+
+**A PIN is not an employee id.** The reader numbers its own users as an admin
+enrols them, in whatever order people walk up; the ids here were handed out over
+years by a different process. On the real data PIN 2 has five punches, and
+employee 2 is Brenda — who has never touched it. So the mapping is typed in, on
+the page, and **an unclaimed PIN is reported as unclaimed** rather than paying
+somebody else's hours to whoever shares the number.
+
+**Ingestion runs on page load** because there is no job runner here and it costs
+one query when there is nothing new. It is an upsert keyed on the punch, so it
+cannot double-count, and the whole history can be re-parsed after a parser fix
+without anybody unpicking what the old one wrote.
+
+**The page now answers the question the accountant opens it for**: hours in the
+window, payroll owed, who worked — then a row per person, expandable to the days,
+each day showing its sessions. A day with a lunch break reads
+`08:02–12:04, 12:41–17:15  8.62h`, which the old first-to-last guess would have
+called 9.22 hours.
+
+**And one real bug fell out of testing it.** The roster query was
+`WHERE warehouse_id = ?`, which matches nobody when the combined view passes 0 —
+so on "All" the table was empty while the summary above it, already using the
+COALESCE form, reported "1 of 3". A page disagreeing with itself is how it got
+noticed.
+
+**Still estimating from scans: the Finance page's payroll series.** It computes
+hours the old first-to-last way in SQL, so it will not agree with this page.
+Worth switching to the punches, and deliberately not done in the same pass.

@@ -4,15 +4,43 @@ import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib
 import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
-import { employeeProfit, valueProducedByPerson } from "@/lib/metrics";
+import { ingestPunches, timesheet, type WorkDay } from "@/lib/timeclock";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import RoleStationFields from "@/components/RoleStationFields";
-import TeamValueChart from "./TeamValueChart";
-import { createEmployeeAction } from "./actions";
+import { createEmployeeAction, setDevicePinAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
+const hrs = (n: number) => `${n.toFixed(2)}h`;
+const clock = (iso: string) => iso.slice(11, 16);
+
+/** Mon 1 Sep — short enough for a column, unambiguous enough for a timesheet. */
+function dayLabel(day: string): string {
+  const d = new Date(`${day}T12:00:00`);
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+/**
+ * The team, as a payroll sheet.
+ *
+ * **It used to be a scoreboard and the score was made up.** Every worker carried
+ * a "value produced" figure — the retail price of everything they cleaned or
+ * repaired — and a profit line of produced minus pay. Owner, 4 Sep 2026: *"Our
+ * finance metrics per item are not set in stone, so that entire metric is
+ * bullshit. Strip it from everywhere, I don't want to see it."* He is right: a
+ * number built on catalog prices that nobody has agreed to is worse than no
+ * number, because it looks like a fact and gets read as one.
+ *
+ * **And the hours were a guess too.** They were the gap between a person's first
+ * and last scan of the day, which counts a lunch break as work and misses the
+ * hour before the first machine. There is a fingerprint reader on the wall now.
+ * It knows.
+ *
+ * So this page answers the question the accountant actually opens it for: **how
+ * many hours did each person work in this window, and what are they owed.** Pick
+ * a range, read the total, open a person to see the days.
+ */
 export default async function EmployeesPage({
   searchParams,
 }: {
@@ -20,52 +48,47 @@ export default async function EmployeesPage({
     error?: string; p?: string; from?: string; to?: string; span?: string;
     name?: string; username?: string; email?: string; phone?: string;
     wage?: string; per_machine?: string; role?: string; stations?: string; language?: string;
+    device_pin?: string;
   }>;
 }) {
   const me = await requireView();
   const writable = canWrite(me);
-  const showMoney = canSeeFinance(me); // managers never see wages, pay, or produced value
+  const showMoney = canSeeFinance(me); // managers never see wages or pay
   const { error, span, ...sp } = await searchParams;
-  /* What was typed before the error, handed back so the form is not emptied.
-     Losing nine good fields because the tenth was wrong was most of the
-     annoyance; the message was only the rest of it. */
   const was = (k: string) => (typeof sp[k as keyof typeof sp] === "string" ? String(sp[k as keyof typeof sp]) : "");
-  // The same picker every other page uses. `span` was this page's own parameter
-  // before that existed; it is still honoured so old links keep working, and
-  // resolveRange already maps day/week/month onto today/7d/30d.
   const range = resolveRange({ ...sp, p: sp.p ?? span });
+
   const conn = await db();
-  /* The team of the building you are looking at. Everyone already carries a
-     warehouse — every existing account was Groveland's — so this changes nothing
-     for Florida and gives New York a roster of its own. */
   const here = await currentWarehouse(me);
-  /* **`scope` is the building this page is READING, and 0 means all of them.**
-     `here` stays the real building for anything that has to name one. */
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
-  const employees = await conn.all<Employee>(
-    "SELECT * FROM employees WHERE warehouse_id = ? ORDER BY active DESC, role, name",
+
+  /* **Parsed on the way in, every time.** The reader posts whenever it likes and
+     there is no job runner here; ingestion is an upsert keyed on the punch
+     itself, so doing it on page load costs one query when there is nothing new
+     and cannot double-count when there is. */
+  await ingestPunches();
+  const { rows: sheet, unclaimed } = await timesheet(scope, range.start, range.end);
+
+  /* **The COALESCE form, not `warehouse_id = ?`.** On the combined view `scope`
+     is 0, and `warehouse_id = 0` matches nobody — so the roster came back empty
+     while the summary above it, which already used this form, cheerfully
+     reported "1 of 3". A page disagreeing with itself is how that got noticed. */
+  const employees = await conn.all<Employee & { device_pin: string | null }>(
+    `SELECT * FROM employees
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
+      ORDER BY active DESC, role, name`,
     [scope]
   );
-  // The picker drives this column too — it used to be pinned to today while the
-  // chart below moved, so the two halves of the page disagreed.
+  const byId = new Map(sheet.map((r) => [r.employeeId, r]));
 
-  const rows = await Promise.all(
-    employees.map(async (e) => ({
-      ...e,
-      rangeProfit: e.role === "worker" ? await employeeProfit(e, range.start, range.end, scope) : null,
-    }))
-  );
-
-  // Same window the picker names, so the bars tie out to each person's page.
-  // Skipped entirely for managers — the whole chart is a money metric.
-  const valueProduced = showMoney ? await valueProducedByPerson(scope, range.start, range.end) : [];
+  const totalHours = sheet.reduce((a, r) => a + r.hours, 0);
+  const totalPay = sheet.reduce((a, r) => a + r.pay, 0);
+  const worked = sheet.filter((r) => r.hours > 0).length;
+  const openDays = sheet.reduce((a, r) => a + r.openDays, 0);
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* People and stations are both accounts, so they are found in the same
-          place. Stations lived on a URL you had to be told about, which is not
-          somewhere anyone finds anything. */}
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="mr-1 text-xl font-bold">Team</h1>
@@ -79,106 +102,181 @@ export default async function EmployeesPage({
             </Link>
           </div>
         </div>
-        {showMoney && <DateRangePicker range={range} basePath="/admin/employees" />}
+        {/* The picker drives every figure on the page, so everybody gets it —
+            it used to be hidden from managers because it only moved the money. */}
+        <DateRangePicker range={range} basePath="/admin/employees" />
       </div>
-      {/* **The last branch used to be a fallback that lied.** Anything that was
-          not a duplicate or a weak password — including a real database error
-          the action had gone to the trouble of passing along — was announced as
-          "Name, username and password are required", which sent the reader to
-          check three fields that were already filled in. Unknown errors now say
-          what actually happened. */}
+
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error === "duplicate"
-            ? "That username is already taken. Pick a different one."
-            : error === "weakpw"
-              ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
-              : error.startsWith("missing:")
-                ? `Still needs ${error.slice(8)}.`
-                : error.startsWith("real:")
-                  ? `Could not create that account: ${error.slice(5)}`
-                  : error}
+            ? "That username is already taken."
+            : error === "password"
+              ? `A password needs at least ${MIN_PASSWORD_LENGTH} characters.`
+              : error === "required"
+                ? "Name, username and password are required."
+                : decodeURIComponent(error)}
         </div>
       )}
 
-      <Card>
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-slate-200">
-              <th className={thCls}>Name</th>
-              <th className={thCls}>Username</th>
-              <th className={thCls}>Role / Station</th>
-              {showMoney && <th className={thCls}>Wage</th>}
-              {showMoney && <th className={thCls}>{range.label} (produced − pay)</th>}
-              <th className={thCls}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((e) => (
-              <tr key={e.id} className="border-b border-slate-100 hover:bg-slate-50">
-                <td className={tdCls}>
-                  <Link href={`/admin/employees/${e.id}`} className="font-medium text-sky-700 hover:underline">
-                    {e.name}
-                  </Link>
-                </td>
-                <td className={`${tdCls} font-mono text-xs`}>{e.username}</td>
-                <td className={tdCls}>
-                  {e.role === "admin" ? (
-                    <span className="font-semibold text-slate-900">Admin</span>
-                  ) : e.role === "partner" ? (
-                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
-                      Partner · view only
-                    </span>
-                  ) : e.role === "manager" ? (
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                      Manager
-                    </span>
-                  ) : (
-                    e.station ?? "—"
-                  )}
-                </td>
-                {showMoney && (
-                  <td className={tdCls}>
-                    {e.role === "worker" ? (
-                      <>
-                        {money2(e.hourly_wage)}/hr
-                        {e.per_machine > 0 && <span className="text-slate-400"> · {money2(e.per_machine)}/machine</span>}
-                      </>
-                    ) : "—"}
-                  </td>
-                )}
-                {showMoney && (
-                  <td className={tdCls}>
-                    {e.rangeProfit ? (
-                      <span className={e.rangeProfit.net >= 0 ? "text-emerald-700 font-semibold" : "text-red-700 font-semibold"}>
-                        {money2(e.rangeProfit.net)}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                )}
-                <td className={tdCls}>
-                  {e.active ? (
-                    <span className="text-emerald-700">active</span>
-                  ) : (
-                    <span className="text-slate-400">deactivated</span>
-                  )}
-                </td>
+      {/* ---- the week, in one line ---- */}
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-end gap-x-10 gap-y-4 px-4 py-4 tabular-nums">
+          <div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-400">
+              Hours · {range.label.toLowerCase()}
+            </div>
+            <div className="text-[2rem] font-bold leading-none text-slate-900">{hrs(totalHours)}</div>
+          </div>
+          {showMoney && (
+            <div>
+              <div className="text-[11px] uppercase tracking-wide text-slate-400">Payroll owed</div>
+              <div className="text-[2rem] font-bold leading-none text-slate-900">{money2(totalPay)}</div>
+            </div>
+          )}
+          <div>
+            <div className="text-[11px] uppercase tracking-wide text-slate-400">Worked</div>
+            <div className="text-xl font-semibold text-slate-900">
+              {worked} of {sheet.length}
+            </div>
+          </div>
+        </div>
+        {/* Said out loud rather than rounded away: a day with an odd number of
+            punches is somebody who never clocked out, and it is worth nothing
+            in the total until a person fixes it. */}
+        {openDays > 0 && (
+          <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-amber-700">
+            {openDays} day{openDays === 1 ? "" : "s"} with a punch in and no punch out. Those hours are
+            not counted.
+          </p>
+        )}
+      </section>
+
+      {/* ---- who, how long, how much ---- */}
+      <Card title="Hours and pay">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200 text-left">
+                <th className={thCls}>Name</th>
+                <th className={thCls}>Role / Station</th>
+                {showMoney && <th className={thCls}>Wage</th>}
+                <th className={`${thCls} text-right`}>Hours</th>
+                {showMoney && <th className={`${thCls} text-right`}>Pay</th>}
+                <th className={thCls}>Reader</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {employees.map((e) => {
+                const t = byId.get(e.id);
+                return (
+                  <tr key={e.id} className="border-b border-slate-100 align-top hover:bg-slate-50">
+                    <td className={tdCls}>
+                      <Link href={`/admin/employees/${e.id}`} className="font-medium text-sky-700 hover:underline">
+                        {e.name}
+                      </Link>
+                      {!e.active && <span className="ml-2 text-xs text-slate-400">deactivated</span>}
+                      {/* The days sit inside the person's own row, so reading
+                          one person's week never means leaving the sheet. */}
+                      {t && t.days.length > 0 && (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-sky-700">
+                            {t.days.length} day{t.days.length === 1 ? "" : "s"}
+                          </summary>
+                          <ul className="mt-1 flex flex-col gap-0.5">
+                            {t.days.map((d: WorkDay) => (
+                              <li key={d.day} className="flex flex-wrap items-baseline gap-x-2 text-[11px] tabular-nums">
+                                <span className="w-24 shrink-0 text-slate-500">{dayLabel(d.day)}</span>
+                                <span className="text-slate-600">
+                                  {d.sessions
+                                    .map((s) => `${clock(s.in)}–${s.out ? clock(s.out) : "—"}`)
+                                    .join(", ")}
+                                </span>
+                                <span className={`ml-auto font-semibold ${d.open ? "text-amber-700" : "text-slate-800"}`}>
+                                  {d.open ? "no clock-out" : hrs(d.hours)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </td>
+                    <td className={tdCls}>
+                      {e.role === "admin" ? (
+                        <span className="font-semibold text-slate-900">Admin</span>
+                      ) : e.role === "partner" ? (
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
+                          Partner · view only
+                        </span>
+                      ) : e.role === "manager" ? (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                          Manager
+                        </span>
+                      ) : (
+                        e.station ?? "—"
+                      )}
+                    </td>
+                    {showMoney && (
+                      <td className={`${tdCls} tabular-nums`}>
+                        {Number(e.hourly_wage) > 0 ? `${money2(e.hourly_wage)}/hr` : "—"}
+                      </td>
+                    )}
+                    <td className={`${tdCls} text-right font-semibold tabular-nums`}>
+                      {t && t.hours > 0 ? hrs(t.hours) : <span className="text-slate-300">—</span>}
+                    </td>
+                    {showMoney && (
+                      <td className={`${tdCls} text-right font-semibold tabular-nums`}>
+                        {t && t.pay > 0 ? money2(t.pay) : <span className="text-slate-300">—</span>}
+                      </td>
+                    )}
+                    {/* **Which finger belongs to whom.** The reader numbers its
+                        own users and an admin enrols them in whatever order
+                        people walk up, so nothing can infer this — it has to be
+                        said once, here. */}
+                    <td className={tdCls}>
+                      {writable ? (
+                        <form action={setDevicePinAction} className="flex items-center gap-1">
+                          <input type="hidden" name="employee_id" value={e.id} />
+                          <input
+                            name="device_pin"
+                            defaultValue={e.device_pin ?? ""}
+                            placeholder="PIN"
+                            className={`${inputCls} w-16 py-1 text-xs tabular-nums`}
+                          />
+                          <button className="rounded border border-slate-300 px-1.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
+                            Save
+                          </button>
+                        </form>
+                      ) : (
+                        <span className="font-mono text-xs text-slate-500">{e.device_pin ?? "—"}</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </Card>
 
-      {showMoney && (
-      <Card title="Value produced by person">
-        <p className="-mt-1 mb-3 text-xs text-slate-500">
-          Retail value of the machines each person <strong>fixed or cleaned</strong> ({range.label.toLowerCase()}) —
-          shipping and new-in-box don&apos;t count. Ties out to &ldquo;value produced&rdquo; on each page; click a name to open it.
-        </p>
-        <TeamValueChart rows={valueProduced} />
-      </Card>
+      {/* ---- fingers nobody has claimed ---- */}
+      {unclaimed.length > 0 && (
+        <Card title="Punches with no name on them">
+          <p className="-mt-1 mb-2 text-xs text-slate-500">
+            The reader recorded these and no account carries the PIN, so the hours are going nowhere.
+            Put the number in somebody&apos;s Reader box above.
+          </p>
+          <ul className="flex flex-wrap gap-2">
+            {unclaimed.map((u) => (
+              <li key={u.pin} className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-sm">
+                <span className="font-mono font-semibold">PIN {u.pin}</span>
+                <span className="ml-2 text-xs text-amber-800">
+                  {u.punches} punch{u.punches === 1 ? "" : "es"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       {writable && (
@@ -191,12 +289,9 @@ export default async function EmployeesPage({
             <input name="email" placeholder="Email" type="email" defaultValue={was("email")} className={inputCls} />
             <input name="phone" placeholder="Phone" defaultValue={was("phone")} className={inputCls} />
             <input name="username" placeholder="Username" required defaultValue={was("username")} className={inputCls} />
-            {/* minLength so the browser says so before a round trip does. */}
             <input name="password" placeholder={`Password (${MIN_PASSWORD_LENGTH}+ characters)`} type="text" required minLength={MIN_PASSWORD_LENGTH} className={inputCls} />
             <input name="wage" placeholder="Hourly wage ($)" type="number" step="0.25" min="0" defaultValue={was("wage")} className={inputCls} />
-            <input name="per_machine" placeholder="Bonus per machine ($, optional)" type="number" step="0.01" min="0" defaultValue={was("per_machine")} className={inputCls} />
-            {/* Role and stations survive an error too, so nothing has to be
-                re-picked because a username was taken. */}
+            <input name="device_pin" placeholder="Fingerprint PIN (optional)" defaultValue={was("device_pin")} className={inputCls} />
             <RoleStationFields
               defaultRole={(was("role") || "worker") as Role}
               defaultStations={was("stations") ? (was("stations").split(",") as Station[]) : undefined}

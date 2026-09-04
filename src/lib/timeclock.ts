@@ -1,0 +1,242 @@
+/* Turning finger presses into a payroll week.
+ *
+ * The reader in the warehouse posts an ATTLOG batch to `/iclock/cdata` whenever
+ * it has something to say. That route records the bytes and understands nothing,
+ * deliberately — see its own comment. This is the part that understands them.
+ *
+ * scope-ok: a punch belongs to a person, and a person belongs to a building.
+ * Every query here filters through `employees.warehouse_id` with the
+ * COALESCE(NULLIF(?,0), warehouse_id) form. The punches themselves carry no
+ * building because a fingerprint reader does not know what a warehouse is.
+ */
+
+import { db, nowIso } from "./db";
+
+/* ------------------------------------------------------------- parsing ---- */
+
+/**
+ * One line of an ATTLOG batch.
+ *
+ * The wire format is tab-separated and positional:
+ *
+ * ```
+ * PIN        time                  status  verify  workcode  reserved…
+ * 2   2026-09-04 00:22:26   4       1       0         0 …
+ * ```
+ *
+ * **Only the first two fields are load-bearing.** Firmware disagrees about the
+ * rest — some builds swap status and verify, some send neither — so they are
+ * kept as text for the record and nothing is decided by them.
+ */
+export type ParsedPunch = {
+  pin: string;
+  punchedAt: string;
+  status: string | null;
+  verify: string | null;
+};
+
+export function parseAttlog(body: string): ParsedPunch[] {
+  const out: ParsedPunch[] = [];
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const f = line.split("\t");
+    if (f.length < 2) continue;
+    const pin = f[0].trim();
+    const when = f[1].trim();
+    /* "2026-09-04 00:22:26" and nothing else. A row whose second field is not a
+       timestamp is some other table's row that arrived on this path, and
+       guessing at it would put fiction in the payroll. */
+    if (!pin || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(when)) continue;
+    out.push({
+      pin,
+      /* Stored as the device said it, which is local wall-clock time at the
+         reader. Converting to UTC here would need a timezone the device never
+         sends; the warehouse and the office are in one place, and the day a
+         second site appears this becomes a per-device setting rather than a
+         silent assumption. */
+      punchedAt: when.replace(" ", "T"),
+      status: f[2]?.trim() || null,
+      verify: f[3]?.trim() || null,
+    });
+  }
+  return out;
+}
+
+/**
+ * Read every ATTLOG capture that has not been parsed and write its punches.
+ *
+ * **Idempotent on purpose.** The unique index on (sn, pin, punched_at) means a
+ * re-send writes nothing new, so this can run on every page load without
+ * counting anybody twice — and the parser can be corrected later and re-run
+ * over the whole history without anybody unpicking what the old one wrote.
+ */
+export async function ingestPunches(): Promise<{ pushes: number; punches: number }> {
+  const conn = await db();
+  const pending = await conn.all<{ id: number; sn: string | null; body: string | null }>(
+    `SELECT id, sn, body FROM device_pushes
+      WHERE table_name = 'ATTLOG' AND parsed_at IS NULL AND body IS NOT NULL
+      ORDER BY id`
+  );
+  if (pending.length === 0) return { pushes: 0, punches: 0 };
+
+  const now = nowIso();
+  let punches = 0;
+  for (const push of pending) {
+    for (const p of parseAttlog(push.body ?? "")) {
+      try {
+        await conn.run(
+          `INSERT INTO time_punches (sn, pin, punched_at, status, verify, push_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [push.sn ?? "unknown", p.pin, p.punchedAt, p.status, p.verify, push.id, now]
+        );
+        punches += 1;
+      } catch {
+        /* The unique index refused a punch we already hold. That is the normal
+           case on a re-send and is not worth a word. */
+      }
+    }
+    await conn.run("UPDATE device_pushes SET parsed_at = ? WHERE id = ?", [now, push.id]);
+  }
+  return { pushes: pending.length, punches };
+}
+
+/* -------------------------------------------------------------- hours ----- */
+
+export type Session = { in: string; out: string | null; hours: number };
+export type WorkDay = { day: string; sessions: Session[]; hours: number; open: boolean };
+
+/**
+ * Pair one person's punches into sessions.
+ *
+ * **In, out, in, out — by time, not by what the device called them.** Every
+ * timekeeping system that trusts the reader's in/out flag eventually meets
+ * somebody who pressed the wrong key, and then a day reads as sixteen hours or
+ * as none. Ordering is a fact; the flag is a button.
+ *
+ * **Two presses within a minute are one press.** The captured data has somebody
+ * punching at 00:22:26 and again at 00:22:35 — a finger that did not read the
+ * first time. Treating that as in-then-out would book a nine-second shift and,
+ * worse, invert every pair after it.
+ *
+ * **An odd punch leaves the day open** rather than closing it at a guess. A
+ * half-finished day is a thing a person can look at and fix; a day silently
+ * rounded to a plausible number is not.
+ */
+export function pairPunches(times: string[], dedupeSeconds = 60): WorkDay[] {
+  const byDay = new Map<string, string[]>();
+  for (const t of [...times].sort()) {
+    const day = t.slice(0, 10);
+    const list = byDay.get(day) ?? [];
+    const last = list[list.length - 1];
+    if (last && (+new Date(t) - +new Date(last)) / 1000 < dedupeSeconds) continue;
+    list.push(t);
+    byDay.set(day, list);
+  }
+
+  const days: WorkDay[] = [];
+  for (const [day, list] of [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1))) {
+    const sessions: Session[] = [];
+    for (let i = 0; i < list.length; i += 2) {
+      const start = list[i];
+      const end = list[i + 1] ?? null;
+      sessions.push({
+        in: start,
+        out: end,
+        hours: end ? (+new Date(end) - +new Date(start)) / 3_600_000 : 0,
+      });
+    }
+    days.push({
+      day,
+      sessions,
+      hours: sessions.reduce((a, s) => a + s.hours, 0),
+      open: list.length % 2 === 1,
+    });
+  }
+  return days;
+}
+
+export type TimesheetRow = {
+  employeeId: number;
+  name: string;
+  role: string;
+  station: string | null;
+  wage: number;
+  days: WorkDay[];
+  hours: number;
+  pay: number;
+  /** A day they punched in and never out. Counted as zero, and said out loud. */
+  openDays: number;
+};
+
+/**
+ * Everybody's hours and pay for one window.
+ *
+ * The window is compared against the punch's own text — `2026-09-04T07:15:00`
+ * against `2026-09-01` — because both are the reader's wall clock and comparing
+ * them as strings is exactly right for a date range. Parsing them into Dates to
+ * compare would introduce a timezone that neither side has.
+ */
+export async function timesheet(
+  scope: number,
+  start: string,
+  end: string
+): Promise<{ rows: TimesheetRow[]; unclaimed: { pin: string; punches: number }[] }> {
+  const conn = await db();
+
+  const staff = await conn.all<{
+    id: number; name: string; role: string; station: string | null;
+    hourly_wage: number; device_pin: string | null;
+  }>(
+    `SELECT id, name, role, station, hourly_wage, device_pin
+       FROM employees
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
+      ORDER BY active DESC, name`,
+    [scope]
+  );
+
+  const from = start.slice(0, 10);
+  const to = end.slice(0, 10);
+  const punches = await conn.all<{ pin: string; punched_at: string }>(
+    `SELECT pin, punched_at FROM time_punches
+      WHERE punched_at >= ? AND punched_at < ?
+      ORDER BY punched_at`,
+    [from, to]
+  );
+
+  const byPin = new Map<string, string[]>();
+  for (const p of punches) {
+    const list = byPin.get(p.pin) ?? [];
+    list.push(p.punched_at);
+    byPin.set(p.pin, list);
+  }
+
+  const claimed = new Set<string>();
+  const rows: TimesheetRow[] = staff.map((e) => {
+    const pin = e.device_pin?.trim() || null;
+    if (pin) claimed.add(pin);
+    const days = pin ? pairPunches(byPin.get(pin) ?? []) : [];
+    const hours = days.reduce((a, d) => a + d.hours, 0);
+    return {
+      employeeId: e.id,
+      name: e.name,
+      role: e.role,
+      station: e.station,
+      wage: Number(e.hourly_wage ?? 0),
+      days,
+      hours,
+      pay: hours * Number(e.hourly_wage ?? 0),
+      openDays: days.filter((d) => d.open).length,
+    };
+  });
+
+  /* **Punches nobody has claimed.** A finger that reads fine on a PIN no
+     employee carries is somebody real whose hours are going nowhere, and the
+     only way that gets noticed is if the page says so. */
+  const unclaimed = [...byPin.entries()]
+    .filter(([pin]) => !claimed.has(pin))
+    .map(([pin, list]) => ({ pin, punches: list.length }))
+    .sort((a, b) => b.punches - a.punches);
+
+  return { rows, unclaimed };
+}

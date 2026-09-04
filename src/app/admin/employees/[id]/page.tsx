@@ -8,7 +8,8 @@ import {
   dayKey, duration, etDayStartOf, etMinutesOfDay, fmtDate, fmtTime,
   money2, resolveRange, shiftYmd,
 } from "@/lib/format";
-import { employeeProfit, hoursWorkedByDay } from "@/lib/metrics";
+import { machinesMoved } from "@/lib/metrics";
+import { ingestPunches, timesheet } from "@/lib/timeclock";
 import { Card, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { updateEmployeeAction } from "../actions";
@@ -157,14 +158,21 @@ export default async function EmployeePage({
   // pinned to today/this-week/30-days no matter what was selected, so changing
   // the dates moved the graph while the figures beside it stayed still — which
   // made them look like they disagreed with the chart.
-  const perf = await employeeProfit(emp!, range.start, range.end, emp!.warehouse_id ?? 1);
-  const hoursByDay = await hoursWorkedByDay(emp!.id, range.start, range.end);
-  const rangeHours = hoursByDay.reduce((a, b) => a + b.hours, 0);
-  const daysWorked = hoursByDay.length;
+  /* **Hours come from the reader, not from the scan log.** They used to be the
+     gap between a person's first and last scan of the day, which counts lunch
+     as work and misses the hour before the first machine. There is a
+     fingerprint terminal on the wall now and it knows. */
+  await ingestPunches();
+  const sheet = await timesheet(emp!.warehouse_id ?? 0, range.start, range.end);
+  const mine = sheet.rows.find((r) => r.employeeId === emp!.id) ?? null;
+  const workDays = mine?.days ?? [];
+  const rangeHours = mine?.hours ?? 0;
+  const daysWorked = workDays.length;
+  const machines = await machinesMoved(emp!.id, range.start, range.end, emp!.warehouse_id ?? 1);
   // Per-hour is only meaningful once there's a real shift behind it; per-day
   // divides by days actually worked, so days off don't drag the average down.
-  const avgPerHour = rangeHours > 0.05 ? perf.units / rangeHours : NaN;
-  const avgPerDay = daysWorked ? perf.units / daysWorked : NaN;
+  const avgPerHour = rangeHours > 0.05 ? machines / rangeHours : NaN;
+  const avgPerDay = daysWorked ? machines / daysWorked : NaN;
   const spanLabel = range.label.toLowerCase();
 
   return (
@@ -193,61 +201,65 @@ export default async function EmployeePage({
 
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <Stat label={`Machines · ${spanLabel}`} value={String(perf.units)} />
-            <Stat label={`Hours · ${spanLabel}`} value={rangeHours.toFixed(1) + "h"} />
+            <Stat label={`Hours · ${spanLabel}`} value={rangeHours.toFixed(2) + "h"} />
+            {showMoney && <Stat label={`Pay · ${spanLabel}`} value={money2(mine?.pay ?? 0)} />}
+            <Stat label="Days worked" value={String(daysWorked)} />
+            <Stat label={`Machines · ${spanLabel}`} value={String(machines)} />
             <Stat label="Avg / hour" value={isNaN(avgPerHour) ? "—" : avgPerHour.toFixed(1)} />
             <Stat label="Avg / day worked" value={isNaN(avgPerDay) ? "—" : avgPerDay.toFixed(1)} />
-            <Stat label="Days worked" value={String(daysWorked)} />
-            <Stat label="Scans" value={String(hoursByDay.reduce((a, b) => a + b.scans, 0))} />
           </div>
-          {showMoney && (
-          <Card title={`Output vs pay — ${spanLabel}`}>
-            <div className="flex flex-col gap-2 text-sm">
-              <div className="flex justify-between"><span className="text-slate-500">Value produced</span><span className="font-semibold">{money2(perf.produced)}</span></div>
-              {perf.hourlyPay > 0 && (
-                <div className="flex justify-between"><span className="text-slate-500">Hourly pay ({money2(emp.hourly_wage)}/hr × {perf.hours.toFixed(1)}h)</span><span className="font-semibold">−{money2(perf.hourlyPay)}</span></div>
-              )}
-              {emp.per_machine > 0 && (
-                <div className="flex justify-between"><span className="text-slate-500">Per-machine ({money2(emp.per_machine)} × {perf.machines})</span><span className="font-semibold">−{money2(perf.piecePay)}</span></div>
-              )}
-              {perf.hourlyPay === 0 && emp.per_machine === 0 && (
-                <div className="flex justify-between"><span className="text-slate-500">Pay</span><span className="font-semibold">−{money2(perf.cost)}</span></div>
-              )}
-              <div className="flex justify-between border-t border-slate-200 pt-2">
-                <span className="font-semibold">Net</span>
-                <span className={`font-bold ${perf.net >= 0 ? "text-emerald-700" : "text-red-700"}`}>{money2(perf.net)}</span>
-              </div>
-            </div>
-          </Card>
-          )}
+          {/* **The output-vs-pay card is gone.** It valued a person's week at
+              the retail price of everything they cleaned or repaired, minus
+              their wages, and called the difference their net. Owner, 4 Sep
+              2026: *"Our finance metrics per item are not set in stone, so that
+              entire metric is bullshit."* A number built on catalog prices
+              nobody has agreed to is worse than no number, because it looks
+              like a fact. What is left is what payroll actually needs: hours
+              from the reader, and the pay that follows from them. */}
         </div>
       </div>
 
-      <Card title={`Hours worked — ${spanLabel}`}>
+      <Card title={`Hours on the clock — ${spanLabel}`}>
         <table className="w-full">
           <thead>
             <tr className="border-b border-slate-200">
               <th className={thCls}>Day</th>
-              <th className={thCls}>First scan</th>
-              <th className={thCls}>Last scan</th>
-              <th className={thCls}>Hours</th>
-              <th className={thCls}>Scans</th>
+              <th className={thCls}>In and out</th>
+              <th className={`${thCls} text-right`}>Hours</th>
+              {showMoney && <th className={`${thCls} text-right`}>Pay</th>}
             </tr>
           </thead>
           <tbody>
-            {hoursByDay.length === 0 && (
-              <tr><td className={tdCls} colSpan={5}>No scans in this period.</td></tr>
+            {workDays.length === 0 && (
+              <tr>
+                <td className={tdCls} colSpan={showMoney ? 4 : 3}>
+                  {mine ? "No punches in this period." : "No reader PIN on this account yet."}
+                </td>
+              </tr>
             )}
-            {hoursByDay.slice(0, 60).map((h) => (
-              <tr key={h.day} className="border-b border-slate-100">
+            {workDays.slice(0, 60).map((d) => (
+              <tr key={d.day} className="border-b border-slate-100">
                 <td className={tdCls}>
                   {/* Opens that single day — from/to is what the picker speaks. */}
-                  <Link className="text-sky-700 hover:underline" href={`?from=${h.day}&to=${h.day}`}>{h.day}</Link>
+                  <Link className="text-sky-700 hover:underline" href={`?from=${d.day}&to=${d.day}`}>{d.day}</Link>
                 </td>
-                <td className={tdCls}>{fmtTime(h.first)}</td>
-                <td className={tdCls}>{fmtTime(h.last)}</td>
-                <td className={tdCls}>{duration(h.hours * 3_600_000)}</td>
-                <td className={tdCls}>{h.scans}</td>
+                <td className={`${tdCls} tabular-nums`}>
+                  {d.sessions
+                    .map((x) => `${x.in.slice(11, 16)}–${x.out ? x.out.slice(11, 16) : "—"}`)
+                    .join(", ")}
+                </td>
+                <td className={`${tdCls} text-right tabular-nums`}>
+                  {d.open ? (
+                    <span className="text-amber-700">no clock-out</span>
+                  ) : (
+                    d.hours.toFixed(2) + "h"
+                  )}
+                </td>
+                {showMoney && (
+                  <td className={`${tdCls} text-right tabular-nums`}>
+                    {money2(d.hours * Number(emp.hourly_wage ?? 0))}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

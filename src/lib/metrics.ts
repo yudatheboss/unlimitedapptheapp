@@ -907,13 +907,49 @@ export async function hoursWorkedByDay(employeeId: number, start: string, end: s
 }
 
 /**
- * Employee output: refurbishing value produced − pay.
+ * How many machines one person moved forward in a window.
  *
- * This is a cleaning/refurbishing business, so a person's value is the machines
- * they FIXED or CLEANED — nothing else. Shipping a unit or marking it new-in-box
- * moves it forward but adds no refurbishing value, so neither counts toward what
- * they produced. (`units` still tallies every forward move as raw throughput,
- * and `machines` still drives piece pay unchanged — only the value differs.)
+ * **This is what is left of `employeeProfit`.** That function also priced a
+ * person's week — the retail value of everything they cleaned or repaired,
+ * minus their wages, reported as their "net". Owner, 4 Sep 2026: *"Our finance
+ * metrics per item are not set in stone, so that entire metric is bullshit.
+ * Strip it from everywhere."* A figure built on catalog prices nobody has
+ * agreed to is worse than none, because it looks like a fact.
+ *
+ * A count of machines is not that. It is a count of things that happened, and
+ * it stands on its own beside the hours the reader records.
+ */
+export async function machinesMoved(
+  employeeId: number,
+  start: string,
+  end: string,
+  warehouseId: number
+): Promise<number> {
+  const conn = await db();
+  const rows = await conn.all<{ to_state: string | null }>(
+    `SELECT s.to_state
+       FROM scans s
+       LEFT JOIN units u ON u.serial = s.serial
+      WHERE s.employee_id = ? AND s.accepted = 1 AND s.bookkeeping = 0
+        AND s.scanned_at >= ? AND s.scanned_at < ?
+        ${warehouseId ? "AND u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)" : ""}`,
+    warehouseId ? [employeeId, start, end, warehouseId] : [employeeId, start, end]
+  );
+  return rows.filter(
+    (s) =>
+      s.to_state === "REPAIRED" || s.to_state === "CLEANED" ||
+      s.to_state === "NEW" || s.to_state === "FULFILLED"
+  ).length;
+}
+
+/**
+ * Hours and piece count for payroll, from the scan log.
+ *
+ * **Superseded for hours by the fingerprint reader** (`lib/timeclock.ts`), and
+ * kept only because the Finance page's payroll series still estimates from
+ * scans. Its hours are the gap between a person's first and last scan of the
+ * day, which counts lunch as work and misses the hour before the first machine.
+ * No longer used by anything that reports a person's own hours.
  */
 export async function employeeProfit(employee: Employee, start: string, end: string, warehouseId: number) {
   const conn = await db();
@@ -927,16 +963,11 @@ export async function employeeProfit(employee: Employee, start: string, end: str
      ORDER BY s.scanned_at`,
     warehouseId ? [employee.id, start, end, warehouseId] : [employee.id, start, end]
   );
-  let produced = 0;
   let units = 0;
   const days = new Map<string, { first: string; last: string }>();
   for (const s of scans) {
     if (s.to_state && s.to_state !== "BUYER" && s.to_state !== "TRASH") {
       units += 1;
-    }
-    // Value = refurbishing work only: fixed (REPAIRED) or cleaned (CLEANED).
-    if (s.to_state === "REPAIRED" || s.to_state === "CLEANED") {
-      produced += s.avg_price ?? 0;
     }
     const k = dayKey(s.scanned_at);
     const d = days.get(k);
@@ -953,7 +984,7 @@ export async function employeeProfit(employee: Employee, start: string, end: str
   const hourlyPay = hours * employee.hourly_wage;
   const piecePay = machines * (employee.per_machine ?? 0);
   const cost = hourlyPay + piecePay;
-  return { produced, units, machines, hours, hourlyPay, piecePay, cost, net: produced - cost };
+  return { units, machines, hours, hourlyPay, piecePay, cost };
 }
 
 /** Daily series for charts (last n days): sales + processed counts per day. */
@@ -1165,59 +1196,6 @@ export async function inventoryCounts(
   return [...perModel.values()].sort((a, b) => b.total - a.total);
 }
 
-/**
- * Value each worker produced, split by station — the SAME number their own page
- * shows as "value produced", just broken into the two jobs that make it up.
- *
- * This is a refurbishing business: value is only the machines a person FIXED
- * (REPAIRED) or CLEANED. Shipping and marking-new move a unit forward but add no
- * refurbishing value, so they're excluded here exactly as in employeeProfit —
- * the bar total ties out to "value produced" on the page it links to. Valuation
- * and joins mirror employeeProfit (catalog on the scan's model, unit on its
- * serial, sold_price then avg_price). The same unit can credit a tester and a
- * cleaner both — this is value added at each station, not a headcount.
- *
- * Pass a window (start/end ISO) to scope it; omit both for all-time.
- */
-export interface ValueProducedRow {
-  employeeId: number;
-  name: string;
-  tested: number;
-  cleaned: number;
-  total: number;
-}
-
-export async function valueProducedByPerson(warehouseId: number, start?: string, end?: string): Promise<ValueProducedRow[]> {
-  const conn = await db();
-  const where = ["s.accepted = 1", "s.bookkeeping = 0", "s.to_state IN ('REPAIRED', 'CLEANED')"];
-  const params: (string | number)[] = [];
-  /* Work is done to a machine, so it counts for that machine's building. */
-  if (warehouseId) { where.push("u.warehouse_id = COALESCE(NULLIF(?,0), u.warehouse_id)"); params.push(warehouseId); }
-  if (start && end) { where.push("s.scanned_at >= ?", "s.scanned_at < ?"); params.push(start, end); }
-  const rows = await conn.all<{ employee_id: number; name: string; to_state: string; value: number }>(
-    `SELECT s.employee_id, e.name, s.to_state,
-            COALESCE(SUM(COALESCE(u.sold_price, c.avg_price, 0)), 0) AS value
-       FROM scans s
-       JOIN employees e ON e.id = s.employee_id AND e.role = 'worker'
-       LEFT JOIN catalog c ON c.model_number = s.model_number
-       LEFT JOIN units u ON u.serial = s.serial
-      WHERE ${where.join(" AND ")}
-      GROUP BY s.employee_id, e.name, s.to_state`,
-    params
-  );
-  const per = new Map<number, ValueProducedRow>();
-  for (const r of rows) {
-    const row = per.get(r.employee_id) ?? {
-      employeeId: r.employee_id, name: r.name, tested: 0, cleaned: 0, total: 0,
-    };
-    const v = Number(r.value);
-    if (r.to_state === "REPAIRED") row.tested += v;
-    else if (r.to_state === "CLEANED") row.cleaned += v;
-    row.total += v;
-    per.set(r.employee_id, row);
-  }
-  return [...per.values()].sort((a, b) => b.total - a.total);
-}
 
 /* --------------------------------------------------------- intake today --- */
 

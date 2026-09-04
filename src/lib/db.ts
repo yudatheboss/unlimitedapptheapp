@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 81;
+const SCHEMA_VERSION = 82;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1047,6 +1047,32 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
        `sn` is the terminal's serial, which is how a device is identified and
        eventually how it is tied to a building. It is nullable because the very
        first packet from an unconfigured device may not carry one. */
+    /* v82 — **one punch of a finger on the reader.**
+     *
+     * The terminal posts an ATTLOG batch whenever it has something to say, and
+     * it re-sends freely: the same punch arrives more than once, and a device
+     * that has been offline dumps its backlog at once. So this is keyed on what
+     * the punch IS — the reader, the person's PIN, and the second it happened —
+     * and ingestion is an upsert. Re-parsing every capture from the beginning is
+     * then always safe, which is the property that lets the parser be corrected
+     * later without anybody unpicking what it wrote.
+     *
+     * **The device's own in/out flag is recorded and not trusted.** People press
+     * whichever key is under their thumb and plenty of readers are configured
+     * with no state at all, so the hours come from pairing punches in order.
+     * Keeping the byte costs nothing and leaves a better rule possible. */
+    t("time_punches", `
+      __ID__,
+      sn TEXT NOT NULL,
+      pin TEXT NOT NULL,
+      punched_at TEXT NOT NULL,
+      /* The device's attendance state and verify mode, exactly as sent. */
+      status TEXT,
+      verify TEXT,
+      /* Which capture this came out of, so a punch reads back to the bytes the
+         terminal actually sent. */
+      push_id INTEGER,
+      created_at TEXT NOT NULL`),
     t("device_pushes", `
       __ID__,
       received_at TEXT NOT NULL,
@@ -2449,6 +2475,30 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v82 — the fingerprint reader becomes payroll.
+   *
+   * `time_punches` is created by TABLES above; this adds the index that makes
+   * ingestion idempotent and the column that says which person a PIN belongs to.
+   *
+   * **A PIN is not an employee id and must never be assumed to be.** The reader
+   * numbers its own users as an admin enrols them, in whatever order people
+   * walk up, and the two sequences line up only by accident. Nothing is
+   * backfilled: a punch whose PIN nobody has claimed shows as unclaimed rather
+   * than attaching itself to whoever happens to share the number. */
+  for (const ddl of [
+    "ALTER TABLE employees ADD COLUMN device_pin TEXT",
+    "ALTER TABLE device_pushes ADD COLUMN parsed_at TEXT",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  for (const ddl of [
+    "CREATE UNIQUE INDEX IF NOT EXISTS time_punches_one ON time_punches (sn, pin, punched_at)",
+    "CREATE INDEX IF NOT EXISTS time_punches_when ON time_punches (punched_at)",
+    "CREATE INDEX IF NOT EXISTS employees_device_pin ON employees (device_pin)",
+  ]) {
+    try { await c.run(ddl); } catch { /* index already there */ }
   }
 
   /* v80 — what the settlement states comes back to us, per line. Additive and

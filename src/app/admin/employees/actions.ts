@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { currentWarehouse } from "@/lib/warehouse";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { revalidatePath } from "next/cache";
 import { db, nowIso } from "@/lib/db";
 import { hashPassword, requireAdmin, MIN_PASSWORD_LENGTH } from "@/lib/auth";
@@ -40,13 +40,16 @@ export async function createEmployeeAction(formData: FormData) {
   const perMachine = Number(formData.get("per_machine") ?? 0);
   const email = String(formData.get("email") ?? "").trim() || null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
+  /* The number the fingerprint reader knows them by. Optional here because
+     people are usually enrolled on the device after the account exists. */
+  const devicePin = String(formData.get("device_pin") ?? "").trim() || null;
 
   /* **Say which field, and give back what was typed.** This used to redirect to
      a bare `?error=missing`, so a form with ten fields filled in came back empty
      with one sentence naming all three required fields — leaving the reader to
      work out which one they had actually missed, and to type the rest again. */
   const keep = new URLSearchParams();
-  for (const k of ["name", "username", "email", "phone", "wage", "per_machine", "role", "stations", "language"]) {
+  for (const k of ["name", "username", "email", "phone", "wage", "per_machine", "role", "stations", "language", "device_pin"]) {
     const v = String(formData.get(k) ?? "").trim();
     if (v) keep.set(k, v);
   }
@@ -72,8 +75,8 @@ export async function createEmployeeAction(formData: FormData) {
          every attempt to add a team member failed with "INSERT has more target
          columns than expressions" — and the page reported that as "Name,
          username and password are required", which is why it went unnoticed. */
-      `INSERT INTO employees (name, email, phone, username, password_hash, role, station, stations, language, hourly_wage, per_machine, warehouse_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO employees (name, email, phone, username, password_hash, role, station, stations, language, hourly_wage, per_machine, warehouse_id, created_at, device_pin)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name, email, phone, username, hashPassword(password),
         normRole(role),
@@ -88,6 +91,7 @@ export async function createEmployeeAction(formData: FormData) {
            cannot be created from the Florida view by accident. */
         (await currentWarehouse(me)).id,
         nowIso(),
+        devicePin,
       ]
     );
   } catch (e) {
@@ -155,4 +159,60 @@ export async function updateEmployeeAction(formData: FormData) {
   }
   revalidatePath(`/admin/employees/${id}`);
   redirect(`/admin/employees/${id}?saved=1`);
+}
+
+/**
+ * Say which reader PIN belongs to a person.
+ *
+ * **Nothing can infer this.** The terminal numbers its own users as an admin
+ * enrols them — in whatever order people walked up — and the employee ids in
+ * this database were handed out over years by an entirely different process.
+ * Matching them by number would be a coincidence dressed as a fact, and the
+ * cost of getting it wrong is one person's wages landing in another's row.
+ *
+ * Blank clears it, which is what happens when somebody leaves and their finger
+ * is re-enrolled for the next hire on the same slot.
+ */
+export async function setDevicePinAction(formData: FormData) {
+  const me = await requireAdmin();
+  const employeeId = Number(formData.get("employee_id"));
+  if (!Number.isFinite(employeeId) || employeeId <= 0) return;
+
+  const raw = String(formData.get("device_pin") ?? "").trim();
+  const pin = raw === "" ? null : raw;
+  /* The device sends PINs as digits; anything else is a typo that would simply
+     never match a punch, and a silent never-matching value is worse than a
+     refusal. */
+  if (pin !== null && !/^\d{1,20}$/.test(pin)) {
+    redirect("/admin/employees?error=" + encodeURIComponent("A reader PIN is digits only."));
+  }
+
+  const conn = await db();
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const emp = await conn.get<{ id: number }>(
+    `SELECT id FROM employees
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [employeeId, scope]
+  );
+  if (!emp) return;
+
+  /* Two people on one PIN means both rows read the same punches, and the same
+     hours get paid twice. Refused rather than resolved. */
+  if (pin !== null) {
+    const taken = await conn.get<{ name: string }>(
+      "SELECT name FROM employees WHERE device_pin = ? AND id <> ?",
+      [pin, employeeId]
+    );
+    if (taken) {
+      redirect(
+        "/admin/employees?error=" +
+          encodeURIComponent(`PIN ${pin} is already ${taken.name}'s.`)
+      );
+    }
+  }
+
+  await conn.run("UPDATE employees SET device_pin = ? WHERE id = ?", [pin, employeeId]);
+  revalidatePath("/admin/employees");
 }
