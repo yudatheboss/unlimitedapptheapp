@@ -97,10 +97,17 @@ export default async function DealsPage() {
                 <div className="mt-1 text-[1.9rem] font-bold leading-none tabular-nums text-slate-900">
                   {money(d.pool + d.recoveredCost)}
                 </div>
+                {/* Every deduction named, in the order it is taken. A card
+                    that shows a big gross and a small share without saying what
+                    came out between them is the thing that prompted "I don't
+                    know where these numbers are coming from". */}
                 <div className="mt-1 text-[11px] text-slate-400">
                   shared out
                   {d.gross > 0 && ` · ${money(d.gross)} sold`}
-                  {d.recoveredCost > 0 && ` · includes ${money(d.recoveredCost)} of base price back`}
+                  {d.refunds > 0.005 && ` · less ${money(d.refunds)} refunds`}
+                  {d.platformFee > 0.005 && ` · less ${money(d.platformFee)} fee`}
+                  {d.freight > 0.005 && ` · less ${money(d.freight)} freight`}
+                  {d.recoveredCost > 0.005 && ` · plus ${money(d.recoveredCost)} base price back`}
                 </div>
 
                 <div className="mt-3 border-t border-slate-100 pt-3">

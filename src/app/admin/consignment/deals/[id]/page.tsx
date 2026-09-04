@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { consignmentSeller, listProviders } from "@/lib/consignment";
 import { dealBook, ownersFor } from "@/lib/consignment-owners";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
-import { assignInvoiceAction, updateDealAction } from "../../actions";
+import { assignInvoiceAction, setFreightAction, updateDealAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -123,6 +123,64 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               )}
             </div>
           </div>
+          {/* ---- where the money went, every step named ----
+              Owner, 4 Sep 2026: *"It says $403 on the shoes. I don't know where
+              that is coming from. I don't know what the fuck is going on."*
+              $7,000 of freight was taking an $8,038 sale down to $413 and no
+              screen mentioned it. **A figure nobody can trace back is worth less
+              than no figure**, so every deduction is a row now, and each one
+              says where it came from. */}
+          <dl className="border-t border-slate-100 px-4 py-3">
+            {[
+              { label: "What sold", sub: "gross on the settlements", value: row.gross, sign: 1 },
+              row.refunds > 0.005 && {
+                label: "Refunds",
+                sub: "this deal's share of the settlement's refunds",
+                value: -row.refunds, sign: -1,
+              },
+              row.platformFee > 0.005 && {
+                label: "Platform fee",
+                sub: "on the invoices that carry one",
+                value: -row.platformFee, sign: -1,
+              },
+              row.freight > 0.005 && {
+                label: "Freight",
+                sub: "set on the invoice, taken out before anybody's share",
+                value: -row.freight, sign: -1,
+              },
+              row.recoveredCost > 0.005 && {
+                label: "Base price back",
+                sub: "returned to whoever bought the goods, before the split",
+                value: row.recoveredCost, sign: 1,
+              },
+            ]
+              .filter((r): r is Exclude<typeof r, false> => Boolean(r))
+              .map((r) => (
+                <div
+                  key={r.label}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-slate-100 py-1.5 last:border-0"
+                >
+                  <dt className="text-sm text-slate-700">
+                    <span className="font-medium">{r.label}</span>
+                    <span className="ml-2 text-[11px] text-slate-400">{r.sub}</span>
+                  </dt>
+                  <dd
+                    className={`tabular-nums text-sm font-semibold ${
+                      r.sign < 0 ? "text-amber-700" : "text-slate-900"
+                    }`}
+                  >
+                    {r.sign < 0 ? `−${money(Math.abs(r.value))}` : money(r.value)}
+                  </dd>
+                </div>
+              ))}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 pt-2">
+              <dt className="text-sm font-semibold text-slate-900">Shared out</dt>
+              <dd className="tabular-nums text-base font-bold text-slate-900">
+                {money(row.pool + row.recoveredCost)}
+              </dd>
+            </div>
+          </dl>
+
           {slices.length > 0 && (
             <div className="border-t border-slate-100 px-4 py-3">
               <div className="flex h-6 w-full overflow-hidden rounded-md border border-slate-200">
@@ -220,11 +278,36 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
         ) : (
           <ul className="flex flex-col divide-y divide-slate-100">
             {row!.invoices.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-baseline gap-x-3 py-2 text-sm">
+              <li key={i.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-2 py-2 text-sm">
                 <Link href={`/admin/consignment/placements/${i.id}`} className="font-medium text-sky-700 hover:underline">
                   {i.label}
                 </Link>
                 <span className="text-xs tabular-nums text-slate-400">{i.placedOn}</span>
+                {/* **Freight, where its effect is felt.** It comes out before
+                    anybody's share, so an invoice carrying a large one can take
+                    a whole sale — and it was previously set once on the upload
+                    form and then neither shown nor changeable. */}
+                {writable && (
+                  <form action={setFreightAction} className="flex flex-wrap items-center gap-1.5">
+                    <input type="hidden" name="placement_id" value={i.id} />
+                    <span className="text-[11px] text-slate-400">freight</span>
+                    <input
+                      name="freight" type="number" min="0" step="0.01" inputMode="decimal"
+                      defaultValue={i.freight ?? ""}
+                      placeholder="none"
+                      className={`${inputCls} w-24 py-1 text-xs tabular-nums`}
+                    />
+                    <label className="flex items-center gap-1 text-[11px] text-slate-500">
+                      <input
+                        type="checkbox" name="freight_from_pool"
+                        defaultChecked={i.freightFromPool}
+                        className="h-3 w-3"
+                      />
+                      everybody shares it
+                    </label>
+                    <SubmitButton pendingLabel="…">Save</SubmitButton>
+                  </form>
+                )}
                 {writable && (
                   <form action={assignInvoiceAction} className="ml-auto">
                     <input type="hidden" name="placement_id" value={i.id} />

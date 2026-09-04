@@ -763,3 +763,45 @@ export async function createWireAction(payload: {
     return { error: "The wire was not saved." };
   }
 }
+
+/**
+ * Change an invoice's freight, and whether everybody shares it.
+ *
+ * **Because $7,000 of it was invisible and unfixable.** Owner, 4 Sep 2026:
+ * *"It says $403 on the shoes. I don't know where that is coming from."* It was
+ * freight, entered once on the invoice form and then shown nowhere and editable
+ * nowhere — an $8,038 sale reduced to $413 by a number with no way back to it.
+ *
+ * **The switch matters as much as the amount.** Freight off the pool means every
+ * party carries their share of it; freight off nobody means whoever paid it
+ * simply paid it. Both happen, so it is a choice rather than a rule.
+ */
+export async function setFreightAction(formData: FormData) {
+  const me = await requireAdmin();
+  const placementId = Number(formData.get("placement_id"));
+  if (!Number.isFinite(placementId) || placementId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+  const inv = await conn.get<{ id: number; deal_id: number | null }>(
+    `SELECT id, deal_id FROM consignment_placements
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [placementId, scope]
+  );
+  if (!inv) return;
+
+  const raw = String(formData.get("freight") ?? "").trim();
+  const freight = raw === "" ? null : Number(raw);
+  if (freight !== null && (!Number.isFinite(freight) || freight < 0)) return;
+  const shared = String(formData.get("freight_from_pool") ?? "") === "on" ? 1 : 0;
+
+  await conn.run(
+    "UPDATE consignment_placements SET freight = ?, freight_from_pool = ? WHERE id = ?",
+    [freight, shared, placementId]
+  );
+  revalidateAll();
+  revalidatePath(`/admin/consignment/placements/${placementId}`);
+  if (inv.deal_id) revalidatePath(`/admin/consignment/deals/${inv.deal_id}`);
+}

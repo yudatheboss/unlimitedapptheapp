@@ -581,7 +581,12 @@ export type DealRow = {
   label: string;
   placedOn: string;
   /** The invoices assigned to this agreement, oldest first. */
-  invoices: { id: number; label: string; placedOn: string }[];
+  invoices: {
+    id: number; label: string; placedOn: string;
+    /** Shown and editable on the deal page: it comes off before every share. */
+    freight: number | null;
+    freightFromPool: boolean;
+  }[];
   /** A typed total that overrides adding the invoices up, or NULL. */
   size: number | null;
   /** What somebody says the deal cost. NULL when nobody has said. */
@@ -592,6 +597,13 @@ export type DealRow = {
   soldPods: number;
   /** Gross of the settlement lines that came off this deal. */
   gross: number;
+  /** **Every deduction, named.** Owner, 4 Sep 2026: *"I don't know where these
+   *  numbers are coming from."* $7,000 of freight was taking an $8,038 sale
+   *  down to $413 and no screen said so. A figure nobody can trace back is
+   *  worth less than no figure. */
+  refunds: number;
+  platformFee: number;
+  freight: number;
   /** The seller's cut of that gross, under this deal's own terms. */
   sellerCut: number;
   /** What is left for the owners after the seller and this deal's freight. */
@@ -765,6 +777,8 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
     let sellerCut = 0;
     let rawPool = 0;
     let recoveredCost = 0;
+    let refunds = 0;
+    let platformFee = 0;
     for (const a of mine) {
       if (podLines.has(a.reportLineId)) soldPods += a.qty;
       else soldUnits += a.qty;
@@ -792,6 +806,8 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       );
       rawPool += distributableOf(split);
       recoveredCost += split.baseCostRecovered;
+      refunds += split.refund;
+      platformFee += split.platformFee;
     }
 
     /* Freight is per invoice, so a deal's freight is the sum of the ones that
@@ -828,6 +844,8 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       placedOn: mineInvoices[0]?.placedOn ?? "",
       invoices: mineInvoices.map((i) => ({
         id: Number(i.id), label: i.label, placedOn: i.placedOn,
+        freight: i.freight === null || i.freight === undefined ? null : Number(i.freight),
+        freightFromPool: Number(i.freightFromPool) === 1,
       })),
       size: d.size === null || d.size === undefined ? null : Number(d.size),
       cost: costs.get(id) ?? null,
@@ -835,6 +853,9 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       placedPods: pods,
       soldUnits, soldPods,
       gross: money(gross),
+      refunds: money(refunds),
+      platformFee: money(platformFee),
+      freight: money(freight),
       sellerCut: money(sellerCut),
       pool: money(pool),
       slices,

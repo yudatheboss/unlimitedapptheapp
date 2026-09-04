@@ -1108,6 +1108,30 @@ await conn.tx((c) =>
   ], 1, nowIso())
 );
 
+/* --- every deduction is reported, not just felt -------------------------
+   *"It says $403 on the shoes. I don't know where that is coming from."* It was
+   $7,000 of freight on an $8,038 sale, taken before anybody's share and named
+   nowhere. A figure nobody can trace back is worth less than no figure, so the
+   deal reports each deduction and they have to reconcile. */
+await conn.run("UPDATE consignment_placements SET freight = 100, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
+const withFreightRow = (await dealBook(0, seller.id)).find((d) => d.placementId === podAgreement)!;
+check("the deal reports the freight it carries", withFreightRow.freight, 100);
+/* gross − refunds − fee − freight + base back === what was shared out */
+const reconciled =
+  withFreightRow.gross - withFreightRow.refunds - withFreightRow.platformFee
+  - withFreightRow.freight + withFreightRow.recoveredCost;
+check("and the deductions reconcile with what was shared out",
+  Math.abs(reconciled - (withFreightRow.pool + withFreightRow.recoveredCost)) < 0.05, true);
+check("the shared-out figure is what the parties actually got",
+  Math.abs(withFreightRow.earned.reduce((a, e) => a + e.amount, 0)
+    - (withFreightRow.pool + withFreightRow.recoveredCost)) < 0.05, true);
+/* Freight big enough to swallow the sale leaves nothing, and says so rather
+   than going negative. */
+await conn.run("UPDATE consignment_placements SET freight = 9999999 WHERE id = ?", [podPlacement]);
+const drowned = (await dealBook(0, seller.id)).find((d) => d.placementId === podAgreement)!;
+check("freight larger than the sale leaves nothing, not a negative", drowned.pool, 0);
+await conn.run("UPDATE consignment_placements SET freight = NULL, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
+
 /* --- a deal can take a sale before it has an invoice --------------------
    The settlement often arrives before the paperwork for the goods. A person who
    says "this sale came off that deal" is right whether or not an invoice exists

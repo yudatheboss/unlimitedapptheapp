@@ -8365,3 +8365,42 @@ took what before parties existed; every share is a stake on the deal now, and
 two places to say the same thing is one place to get it wrong. Terms stay,
 because they still decide whether the platform fee and the base price come off
 before anything is divided.
+
+## 4 Sep 2026 (later) — $7,000 of freight, named nowhere
+
+*"It says $403 on the shoes. I don't know where that 400 is coming from. I don't
+know what the fuck is going on."*
+
+Neither did the screen, which was the whole problem. The chain:
+
+```
+gross              $8,038.31
+less refunds         −625.21   (that settlement had $1,510 of refunds on $19,414)
+less freight       −7,000.00   (entered on the invoice "psudo deal")
+= shared out          $413.10
+```
+
+Every figure correct, and **not one of the deductions appeared anywhere**. The
+card showed a large gross and a tiny share with nothing between them, which is
+indistinguishable from a bug. **A figure nobody can trace back is worth less
+than no figure.**
+
+So `DealRow` carries `refunds`, `platformFee` and `freight` beside the gross, and
+the deal page prints the whole chain as rows — what sold, each deduction with
+where it came from, base price coming back, shared out. The list cards carry the
+short version. The smoke test asserts the deductions reconcile with what was
+handed out, and that freight larger than the sale leaves nothing rather than a
+negative.
+
+**Freight was also unfixable.** It is set once on the upload form and was then
+shown on no screen and editable on none — a number that could quietly take a
+whole sale and could not be corrected. It is now on the deal page against each
+invoice, with the **everybody shares it** switch beside it, because freight off
+the pool means every party carries a share of it and freight off nobody means
+whoever paid it simply paid it. Both happen.
+
+**Worth saying out loud to whoever reads this next**: $7,000 against an $8,038
+sale looks less like freight than like what the shoes cost. If that is what it
+is, it belongs as the base price on the invoice lines under waterfall terms,
+where it comes back to the people who bought them before anything is split —
+rather than as freight, which is simply taken off the top and shared away.
