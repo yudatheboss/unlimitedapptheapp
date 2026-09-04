@@ -480,3 +480,56 @@ export async function setSupplierAmountAction(payload: {
   revalidateFor("sold", docId);
   return { ok: true };
 }
+
+/**
+ * Put every line of one settlement on the same deal.
+ *
+ * **Because two hundred lines is not a thing anybody should click through.**
+ * Owner, 4 Sep 2026: *"Why do they all say work it out? Everything except the
+ * PSUDO should be from the Coffee Appliances deal — select every single one and
+ * choose Coffee Appliances."* On a book with one standing agreement that is the
+ * answer for almost every line, and asking for it one row at a time is asking
+ * for it not to be done.
+ *
+ * **Lines already assigned are left alone.** A settlement can carry goods from
+ * two deals — the shoes and the coffee arrived on the same document — and a
+ * bulk action that overwrote a stated deal would undo exactly the judgement it
+ * is meant to save time on.
+ */
+export async function assignWholeSettlementAction(formData: FormData) {
+  const me = await requireAdmin();
+  const reportId = Number(formData.get("report_id"));
+  const raw = String(formData.get("deal_id") ?? "").trim();
+  const dealId = raw === "" || raw === "0" ? null : Number(raw);
+  if (!Number.isFinite(reportId) || reportId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+
+  const doc = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_reports
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [reportId, scope]
+  );
+  if (!doc) return;
+
+  if (dealId !== null) {
+    const deal = await conn.get<{ id: number }>(
+      `SELECT id FROM consignment_deals
+        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+      [dealId, scope]
+    );
+    if (!deal) return;
+    await conn.run(
+      "UPDATE consignment_report_lines SET deal_id = ? WHERE report_id = ? AND deal_id IS NULL",
+      [dealId, reportId]
+    );
+  } else {
+    /* Clearing is the deliberate opposite and does take every line, because
+       "none of these are stated" is itself a whole-document statement. */
+    await conn.run("UPDATE consignment_report_lines SET deal_id = NULL WHERE report_id = ?", [reportId]);
+  }
+  revalidateFor("sold", reportId);
+}

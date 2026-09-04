@@ -84,6 +84,7 @@ export function LinkPanes({
   targets,
   attributed,
   supplier,
+  inferred,
   canEdit,
 }: {
   doc: LinkDoc;
@@ -96,6 +97,16 @@ export function LinkPanes({
   attributed: Record<number, number | null>;
   /** Settlements only: what the document says comes back to us, per line. */
   supplier: Record<number, number | null>;
+  /**
+   * What the app would work out for each line if nobody said.
+   *
+   * **"Work it out" read as "nobody knows".** Owner, 4 Sep 2026: *"What is that
+   * bullshit — work it out? Why do they all say work it out?"* The inference
+   * had an answer the whole time and the control simply refused to show it, so
+   * naming it turns a shrug into a statement somebody can agree or disagree
+   * with.
+   */
+  inferred: Record<number, string | null>;
   canEdit: boolean;
 }) {
   const router = useRouter();
@@ -529,7 +540,11 @@ export function LinkPanes({
                         className={`${inputCls} min-w-0`}
                       >
                         <option value="0">
-                          {doc.side === "sold" ? "Work it out" : "The invoice's deal"}
+                          {doc.side === "sold"
+                            ? inferred[row.id]
+                              ? `Worked out: ${inferred[row.id]}`
+                              : "Not worked out yet"
+                            : "The invoice's deal"}
                         </option>
                         {targets.map((tg) => (
                           <option key={tg.id} value={tg.id}>{tg.label}</option>

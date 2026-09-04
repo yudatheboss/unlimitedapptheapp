@@ -12,6 +12,11 @@ import {
   type SkuOption,
 } from "@/lib/consignment-skus";
 import { LinkPanes } from "../../LinkPanes";
+import { SubmitButton } from "@/components/SubmitButton";
+import { inputCls } from "@/components/ui";
+import { assignWholeSettlementAction } from "../../actions";
+import { attribute } from "@/lib/consignment-owners";
+import { consignmentSeller } from "@/lib/consignment";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +53,7 @@ export default async function LinkPage({
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
 
+  const seller = await consignmentSeller();
   const doc = await linkDoc(side, id, scope);
   if (!doc) notFound();
   const rows = await linkRows(side, id, scope);
@@ -117,6 +123,18 @@ export default async function LinkPage({
     }
   }
 
+  /* What the app would work out for each line if nobody stated a deal, so the
+     control can name it rather than shrug. Computed once for the document. */
+  const inferred: Record<number, string | null> = {};
+  if (side === "sold" && seller) {
+    const dealNames = new Map(targets.map((t) => [t.id, t.label]));
+    for (const a of (await attribute(scope, seller.id)).rows) {
+      if (a.dealId != null && attributed[a.reportLineId] == null) {
+        inferred[a.reportLineId] = dealNames.get(a.dealId) ?? null;
+      }
+    }
+  }
+
   const back = "/admin/consignment";
   const confirmed = rows.filter((r) => r.confirmedAt).length;
 
@@ -148,6 +166,31 @@ export default async function LinkPage({
         </div>
       ) : null}
 
+      {/* **One control for the whole document.** A settlement can run to two
+          hundred lines and almost all of them belong to the same agreement;
+          asking for that one row at a time is asking for it not to be done.
+          Lines that already name a deal are left alone, because a settlement can
+          carry two deals' goods — the shoes and the coffee arrived together. */}
+      {side === "sold" && targets.length > 0 && canWrite(me) && (
+        <form
+          action={assignWholeSettlementAction}
+          className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
+        >
+          <input type="hidden" name="report_id" value={id} />
+          <label className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Put every unassigned line on one deal
+            </span>
+            <select name="deal_id" className={inputCls}>
+              {targets.map((tg) => (
+                <option key={tg.id} value={tg.id}>{tg.label}</option>
+              ))}
+            </select>
+          </label>
+          <SubmitButton pendingLabel="Assigning…">Assign them</SubmitButton>
+        </form>
+      )}
+
       <LinkPanes
         doc={doc}
         rows={rows}
@@ -156,6 +199,7 @@ export default async function LinkPage({
         targets={targets}
         attributed={attributed}
         supplier={supplier}
+        inferred={inferred}
         canEdit={canWrite(me) && skus.length > 0}
       />
 

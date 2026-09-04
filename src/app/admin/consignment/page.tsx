@@ -4,7 +4,7 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { count, fmtYmd, money, money2 } from "@/lib/format";
 import { Card } from "@/components/ui";
 import {
-  consignmentSeller, consignmentTally, listProviders, type TallyDoc,
+  consignmentSeller, consignmentTally, type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
 import { dealBook, ledger, providerBook } from "@/lib/consignment-owners";
@@ -464,10 +464,13 @@ export default async function ConsignmentHome({
                   lead: true,
                 },
                 {
+                  /* Same size as the row above it. A half-height bar and a
+                     smaller number said pods matter less, which is a judgement
+                     the screen has no business making. */
                   noun: "Pods",
                   placed: mine ? mine.placedPods : t.placed.pods,
                   sold: mine ? mine.soldPods ?? 0 : t.sold.pods ?? 0,
-                  lead: false,
+                  lead: true,
                 },
               ]
                 .filter((r) => r.placed > 0 || r.sold > 0)
@@ -477,16 +480,14 @@ export default async function ConsignmentHome({
                   return (
                     <div key={r.noun}>
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                        <span className={`font-medium text-slate-700 ${r.lead ? "text-sm" : "text-xs"}`}>
+                        <span className="text-sm font-medium text-slate-700">
                           {r.noun}
                         </span>
                         <span className="text-xs tabular-nums text-slate-500">
                           <b className="text-slate-800">{count(r.sold)}</b> of {count(r.placed)} sold
                         </span>
                         <span
-                          className={`ml-auto tabular-nums font-bold text-slate-900 ${
-                            r.lead ? "text-[1.75rem] leading-none" : "text-lg"
-                          }`}
+                          className="ml-auto text-[1.75rem] font-bold leading-none tabular-nums text-slate-900"
                         >
                           {count(left)}
                           <span className="ml-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-400">
@@ -495,7 +496,7 @@ export default async function ConsignmentHome({
                         </span>
                       </div>
                       {/* The bar carries the reading; the numbers confirm it. */}
-                      <div className={`mt-1.5 overflow-hidden rounded-full bg-slate-100 ${r.lead ? "h-2.5" : "h-1.5"}`}>
+                      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100">
                         <div className="h-full rounded-full bg-slate-800" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
@@ -524,7 +525,12 @@ export default async function ConsignmentHome({
                   t.baseCost > 0 && `${money(t.baseCost)} base price`,
                   t.placed.openLines > 0 && `${count(t.placed.openQty)} unlinked`,
                 ]}
-                docs={t.deals} unit="units" href="/admin/consignment/placements/new" action="+ New invoice"
+                /* **No price against each row.** Owner, 4 Sep 2026: *"There's
+                   no need for the price — these are invoices, that column is
+                   basically just for units."* The base price that does matter
+                   is the book's total, and it is on the grey line above. */
+                docs={t.deals} unit="units" showMoney={false}
+                href="/admin/consignment/placements/new" action="+ New invoice"
                 recordHref={(d) => `/admin/consignment/placements/${d.id}`}
                 linkHref={(d) => `/admin/consignment/link/placed/${d.id}`}
                 exportSide="deals"

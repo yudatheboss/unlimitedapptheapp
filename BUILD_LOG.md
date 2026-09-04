@@ -8529,3 +8529,32 @@ quarter-width column leaves nothing for the names, and they truncated to almost
 nothing: *"I cannot see the words — since the pie chart is so big the words get
 cut out."* `stack` puts the legend under the ring, and the tab's rings are 92px,
 so the full deal names read across the whole column.
+
+## 4 Sep 2026 (very late) — "Work it out" was the app shrugging
+
+**The inference had an answer the whole time and refused to show it.** Owner:
+*"What is that bullshit — work it out? Why do they all say work it out?"* The
+control offered a blank labelled "Work it out", which reads as "nobody knows",
+when the app knew perfectly well and would have said Coffee Appliances for
+almost every line. It now names what it concluded — **"Worked out: Coffee
+Appliances"** — so a shrug becomes a statement somebody can agree or disagree
+with.
+
+**And two hundred lines is not a thing anybody should click through.** A
+settlement carries one agreement's goods almost all the way down, so there is
+one control for the whole document now. It leaves stated lines alone, because
+the shoes and the coffee arrived on the same settlement and a bulk action that
+overwrote a judgement would undo exactly what it is meant to save.
+
+**All 206 non-shoe settlement lines are now on Coffee Appliances**, as asked,
+backed up first. The effect is the point: **untraced fell from $10,787.48 to
+$0.00** — every sale in the book now belongs to a deal. Our earnings read
+$78,720.58 against $77,528.33 received, so VIP is $1,192 behind rather than us
+being unable to account for $10,787.
+
+**Two bits of clutter off the tab.** The price against each invoice row is gone:
+*"There's no need for the price — these are invoices, that column is basically
+just for units."* The base price that matters is the book's total and it is on
+the line above. And the pods row is the same size as the items row; a
+half-height bar and a smaller number said pods matter less, which is a
+judgement a screen has no business making.
