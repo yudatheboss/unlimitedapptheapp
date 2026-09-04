@@ -8585,3 +8585,44 @@ made. Easy to put back if it turns out somebody new needs it.
 `/api/labels` still exists and is no longer linked from any screen. The print-run
 history records `format` and offers a reprint link, so old Zebra-file runs keep
 working; deleting the route would break a record of something that happened.
+
+## 4 Sep 2026 — the fingerprint reader gets a landing strip
+
+The ZKTeco terminal's Cloud Server Setting screen says `Data of Mode: ADMS`,
+which settles the protocol question: **the device is the client and we are the
+server.** It dials us over plain HTTP every few seconds, forever. Nothing here
+polls the reader, nothing holds a credential for it, and there is no SDK.
+
+Step one is deliberately a tape recorder rather than a parser.
+
+- `src/app/iclock/[...path]/route.ts` answers the handshake, the command poll
+  and the data push, and writes every request verbatim to `device_pushes`.
+- `/admin/devices` shows what arrived, newest first, raw.
+
+**It is a catch-all path on purpose.** Firmware differs on where it posts:
+`/iclock/cdata`, `/iclock/cdata.aspx`, `/iclock/ratelog`, `/iclock/fdata`,
+`/iclock/querydata`. Catching all of them means an unexpected dialect is
+recorded instead of 404'd, and a 404 is the one answer that makes a terminal
+stop trying.
+
+**The handshake is the part that goes wrong quietly.** A device that gets a bare
+`OK` to `GET /iclock/cdata?options=all` will connect, report itself connected on
+its own screen, and never send a single record. It wants the settings block:
+`GET OPTION FROM:<SN>`, then `Stamp`, `OpStamp`, `ErrorDelay`, `Delay`,
+`TransTimes`, `TransInterval`, `TransFlag`, `Realtime`, `Encrypt`, `TimeZone`,
+`OPERLOGStamp`. `Realtime=1` is what makes a punch arrive as it happens instead
+of being batched. `Stamp=9999` asks for the whole backlog, which is what a first
+capture wants and is the first thing to change once records are being stored,
+or every reconnect replays everything.
+
+**No parser yet, and that is the point.** Field order and table names vary by
+model. A parser written now would be written against the manual rather than
+against this device. Read the capture, then write it.
+
+**The endpoint is public and has no session**, because the terminal has no way
+to hold one. So it writes to exactly one table, reaches nothing else, and never
+returns a 500: a terminal that gets an error backs off and on some firmware
+gives up, so losing a capture row is cheaper than losing the device.
+
+Not yet decided, and next after the capture is read: which building a terminal
+belongs to, and what a punch means to this business.

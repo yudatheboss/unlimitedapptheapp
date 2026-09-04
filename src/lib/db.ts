@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 80;
+const SCHEMA_VERSION = 81;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1031,6 +1031,39 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       confirmed_by INTEGER REFERENCES employees(id),
       confirmed_at TEXT,
       created_at TEXT NOT NULL`),
+    /* **Everything a ZKTeco terminal says, exactly as it said it.**
+
+       The fingerprint reader talks ADMS (ZK's "push" protocol): it is the
+       client, we are the server, and it posts plain text over HTTP to
+       `/iclock/...`. Firmware varies more than the documentation admits —
+       field order, table names and even the path differ between models — so
+       the first thing built is a tape recorder, not a parser.
+
+       Nothing here is interpreted and nothing here touches `units` or `scans`.
+       It is a landing strip: capture the traffic, read it, and only then decide
+       what an attendance row means to this business. A parser written against
+       the manual instead of against this table would be a guess.
+
+       `sn` is the terminal's serial, which is how a device is identified and
+       eventually how it is tied to a building. It is nullable because the very
+       first packet from an unconfigured device may not carry one. */
+    t("device_pushes", `
+      __ID__,
+      received_at TEXT NOT NULL,
+      sn TEXT,
+      method TEXT NOT NULL,
+      path TEXT NOT NULL,
+      query TEXT,
+      /* Which table the device says this is: ATTLOG, OPERLOG, USERINFO,
+         BIODATA. Pulled out of the query string only so the capture can be
+         read at a glance. */
+      table_name TEXT,
+      headers TEXT,
+      body TEXT,
+      body_bytes INTEGER NOT NULL DEFAULT 0,
+      /* What we said back, so a device that goes quiet can be diagnosed
+         without guessing what it was told. */
+      replied TEXT`),
     /* A line the document lists that is not consignment goods.
 
        Owner, 2 Sep 2026: *"order number 8 has replacement water tanks, that is
@@ -1139,6 +1172,8 @@ const INDEXES = [
   "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_sku_one ON consignment_line_sku (side, line_id)",
   "CREATE INDEX IF NOT EXISTS consignment_line_sku_sku ON consignment_line_sku (sku_id, side)",
   "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_dropped_one ON consignment_line_dropped (side, line_id)",
+  "CREATE INDEX IF NOT EXISTS device_pushes_seen ON device_pushes (received_at)",
+  "CREATE INDEX IF NOT EXISTS device_pushes_sn ON device_pushes (sn, received_at)",
 ];
 
 async function migrate(c: Conn) {
@@ -2366,6 +2401,8 @@ async function migrate(c: Conn) {
        line from being dropped twice. No backfill; nothing is dropped until
        somebody says so and says why. */
     "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_dropped_one ON consignment_line_dropped (side, line_id)",
+  "CREATE INDEX IF NOT EXISTS device_pushes_seen ON device_pushes (received_at)",
+  "CREATE INDEX IF NOT EXISTS device_pushes_sn ON device_pushes (sn, received_at)",
     /* v75 — one deposit account per entity+bank+last four. Two rows for one
        account are two answers to "where did the money land". */
     "CREATE UNIQUE INDEX IF NOT EXISTS consignment_deposit_accounts_one ON consignment_deposit_accounts (LOWER(TRIM(entity_name)), LOWER(TRIM(COALESCE(bank_name,''))), LOWER(TRIM(COALESCE(account_hint,''))))",
