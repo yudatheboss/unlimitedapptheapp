@@ -23,15 +23,21 @@ export default async function PrintPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ all?: string; since?: string; model?: string; page?: string; layout?: string; only?: string }>;
+  searchParams: Promise<{ all?: string; since?: string; model?: string; page?: string; only?: string }>;
 }) {
   await requireView();
   const { id } = await params;
-  const { all, since, model, page, layout, only } = await searchParams;
-  // "sheet" = the letter-size cut-out grid. "roll" = one label per 2"x1" page,
-  // for a Zebra loaded with 2x1 stock — the browser's print dialog does the
-  // printing, so no ZPL knowledge is needed.
-  const roll = layout === "roll";
+  const { all, since, model, page, only } = await searchParams;
+  /* **One layout, because one is used.** This offered three ways to print:
+     a letter-size cut-out grid, 2×1 labels, and a .zpl file for the Zebra's
+     own driver. Owner, 4 Sep 2026: *"Delete everything else — it's just a waste
+     of space, we don't use anything besides the 2×1."*
+
+     The grid was the default, so the common path was: open the page, realise it
+     is wrong, click across to 2×1. The stock in the printer is 2×1 and has been
+     for months; a chooser between one real option and two dead ones is a chance
+     to pick wrong. `layout` is gone from the URL — an old bookmark carrying it
+     simply gets the labels. */
   const conn = await db();
   const source = await conn.get<Source>("SELECT * FROM sources WHERE id = ?", [Number(id)]);
   if (!source) notFound();
@@ -83,17 +89,12 @@ export default async function PrintPage({
   }
 
   const qs = (over: Record<string, string | undefined>) => {
-    const merged: Record<string, string | undefined> = { all, since, model, page: String(current), layout, ...over };
+    const merged: Record<string, string | undefined> = { all, since, model, page: String(current), ...over };
     const parts = Object.entries(merged)
       .filter(([, v]) => v)
       .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`);
     return `/admin/intake/${source!.id}/print${parts.length ? "?" + parts.join("&") : ""}`;
   };
-  const zplHref =
-    `/api/labels?source=${source!.id}` +
-    (model ? `&model=${encodeURIComponent(model)}` : "") +
-    (batchOnly ? `&since=${encodeURIComponent(since!)}` : "&all=1");
-
   return (
     <div className="bg-white text-black">
       <div className="no-print mb-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -108,21 +109,6 @@ export default async function PrintPage({
             page={pageCount > 1 ? current : null}
             serials={units.map((u) => u.serial)}
           />
-          <span className="inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white text-sm">
-            <Link
-              href={qs({ layout: undefined })}
-              className={`px-3 py-1.5 font-medium ${!roll ? "bg-slate-900 text-white" : "text-slate-600"}`}
-            >
-              ✂️ Cut-out sheet
-            </Link>
-            <Link
-              href={qs({ layout: "roll" })}
-              className={`px-3 py-1.5 font-medium ${roll ? "bg-slate-900 text-white" : "text-slate-600"}`}
-            >
-              🏷 2×1 labels
-            </Link>
-          </span>
-          <a href={zplHref} className={btnSecondary}>⬇ Zebra file (.zpl)</a>
           <span className="text-sm text-slate-600">
             {total} sticker{total === 1 ? "" : "s"} ·{" "}
             {batchOnly ? "the batch you just added" : "every machine in this shipment"}
@@ -189,27 +175,16 @@ export default async function PrintPage({
         )}
       </div>
 
-      {roll && (
-        <>
-          {/* The page itself becomes 2in x 1in, so the Zebra driver feeds
-              exactly one label per sticker. Scoped to roll mode only. */}
-          <style>{`@media print {
+      {/* The page itself becomes 2in x 1in, so the Zebra driver feeds exactly
+          one label per sticker. */}
+      <style>{`@media print {
             @page { size: 2in 1in; margin: 0; }
             /* Zero every wrapper the admin layout adds. The main element's
                py-6 padding was printing as a quarter-inch lead-in, which
                pushed the FIRST label across two physical labels. */
             html, body, main { margin: 0 !important; padding: 0 !important; max-width: none !important; }
-            .label-2x1:first-of-type { break-before: avoid; page-break-before: avoid; }
-          }`}</style>
-          <div className="no-print mb-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-            <span className="font-semibold">Printing on the Zebra:</span> hit Print, choose the
-            Zebra, and make sure the print dialog says <span className="font-semibold">scale 100%</span>{" "}
-            and <span className="font-semibold">margins: none</span>. In the Zebra&apos;s Windows
-            driver the stock size should be set once to <span className="font-semibold">2.00 × 1.00 in</span>.
-            Each sticker prints as its own label — no cutting.
-          </div>
-        </>
-      )}
+        .label-2x1:first-of-type { break-before: avoid; page-break-before: avoid; }
+      }`}</style>
 
       {total === 0 && (
         <p className="p-8 text-center text-slate-500">
@@ -217,8 +192,7 @@ export default async function PrintPage({
         </p>
       )}
 
-      {roll &&
-        [...packs.entries()].flatMap(([modelNo, pack]) =>
+      {[...packs.entries()].flatMap(([modelNo, pack]) =>
           pack.stickers.map((st) => (
             <div key={st.serial} className="label-2x1">
               <div className="label-2x1-top">
@@ -235,36 +209,6 @@ export default async function PrintPage({
             </div>
           ))
         )}
-
-      {!roll && [...packs.entries()].map(([modelNo, pack]) => (
-        <section key={modelNo} className="print-pack mb-8">
-          <header className="mb-3 border-b-4 border-black pb-2">
-            <div className="text-2xl font-black">{pack.itemName}</div>
-            <div className="font-mono text-sm">
-              {modelNo} · {pack.stickers.length} stickers · {source!.name}
-              {pageCount > 1 ? ` · page ${current}/${pageCount}` : ""}
-            </div>
-          </header>
-          <div className="grid grid-cols-4 gap-3">
-            {pack.stickers.map((s) => (
-              <div
-                key={s.serial}
-                className="flex flex-col items-center justify-center rounded border border-dashed border-slate-300 p-2"
-                style={{ breakInside: "avoid" }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={s.qr} alt={s.serial} className="h-28 w-28" />
-                {s.isNew && (
-                  <div className="mt-1 rounded bg-black px-1.5 text-[9px] font-bold tracking-wide text-white">
-                    NEW
-                  </div>
-                )}
-                <div className="mt-1 text-center font-mono text-[9px] leading-tight">{s.serial}</div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
     </div>
   );
 }

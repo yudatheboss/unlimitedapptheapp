@@ -8558,3 +8558,30 @@ just for units."* The base price that matters is the book's total and it is on
 the line above. And the pods row is the same size as the items row; a
 half-height bar and a smaller number said pods matter less, which is a
 judgement a screen has no business making.
+
+## 4 Sep 2026 — One way to print a sticker
+
+The sticker page offered three: a letter-size cut-out grid, 2×1 labels, and a
+`.zpl` file for the Zebra's own driver. Owner: *"Delete everything else — it's
+just a waste of space, we don't use anything besides the 2×1."*
+
+**And the grid was the default**, so the everyday path was: open the page,
+realise it is the wrong thing, click across to 2×1. The stock in the printer has
+been 2×1 for months. A chooser between one real option and two dead ones is a
+chance to pick wrong, every single time, forever.
+
+Gone: the layout toggle, the `.zpl` download, and the whole cut-out grid
+rendering. `layout` is out of the URL too, and an old bookmark carrying
+`?layout=roll` simply gets the labels rather than a 404.
+
+**Kept**, because they are the useful part of the page: printing one model at a
+time — a run containing a single model cannot end up on the wrong machine — and
+the pagination that stops a thousand QR images timing out the request.
+
+**Also removed: the blue "Printing on the Zebra" instruction box** (scale 100%,
+margins none, stock 2.00 × 1.00in). Those are one-time driver settings, already
+made. Easy to put back if it turns out somebody new needs it.
+
+`/api/labels` still exists and is no longer linked from any screen. The print-run
+history records `format` and offers a reprint link, so old Zebra-file runs keep
+working; deleting the route would break a record of something that happened.
