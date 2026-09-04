@@ -785,15 +785,45 @@ the moment you set someone's pay it values everything they have already done.
 Set a wage today and yesterday's shift is costed in immediately — you do not
 have to have set it before they worked.
 
-### Team — value produced per person (graph at the bottom of Team)
+### Team — who is on the clock, and who is not
 
-The Team page has a **"Value produced by person"** graph: a horizontal bar per
-worker showing the retail value of the machines they **fixed or cleaned** (§9 —
-shipping and new-in-box don't count). A **time-frame toggle** — Today / 7 days /
-30 days / All time — scopes it, and each bar's total **ties out exactly** to the
-"value produced" on that person's own page for the same window. **Click a name**
-on the graph to jump to their page. (Managers and partners: this graph is money,
-so managers don't see it.)
+The Team page is in two parts, because two kinds of people are on it.
+
+**Owners and admins** sit at the top, in their own section. They are not paid by
+the hour, so they have no clock and no payroll line. Owner, 4 Sep 2026: *"Isaac
+and Yehuda do not have their hours tracked because they are partner and
+administrators. We're not part of the team, we're separate."* They are still on
+the page, still clickable, still people — they are simply not in the pay run.
+
+**Hours and pay** is everybody else: one row per worker and manager, with their
+wage, the hours the fingerprint reader recorded for the chosen dates, and what
+those hours come to. The total at the top is the payroll for that window, which
+is the number the accountant is after on a Friday.
+
+Anyone on `worker` or `manager` is paid by the hour. Anyone on `admin` or
+`partner` is not. Changing somebody's role moves them between the two sections,
+and nothing else has to be set.
+
+**Hours also appear on a person's own page.** Open a worker and their hours, pay
+and days worked sit in the stats with the rest, above a day-by-day table of when
+they clocked in and out. Open an owner or an admin and none of that is there,
+because there is nothing to show.
+
+### The reader assigns the PIN, not you
+
+Each person is enrolled on the fingerprint reader itself, where they get a name
+and a user id. The app reads both. When the name matches exactly one person on
+the roster it links them automatically, and the row then just reads **"✓ on the
+reader"** — the number has done its job and does not need to be on screen after
+that. Owner, 4 Sep 2026: *"once it's saved we don't need to display it at all
+times."*
+
+Only somebody the reader has not matched shows a box to type a PIN into. If a
+name is ambiguous — two people who could both be "Beza" — it stays unmatched on
+purpose, because paying one person another's hours is the exact mistake this is
+built to avoid. **"On the fingerprint reader"** lower down lists everyone the
+device holds, with the unmatched in amber, and **"Ask the reader again"** pulls a
+fresh list when somebody has just been enrolled.
 
 ### The employee scan timeline is colour-coded by job
 

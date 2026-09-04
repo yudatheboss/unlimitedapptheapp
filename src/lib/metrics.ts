@@ -690,8 +690,14 @@ export interface PayrollRow {
 
 export async function payrollInRange(warehouseId: number, start: string, end: string): Promise<PayrollRow[]> {
   const conn = await db();
+  /* **Managers are paid by the hour too.** This was `role = 'worker'`, which
+     left a manager on $17/hr out of the payroll entirely — he ran the floor for
+     months and his wages never reached the books. Owners and admins stay out:
+     they are not paid for time. */
   const workers = await conn.all<Employee>(
-    `SELECT * FROM employees WHERE role = 'worker' ${warehouseId ? "AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)" : ""} ORDER BY name`,
+    `SELECT * FROM employees WHERE role IN ('worker','manager')
+       ${warehouseId ? "AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)" : ""}
+      ORDER BY name`,
     warehouseId ? [warehouseId] : []
   );
   /* **Hours from the reader, machines from the scan log.** The two halves of a
@@ -1606,7 +1612,7 @@ export async function financeDailySeries(r: {
   }>(
     `SELECT s.employee_id, s.scanned_at, s.to_state, e.hourly_wage, e.per_machine
        FROM scans s JOIN employees e ON e.id = s.employee_id
-      WHERE e.role = 'worker' AND s.accepted = 1 AND s.bookkeeping = 0 AND s.scanned_at >= ? AND s.scanned_at < ?
+      WHERE e.role IN ('worker','manager') AND s.accepted = 1 AND s.bookkeeping = 0 AND s.scanned_at >= ? AND s.scanned_at < ?
       ORDER BY s.scanned_at`,
     [startIso, endIso]
   );
@@ -1639,7 +1645,7 @@ export async function financeDailySeries(r: {
     (
       await conn.all<{ device_pin: string; hourly_wage: number }>(
         `SELECT device_pin, hourly_wage FROM employees
-          WHERE device_pin IS NOT NULL AND role = 'worker'`
+          WHERE device_pin IS NOT NULL AND role IN ('worker','manager')`
       )
     ).map((x) => [String(x.device_pin), Number(x.hourly_wage ?? 0)])
   );

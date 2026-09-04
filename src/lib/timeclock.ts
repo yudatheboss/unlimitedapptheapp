@@ -101,6 +101,28 @@ export async function ingestPunches(): Promise<{ pushes: number; punches: number
   return { pushes: pending.length, punches };
 }
 
+/* --------------------------------------------------------- who is paid ---- */
+
+/**
+ * The roles that are paid for time.
+ *
+ * **Owners and admins are not on the payroll.** Owner, 4 Sep 2026: *"Isaac and
+ * Yehuda do not have their hours tracked because they are
+ * partner/administrators. We're not part of the team — we're separate."* They
+ * still appear on the page, and one of them still touches the reader, but their
+ * punches are not wages and showing them as such put a $0.00 pay row against the
+ * two people who are not paid that way.
+ *
+ * **Managers are.** A manager here runs the floor and is paid by the hour like
+ * everybody else — Jason at $17. This was `role = 'worker'` in the Finance
+ * payroll for months, which quietly left his wages out of the books.
+ */
+export const PAYROLL_ROLES = ["worker", "manager"] as const;
+
+export function isPayrollRole(role: string | null | undefined): boolean {
+  return role === "worker" || role === "manager";
+}
+
 /* -------------------------------------------------------------- hours ----- */
 
 export type Session = { in: string; out: string | null; hours: number };

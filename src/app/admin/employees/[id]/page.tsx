@@ -9,7 +9,7 @@ import {
   money2, resolveRange, shiftYmd,
 } from "@/lib/format";
 import { machinesMoved } from "@/lib/metrics";
-import { ingestPunches, timesheet } from "@/lib/timeclock";
+import { ingestPunches, isPayrollRole, timesheet } from "@/lib/timeclock";
 import { Card, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { updateEmployeeAction } from "../actions";
@@ -169,6 +169,9 @@ export default async function EmployeePage({
   const rangeHours = mine?.hours ?? 0;
   const daysWorked = workDays.length;
   const machines = await machinesMoved(emp!.id, range.start, range.end, emp!.warehouse_id ?? 1);
+  /* An owner or an admin is not paid for time, so the clock does not belong on
+     their page any more than it belongs in the payroll table. */
+  const onPayroll = isPayrollRole(emp!.role);
   // Per-hour is only meaningful once there's a real shift behind it; per-day
   // divides by days actually worked, so days off don't drag the average down.
   const avgPerHour = rangeHours > 0.05 ? machines / rangeHours : NaN;
@@ -201,9 +204,11 @@ export default async function EmployeePage({
 
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <Stat label={`Hours · ${spanLabel}`} value={rangeHours.toFixed(2) + "h"} />
-            {showMoney && <Stat label={`Pay · ${spanLabel}`} value={money2(mine?.pay ?? 0)} />}
-            <Stat label="Days worked" value={String(daysWorked)} />
+            {onPayroll && <Stat label={`Hours · ${spanLabel}`} value={rangeHours.toFixed(2) + "h"} />}
+            {onPayroll && showMoney && (
+              <Stat label={`Pay · ${spanLabel}`} value={money2(mine?.pay ?? 0)} />
+            )}
+            {onPayroll && <Stat label="Days worked" value={String(daysWorked)} />}
             <Stat label={`Machines · ${spanLabel}`} value={String(machines)} />
             <Stat label="Avg / hour" value={isNaN(avgPerHour) ? "—" : avgPerHour.toFixed(1)} />
             <Stat label="Avg / day worked" value={isNaN(avgPerDay) ? "—" : avgPerDay.toFixed(1)} />
@@ -219,6 +224,7 @@ export default async function EmployeePage({
         </div>
       </div>
 
+      {onPayroll && (
       <Card title={`Hours on the clock — ${spanLabel}`}>
         <table className="w-full">
           <thead>
@@ -265,6 +271,7 @@ export default async function EmployeePage({
           </tbody>
         </table>
       </Card>
+      )}
 
       {writable && (
       /* Collapsed by default so the edit fields can't be nudged while reading
@@ -301,6 +308,19 @@ export default async function EmployeePage({
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">Hourly wage</span>
             <input name="wage" type="number" step="0.25" min="0" defaultValue={emp.hourly_wage} className={inputCls} />
+          </label>
+          {/* **Where the reader PIN lives now.** It came off the team page once
+              the device started matching people by name — a box asking a
+              question that is already answered is clutter — but it still has to
+              be changeable somewhere when the match is wrong. */}
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-slate-500">Fingerprint reader PIN</span>
+            <input
+              name="device_pin"
+              defaultValue={emp.device_pin ?? ""}
+              placeholder="none"
+              className={`${inputCls} tabular-nums`}
+            />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">Bonus per machine</span>

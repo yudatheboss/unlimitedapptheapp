@@ -8744,3 +8744,51 @@ The unclaimed-PIN card became a roster: every person the reader holds, matched o
 not, with the unmatched in amber. Verified against a seeded device naming
 somebody who does not work here — that PIN stays amber and its punches stay out
 of the payroll.
+
+## The team page is two kinds of people (4 Sep 2026)
+
+> "Isaac and Yehuda do not have their hours tracked because they are
+> partner/administrators. They'll get paid, but they shouldn't have that number.
+> Don't make a separate page for Isaac — just make a separate section in the team
+> page. We're not part of the team, we're separate."
+
+The page had one table and everybody was in it, so the two owners sat in the pay
+run with no wage and no punches, dragging blank rows through a total that is
+meant to be the week's payroll.
+
+**Owners and admins now have their own section at the top**, above the hours, and
+it says in words why there is nothing beside their names. Everybody paid by the
+hour is below it. The totals count only the second group, so "payroll owed" is
+finally the number the accountant is looking for.
+
+**One definition, not four.** `PAYROLL_ROLES` and `isPayrollRole()` live in
+`lib/timeclock.ts` and every screen asks them. Writing the same rule out
+longhand is what had gone wrong already: Finance selected `role = 'worker'` and
+had therefore **never once included Jason Beza, a manager on $17/hr**. Nobody
+had noticed, because a missing row does not look like an error — it looks like a
+shorter list. `metrics.ts` and `finance-series.ts` now select `role IN ('worker',
+'manager')`, and Jason's hours have been in payroll since.
+
+**The hours follow the person.** They were only ever on the team page, which
+meant opening somebody told you less than the list you came from. A worker's page
+now carries hours, pay and days worked in the stats and a day-by-day in-and-out
+table below. An owner's page carries none of it, on the same role test, so the
+gap is deliberate rather than empty.
+
+**The PIN stops being furniture.** Once the reader has matched a name the row
+reads "✓ on the reader" — *"once it's saved we don't need to display it at all
+times."* The input only appears for somebody unmatched, which is the only case
+where a human still has anything to decide. Editing a person offers the field
+too, refusing digits that another employee already holds; **that check runs
+across both buildings on purpose**, because one physical reader has one set of
+numbers and a Florida and a New York account both claiming PIN 5 would read each
+other's punches. It carries a `scope-ok:` note saying so, and the audit is back
+to zero unreviewed.
+
+**And the heading went.** *"I think we should remove the word team on the left
+side."* The People/Stations tabs sit where it was and name the page themselves.
+
+Verified on a seeded sandbox holding an admin, a partner, a manager and a
+worker: the partner's page offers no clock and no hours, the manager's offers
+both, the payroll table lists only the manager, and nine hours punched by the
+admin stay out of the total.

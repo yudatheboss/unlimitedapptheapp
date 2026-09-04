@@ -1150,6 +1150,23 @@ These are the things that must stay true. Breaking one is a bug.
 
 ---
 
+### Who gets paid by the hour is a role, written once
+
+**Who is on the payroll is a role, in one place.** `PAYROLL_ROLES` and
+`isPayrollRole()` in `lib/timeclock.ts` are the only definition: `worker` and
+`manager` are paid by the hour, `admin` and `partner` are not. The team page
+splits its two sections on it, the person page gates its hours and pay stats on
+it, and `metrics.ts` and `finance-series.ts` select on `role IN ('worker',
+'manager')`. Before this, Finance selected `role = 'worker'` alone and **left a
+manager on $17/hr out of payroll entirely** — the cost of writing the same rule
+in four places.
+
+**The duplicate-PIN check is deliberately cross-building.** A fingerprint reader
+is one physical device with one numbering space, so two people on one PIN is a
+collision wherever they work. Scoping that check to a warehouse would let a
+Florida and a New York account both claim PIN 5 and both read the same punches.
+It carries a `scope-ok:` note in `admin/employees/actions.ts` saying so.
+
 ## 5. The money model — the part people get wrong
 
 There are **two distinct prices**:

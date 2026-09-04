@@ -57,7 +57,7 @@ export async function financeSeries(start: string, end: string): Promise<Finance
             SUM(COALESCE(e.per_machine, 0)) AS total
        FROM scans s
        JOIN employees e ON e.id = s.employee_id
-      WHERE s.accepted = 1 AND s.bookkeeping = 0 AND e.role = 'worker'
+      WHERE s.accepted = 1 AND s.bookkeeping = 0 AND e.role IN ('worker','manager')
         AND s.to_state IN ('REPAIRED','CLEANED','NEW','FULFILLED')
         AND s.scanned_at >= ? AND s.scanned_at < ?
       GROUP BY 1`,
@@ -68,7 +68,7 @@ export async function financeSeries(start: string, end: string): Promise<Finance
     (
       await conn.all<{ device_pin: string; hourly_wage: number }>(
         `SELECT device_pin, hourly_wage FROM employees
-          WHERE device_pin IS NOT NULL AND role = 'worker'`
+          WHERE device_pin IS NOT NULL AND role IN ('worker','manager')`
       )
     ).map((r) => [String(r.device_pin), Number(r.hourly_wage ?? 0)])
   );

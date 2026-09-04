@@ -123,8 +123,34 @@ export async function updateEmployeeAction(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim() || null;
   const phone = String(formData.get("phone") ?? "").trim() || null;
   const newPassword = String(formData.get("new_password") ?? "");
+  /* Digits only, or blank to unlink. Anything else would simply never match a
+     punch, and a value that silently never matches is worse than a refusal. */
+  const rawPin = String(formData.get("device_pin") ?? "").trim();
+  const devicePin = rawPin === "" ? null : rawPin;
 
   const conn = await db();
+  if (devicePin !== null && !/^\d{1,20}$/.test(devicePin)) {
+    redirect(`/admin/employees/${id}?error=` + encodeURIComponent("A reader PIN is digits only."));
+  }
+  if (devicePin !== null) {
+    /* Two people on one PIN means both read the same punches and the same hours
+       get paid twice. Refused rather than resolved. */
+    /* scope-ok: deliberately across buildings. A fingerprint reader is one
+       physical device with one numbering space, so two people on one PIN is a
+       collision wherever they work — and scoping this check to one warehouse
+       would let a Florida and a New York account both claim PIN 5 and both read
+       the same punches. */
+    const taken = await conn.get<{ name: string }>(
+      "SELECT name FROM employees WHERE device_pin = ? AND id <> ?",
+      [devicePin, id]
+    );
+    if (taken) {
+      redirect(
+        `/admin/employees/${id}?error=` +
+          encodeURIComponent(`PIN ${devicePin} is already ${taken.name}'s.`)
+      );
+    }
+  }
 
   // Never allow the last active admin to be demoted or deactivated — that would
   // lock everyone out of the admin area permanently.
@@ -143,9 +169,9 @@ export async function updateEmployeeAction(formData: FormData) {
   }
 
   await conn.run(
-    `UPDATE employees SET name=?, email=?, phone=?, role=?, station=?, stations=?, language=?, hourly_wage=?, per_machine=?, active=? WHERE id=?`,
+    `UPDATE employees SET name=?, email=?, phone=?, role=?, station=?, stations=?, language=?, hourly_wage=?, per_machine=?, active=?, device_pin=? WHERE id=?`,
     [name, email, phone, role, station, stations, language === "es" ? "es" : "en",
-     isFinite(wage) ? wage : 0, isFinite(perMachine) ? perMachine : 0, active, id]
+     isFinite(wage) ? wage : 0, isFinite(perMachine) ? perMachine : 0, active, devicePin, id]
   );
 
   if (newPassword) {
@@ -201,6 +227,11 @@ export async function setDevicePinAction(formData: FormData) {
   /* Two people on one PIN means both rows read the same punches, and the same
      hours get paid twice. Refused rather than resolved. */
   if (pin !== null) {
+    /* scope-ok: deliberately across buildings. A fingerprint reader is one
+       physical device with one numbering space, so two people on one PIN is a
+       collision wherever they work — and scoping this check to one warehouse
+       would let a Florida and a New York account both claim PIN 5 and both read
+       the same punches. */
     const taken = await conn.get<{ name: string }>(
       "SELECT name FROM employees WHERE device_pin = ? AND id <> ?",
       [pin, employeeId]

@@ -15,6 +15,22 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## The team page splits owners from the pay run (4 Sep 2026)
+
+Two sections. **Owners and admins** at the top — no clock, no payroll line,
+because partners and administrators are not paid by the hour. **Hours and pay**
+below it, one row per worker and manager, sourced from the fingerprint reader,
+totalling the payroll for the chosen dates.
+
+`isPayrollRole()` in `lib/timeclock.ts` is the only place that says which roles
+those are. Finance reads the same rule; it used to say `role = 'worker'` on its
+own and had silently left a manager out of payroll altogether.
+
+Hours, pay and days worked now also appear on a person's own page, with a
+day-by-day clock table, and are absent from an owner's page by the same test. A
+matched PIN shows as "✓ on the reader" rather than a number.
+
+
 ## Every machine has a starting point
 
 A unit is created with a first `scans` row naming where it came from — SHIPMENT,

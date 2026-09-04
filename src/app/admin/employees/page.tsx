@@ -4,7 +4,9 @@ import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib
 import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
-import { deviceRoster, ingestPunches, syncDeviceUsers, timesheet, type WorkDay } from "@/lib/timeclock";
+import {
+  deviceRoster, ingestPunches, isPayrollRole, syncDeviceUsers, timesheet, type WorkDay,
+} from "@/lib/timeclock";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import RoleStationFields from "@/components/RoleStationFields";
@@ -90,25 +92,34 @@ export default async function EmployeesPage({
   );
   const byId = new Map(sheet.map((r) => [r.employeeId, r]));
 
-  const totalHours = sheet.reduce((a, r) => a + r.hours, 0);
-  const totalPay = sheet.reduce((a, r) => a + r.pay, 0);
-  const worked = sheet.filter((r) => r.hours > 0).length;
-  const openDays = sheet.reduce((a, r) => a + r.openDays, 0);
+  /* **Two groups, because they are paid two different ways.** Owner, 4 Sep 2026:
+     *"Isaac and Yehuda do not have their hours tracked — they are
+     partner/administrators. We're not part of the team, we're separate."* They
+     were sitting in the payroll table with a $0.00 against their names, which
+     reads as an unpaid week rather than as somebody who is not paid by the hour.
+     Managers stay: a manager here runs the floor on an hourly wage. */
+  const paid = employees.filter((e) => isPayrollRole(e.role));
+  const principals = employees.filter((e) => !isPayrollRole(e.role));
+
+  const paidSheet = sheet.filter((r) => isPayrollRole(r.role));
+  const totalHours = paidSheet.reduce((a, r) => a + r.hours, 0);
+  const totalPay = paidSheet.reduce((a, r) => a + r.pay, 0);
+  const worked = paidSheet.filter((r) => r.hours > 0).length;
+  const openDays = paidSheet.reduce((a, r) => a + r.openDays, 0);
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-1 text-xl font-bold">Team</h1>
-          <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
-            <span className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white">People</span>
-            <Link
-              href="/admin/kiosks"
-              className="rounded-md px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100"
-            >
-              Stations
-            </Link>
-          </div>
+        {/* The heading said "Team" and the tab beside it said "People", which
+            is one label too many for two things. The tabs name themselves. */}
+        <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
+          <span className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white">People</span>
+          <Link
+            href="/admin/kiosks"
+            className="rounded-md px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100"
+          >
+            Stations
+          </Link>
         </div>
         {/* The picker drives every figure on the page, so everybody gets it —
             it used to be hidden from managers because it only moved the money. */}
@@ -160,6 +171,28 @@ export default async function EmployeesPage({
         )}
       </section>
 
+      {/* ---- not on the payroll ---- */}
+      {principals.length > 0 && (
+        <Card title="Owners and admins">
+          <p className="-mt-1 mb-2 text-xs text-slate-500">
+            Not paid by the hour, so no clock and no payroll line.
+          </p>
+          <ul className="flex flex-wrap gap-2">
+            {principals.map((e) => (
+              <li key={e.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm">
+                <Link href={`/admin/employees/${e.id}`} className="font-medium text-sky-700 hover:underline">
+                  {e.name}
+                </Link>
+                <span className="ml-2 text-xs text-slate-500">
+                  {e.role === "admin" ? "Admin" : "Partner"}
+                </span>
+                {!e.active && <span className="ml-2 text-xs text-slate-400">deactivated</span>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {/* ---- who, how long, how much ---- */}
       <Card title="Hours and pay">
         <div className="overflow-x-auto">
@@ -175,7 +208,7 @@ export default async function EmployeesPage({
               </tr>
             </thead>
             <tbody>
-              {employees.map((e) => {
+              {paid.map((e) => {
                 const t = byId.get(e.id);
                 return (
                   <tr key={e.id} className="border-b border-slate-100 align-top hover:bg-slate-50">
@@ -210,13 +243,7 @@ export default async function EmployeesPage({
                       )}
                     </td>
                     <td className={tdCls}>
-                      {e.role === "admin" ? (
-                        <span className="font-semibold text-slate-900">Admin</span>
-                      ) : e.role === "partner" ? (
-                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">
-                          Partner · view only
-                        </span>
-                      ) : e.role === "manager" ? (
+                      {e.role === "manager" ? (
                         <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
                           Manager
                         </span>
@@ -237,17 +264,19 @@ export default async function EmployeesPage({
                         {t && t.pay > 0 ? money2(t.pay) : <span className="text-slate-300">—</span>}
                       </td>
                     )}
-                    {/* **Which finger belongs to whom.** The reader numbers its
-                        own users and an admin enrols them in whatever order
-                        people walk up, so nothing can infer this — it has to be
-                        said once, here. */}
+                    {/* **Only while it is unanswered.** The reader matches
+                        people by name on its own, so the box is a question that
+                        is usually already settled: *"once it's saved we don't
+                        need to display it at all times."* A matched person shows
+                        a tick; changing one is done on their own page. */}
                     <td className={tdCls}>
-                      {writable ? (
+                      {e.device_pin ? (
+                        <span className="text-xs text-emerald-700">✓ on the reader</span>
+                      ) : writable ? (
                         <form action={setDevicePinAction} className="flex items-center gap-1">
                           <input type="hidden" name="employee_id" value={e.id} />
                           <input
                             name="device_pin"
-                            defaultValue={e.device_pin ?? ""}
                             placeholder="PIN"
                             className={`${inputCls} w-16 py-1 text-xs tabular-nums`}
                           />
@@ -256,7 +285,7 @@ export default async function EmployeesPage({
                           </button>
                         </form>
                       ) : (
-                        <span className="font-mono text-xs text-slate-500">{e.device_pin ?? "—"}</span>
+                        <span className="text-xs text-slate-400">not on the reader</span>
                       )}
                     </td>
                   </tr>
