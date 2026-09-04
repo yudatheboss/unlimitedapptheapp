@@ -8710,3 +8710,37 @@ payroll reading plausibly wrong is not.
 **Which means until PINs are assigned, hours read zero everywhere.** On the book
 today that is every worker: piece pay still lands ($160 of it), hours do not.
 The Team page names the unclaimed PIN so the fix is one box.
+
+### And the reader had already said every name
+
+*"You can't pull that data for me? Each user has a name and user id assigned to
+them on the physical machine."*
+
+He was right, and the app was asking for something it already held. The terminal
+sends its roster as `USER PIN=5	Name=Domingo	Pri=0…`, and those lines arrive
+**inside OPERLOG batches** — not in a table called USERINFO, which is where a
+parser written from the manual would look. Only ATTLOG was being read, so six
+names sat in a capture from the device's first day while the payroll page asked
+somebody to type the numbers in.
+
+**All six matched on the first attempt**: Jason, Yehuda, Jancinto, Magaly,
+Domingo, Iris — each of them exactly one person on the roster.
+
+**Matched only where the name is unambiguous.** The device holds first names and
+payroll holds full ones, so a first name identifying exactly one active employee
+is a match anybody would make by hand. A name matching two people, or none, is
+left alone: paying one Beza another Beza's hours is the precise failure this
+exists to avoid. **A PIN already assigned is never overwritten** either, because
+silently correcting a deliberate fix is worse than leaving a mismatch visible.
+
+**And the device can now be asked.** ADMS is pull-only from our side: the
+terminal polls `/iclock/getrequest` every few seconds asking whether there is
+work for it, and the answer was always nothing. **That is the whole reason it was
+never asked anything.** A queued command goes out as `C:<id>:<CMD>` and the
+result comes back on `/iclock/devicecmd`, so "Ask the reader again" refreshes the
+list when somebody is enrolled on a Tuesday rather than waiting for a reboot.
+
+The unclaimed-PIN card became a roster: every person the reader holds, matched or
+not, with the unmatched in amber. Verified against a seeded device naming
+somebody who does not work here — that PIN stays amber and its punches stay out
+of the payroll.
