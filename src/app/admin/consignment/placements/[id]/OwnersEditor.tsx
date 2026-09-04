@@ -66,7 +66,13 @@ export function OwnersEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  /* **Closed once it is set.** Owner, 4 Sep 2026: *"Once I click save it should
+     close into a dropdown and shouldn't be displayed any more — it's already
+     displayed visually, there's no point having text boxes there."* Right: the
+     pie above says who owns what, and a row of inputs restating it is the same
+     fact twice. A deal with no shares yet opens ready to type, because there is
+     nothing above to read instead. */
+  const [open, setOpen] = useState(initial.length === 0);
 
   const nameOf = (id: string) => providers.find((p) => String(p.id) === id)?.name ?? "—";
 
@@ -97,7 +103,6 @@ export function OwnersEditor({
 
   async function save() {
     setError(null);
-    setSaved(false);
     const seen = new Set<string>();
     for (const s of slices) {
       if (!s.providerId) return setError("Every row needs a name.");
@@ -122,43 +127,27 @@ export function OwnersEditor({
     });
     setBusy(false);
     if ("error" in res) return setError(res.error);
-    setSaved(true);
+    setOpen(false);
     router.refresh();
+  }
+
+  if (!open) {
+    return canEdit ? (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`${btnSecondary} px-3 py-1.5 text-xs`}
+      >
+        Change shares
+      </button>
+    ) : null;
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {pie.rows.length > 0 && (
-        <div>
-          <div className="flex h-7 w-full overflow-hidden rounded-md border border-slate-200">
-            {pie.rows.map((r) => (
-              <div
-                key={r.key}
-                style={{ width: `${(r.pct / Math.max(pie.total, 100)) * 100}%`, background: r.colour }}
-                className="flex items-center justify-center"
-                title={`${r.name} — ${r.pct.toFixed(2)}%`}
-              >
-                {r.pct >= 12 && (
-                  <span className="truncate px-1 text-[11px] font-semibold text-white">
-                    {r.pct.toFixed(0)}%
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-            {pie.rows.map((r) => (
-              <span key={r.key} className="flex items-baseline gap-1.5 text-xs text-slate-600">
-                <span aria-hidden className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: r.colour }} />
-                <span className="font-medium text-slate-800">{r.name}</span>
-                <span className="tabular-nums">{r.pct.toFixed(2)}%</span>
-                {r.invested > 0 && <span className="tabular-nums text-slate-400">{money(r.invested)} in</span>}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
+      {/* **The bar that was here is gone.** It drew the same shares the page's
+          own pie already draws, directly above it. Owner, 4 Sep 2026: *"The bar
+          chart is just a repetitive pie chart."* */}
       {slices.length > 0 && (
         <div className="flex flex-col gap-2">
           <div className="hidden gap-2 text-[11px] uppercase tracking-wide text-slate-400 sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_7rem_minmax(0,1fr)_auto]">
@@ -257,7 +246,13 @@ export function OwnersEditor({
           >
             {pie.total.toFixed(2)}%{pie.balanced ? "" : " — has to make 100"}
           </span>
-          {saved && <span className="text-sm font-semibold text-emerald-700">Saved.</span>}
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="text-xs font-medium text-slate-500 hover:underline"
+          >
+            Close
+          </button>
           {error && <span className="text-sm font-semibold text-rose-700">{error}</span>}
         </div>
       )}

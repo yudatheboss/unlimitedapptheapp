@@ -14,9 +14,16 @@ export const dynamic = "force-dynamic";
 /**
  * Everybody who can hold a stake.
  *
- * **A name, one number, and a pie.** Owner, 3 Sep 2026: *"The people page looks
- * like shit. I want their name and their number under, and maybe a pie chart
- * from different deals — just make it more visual."*
+ * **A name, one number, and a pie.** Owner, 3 Sep 2026: *"I want their name and
+ * their number under, and maybe a pie chart from different deals — just make it
+ * more visual."* And on 4 Sep: *"Make the people bigger, make the graphs bigger,
+ * make the boxes bigger. I can't see that."*
+ *
+ * **There is no page behind a name any more.** Clicking one led to four figures
+ * and a list of deals, which is what the card already says: *"it brings me to
+ * this page that really doesn't provide any more data than what I see on the
+ * cover of the person."* A page that repeats the card is a page that exists to
+ * be clicked.
  *
  * The number is what they have earned, because that is what a party is for.
  * The pie is which deals it came from, which is the only per-person breakdown
@@ -90,6 +97,8 @@ export default async function PeoplePage() {
           <p className="mt-1 text-sm text-slate-500">
             {people.length} {people.length === 1 ? "party" : "parties"}
             {owedOut > 0.005 && ` · ${money(owedOut)} to pay out`}
+            {(book?.unattributedGross ?? 0) > 0.005 &&
+              ` · ${money(book!.unattributedGross)} of sales not linked to a deal, so nobody's figure includes it`}
           </p>
         </div>
         {writable && (
@@ -100,22 +109,17 @@ export default async function PeoplePage() {
         )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2">
         {people.map((x) => (
-          <section key={x.provider.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <Link
-              href={`/admin/consignment/providers/${x.provider.id}`}
-              className="text-sm font-semibold text-sky-700 hover:underline"
-            >
-              {x.provider.name}
-            </Link>
+          <section key={x.provider.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="text-lg font-semibold text-slate-900">{x.provider.name}</div>
 
             {/* The number, big, directly under the name — asked for in exactly
                 those terms. */}
-            <div className="mt-1 text-[1.9rem] font-bold leading-none tabular-nums text-slate-900">
+            <div className="mt-1 text-[2.6rem] font-bold leading-none tabular-nums text-slate-900">
               {money(x.earned)}
             </div>
-            <div className="mt-1 text-[11px] text-slate-400">
+            <div className="mt-1.5 text-xs text-slate-500">
               earned
               {x.putIn > 0 && ` · ${money(x.putIn)} put in`}
               {x.paid > 0 && ` · ${money(x.paid)} paid`}
@@ -128,11 +132,11 @@ export default async function PeoplePage() {
                     : ""}
             </div>
 
-            <div className="mt-3 border-t border-slate-100 pt-3">
+            <div className="mt-4 border-t border-slate-100 pt-4">
               <Donut
                 slices={x.pie}
-                size={64}
-                thickness={12}
+                size={140}
+                thickness={28}
                 caption={x.byEarnings ? "of what they earned, by deal" : "their stake, by deal"}
                 empty="Not on a deal yet"
               />

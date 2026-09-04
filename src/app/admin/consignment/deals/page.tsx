@@ -52,7 +52,7 @@ export default async function DealsPage() {
           <p className="mt-1 text-sm text-slate-500">
             {count(deals.length)} deal{deals.length === 1 ? "" : "s"}
             {totalBase > 0 && ` · ${money(totalBase)} of goods`}
-            {totalPool > 0 && ` · ${money(totalPool)} shared out`}
+            {totalPool > 0 && ` · ${money(totalPool)} to the parties`}
           </p>
         </div>
         <form action={createDealAction} className="flex shrink-0 items-end gap-2">
@@ -78,7 +78,7 @@ export default async function DealsPage() {
                 key: s.providerId,
                 label: s.name,
                 value: s.pct,
-                href: `/admin/consignment/providers/${s.providerId}`,
+                href: "/admin/consignment/people",
               }));
             return (
               <section key={d.placementId} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -102,7 +102,7 @@ export default async function DealsPage() {
                     came out between them is the thing that prompted "I don't
                     know where these numbers are coming from". */}
                 <div className="mt-1 text-[11px] text-slate-400">
-                  shared out
+                  to the parties
                   {d.gross > 0 && ` · ${money(d.gross)} sold`}
                   {d.refunds > 0.005 && ` · less ${money(d.refunds)} refunds`}
                   {d.platformFee > 0.005 && ` · less ${money(d.platformFee)} fee`}
@@ -111,7 +111,7 @@ export default async function DealsPage() {
                 </div>
 
                 <div className="mt-3 border-t border-slate-100 pt-3">
-                  <Donut slices={pie} size={64} thickness={12} caption="who owns it" empty="No parties yet" />
+                  <Donut slices={pie} caption="who owns it" empty="No parties yet" />
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-2 text-[11px] tabular-nums text-slate-500">

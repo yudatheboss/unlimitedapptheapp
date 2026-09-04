@@ -450,7 +450,9 @@ export default async function ConsignmentHome({
             <div className="flex flex-col gap-4 px-4 py-4">
               {[
                 {
-                  noun: "Machines",
+                  /* Not "Machines" any more: the book carries shoes now, and
+                     will carry whatever comes next. */
+                  noun: "Items",
                   placed: mine ? mine.placedUnits : t.placed.units,
                   sold: mine ? mine.soldUnits ?? 0 : t.sold.units ?? 0,
                   lead: true,

@@ -133,7 +133,7 @@ export async function payProviderAction(formData: FormData) {
   const amount = Number(formData.get("amount"));
   if (!Number.isFinite(providerId) || providerId <= 0) redirect("/admin/consignment");
   if (!Number.isFinite(amount) || amount <= 0) {
-    redirect(`/admin/consignment/providers/${providerId}?error=amount`);
+    redirect("/admin/consignment/pay?error=amount");
   }
   const rawMethod = String(formData.get("method") ?? "").trim();
   const conn = await db();
@@ -151,8 +151,8 @@ export async function payProviderAction(formData: FormData) {
     })
   );
   revalidateAll();
-  revalidatePath(`/admin/consignment/providers/${providerId}`);
-  redirect(`/admin/consignment/providers/${providerId}?paid=1`);
+  revalidatePath("/admin/consignment/people");
+  redirect("/admin/consignment/people?paid=1");
 }
 
 export async function saveOwnersAction(payload: {
@@ -706,7 +706,7 @@ export async function deletePlacementAction(
 
   revalidateAll();
   revalidatePath(`/admin/consignment/placements/${placementId}`);
-  revalidatePath(`/admin/consignment/providers/${placement.provider_id}`);
+  revalidatePath("/admin/consignment/people");
   return { ok: true };
 }
 

@@ -31,7 +31,7 @@ export function DeletePlacementButton({
         setArmed(false);
         return;
       }
-      router.push(`/admin/consignment/providers/${providerId}`);
+      router.push("/admin/consignment");
       router.refresh();
     });
   }

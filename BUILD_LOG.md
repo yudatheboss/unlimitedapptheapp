@@ -8451,3 +8451,49 @@ one column of rows from what sold down to what each party got; the shares are
 edited in place; the invoices are listed with their freight rather than behind a
 link to another screen. Five explanatory paragraphs are gone: a row that needs a
 sentence under it is a row that is named wrongly.
+
+## 4 Sep 2026 (night) — Colours you can tell apart, and less of everything else
+
+**The palette was pretty and useless.** Muted teal, slate, ochre and plum sit
+within a few degrees of each other and read as one grey smear at chart size.
+Owner: *"I can barely see the colours because they're similar. I want to know
+exactly who is who."* Eight saturated hues spread around the wheel now, and
+legibility beats taste on a chart somebody reads money off.
+
+**"Shared out" was jargon.** *"I don't know what that means."* It is what the
+deal paid its parties, so that is what it says.
+
+**Pies are much bigger** — the default is 132px rather than 76, and the legend
+is normal text rather than 11px grey. The People cards are two across instead of
+three, with a 140px pie and the money at 2.6rem.
+
+**Three things that said the same thing twice, removed:**
+
+- The **bar inside the shares editor**, which drew the shares the page's own pie
+  was already drawing directly above it. *"The bar chart is just a repetitive
+  pie chart."*
+- The **name and cost boxes** at the top of a deal, restating the heading.
+  *"What are those boxes doing for me? We already inputted that data."* Renaming
+  is behind one control now.
+- The **person page**. Clicking a name led to four figures and a list of deals —
+  everything the card already shows. *"It brings me to this page that doesn't
+  provide any more data than what I see on the cover of the person."* A page
+  that repeats the card is a page that exists to be clicked. Deleted, and every
+  link to it repointed.
+
+**The shares editor closes once it is set.** *"Once I click save it should close
+into a dropdown and shouldn't be displayed any more — it's already displayed
+visually."* A deal with no shares yet still opens ready to type, because there is
+nothing above it to read instead.
+
+**The add-invoice dropdown only offers invoices in no deal.** It was offering
+every invoice in the book, so the PSUDO deal proposed adding VIP ORDER #11 from
+the coffee deal. An invoice already in a deal is moved from that deal, not
+poached from this one; with nothing free, the control does not appear at all.
+
+**"Machines sold" is "Items sold."** The book carries shoes now.
+
+**And the People page says what is missing.** VIP reads $45,158.83 — the ledger
+and the deals agree to the cent — but $10,962 of settlements is still linked to
+no deal, so nobody's figure includes their share of it. That is now printed at
+the top rather than left to be discovered as a discrepancy.

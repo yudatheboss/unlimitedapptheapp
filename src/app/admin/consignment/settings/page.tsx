@@ -88,7 +88,7 @@ export default async function ConsignmentSettings({
               {providers.map((p) => (
                 <li key={p.id}>
                   <Link
-                    href={`/admin/consignment/providers/${p.id}`}
+                    href="/admin/consignment/people"
                     className="font-medium text-sky-700 hover:underline"
                   >
                     {p.name}

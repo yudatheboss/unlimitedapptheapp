@@ -71,14 +71,19 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     }
   }
 
+  /* **Only invoices that belong to no deal.** It used to offer every invoice in
+     the book, so the PSUDO deal proposed adding VIP ORDER #11 — which is part of
+     the coffee deal and has no business here. Owner, 4 Sep 2026: *"What's the
+     point of that? We already have the PSUDO invoice selected."* An invoice
+     already in a deal is moved from that deal, not poached from this one. */
   const free = await conn.all<{ id: number; label: string; placedOn: string }>(
     `SELECT p.id, COALESCE(p.order_number, 'Invoice ' || p.id) AS label,
             p.placed_on AS "placedOn"
        FROM consignment_placements p
       WHERE p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
-        AND (p.deal_id IS NULL OR p.deal_id <> ?)
+        AND p.deal_id IS NULL
       ORDER BY p.placed_on DESC, p.id DESC`,
-    [scope, id]
+    [scope]
   );
 
   const slices = (row?.slices ?? []).filter((s) => s.pct > 0);
@@ -86,7 +91,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     key: s.providerId,
     label: s.name,
     value: s.pct,
-    href: `/admin/consignment/providers/${s.providerId}`,
+    href: "/admin/consignment/people",
   }));
   const sharedOut = (row?.pool ?? 0) + (row?.recoveredCost ?? 0);
 
@@ -114,18 +119,28 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           <Link href="/admin/consignment/deals" className={backCls}>← Deals</Link>
           <h1 className="text-xl font-bold">{deal.name}</h1>
         </div>
+        {/* **The name and cost boxes are gone from the top.** Owner, 4 Sep
+            2026: *"What are those boxes doing for me? We already inputted that
+            data."* Right — a form that restates what the heading already says is
+            furniture. Renaming is behind one control, and the cost sits with
+            the base price where it means something. */}
         {writable && (
-          <form action={updateDealAction} className="flex flex-wrap items-end gap-2">
-            <input type="hidden" name="deal_id" value={deal.id} />
-            <input type="hidden" name="note" value={deal.note ?? ""} />
-            <input name="name" defaultValue={deal.name} required className={`${inputCls} w-48`} />
-            <input
-              name="size" type="number" min="0" step="0.01" inputMode="decimal"
-              defaultValue={deal.size ?? ""} placeholder="cost"
-              className={`${inputCls} w-28 tabular-nums`}
-            />
-            <SubmitButton pendingLabel="…">Save</SubmitButton>
-          </form>
+          <details className="shrink-0">
+            <summary className="cursor-pointer list-none rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-50">
+              Rename
+            </summary>
+            <form action={updateDealAction} className="mt-2 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="deal_id" value={deal.id} />
+              <input type="hidden" name="note" value={deal.note ?? ""} />
+              <input name="name" defaultValue={deal.name} required className={`${inputCls} w-48`} />
+              <input
+                name="size" type="number" min="0" step="0.01" inputMode="decimal"
+                defaultValue={deal.size ?? ""} placeholder="cost override"
+                className={`${inputCls} w-32 tabular-nums`}
+              />
+              <SubmitButton pendingLabel="…">Save</SubmitButton>
+            </form>
+          </details>
         )}
       </div>
 
@@ -138,8 +153,11 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 <div className="text-[2rem] font-bold leading-none tabular-nums text-slate-900">
                   {money(sharedOut)}
                 </div>
+                {/* *"I don't know what the shared out number means."* Because
+                    "shared out" is jargon for a thing with an ordinary name:
+                    it is what the deal paid its parties. */}
                 <div className="mt-1 text-[11px] uppercase tracking-wide text-slate-400">
-                  shared out
+                  to the parties
                 </div>
               </div>
               <div className="text-right text-xs tabular-nums text-slate-500">
@@ -178,7 +196,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 {row!.earned.map((e) => (
                   <li key={e.providerId} className="flex items-baseline gap-3 py-1.5 text-sm">
                     <Link
-                      href={`/admin/consignment/providers/${e.providerId}`}
+                      href="/admin/consignment/people"
                       className="font-medium text-slate-800 hover:underline"
                     >
                       {e.name}
@@ -199,6 +217,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               Shares
             </h2>
+            {/* The pie above is the shares; this is only how they are changed. */}
             <OwnersEditor
               placementId={deal.id}
               providers={providers.map((p) => ({

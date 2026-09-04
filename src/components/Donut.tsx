@@ -19,8 +19,27 @@ import Link from "next/link";
  * it should look settled rather than broken.
  */
 
+/**
+ * **Bright, and different hues rather than different shades.**
+ *
+ * The first set was muted and close together — teal, slate, ochre, plum — which
+ * looked considered and failed at the only job a chart palette has. Owner,
+ * 4 Sep 2026: *"I can barely see the colours because they're similar colours.
+ * I want to know exactly who is who."*
+ *
+ * These are eight saturated hues spread around the wheel, so two slices are
+ * never confusable even when they sit next to each other and even when one is a
+ * sliver. Legibility beats taste on a chart somebody reads money off.
+ */
 export const SLICE_COLOURS = [
-  "#0f6b5c", "#4a5b74", "#8a6a1f", "#7d4a63", "#3d6b8a", "#6b6b3d", "#8a4a3a",
+  "#2563eb", // blue
+  "#dc2626", // red
+  "#16a34a", // green
+  "#f59e0b", // amber
+  "#9333ea", // purple
+  "#0891b2", // cyan
+  "#db2777", // pink
+  "#65a30d", // lime
 ];
 
 export type Slice = {
@@ -32,8 +51,8 @@ export type Slice = {
 
 export function Donut({
   slices,
-  size = 76,
-  thickness = 14,
+  size = 132,
+  thickness = 26,
   centre,
   caption,
   empty = "Nothing yet",
@@ -99,10 +118,10 @@ export function Donut({
 
       <ul className="min-w-0 flex-1 space-y-0.5">
         {live.map((s, i) => (
-          <li key={s.key} className="flex items-baseline gap-1.5 text-[11px] leading-tight">
+          <li key={s.key} className="flex items-baseline gap-2 text-sm leading-snug">
             <span
               aria-hidden
-              className="mt-[3px] h-2 w-2 shrink-0 rounded-sm"
+              className="mt-[5px] h-3 w-3 shrink-0 rounded-sm"
               style={{ background: SLICE_COLOURS[i % SLICE_COLOURS.length] }}
             />
             {s.href ? (
@@ -112,12 +131,12 @@ export function Donut({
             ) : (
               <span className="min-w-0 truncate text-slate-700">{s.label}</span>
             )}
-            <span className="ml-auto shrink-0 tabular-nums text-slate-400">
+            <span className="ml-auto shrink-0 font-semibold tabular-nums text-slate-700">
               {Math.round((s.value / total) * 100)}%
             </span>
           </li>
         ))}
-        {caption && <li className="pt-0.5 text-[10px] text-slate-400">{caption}</li>}
+        {caption && <li className="pt-1 text-[11px] text-slate-400">{caption}</li>}
       </ul>
     </div>
   );
