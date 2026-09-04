@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 82;
+const SCHEMA_VERSION = 83;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1073,6 +1073,45 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          terminal actually sent. */
       push_id INTEGER,
       created_at TEXT NOT NULL`),
+    /* v83 — **the reader's own user list, in the reader's own words.**
+     *
+     * The terminal knows every enrolled person by PIN and name and says so:
+     * `USER PIN=5\tName=Domingo\tPri=0…`. Those lines arrive inside OPERLOG
+     * batches, which is why they sat unread for a day while the app asked
+     * somebody to type the numbers in by hand.
+     *
+     * Kept as its own table rather than written straight onto `employees`
+     * because they are two different facts: this is what the device says, and
+     * `employees.device_pin` is what a person has agreed to. The link between
+     * them can be wrong and be corrected; the device's list cannot be wrong
+     * about itself. */
+    t("device_users", `
+      __ID__,
+      sn TEXT NOT NULL,
+      pin TEXT NOT NULL,
+      name TEXT,
+      privilege TEXT,
+      card TEXT,
+      /* The whole line, so a field nobody parsed yet is still recoverable. */
+      raw TEXT,
+      first_seen TEXT NOT NULL,
+      last_seen TEXT NOT NULL`),
+    /* v83 — what we have asked the terminal to do.
+     *
+     * ADMS is pull-only from our side: the device polls `/iclock/getrequest`
+     * asking whether there is anything for it, and until now the answer was
+     * always "OK" — nothing. A command left here is handed over on the next
+     * poll, which is how the user list gets refreshed when somebody new is
+     * enrolled rather than only when the device volunteers it. */
+    t("device_commands", `
+      __ID__,
+      sn TEXT,
+      cmd TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      /* When it went out on a poll, and what the device said afterwards. */
+      delivered_at TEXT,
+      result TEXT,
+      done_at TEXT`),
     t("device_pushes", `
       __ID__,
       received_at TEXT NOT NULL,
@@ -2475,6 +2514,17 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v83 — the reader's user list, and a way to ask for it.
+   *
+   * Indexes only; both tables come from TABLES above. One row per person per
+   * device, so re-reading the same capture updates rather than multiplies. */
+  for (const ddl of [
+    "CREATE UNIQUE INDEX IF NOT EXISTS device_users_one ON device_users (sn, pin)",
+    "CREATE INDEX IF NOT EXISTS device_commands_pending ON device_commands (delivered_at)",
+  ]) {
+    try { await c.run(ddl); } catch { /* index already there */ }
   }
 
   /* v82 — the fingerprint reader becomes payroll.

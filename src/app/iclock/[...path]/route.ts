@@ -35,6 +35,31 @@ function reply(body: string): Response {
   });
 }
 
+/**
+ * Hand over the next queued command, and mark it as gone.
+ *
+ * Marked delivered rather than deleted: the device answers separately on
+ * `/iclock/devicecmd`, and a command with no record of having been sent is a
+ * command nobody can tell was ignored.
+ */
+async function nextCommand(sn: string): Promise<string | null> {
+  try {
+    const conn = await db();
+    const row = await conn.get<{ id: number; cmd: string }>(
+      `SELECT id, cmd FROM device_commands
+        WHERE delivered_at IS NULL AND (sn IS NULL OR sn = ?)
+        ORDER BY id LIMIT 1`,
+      [sn]
+    );
+    if (!row) return null;
+    await conn.run("UPDATE device_commands SET delivered_at = ? WHERE id = ?", [nowIso(), row.id]);
+    return `C:${row.id}:${row.cmd}`;
+  } catch {
+    /* Never fail the device over our own bookkeeping — see `record`. */
+    return null;
+  }
+}
+
 async function record(
   req: NextRequest,
   path: string,
@@ -118,10 +143,17 @@ export async function GET(
   if (leaf.startsWith("cdata") && url.searchParams.has("options")) {
     body = options(sn);
   } else if (leaf.startsWith("getrequest")) {
-    /* "Nothing for you." Commands would be returned here as C:<id>:<CMD>
-       lines. Nothing issues commands yet, and it stays that way until the
-       capture says what this device understands. */
-    body = "OK";
+    /* **This is the only way to ask the device anything.** ADMS is pull-only
+       from our side: the terminal polls this every few seconds asking whether
+       there is work for it, and the answer used to always be "OK" — nothing.
+       So the app knew the device's punches and not its people, and asked a
+       human to type in the numbers.
+       
+       A queued command goes out here as `C:<id>:<CMD>` and the device reports
+       back to `/iclock/devicecmd`. One per poll, oldest first: firmware varies
+       on whether it will take a batch, and it polls often enough that one at a
+       time costs nothing. */
+    body = (await nextCommand(sn)) ?? "OK";
   } else {
     body = "OK";
   }
@@ -142,6 +174,22 @@ export async function POST(
      Some firmware accepts a bare OK, some wants the count, and answering with
      the count satisfies both. The lines are counted, not parsed: this endpoint
      still does not claim to know what they mean. */
+  /* The device reporting what became of a command it was given. Recorded
+     against the command so a request that quietly failed can be seen to have
+     failed, rather than looking forever pending. */
+  if (leaf.startsWith("devicecmd")) {
+    const id = Number((raw.match(/\bID=(\d+)/) ?? [])[1]);
+    if (Number.isFinite(id) && id > 0) {
+      try {
+        const conn = await db();
+        await conn.run(
+          "UPDATE device_commands SET result = ?, done_at = ? WHERE id = ?",
+          [raw.slice(0, 500), nowIso(), id]
+        );
+      } catch { /* bookkeeping only */ }
+    }
+  }
+
   const lines = raw.split("\n").filter((l) => l.trim().length > 0).length;
   const body = leaf.startsWith("cdata") ? `OK: ${lines}` : "OK";
 

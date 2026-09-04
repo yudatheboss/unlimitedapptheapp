@@ -216,3 +216,32 @@ export async function setDevicePinAction(formData: FormData) {
   await conn.run("UPDATE employees SET device_pin = ? WHERE id = ?", [pin, employeeId]);
   revalidatePath("/admin/employees");
 }
+
+/**
+ * Ask the terminal to send its user list again.
+ *
+ * **Because a new hire is enrolled on the device, not here.** The reader
+ * volunteers its list when it feels like it — usually on a cold start — so
+ * somebody added on Tuesday might not be named until the next reboot. A queued
+ * `DATA QUERY USERINFO` is picked up on the device's next poll, which is every
+ * few seconds.
+ *
+ * Queued rather than sent: nothing here can dial the device. It calls us.
+ */
+export async function askReaderForUsersAction() {
+  await requireAdmin();
+  const conn = await db();
+  /* One pending request at a time. Pressing the button twice should not leave
+     the device answering the same question all afternoon. */
+  const pending = await conn.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM device_commands WHERE delivered_at IS NULL AND cmd = ?",
+    ["DATA QUERY USERINFO"]
+  );
+  if (Number(pending?.n ?? 0) === 0) {
+    await conn.run(
+      "INSERT INTO device_commands (sn, cmd, created_at) VALUES (NULL, ?, ?)",
+      ["DATA QUERY USERINFO", nowIso()]
+    );
+  }
+  revalidatePath("/admin/employees");
+}

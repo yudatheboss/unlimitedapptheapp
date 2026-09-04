@@ -4,11 +4,11 @@ import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib
 import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
-import { ingestPunches, timesheet, type WorkDay } from "@/lib/timeclock";
+import { deviceRoster, ingestPunches, syncDeviceUsers, timesheet, type WorkDay } from "@/lib/timeclock";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import RoleStationFields from "@/components/RoleStationFields";
-import { createEmployeeAction, setDevicePinAction } from "./actions";
+import { askReaderForUsersAction, createEmployeeAction, setDevicePinAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +68,15 @@ export default async function EmployeesPage({
      itself, so doing it on page load costs one query when there is nothing new
      and cannot double-count when there is. */
   await ingestPunches();
+  /* **The reader knows everybody's name, so nobody types a PIN.** Owner, 4 Sep
+     2026: *"You can't pull that data for me? Each user has a name and user id
+     assigned to them on the physical machine."* He was right and the app was
+     asking for something it already had: the `USER PIN=5 Name=Domingo` lines
+     arrive inside OPERLOG batches, and only ATTLOG was being read. Matched on
+     the name, and only where the name identifies exactly one person. */
+  const linkedNow = await syncDeviceUsers();
   const { rows: sheet, unclaimed } = await timesheet(scope, range.start, range.end);
+  const roster = await deviceRoster();
 
   /* **The COALESCE form, not `warehouse_id = ?`.** On the combined view `scope`
      is 0, and `warehouse_id = 0` matches nobody — so the roster came back empty
@@ -259,25 +267,55 @@ export default async function EmployeesPage({
         </div>
       </Card>
 
-      {/* ---- fingers nobody has claimed ---- */}
-      {unclaimed.length > 0 && (
-        <Card title="Punches with no name on them">
-          <p className="-mt-1 mb-2 text-xs text-slate-500">
-            The reader recorded these and no account carries the PIN, so the hours are going nowhere.
-            Put the number in somebody&apos;s Reader box above.
+      {/* ---- who the reader thinks it has ---- */}
+      <Card title="On the fingerprint reader">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">
+            {linkedNow.linked.length > 0
+              ? `Just matched ${linkedNow.linked.join(", ")}.`
+              : "Matched by the name held on the device. Anything it cannot match on its own is left for you."}
           </p>
+          {writable && (
+            <form action={askReaderForUsersAction}>
+              <button className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">
+                Ask the reader again
+              </button>
+            </form>
+          )}
+        </div>
+        {roster.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            The reader has not sent its user list yet. It answers on its next poll.
+          </p>
+        ) : (
           <ul className="flex flex-wrap gap-2">
-            {unclaimed.map((u) => (
-              <li key={u.pin} className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-sm">
-                <span className="font-mono font-semibold">PIN {u.pin}</span>
-                <span className="ml-2 text-xs text-amber-800">
-                  {u.punches} punch{u.punches === 1 ? "" : "es"}
+            {roster.map((r) => (
+              <li
+                key={r.pin}
+                className={`rounded-lg border px-2.5 py-1 text-sm ${
+                  r.employeeId
+                    ? "border-slate-200 bg-slate-50"
+                    : "border-amber-200 bg-amber-50"
+                }`}
+              >
+                <span className="font-mono text-xs text-slate-500">{r.pin}</span>
+                <span className="ml-2 font-medium text-slate-800">{r.name ?? "unnamed"}</span>
+                <span className="ml-2 text-xs text-slate-500">
+                  {r.employeeName ?? "not matched — set the PIN above"}
                 </span>
               </li>
             ))}
           </ul>
-        </Card>
-      )}
+        )}
+        {/* Punches on a PIN the reader has never named. Rare, and worth saying:
+            it means somebody was enrolled and then removed. */}
+        {unclaimed.filter((u) => !roster.some((r) => r.pin === u.pin)).length > 0 && (
+          <p className="mt-2 text-xs text-amber-700">
+            Punches on {unclaimed.filter((u) => !roster.some((r) => r.pin === u.pin)).map((u) => u.pin).join(", ")} —
+            a PIN the reader no longer lists.
+          </p>
+        )}
+      </Card>
 
       {writable && (
         <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!error}>

@@ -292,3 +292,134 @@ export async function clockedHoursByDay(
   }
   return out;
 }
+
+/* --------------------------------------------------------- who is who ----- */
+
+/**
+ * One `USER` line from the terminal.
+ *
+ * ```
+ * USER PIN=5	Name=Domingo	Pri=0	Passwd=	Card=	Grp=1	TZ=…
+ * ```
+ *
+ * **These arrive inside OPERLOG batches, not a table of their own**, which is
+ * why they sat unread while the app asked somebody to type PINs in by hand. The
+ * device had said every name on the first day it connected.
+ */
+export type DeviceUser = { pin: string; name: string | null; privilege: string | null; card: string | null; raw: string };
+
+export function parseUserInfo(body: string): DeviceUser[] {
+  const out: DeviceUser[] = [];
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line.startsWith("USER ")) continue;
+    const fields = new Map<string, string>();
+    for (const part of line.slice(5).split("\t")) {
+      const eq = part.indexOf("=");
+      if (eq > 0) fields.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim());
+    }
+    const pin = fields.get("PIN");
+    if (!pin) continue;
+    out.push({
+      pin,
+      name: fields.get("Name") || null,
+      privilege: fields.get("Pri") ?? null,
+      card: fields.get("Card") || null,
+      raw: line,
+    });
+  }
+  return out;
+}
+
+/**
+ * Read the reader's user list out of every capture, and match it to people.
+ *
+ * **Matched on the name the device holds, and only when it is unambiguous.**
+ * The terminal stores first names — Domingo, Magaly, Jancinto — and the payroll
+ * carries full ones. A first name that identifies exactly one person on the
+ * roster is a match anybody would make by hand; a name matching two people, or
+ * none, is left for a person, because paying one Beza another Beza's hours is
+ * precisely the failure this is meant to avoid.
+ *
+ * **A PIN somebody has already been given is never overwritten.** If the link
+ * on file disagrees with the name on the device, the page shows both and lets a
+ * person decide; silently correcting it would undo somebody's deliberate fix.
+ */
+export async function syncDeviceUsers(): Promise<{ found: number; linked: string[] }> {
+  const conn = await db();
+  const now = nowIso();
+
+  const pushes = await conn.all<{ id: number; sn: string | null; body: string | null }>(
+    `SELECT id, sn, body FROM device_pushes
+      WHERE body IS NOT NULL AND body LIKE '%USER PIN=%' ORDER BY id`
+  );
+
+  let found = 0;
+  for (const push of pushes) {
+    for (const u of parseUserInfo(push.body ?? "")) {
+      const sn = push.sn ?? "unknown";
+      found += 1;
+      const existing = await conn.get<{ id: number }>(
+        "SELECT id FROM device_users WHERE sn = ? AND pin = ?",
+        [sn, u.pin]
+      );
+      if (existing) {
+        await conn.run(
+          `UPDATE device_users SET name = ?, privilege = ?, card = ?, raw = ?, last_seen = ?
+            WHERE id = ?`,
+          [u.name, u.privilege, u.card, u.raw, now, existing.id]
+        );
+      } else {
+        await conn.run(
+          `INSERT INTO device_users (sn, pin, name, privilege, card, raw, first_seen, last_seen)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [sn, u.pin, u.name, u.privilege, u.card, u.raw, now, now]
+        );
+      }
+    }
+  }
+
+  /* Link what can be linked without guessing. */
+  const linked: string[] = [];
+  const users = await conn.all<{ pin: string; name: string | null }>(
+    "SELECT pin, name FROM device_users WHERE name IS NOT NULL"
+  );
+  const staff = await conn.all<{ id: number; name: string; device_pin: string | null }>(
+    "SELECT id, name, device_pin FROM employees WHERE active = 1"
+  );
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, "").trim();
+
+  for (const u of users) {
+    const target = norm(u.name ?? "");
+    if (!target) continue;
+    /* Already spoken for, by this PIN or another. */
+    if (staff.some((e) => e.device_pin === u.pin)) continue;
+
+    const hits = staff.filter((e) => {
+      if (e.device_pin) return false; // a person with a PIN is not up for grabs
+      const full = norm(e.name);
+      return full === target || full.split(" ").includes(target);
+    });
+    if (hits.length !== 1) continue; // nobody, or a choice a person must make
+
+    await conn.run("UPDATE employees SET device_pin = ? WHERE id = ?", [u.pin, hits[0].id]);
+    hits[0].device_pin = u.pin;
+    linked.push(`${u.name} → ${hits[0].name}`);
+  }
+
+  return { found, linked };
+}
+
+/** The reader's list, with whoever it has been matched to. */
+export async function deviceRoster(): Promise<
+  { pin: string; name: string | null; employeeId: number | null; employeeName: string | null }[]
+> {
+  const conn = await db();
+  return conn.all(
+    `SELECT d.pin, d.name,
+            e.id AS "employeeId", e.name AS "employeeName"
+       FROM device_users d
+       LEFT JOIN employees e ON e.device_pin = d.pin
+      ORDER BY CAST(d.pin AS INTEGER)`
+  );
+}
