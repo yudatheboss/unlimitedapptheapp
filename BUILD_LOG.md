@@ -9074,3 +9074,40 @@ Verified against the shape of the real thing: a deal whose only invoice has no
 manifest renders *"What VIP ORDER #003 covers — Nothing booked in yet. Add the
 first line below."* with the full form beneath it, which is what the PSUDO deal
 will now show.
+
+### The Invoices column does not open the invoice page
+
+> "The issue is the invoices page. When you click on the pseudo deal on the
+> invoice column, which is the first column, it says zero out of zero linked...
+> We need a way to add line items and remove items from the invoices."
+
+Here is the line that cost four rounds, in `consignment/page.tsx`:
+
+```ts
+const to = linkHref?.(d) ?? recordHref?.(d) ?? d.fileHref;
+```
+
+The Invoices column supplies **both**, and `linkHref` wins. So clicking an
+invoice on the consignment home goes to `/admin/consignment/link/placed/<id>`,
+the **linking screen** — never to the invoice's own page. The `0/0` beside the
+row is that screen's confirmed-of-total badge.
+
+The editor was written for the invoice page, then moved above the document on
+the invoice page, then added to the deal page. **He was on the linking screen
+every single time**, and it was the one page that had no way to add anything —
+which is precisely why an invoice with no manifest was a dead end there.
+
+Four rounds of him saying "it's not there" and me answering "it's shipped" were
+one unread line of routing. The lesson is not subtle: when somebody reports a
+control missing, the first thing to establish is **which URL they are on**, and
+that is answered by reading the link that took them there — not by re-reading
+the page you already believe in.
+
+`PlacedLines` now renders on the linking screen for `side === "placed"`, above
+the panes, because with an empty manifest the panes have nothing to show and
+adding the first line is the only useful action on the page.
+
+Verified on an invoice with no manifest, at the URL the Invoices column opens:
+it reads *"What this invoice covers — Nothing booked in yet"* with the full form;
+adding *PSUDO Shoes ×465* puts the line into the linking panes ready to confirm
+against a model, and the badge on the consignment home moves **0/0 → 0/1**.

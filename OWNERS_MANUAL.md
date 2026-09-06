@@ -867,9 +867,9 @@ device is talking to us at all.
 
 ### Editing what an invoice covers
 
-**Open the deal.** Under Invoices, each one lists what it covers with the
-controls right there. The same list is on the invoice's own page if that is
-where you already are.
+**Click the invoice in the Invoices column** — the list of what it covers is at
+the top of the page that opens, with the controls right there. The same list is
+also on the deal page under Invoices, and on the invoice's own page.
 
 - **Add a line** — item and quantity, plus SKU, cost each and deal if you want
   them. It behaves exactly like a line that came off a PDF: it appears on the

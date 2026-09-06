@@ -12,11 +12,12 @@ import {
   type SkuOption,
 } from "@/lib/consignment-skus";
 import { LinkPanes } from "../../LinkPanes";
+import { PlacedLines } from "../../../PlacedLines";
 import { SubmitButton } from "@/components/SubmitButton";
 import { inputCls } from "@/components/ui";
 import { assignWholeSettlementAction } from "../../actions";
 import { attribute } from "@/lib/consignment-owners";
-import { consignmentSeller } from "@/lib/consignment";
+import { consignmentSeller, placementLines } from "@/lib/consignment";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,28 @@ export default async function LinkPage({
   if (!doc) notFound();
   const rows = await linkRows(side, id, scope);
   const dropped = await droppedLines(side, id);
+
+  /* **This is the page the Invoices column actually opens.** On the consignment
+     home the row's link is `linkHref ?? recordHref`, and the invoice column
+     supplies both — so clicking an invoice lands here, on the linking screen,
+     not on the invoice's own page. The badge beside it reads `0/0`.
+
+     Owner, 6 Sep 2026: *"When you click on the pseudo deal on the invoice
+     column, which is the first column, it says zero out of zero linked... we
+     need a way to add line items and remove items from the invoices."* The
+     editor was built twice for the invoice page and once for the deal page, and
+     this is the page he was on every time. An invoice with no manifest has
+     nothing to link and, until now, no way to be given anything. */
+  const placed = side === "placed" ? await placementLines(id) : [];
+  const dealsForLines =
+    side === "placed"
+      ? await (await db()).all<{ id: number; name: string }>(
+          `SELECT id, name FROM consignment_deals
+            WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
+            ORDER BY name`,
+          [scope]
+        )
+      : [];
 
   /* Active models, plus any retired one a line on THIS document already points
      at. A retired model has to keep resolving where it was already chosen, and
@@ -189,6 +212,21 @@ export default async function LinkPage({
           </label>
           <SubmitButton pendingLabel="Assigning…">Assign them</SubmitButton>
         </form>
+      )}
+
+      {/* The lines, and the way to change them, above the linking panes —
+          because with an empty manifest the panes have nothing to show and the
+          only useful action on the page is adding the first line. */}
+      {side === "placed" && (
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+          <PlacedLines
+            placementId={id}
+            lines={placed}
+            deals={dealsForLines}
+            canEdit={canWrite(me)}
+            heading="What this invoice covers"
+          />
+        </div>
       )}
 
       <LinkPanes

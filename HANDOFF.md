@@ -15,6 +15,21 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## The Invoices column opens the LINKING screen (6 Sep 2026)
+
+`const to = linkHref?.(d) ?? recordHref?.(d)` in `consignment/page.tsx` — the
+Invoices column supplies both and `linkHref` wins, so clicking an invoice lands
+on `/admin/consignment/link/placed/<id>`, not on the invoice page. The `0/0`
+beside the row is that screen's confirmed-of-total badge.
+
+`PlacedLines` therefore renders on **three** pages: the linking screen (the one
+the column actually opens), the invoice page, and the deal page. Adding it to
+only the first two cost four rounds of "it's shipped" against "it's not there".
+
+**When a control is reported missing, establish the URL first** — by reading the
+link that leads there, not by re-reading the page you believe in.
+
+
 ## Refunds are line items on a settlement (6 Sep 2026)
 
 Open a settlement and there is a **Refunds** card: name the product, the amount,
