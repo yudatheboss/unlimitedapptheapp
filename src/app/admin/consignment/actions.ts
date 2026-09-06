@@ -28,6 +28,7 @@ import {
   type IncomingReportLine,
 } from "@/lib/consignment";
 import { allocateFifo } from "@/lib/consignment-match";
+import { saveLink } from "@/lib/consignment-skus";
 import { isWireMethod } from "@/lib/wire-method";
 import { replaceOwners } from "@/lib/consignment-owners";
 
@@ -924,26 +925,30 @@ export async function deleteRefundLineAction(formData: FormData) {
 export async function addPlacementLineAction(formData: FormData) {
   const me = await requireAdmin();
   const placementId = Number(formData.get("placement_id"));
-  const name = String(formData.get("name") ?? "").trim();
-  const sku = String(formData.get("sku") ?? "").trim();
-  const model = String(formData.get("model_number") ?? "").trim();
+  const skuId = Number(formData.get("sku_id"));
   const qty = Math.trunc(Number(formData.get("qty") ?? 0));
   const rawCost = String(formData.get("cost") ?? "").trim();
   const cost = rawCost === "" ? null : Number(rawCost);
   const rawDeal = String(formData.get("deal_id") ?? "").trim();
   const dealId = rawDeal === "" || rawDeal === "0" ? null : Number(rawDeal);
-  /* **A return is a line with a negative quantity.** Owner, 6 Sep 2026: *"Add a
-     line item that is a return, which would deduct from items placed."*
 
-     Every count of what an invoice covers is `SUM(l.qty)`, so a negative line
-     deducts everywhere at once and cannot fall out of step with a positive one.
-     The alternative — a `kind` column and a subtraction in each of the
-     thirty-five places that read this table — is the same silent-miscount trap
-     that kept refunds out of `consignment_report_lines`. */
-  const isReturn = String(formData.get("kind") ?? "") === "return";
+  /* **No returns on this side.** Owner, 6 Sep 2026: *"There is no reason for a
+     deduction to appear on the placement page. Deductions only appear on the
+     side of the settlements — these are things that we sent them."*
+
+     Right, and it is the cleaner model. An invoice records what left the
+     building; nothing that leaves un-leaves. Money coming back is a refund on
+     the settlement, which is where `consignment_refund_lines` already puts it.
+     A negative line here would have been a second, competing way to say the
+     same thing, on the wrong document. */
 
   if (!Number.isFinite(placementId) || placementId <= 0) return;
-  if (!name) return;
+  /* **The item is chosen from the model list, not typed.** *"The item placed is
+     not a random number — it should be the drop-down of my model list."* A typed
+     name is a string that then has to be linked to a model by hand, which is the
+     job this page exists to finish, not start. Picking the model does both: the
+     line is written and confirmed against that model in one go. */
+  if (!Number.isFinite(skuId) || skuId <= 0) return;
   if (!Number.isFinite(qty) || qty <= 0) return;
   /* A cost typed as nonsense is left out rather than stored as NaN: base-cost
      recovery reads this column, and a bad number there moves real money. */
@@ -976,13 +981,42 @@ export async function addPlacementLineAction(formData: FormData) {
     if (!deal) return;
   }
 
+  /* The chosen model supplies the wording, so the line reads the same as one
+     parsed off a document and the two sides can be compared. */
+  const chosen = await conn.get<{ id: number; sku: string; product: string }>(
+    "SELECT id, sku, product FROM consignment_skus WHERE id = ? AND active = 1",
+    [skuId]
+  );
+  if (!chosen) return;
+
   await conn.run(
     `INSERT INTO consignment_placement_lines
        (placement_id, deal_id, sku, name, model_number, qty, cost, sort_order)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [placementId, dealId, sku || null, name, model || sku || null,
-     isReturn ? -qty : qty, cost, Number(last?.n ?? -1) + 1]
+    [placementId, dealId, chosen.sku, chosen.product, chosen.sku,
+     qty, cost, Number(last?.n ?? -1) + 1]
   );
+
+  /* And it is linked, confirmed, immediately. Somebody picking a model from the
+     list has already made the decision the linking screen asks for; making them
+     make it twice is how a line ends up sitting unlinked next to the model it
+     obviously is. */
+  const made = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_placement_lines
+      WHERE placement_id = ? ORDER BY id DESC LIMIT 1`,
+    [placementId]
+  );
+  if (made) {
+    await saveLink(conn, {
+      side: "placed",
+      lineId: Number(made.id),
+      skuId,
+      qty,
+      confirm: true,
+      employeeId: me.id,
+      now: nowIso(),
+    });
+  }
 
   revalidatePath(`/admin/consignment/placements/${placementId}`);
   revalidatePath("/admin/consignment");

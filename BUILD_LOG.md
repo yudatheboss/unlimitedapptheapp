@@ -9111,3 +9111,37 @@ Verified on an invoice with no manifest, at the URL the Invoices column opens:
 it reads *"What this invoice covers — Nothing booked in yet"* with the full form;
 adding *PSUDO Shoes ×465* puts the line into the linking panes ready to confirm
 against a model, and the badge on the consignment home moves **0/0 → 0/1**.
+
+### Two corrections to the invoice editor
+
+> "There is no reason for a deduction to appear on the placement page.
+> Deductions only appear on the side of the settlements — these are things that
+> we sent them."
+
+Right, and it is the cleaner model. An invoice records what left the building,
+and nothing that leaves un-leaves. Money coming back is a refund on the
+settlement, which is where `consignment_refund_lines` already puts it. A negative
+line on an invoice would have been a second, competing way to say the same thing
+on the wrong document — and I had built it there because his earlier sentence
+*"a return which would deduct from items placed"* described the effect, not the
+place. The Type box is gone from the invoice side, along with the smoke-test
+assertion that guarded it: a test for behaviour the product deliberately no
+longer has is worse than no test.
+
+> "The item placed is not a random number — it should be the drop-down of my
+> model list."
+
+Also right, and it fixes something worse than a bad input. A typed name is a
+string that then has to be linked to a model by hand — the exact job the linking
+screen exists to do — so the old free-text box created work on the page meant to
+finish it. **The item is now chosen from the model list, and choosing it writes
+the line and confirms the link in one action.**
+
+The difference is visible on the consignment home: adding a line used to move an
+invoice's badge from `0/0` to `0/1` — present but unlinked, still needing a
+second pass. It now goes to **`1/1`**. Verified: choosing ENV120C wrote *Nespresso
+Vertuo Next (Chrome)* ×465 with a `consignment_line_sku` row carrying
+`confirmed_at`, and the badge read 1/1.
+
+Only active models are offered. A retired model is not something anybody should
+be able to send more of.

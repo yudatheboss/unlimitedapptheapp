@@ -10,6 +10,7 @@ import { money } from "@/lib/format";
 import { db } from "@/lib/db";
 import { consignmentSeller, DOC_LABEL, filesFor, listProviders, placementLines } from "@/lib/consignment";
 import { dealBook, ownersFor } from "@/lib/consignment-owners";
+import { listSkus, type SkuOption } from "@/lib/consignment-skus";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
 import { PlacedLines } from "../../PlacedLines";
 import { assignInvoiceAction, setFreightAction, updateDealAction } from "../../actions";
@@ -73,6 +74,10 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
       ORDER BY name`,
     [scope]
   );
+
+  const skusForLines: SkuOption[] = (await listSkus(false)).map((sk) => ({
+    id: sk.id, sku: sk.sku, product: sk.product, category: sk.category, active: sk.active,
+  }));
   const linesByInvoice = new Map<number, Awaited<ReturnType<typeof placementLines>>>();
   for (const i of row?.invoices ?? []) {
     linesByInvoice.set(Number(i.id), await placementLines(Number(i.id)));
@@ -323,6 +328,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                         placementId={Number(i.id)}
                         lines={linesByInvoice.get(Number(i.id)) ?? []}
                         deals={dealsForLines}
+                        skus={skusForLines}
                         canEdit={writable}
                         heading={`What ${i.label} covers`}
                       />

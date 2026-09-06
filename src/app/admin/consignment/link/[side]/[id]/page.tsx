@@ -223,6 +223,7 @@ export default async function LinkPage({
             placementId={id}
             lines={placed}
             deals={dealsForLines}
+            skus={skus}
             canEdit={canWrite(me)}
             heading="What this invoice covers"
           />

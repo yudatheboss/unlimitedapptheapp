@@ -98,7 +98,6 @@ async function sweepLeftovers(): Promise<string[]> {
          A row left behind would be absorbed into the next run's baseline and
          quietly change what "before" means — the exact leak LESSONS.md records. */
       await t.run("DELETE FROM consignment_refund_lines WHERE note = 'smoke'");
-      await t.run("DELETE FROM consignment_placement_lines WHERE name = 'Smoke return'");
       await t.run(
         `DELETE FROM consignment_report_lines WHERE placement_line_id IN
            (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`, [id]
@@ -1212,43 +1211,6 @@ check("and it pays its only party", emptyRow.earned.length, 1);
 await conn.run("UPDATE consignment_report_lines SET deal_id = NULL WHERE id = ?", [strayLine]);
 await conn.run("DELETE FROM consignment_deal_owners WHERE deal_id = ?", [emptyDeal]);
 await conn.run("DELETE FROM consignment_deals WHERE id = ?", [emptyDeal]);
-
-/* --- a return on the placed side deducts from what was placed ----------
-   *"Add a line item that is a return, which would deduct from items placed."*
-
-   A return is a placement line with a negative quantity, so every count of what
-   an invoice covers — all of them `SUM(l.qty)` — deducts at once. The thing to
-   hold is that the negative actually reaches the totals rather than being
-   filtered out or floored somewhere on the way. */
-{
-  const inv = await conn.get<{ id: number; qty: number }>(
-    `SELECT p.id, COALESCE(SUM(l.qty), 0) AS qty
-       FROM consignment_placements p
-       JOIN consignment_placement_lines l ON l.placement_id = p.id
-      WHERE p.seller_id = ? GROUP BY p.id LIMIT 1`, [seller.id]
-  );
-  const wasQty = Number(inv!.qty);
-
-  await conn.run(
-    `INSERT INTO consignment_placement_lines
-       (placement_id, deal_id, sku, name, model_number, qty, cost, sort_order)
-     VALUES (?, NULL, 'SMOKE-RET', 'Smoke return', 'SMOKE-RET', -7, NULL, 999)`,
-    [inv!.id]
-  );
-
-  const now = await conn.get<{ qty: number }>(
-    "SELECT COALESCE(SUM(qty), 0) AS qty FROM consignment_placement_lines WHERE placement_id = ?",
-    [inv!.id]
-  );
-  check("a return deducts from what the invoice covers", Number(now!.qty), wasQty - 7);
-
-  await conn.run("DELETE FROM consignment_placement_lines WHERE name = 'Smoke return'");
-  const back = await conn.get<{ qty: number }>(
-    "SELECT COALESCE(SUM(qty), 0) AS qty FROM consignment_placement_lines WHERE placement_id = ?",
-    [inv!.id]
-  );
-  check("and removing it puts the count back", Number(back!.qty), wasQty);
-}
 
 /* --- a refund is a line, and it comes off one deal ----------------------
    *"I should be able to add a line item that says refund in the settlement, and

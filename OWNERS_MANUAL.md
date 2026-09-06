@@ -871,12 +871,12 @@ device is talking to us at all.
 the top of the page that opens, with the controls right there. The same list is
 also on the deal page under Invoices, and on the invoice's own page.
 
-- **Add a line** — item and quantity, plus SKU, cost each and deal if you want
-  them. It behaves exactly like a line that came off a PDF: it appears on the
-  linking screen so you can say which model it is, and sales match against it.
-- **Return** — pick *Return (deducts)* in the Type box. It goes on as a negative
-  quantity and comes straight off what the invoice covers, so 465 placed with 20
-  returned reads as 445. The row is badged and the number is red.
+- **Add a line** — pick the item from your model list, give the quantity, and
+  optionally a cost each and a deal. Because you picked the model, the line is
+  linked and confirmed straight away: the counter reads 1/1 rather than 0/1, and
+  sales match against it immediately.
+- **Refunds are not here.** An invoice is what you sent. Money coming back is a
+  refund line on the settlement — see the Refunds card there.
 - **Deal** — every line has its own deal box. Leave it on *same as invoice* for
   an ordinary line. Set it when one truck carried goods for two agreements: the
   line's own deal wins over the invoice's.

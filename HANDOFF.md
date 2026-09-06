@@ -15,6 +15,18 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## Invoice lines: model list only, no returns (6 Sep 2026)
+
+- **The item is a dropdown of `consignment_skus`, never typed.** Choosing it
+  writes the line *and* the confirmed `consignment_line_sku` row, so the badge
+  goes straight to `1/1` instead of `0/1`. Active models only.
+- **No returns on the invoice side.** An invoice is what left the building.
+  Deductions live on the settlement as `consignment_refund_lines`.
+
+`PlacedLines` takes a `skus` prop and renders on the linking screen, the invoice
+page and the deal page.
+
+
 ## The Invoices column opens the LINKING screen (6 Sep 2026)
 
 `const to = linkHref?.(d) ?? recordHref?.(d)` in `consignment/page.tsx` — the

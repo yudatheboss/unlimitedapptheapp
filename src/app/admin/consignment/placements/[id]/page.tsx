@@ -11,7 +11,7 @@ import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import { db } from "@/lib/db";
 import { dealBook } from "@/lib/consignment-owners";
 import { listProviders } from "@/lib/consignment";
-import { docProgress } from "@/lib/consignment-skus";
+import { docProgress, listSkus, type SkuOption } from "@/lib/consignment-skus";
 import { DeletePlacementButton } from "../../DeletePlacementButton";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +49,12 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
       ORDER BY name`,
     [placement.warehouse_id ?? 0]
   );
+
+  /* Active models only: an item is chosen from this list, and a retired model
+     is not something anybody should be able to send more of. */
+  const skus: SkuOption[] = (await listSkus(false)).map((sk) => ({
+    id: sk.id, sku: sk.sku, product: sk.product, category: sk.category, active: sk.active,
+  }));
 
   /* The signed agreement first when the deal came out of a Clients sale: that
      is the document, and the manifest and any shipping invoice sit behind it.
@@ -254,6 +260,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             placementId={placement.id}
             lines={lines}
             deals={allDeals}
+            skus={skus}
             canEdit={canWrite(me)}
           />
         </Card>

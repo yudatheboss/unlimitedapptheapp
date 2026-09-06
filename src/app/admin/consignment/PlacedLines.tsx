@@ -1,6 +1,7 @@
 import { inputCls, tdCls, thCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import type { PlacementLine } from "@/lib/consignment";
+import type { SkuOption } from "@/lib/consignment-skus";
 import {
   addPlacementLineAction, deletePlacementLineAction, setPlacementLineDealAction,
 } from "./actions";
@@ -8,7 +9,7 @@ import {
 /**
  * What an invoice covers, and the controls to change it.
  *
- * **It lives in a component because it has to appear in two places.** Owner,
+ * **It lives in a component because it appears on three pages.** Owner,
  * 6 Sep 2026: *"Am I retarded? I'm looking at the pseudo deal and I don't see
  * a line item I can add."* He was not: the editor was on the invoice page and
  * he was on the deal page, where the invoice is a small blue link labelled by
@@ -18,13 +19,19 @@ import {
  *
  * His rule for this whole area, given weeks ago and still right: *"A deal is a
  * deal. You open the deal page and everything should be there."* So the same
- * editor renders under each invoice on the deal, and a page is no longer
- * somewhere you have to know to go.
+ * editor renders under each invoice on the deal — and, above all, on the
+ * linking screen, which is where the Invoices column's own link actually goes.
+ *
+ * **An item is chosen from the model list and never typed**, so adding a line
+ * links and confirms it in the same action. **There are no returns here:** an
+ * invoice records what left the building, and money coming back is a refund
+ * line on the settlement.
  */
 export function PlacedLines({
   placementId,
   lines,
   deals,
+  skus,
   canEdit,
   /** On the deal page several of these stack, so each says what it belongs to. */
   heading,
@@ -32,6 +39,8 @@ export function PlacedLines({
   placementId: number;
   lines: PlacementLine[];
   deals: { id: number; name: string }[];
+  /** The master model list. An item is chosen from it, never typed. */
+  skus: SkuOption[];
   canEdit: boolean;
   heading?: string;
 }) {
@@ -64,14 +73,7 @@ export function PlacedLines({
           {lines.map((l) => (
             <tr key={l.id} className="border-b border-slate-100">
               <td className={tdCls}>
-                <div className="font-medium">
-                  {l.name}
-                  {Number(l.qty) < 0 && (
-                    <span className="ml-2 rounded bg-rose-100 px-1.5 py-px text-[10px] font-semibold text-rose-800">
-                      return
-                    </span>
-                  )}
-                </div>
+                <div className="font-medium">{l.name}</div>
                 {l.sku && <div className="font-mono text-[11px] text-slate-400">{l.sku}</div>}
               </td>
               <td className={tdCls}>
@@ -102,13 +104,7 @@ export function PlacedLines({
                   <span className="text-xs text-slate-500">{l.deal_name ?? "same as invoice"}</span>
                 )}
               </td>
-              <td
-                className={`${tdCls} tabular-nums ${
-                  Number(l.qty) < 0 ? "font-semibold text-rose-700" : ""
-                }`}
-              >
-                {l.qty}
-              </td>
+              <td className={`${tdCls} tabular-nums`}>{l.qty}</td>
               <td className={tdCls}>
                 {/* Only while nothing points at it. A matched line is
                     load-bearing: removing it would orphan the match and change
@@ -137,23 +133,39 @@ export function PlacedLines({
         )}
       </table>
 
-      {/* **A return is a negative quantity, not a second kind of row.** Owner,
-          6 Sep 2026: *"Add a line item that is a return, which would deduct from
-          items placed."* Every count of what an invoice covers is `SUM(l.qty)`,
-          so one negative line deducts everywhere at once and cannot drift out of
-          step. A `kind` column would need the subtraction repeated in each of
-          the thirty-five places that read this table, and the first one missed
-          would quietly count a return as stock. */}
+      {/* **The item comes from the model list.** Owner, 6 Sep 2026: *"The item
+          placed is not a random number — it should be the drop-down of my model
+          list."* A typed name is a string somebody then has to link to a model
+          by hand, which is the job this page exists to finish rather than
+          start. Choosing the model writes the line and confirms the link in one
+          go, so a line is never sitting unlinked beside the model it plainly is.
+
+          **And there is no return here.** *"There is no reason for a deduction
+          to appear on the placement page — deductions only appear on the side of
+          the settlements. These are things that we sent them."* An invoice
+          records what left the building, and nothing that leaves un-leaves.
+          Money coming back is a refund line on the settlement. */}
       {canEdit && (
-        <form
-          action={addPlacementLineAction}
-          className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3"
-        >
-          <input type="hidden" name="placement_id" value={placementId} />
-          <div className="flex flex-wrap items-end gap-2">
+        skus.length === 0 ? (
+          <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+            The model list is empty, so there is nothing to add yet.
+          </p>
+        ) : (
+          <form
+            action={addPlacementLineAction}
+            className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3"
+          >
+            <input type="hidden" name="placement_id" value={placementId} />
             <label className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Item</span>
-              <input name="name" required placeholder="what was placed" className={inputCls} />
+              <select name="sku_id" required defaultValue="" className={`${inputCls} min-w-0`}>
+                <option value="" disabled>Choose a model</option>
+                {skus.map((sk) => (
+                  <option key={sk.id} value={sk.id}>
+                    {sk.sku} · {sk.product}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Qty</span>
@@ -161,12 +173,6 @@ export function PlacedLines({
                 name="qty" type="number" min="1" step="1" required
                 className={`${inputCls} w-20 tabular-nums`}
               />
-            </label>
-          </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">SKU</span>
-              <input name="sku" placeholder="optional" className={`${inputCls} w-28`} />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Cost each</span>
@@ -184,16 +190,9 @@ export function PlacedLines({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Type</span>
-              <select name="kind" defaultValue="placed" className={`${inputCls} max-w-[9rem]`}>
-                <option value="placed">Placed</option>
-                <option value="return">Return (deducts)</option>
-              </select>
-            </label>
             <SubmitButton pendingLabel="Adding…">Add a line</SubmitButton>
-          </div>
-        </form>
+          </form>
+        )
       )}
     </div>
   );
