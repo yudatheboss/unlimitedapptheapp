@@ -572,7 +572,15 @@ export function LinkPanes({
                       default is the honest one either way: on a deal, ours; on
                       a settlement, "work it out", which is the inference that
                       has always run. */}
-                  {targets.length > 0 && (
+                  {/* **Only on the settlement side.** Owner, 6 Sep 2026: *"We
+                      need to reduce redundancy — why are there two deal
+                      dropdowns?"* On an invoice there were: this one, and the
+                      one on the lines table above it, both setting the same
+                      line's deal on the same screen. The table's is the one
+                      that stays, because it sits with the line's own item and
+                      quantity. On a settlement there is no such table, so this
+                      is the only place the question is asked. */}
+                  {doc.side === "sold" && targets.length > 0 && (
                     <label className="flex w-44 min-w-0 flex-col gap-1">
                       <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                         {doc.side === "sold" ? "Off which deal" : "Which deal"}

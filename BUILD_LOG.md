@@ -9196,3 +9196,17 @@ rules.
 **And the settlement assignment he asked for was already true**: 206 lines on
 Coffee Appliances, the one PSUDO Shoes line on PSUDO. Checked before writing
 anything, and nothing was written.
+
+### And the second deal dropdown
+
+> "We need to reduce redundancy — why are there two deal dropdowns?"
+
+On an invoice there were two, both setting the same line's deal on the same
+screen: one on the lines table and one on the linking row beneath it. The
+table's stays, because it sits with the line's own item and quantity; the
+linking row's is now settlement-only, where there is no such table and it is the
+only place the question is asked.
+
+Verified per side: the invoice page shows three line-table selects and no
+linking-row ones; the settlement shows two linking-row ones and no table. Neither
+page asks the same question twice.
