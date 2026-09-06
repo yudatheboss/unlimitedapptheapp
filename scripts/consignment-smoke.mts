@@ -98,6 +98,8 @@ async function sweepLeftovers(): Promise<string[]> {
          A row left behind would be absorbed into the next run's baseline and
          quietly change what "before" means — the exact leak LESSONS.md records. */
       await t.run("DELETE FROM consignment_refund_lines WHERE note = 'smoke'");
+      await t.run("DELETE FROM consignment_line_sku WHERE side = 'placed' AND line_id IN (SELECT id FROM consignment_placement_lines WHERE name = 'Smoke returned')");
+      await t.run("DELETE FROM consignment_placement_lines WHERE name = 'Smoke returned'");
       await t.run(
         `DELETE FROM consignment_report_lines WHERE placement_line_id IN
            (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`, [id]
@@ -1211,6 +1213,58 @@ check("and it pays its only party", emptyRow.earned.length, 1);
 await conn.run("UPDATE consignment_report_lines SET deal_id = NULL WHERE id = ?", [strayLine]);
 await conn.run("DELETE FROM consignment_deal_owners WHERE deal_id = ?", [emptyDeal]);
 await conn.run("DELETE FROM consignment_deals WHERE id = ?", [emptyDeal]);
+
+/* --- a settlement takes goods back off an invoice -----------------------
+   *"We place 1000 Nespresso, and then in a settlement we have to deduct 400 for
+   refunds — that has to deduct from one of the invoice line items."*
+
+   The thing to hold is that a negative placed line reaches the placed totals.
+   It is stored that way precisely so eight separate SUMs deduct at once, and a
+   filter added anywhere later that drops negative rows would silently start
+   counting returned goods as still out there. */
+{
+  const line = await conn.get<{ id: number; placement_id: number; sku_id: number }>(
+    `SELECT l.id, l.placement_id, ls.sku_id
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+       JOIN consignment_line_sku ls
+         ON ls.side = 'placed' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+      WHERE p.seller_id = ? AND l.qty > 0 LIMIT 1`, [seller.id]
+  );
+
+  if (line) {
+    const outNow = async () => Number((await conn.get<{ n: number }>(
+      `SELECT COALESCE(SUM(ls.qty), 0) AS n
+         FROM consignment_placement_lines l
+         JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+        WHERE l.placement_id = ? AND ls.sku_id = ?`,
+      [line.placement_id, line.sku_id]
+    ))!.n);
+
+    const before = await outNow();
+    const back = Math.max(1, Math.floor(before / 4));
+
+    await conn.run(
+      `INSERT INTO consignment_placement_lines
+         (placement_id, deal_id, sku, name, model_number, qty, cost, sort_order, from_report_id)
+       VALUES (?, NULL, 'SMOKE-RET', 'Smoke returned', 'SMOKE-RET', ?, NULL, 998, -1)`,
+      [line.placement_id, -back]
+    );
+    const made = await conn.get<{ id: number }>(
+      "SELECT id FROM consignment_placement_lines WHERE name = 'Smoke returned'"
+    );
+    await saveLink(conn, {
+      side: "placed", lineId: Number(made!.id), skuId: Number(line.sku_id),
+      qty: -back, confirm: true, employeeId: 1, now: nowIso(),
+    });
+
+    check("a settlement return deducts from what is placed", await outNow(), before - back);
+
+    await conn.run("DELETE FROM consignment_line_sku WHERE side = 'placed' AND line_id = ?", [made!.id]);
+    await conn.run("DELETE FROM consignment_placement_lines WHERE name = 'Smoke returned'");
+    check("and undoing it puts the goods back out", await outNow(), before);
+  }
+}
 
 /* --- a refund is a line, and it comes off one deal ----------------------
    *"I should be able to add a line item that says refund in the settlement, and
