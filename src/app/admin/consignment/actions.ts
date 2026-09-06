@@ -901,3 +901,111 @@ export async function deleteRefundLineAction(formData: FormData) {
   revalidatePath("/admin/consignment");
   revalidatePath("/admin/consignment/deals");
 }
+
+/* ------------------------------------------- lines on an invoice's manifest ---- */
+
+/**
+ * Add a line to what an invoice says was placed.
+ *
+ * **Because an invoice with no manifest was a dead end.** Owner, 6 Sep 2026:
+ * *"There's still no line where I can add the shoes. There should be an option
+ * to add a line item so that I can link, I can confirm what's on the invoice."*
+ *
+ * The pseudo deal was raised to hold shoes that only appear on a settlement, so
+ * it was created with no lines. Nothing on the page could then add one: a
+ * manifest arrived whole, at creation, from a parsed document or not at all.
+ * The page said "0 of 0 confirmed", which named the absence and still left
+ * nothing to do about it.
+ *
+ * A line typed here is the same row a parsed invoice writes, so it links to a
+ * model on the master list exactly like any other and the sold side can then be
+ * matched against it.
+ */
+export async function addPlacementLineAction(formData: FormData) {
+  const me = await requireAdmin();
+  const placementId = Number(formData.get("placement_id"));
+  const name = String(formData.get("name") ?? "").trim();
+  const sku = String(formData.get("sku") ?? "").trim();
+  const model = String(formData.get("model_number") ?? "").trim();
+  const qty = Math.trunc(Number(formData.get("qty") ?? 0));
+  const rawCost = String(formData.get("cost") ?? "").trim();
+  const cost = rawCost === "" ? null : Number(rawCost);
+
+  if (!Number.isFinite(placementId) || placementId <= 0) return;
+  if (!name) return;
+  if (!Number.isFinite(qty) || qty <= 0) return;
+  /* A cost typed as nonsense is left out rather than stored as NaN: base-cost
+     recovery reads this column, and a bad number there moves real money. */
+  if (cost !== null && (!Number.isFinite(cost) || cost < 0)) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+
+  const inv = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_placements
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [placementId, scope]
+  );
+  if (!inv) return;
+
+  /* Onto the end of the manifest, in the order they were typed. */
+  const last = await conn.get<{ n: number | null }>(
+    "SELECT MAX(sort_order) AS n FROM consignment_placement_lines WHERE placement_id = ?",
+    [placementId]
+  );
+
+  await conn.run(
+    `INSERT INTO consignment_placement_lines
+       (placement_id, sku, name, model_number, qty, cost, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [placementId, sku || null, name, model || sku || null, qty, cost, Number(last?.n ?? -1) + 1]
+  );
+
+  revalidatePath(`/admin/consignment/placements/${placementId}`);
+  revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/deals");
+}
+
+/**
+ * Remove a line from a manifest.
+ *
+ * **It refuses once the line has been matched.** A placed line that a sold line
+ * points at is load-bearing: deleting it would orphan the match and silently
+ * change what a deal is owed. The page says so rather than cascading.
+ */
+export async function deletePlacementLineAction(formData: FormData) {
+  const me = await requireAdmin();
+  const lineId = Number(formData.get("line_id"));
+  const placementId = Number(formData.get("placement_id"));
+  if (!Number.isFinite(lineId) || lineId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+
+  const row = await conn.get<{ id: number }>(
+    `SELECT l.id FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE l.id = ? AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)`,
+    [lineId, scope]
+  );
+  if (!row) return;
+
+  const matched = await conn.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM consignment_report_lines WHERE placement_line_id = ?",
+    [lineId]
+  );
+  if (Number(matched?.n ?? 0) > 0) return;
+
+  await conn.run(
+    "DELETE FROM consignment_line_sku WHERE side = 'placed' AND line_id = ?", [lineId]
+  );
+  await conn.run("DELETE FROM consignment_placement_lines WHERE id = ?", [lineId]);
+
+  revalidatePath(`/admin/consignment/placements/${placementId}`);
+  revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/deals");
+}

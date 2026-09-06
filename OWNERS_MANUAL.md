@@ -865,6 +865,21 @@ hidden by default — they are almost every row and they bury everything else.
 "Include the empty polls" brings them back when the question is whether the
 device is talking to us at all.
 
+### Adding a line to an invoice by hand
+
+An invoice normally gets its list of goods from the document you upload. When it
+has none — or the document missed something — open the invoice and use **Add a
+line** under Placed. Give the item, how many, and the SKU and cost each if you
+know them.
+
+The line behaves exactly like one that came off a PDF: it shows under Placed, it
+appears on the linking screen so you can say which model it is, and what sells
+gets matched against it.
+
+**Remove disappears once something has been matched to a line.** At that point
+the line is holding a sale in place, and taking it away would change what a deal
+is owed without telling anybody.
+
 ### Refunding something on a settlement
 
 Open the settlement and use the **Refunds** card at the bottom. Give the product,

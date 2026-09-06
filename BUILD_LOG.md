@@ -8969,3 +8969,31 @@ deal only**: *"a stated refund lands on its deal"*, *"and comes off what there i
 to divide"*, *"and no other deal is touched by it"* (0 leaked), *"removing the
 line puts the money back"*. The sweep clears refund rows too, so a failed run
 cannot fold a leftover into the next run's baseline.
+
+### Naming the absence was not fixing it
+
+> "There's still no line where I can add the shoes. There should be an option to
+> add a line item so that I can link, I can confirm what's on the invoice. What
+> the fuck are you doing."
+
+Fair. The previous entry diagnosed the pseudo deal correctly — placement 13 is
+the only one of twelve with no manifest — and then changed the *message* from
+"0 of 0 confirmed" to a sentence explaining the absence. That is a better
+sentence and it is not a fix. The invoice was still a dead end, because **a
+manifest could only ever arrive whole, at creation, from a parsed document**.
+There was no way to add a line to one, so the deal raised to hold the shoes
+could never be given the shoes.
+
+There is now an **Add a line** form under Placed: item, quantity, and optionally
+a SKU and a cost each. The row it writes is the same row a parsed invoice
+writes, so it links to a model on the master list exactly like any other, and
+the sold side matches against it normally.
+
+Verified on an invoice with an empty manifest: it reads "Nothing booked in yet",
+adding *PSUDO Shoes ×465* flips the page to **"Link these lines to models (0 of
+1 confirmed)"**, and the line appears on the linking screen ready to confirm.
+
+**Remove refuses on a matched line.** A placed line that a sold line points at
+is load-bearing — deleting it would orphan the match and change what a deal is
+owed without saying anything. The control is hidden and the action returns
+before the DELETE, the same rule the existing whole-placement delete follows.

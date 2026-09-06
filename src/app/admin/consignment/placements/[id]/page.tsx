@@ -4,7 +4,7 @@ import { requireFinanceView, canWrite } from "@/lib/auth";
 import { money, money2 } from "@/lib/format";
 import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
-import { assignInvoiceAction } from "../../actions";
+import { addPlacementLineAction, assignInvoiceAction, deletePlacementLineAction } from "../../actions";
 import { DOC_LABEL, consignmentSeller, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import { db } from "@/lib/db";
@@ -183,8 +183,8 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             page now says which of the two situations it is in. */}
         {lines.length === 0 ? (
           <p className="mt-2 text-sm text-amber-700">
-            Nothing has been booked in against this invoice, so there are no lines to link. What it
-            sells is attributed through its deal instead.
+            Nothing has been booked in against this invoice yet. Add what it covers under{" "}
+            <b>Placed</b> below, then link those lines to models.
           </p>
         ) : (
           <p className="mt-2 text-sm">
@@ -257,9 +257,17 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
               <tr className="border-b border-slate-200">
                 <th className={thCls}>Item</th>
                 <th className={thCls}>Qty</th>
+                <th className={thCls} />
               </tr>
             </thead>
             <tbody>
+              {lines.length === 0 && (
+                <tr>
+                  <td colSpan={3} className={`${tdCls} text-slate-500`}>
+                    Nothing booked in yet.
+                  </td>
+                </tr>
+              )}
               {lines.map((l) => (
                 <tr key={l.id} className="border-b border-slate-100">
                   <td className={tdCls}>
@@ -267,10 +275,67 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
                     {l.sku && <div className="font-mono text-[11px] text-slate-400">{l.sku}</div>}
                   </td>
                   <td className={`${tdCls} tabular-nums`}>{l.qty}</td>
+                  <td className={tdCls}>
+                    {/* Only while nothing points at it. A matched line is
+                        load-bearing: removing it would orphan the match and
+                        change what a deal is owed without saying so. */}
+                    {canWrite(me) && Number(l.sold_qty) === 0 && (
+                      <form action={deletePlacementLineAction}>
+                        <input type="hidden" name="line_id" value={l.id} />
+                        <input type="hidden" name="placement_id" value={placement.id} />
+                        <button className="text-xs font-medium text-slate-400 hover:text-rose-700 hover:underline">
+                          Remove
+                        </button>
+                      </form>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+
+          {/* **An invoice with no manifest used to be a dead end.** Owner,
+              6 Sep 2026: *"There's still no line where I can add the shoes.
+              There should be an option to add a line item so that I can link, I
+              can confirm what's on the invoice."*
+
+              A manifest arrived whole, at creation, from a parsed document or
+              not at all — so the pseudo deal, raised to hold shoes that only
+              appear on a settlement, could never be given the line it needed.
+              A line typed here is the same row a parsed invoice writes, and
+              links to a model exactly like one. */}
+          {canWrite(me) && (
+            <form action={addPlacementLineAction} className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3">
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-xs font-medium text-slate-500">Item</span>
+                  <input name="name" required placeholder="what was placed" className={inputCls} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-slate-500">Qty</span>
+                  <input
+                    name="qty" type="number" min="1" step="1" required
+                    className={`${inputCls} w-20 tabular-nums`}
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-slate-500">SKU</span>
+                  <input name="sku" placeholder="optional" className={`${inputCls} w-28`} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-slate-500">Cost each</span>
+                  <input
+                    name="cost" type="number" min="0" step="0.01" placeholder="optional"
+                    className={`${inputCls} w-28 tabular-nums`}
+                  />
+                </label>
+                <input type="hidden" name="placement_id" value={placement.id} />
+                <SubmitButton pendingLabel="Adding…">Add a line</SubmitButton>
+              </div>
+            </form>
+          )}
         </Card>
         <Card title="Sold">
           <table className="w-full">

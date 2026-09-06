@@ -31,6 +31,15 @@ Known and deliberate: the pool floors at zero, so a refund larger than a deal's
 pool caps rather than going negative. The deal's `refunds` figure still shows
 the full amount.
 
+## An invoice's manifest can be typed (6 Sep 2026)
+
+**Add a line** under Placed on any invoice: item, qty, optional SKU and cost.
+Previously a manifest could only arrive whole at creation from a parsed
+document, which is why the pseudo deal — raised to hold shoes that exist only on
+a settlement — could never be given its line. The row is identical to a parsed
+one and links to a model the same way. Remove is refused once a sold line points
+at it.
+
 ## Why the pseudo shoes placement said "0 of 0" (6 Sep 2026)
 
 Placement 13 is the only one of the twelve with **no manifest lines at all**. It
