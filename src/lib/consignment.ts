@@ -49,6 +49,11 @@ export type PlacementLine = {
   cost: number | null;
   sort_order: number;
   sold_qty: number;
+  /** v77 — the deal this LINE belongs to, when it differs from the invoice's.
+      One truck can carry two agreements; attribution reads
+      `COALESCE(l.deal_id, p.deal_id)` so a line that names its own deal wins. */
+  deal_id: number | null;
+  deal_name: string | null;
 };
 
 export type Placement = {
@@ -677,6 +682,7 @@ export async function placementLines(placementId: number): Promise<PlacementLine
   const conn = await db();
   return conn.all<PlacementLine>(
     `SELECT l.id, l.placement_id, l.sku, l.name, l.model_number, l.qty, l.cost, l.sort_order,
+            l.deal_id, (SELECT d.name FROM consignment_deals d WHERE d.id = l.deal_id) AS deal_name,
             COALESCE((SELECT SUM(rl.qty_sold)
                         FROM consignment_report_lines rl
                         JOIN consignment_reports r ON r.id = rl.report_id AND r.status = 'confirmed'

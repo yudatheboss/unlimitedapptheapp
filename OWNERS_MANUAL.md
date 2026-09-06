@@ -865,6 +865,22 @@ hidden by default — they are almost every row and they bury everything else.
 "Include the empty polls" brings them back when the question is whether the
 device is talking to us at all.
 
+### Editing what an invoice covers
+
+Open the invoice. The **Placed** list is near the top, above the document.
+
+- **Add a line** — item and quantity, plus SKU, cost each and deal if you want
+  them. It behaves exactly like a line that came off a PDF: it appears on the
+  linking screen so you can say which model it is, and sales match against it.
+- **Return** — pick *Return (deducts)* in the Type box. It goes on as a negative
+  quantity and comes straight off what the invoice covers, so 465 placed with 20
+  returned reads as 445. The row is badged and the number is red.
+- **Deal** — every line has its own deal box. Leave it on *same as invoice* for
+  an ordinary line. Set it when one truck carried goods for two agreements: the
+  line's own deal wins over the invoice's.
+- **Remove** — disappears once something has been matched to that line, because
+  the line is then holding a sale in place.
+
 ### Adding a line to an invoice by hand
 
 An invoice normally gets its list of goods from the document you upload. When it

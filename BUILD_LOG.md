@@ -8997,3 +8997,46 @@ adding *PSUDO Shoes ×465* flips the page to **"Link these lines to models (0 of
 is load-bearing — deleting it would orphan the match and change what a deal is
 owed without saying anything. The control is hidden and the action returns
 before the DELETE, the same rule the existing whole-placement delete follows.
+
+### The form existed. It was under a PDF.
+
+> "I still am not able to add a line item on the psudo placement. What the fuck
+> are you doing?"
+
+The form shipped and rendered — he is an admin, `canWrite` passes, the page is
+`force-dynamic`, and the deploy contained it. **It was in the third column of a
+grid underneath a document viewer seventy per cent of the screen tall.** On the
+one invoice with no manifest, that meant scrolling past a full-height empty PDF
+frame to reach an empty table. Twice he looked and twice it was not there.
+
+The lines now sit **above** the document. The thing you act on goes above the
+thing you consult. That is the whole fix for the reported bug, and it was a
+layout mistake, not a missing feature — which is worth writing down, because
+"it works, he must be looking in the wrong place" was the wrong instinct and
+cost two rounds.
+
+### The rest of what he actually asked for
+
+> "Add a line item, remove line items, add a line item that is a return which
+> would deduct from items placed, also I can select which deal a line item is
+> part of."
+
+**A return is a negative quantity, not a second kind of row.** Every count of
+what an invoice covers is `SUM(l.qty)`, so one negative line deducts everywhere
+at once and cannot drift out of step. A `kind` column would need the subtraction
+repeated in each of the thirty-five places that read this table, and the first
+one missed would quietly count a return as stock — the same trap that kept
+refunds out of `consignment_report_lines`. The row shows a **return** badge and
+its quantity in red, with the invoice's covered total in the footer.
+
+**Per-line deals were already in the database and had never been reachable.**
+`consignment_placement_lines.deal_id` has existed since v77 and attribution has
+always read `COALESCE(l.deal_id, p.deal_id)` — a line naming its own deal
+already outranked the invoice around it. Nothing on screen ever let anybody set
+it. There is now a select on every row; blank means "same as invoice", which is
+not the same as belonging to no deal.
+
+Verified end to end: 465 placed, a 20 return and 10 on another deal give a
+covered total of **455**, the return renders badged and red, the per-line deal
+persists and shows selected, and the smoke test now holds it — *"a return
+deducts from what the invoice covers"* and *"removing it puts the count back"*.

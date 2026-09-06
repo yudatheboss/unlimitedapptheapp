@@ -930,6 +930,17 @@ export async function addPlacementLineAction(formData: FormData) {
   const qty = Math.trunc(Number(formData.get("qty") ?? 0));
   const rawCost = String(formData.get("cost") ?? "").trim();
   const cost = rawCost === "" ? null : Number(rawCost);
+  const rawDeal = String(formData.get("deal_id") ?? "").trim();
+  const dealId = rawDeal === "" || rawDeal === "0" ? null : Number(rawDeal);
+  /* **A return is a line with a negative quantity.** Owner, 6 Sep 2026: *"Add a
+     line item that is a return, which would deduct from items placed."*
+
+     Every count of what an invoice covers is `SUM(l.qty)`, so a negative line
+     deducts everywhere at once and cannot fall out of step with a positive one.
+     The alternative — a `kind` column and a subtraction in each of the
+     thirty-five places that read this table — is the same silent-miscount trap
+     that kept refunds out of `consignment_report_lines`. */
+  const isReturn = String(formData.get("kind") ?? "") === "return";
 
   if (!Number.isFinite(placementId) || placementId <= 0) return;
   if (!name) return;
@@ -956,11 +967,21 @@ export async function addPlacementLineAction(formData: FormData) {
     [placementId]
   );
 
+  if (dealId !== null) {
+    const deal = await conn.get<{ id: number }>(
+      `SELECT id FROM consignment_deals
+        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+      [dealId, scope]
+    );
+    if (!deal) return;
+  }
+
   await conn.run(
     `INSERT INTO consignment_placement_lines
-       (placement_id, sku, name, model_number, qty, cost, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [placementId, sku || null, name, model || sku || null, qty, cost, Number(last?.n ?? -1) + 1]
+       (placement_id, deal_id, sku, name, model_number, qty, cost, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [placementId, dealId, sku || null, name, model || sku || null,
+     isReturn ? -qty : qty, cost, Number(last?.n ?? -1) + 1]
   );
 
   revalidatePath(`/admin/consignment/placements/${placementId}`);
@@ -1004,6 +1025,57 @@ export async function deletePlacementLineAction(formData: FormData) {
     "DELETE FROM consignment_line_sku WHERE side = 'placed' AND line_id = ?", [lineId]
   );
   await conn.run("DELETE FROM consignment_placement_lines WHERE id = ?", [lineId]);
+
+  revalidatePath(`/admin/consignment/placements/${placementId}`);
+  revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/deals");
+}
+
+/**
+ * Say which deal one line of an invoice belongs to.
+ *
+ * **One truck can carry two agreements.** Owner, 6 Sep 2026: *"I can select
+ * which deal a line item is part of."* The column has been there since v77 and
+ * attribution has always read `COALESCE(l.deal_id, p.deal_id)`, so a line that
+ * names its own deal already outranks the invoice around it. Nothing on screen
+ * ever let anybody set it.
+ *
+ * Blank means "whatever the invoice says", which is the right default and not
+ * the same as belonging to no deal.
+ */
+export async function setPlacementLineDealAction(formData: FormData) {
+  const me = await requireAdmin();
+  const lineId = Number(formData.get("line_id"));
+  const placementId = Number(formData.get("placement_id"));
+  const raw = String(formData.get("deal_id") ?? "").trim();
+  const dealId = raw === "" || raw === "0" ? null : Number(raw);
+  if (!Number.isFinite(lineId) || lineId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+
+  const row = await conn.get<{ id: number }>(
+    `SELECT l.id FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE l.id = ? AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)`,
+    [lineId, scope]
+  );
+  if (!row) return;
+
+  if (dealId !== null) {
+    const deal = await conn.get<{ id: number }>(
+      `SELECT id FROM consignment_deals
+        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+      [dealId, scope]
+    );
+    if (!deal) return;
+  }
+
+  await conn.run(
+    "UPDATE consignment_placement_lines SET deal_id = ? WHERE id = ?", [dealId, lineId]
+  );
 
   revalidatePath(`/admin/consignment/placements/${placementId}`);
   revalidatePath("/admin/consignment");

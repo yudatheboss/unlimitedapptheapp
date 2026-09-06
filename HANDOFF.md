@@ -31,6 +31,22 @@ Known and deliberate: the pool floors at zero, so a refund larger than a deal's
 pool caps rather than going negative. The deal's `refunds` figure still shows
 the full amount.
 
+## An invoice's lines are editable (6 Sep 2026)
+
+On any invoice, above the document viewer: **add a line, remove a line, mark a
+line as a return, and set which deal each line belongs to.**
+
+- A **return is a negative `qty`** on `consignment_placement_lines`. Every count
+  of what an invoice covers is `SUM(l.qty)`, so it deducts everywhere at once.
+  Shown with a badge and a red quantity; the footer gives the covered total.
+- **Per-line `deal_id`** has existed since v77 and attribution always read
+  `COALESCE(l.deal_id, p.deal_id)`; it simply had no UI. Blank = same as the
+  invoice, which is not the same as no deal.
+- **Remove is refused** once a sold line points at the line.
+
+The lines sit **above** the document viewer on purpose: they were below a 70vh
+PDF frame and were reported twice as missing.
+
 ## An invoice's manifest can be typed (6 Sep 2026)
 
 **Add a line** under Placed on any invoice: item, qty, optional SKU and cost.
