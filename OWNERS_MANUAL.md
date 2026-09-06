@@ -865,6 +865,21 @@ hidden by default — they are almost every row and they bury everything else.
 "Include the empty polls" brings them back when the question is whether the
 device is talking to us at all.
 
+### Refunding something on a settlement
+
+Open the settlement and use the **Refunds** card at the bottom. Give the product,
+the amount that came off, and **which deal it belongs to**. It is subtracted from
+that deal's pot before anybody's share is worked out, so every partner carries
+their part of it in the same proportion they share the sale.
+
+Getting the deal right is the whole point. A refund entered against no deal is
+shown in amber and comes off nobody — it is displayed rather than ignored so it
+can be fixed.
+
+Once a settlement has refund lines on it, the single refunds figure for the whole
+document is no longer spread across its lines. The lines you typed are the
+answer; spreading as well would take the money off twice.
+
 ### The employee scan timeline is colour-coded by job
 
 On a person's page, the scan timeline plots one dot per machine, **coloured by the

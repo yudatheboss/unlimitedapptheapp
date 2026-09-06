@@ -1,20 +1,17 @@
-/* Read-only. Who is an employee, who is a consignment party, and do they match. */
 import fs from 'fs';
 import postgres from 'postgres';
 const url = fs.readFileSync('.env.local','utf8').match(/^DATABASE_URL=(.*)$/m)[1].trim().replace(/^["']|["']$/g,'');
 const sql = postgres(url, { prepare:false, max:1 });
 
-const emp = await sql`SELECT id, name, role, active, warehouse_id FROM employees ORDER BY role, name`;
-console.log('EMPLOYEES:');
-for (const e of emp) console.log('   id=' + e.id, (e.role||'').padEnd(8), e.name, 'active=' + e.active, 'wh=' + e.warehouse_id);
+const n = await sql`SELECT placement_id, COUNT(*)::int lines, SUM(qty)::int qty FROM consignment_placement_lines GROUP BY placement_id ORDER BY placement_id`;
+console.log('PLACEMENT LINES (the manifest of what was placed):');
+for (const r of n) console.log('   placement=' + r.placement_id, 'lines=' + r.lines, 'qty=' + r.qty);
+const none = await sql`SELECT id, order_number FROM consignment_placements p
+                       WHERE NOT EXISTS (SELECT 1 FROM consignment_placement_lines l WHERE l.placement_id = p.id) ORDER BY id`;
+console.log('\nplacements with NO manifest lines at all:');
+for (const r of none) console.log('   id=' + r.id, JSON.stringify(r.order_number));
 
-const prov = await sql`SELECT id, name, is_us, is_seller FROM consignment_providers ORDER BY id`;
-console.log('\nCONSIGNMENT PARTIES:');
-for (const p of prov) console.log('   id=' + p.id, p.name, 'is_us=' + p.is_us, 'is_seller=' + p.is_seller);
-
-const empNames = new Set(emp.map(e => e.name.trim().toLowerCase()));
-console.log('\nname overlap (employee <-> party):');
-let any = false;
-for (const p of prov) if (empNames.has(p.name.trim().toLowerCase())) { console.log('   MATCH:', p.name); any = true; }
-if (!any) console.log('   none — the two lists share no names');
+const sku = await sql`SELECT side, COUNT(*)::int n, COUNT(confirmed_at)::int confirmed FROM consignment_line_sku GROUP BY side`;
+console.log('\nconsignment_line_sku by side:');
+for (const r of sku) console.log('   side=' + r.side, 'n=' + r.n, 'confirmed=' + r.confirmed);
 await sql.end();

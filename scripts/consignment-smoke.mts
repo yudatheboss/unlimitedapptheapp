@@ -94,6 +94,10 @@ async function sweepLeftovers(): Promise<string[]> {
            (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`, [id]
       );
       await t.run("DELETE FROM consignment_wire_allocations WHERE placement_id = ?", [id]);
+      /* Refund lines carry no placement, so they are swept by their marker.
+         A row left behind would be absorbed into the next run's baseline and
+         quietly change what "before" means — the exact leak LESSONS.md records. */
+      await t.run("DELETE FROM consignment_refund_lines WHERE note = 'smoke'");
       await t.run(
         `DELETE FROM consignment_report_lines WHERE placement_line_id IN
            (SELECT id FROM consignment_placement_lines WHERE placement_id = ?)`, [id]
@@ -1207,6 +1211,55 @@ check("and it pays its only party", emptyRow.earned.length, 1);
 await conn.run("UPDATE consignment_report_lines SET deal_id = NULL WHERE id = ?", [strayLine]);
 await conn.run("DELETE FROM consignment_deal_owners WHERE deal_id = ?", [emptyDeal]);
 await conn.run("DELETE FROM consignment_deals WHERE id = ?", [emptyDeal]);
+
+/* --- a refund is a line, and it comes off one deal ----------------------
+   *"I should be able to add a line item that says refund in the settlement, and
+   then link the amount of refunds and the product, to understand that that
+   would deduct."*
+
+   The thing this has to prove is not that a refund subtracts — that is one
+   line of arithmetic — but that it subtracts from **one deal only**. The
+   previous model spread a document's refund total across its lines in
+   proportion to gross, which is how a shoe line belonging to one deal came to
+   absorb a refund raised against another. A stated line must not leak. */
+{
+  const anyLine = (await attribute(0, seller.id)).rows[0];
+  const dealUnderTest = anyLine.dealId!;
+  const reportOfLine = await conn.get<{ report_id: number }>(
+    "SELECT report_id FROM consignment_report_lines WHERE id = ?", [anyLine.reportLineId]
+  );
+
+  const before = await dealBook(0, seller.id);
+  const mineBefore = before.find((d) => d.placementId === dealUnderTest)!;
+
+  await conn.run(
+    `INSERT INTO consignment_refund_lines
+       (report_id, deal_id, sku, name, qty, amount, note, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [reportOfLine!.report_id, dealUnderTest, "SMOKE-RF", "Smoke refund", 2, 50, "smoke", null, new Date().toISOString()]
+  );
+
+  const after = await dealBook(0, seller.id);
+  const mineAfter = after.find((d) => d.placementId === dealUnderTest)!;
+
+  check("a stated refund lands on its deal",
+    Math.abs((mineAfter.refunds - mineBefore.refunds) - 50) < 0.02, true);
+  check("and comes off what there is to divide",
+    Math.abs((mineBefore.pool - mineAfter.pool) - 50) < 0.02 || mineAfter.pool === 0, true);
+
+  /* The whole point: nobody else moves. */
+  const leaked = after.filter((d) => {
+    if (d.placementId === dealUnderTest) return false;
+    const was = before.find((x) => x.placementId === d.placementId);
+    return was ? Math.abs(was.pool - d.pool) > 0.005 || Math.abs(was.refunds - d.refunds) > 0.005 : false;
+  });
+  check("and no other deal is touched by it", leaked.length, 0);
+
+  await conn.run("DELETE FROM consignment_refund_lines WHERE note = 'smoke'");
+  const restored = (await dealBook(0, seller.id)).find((d) => d.placementId === dealUnderTest)!;
+  check("removing the line puts the money back",
+    Math.abs(restored.pool - mineBefore.pool) < 0.02, true);
+}
 
 /* --- a mixed truck: one invoice, two deals ------------------------------
    *"Every line item on an invoice belongs to a deal."* An invoice's lines can

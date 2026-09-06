@@ -175,14 +175,27 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             document's PDF beside its lines so each one can be said to be a
             model on the master list. It is the only thing that makes placed and
             sold comparable, because the two sides never share wording. */}
-        <p className="mt-2 text-sm">
-          <Link
-            href={`/admin/consignment/link/placed/${placement.id}`}
-            className="font-semibold text-sky-700 hover:underline"
-          >
-            Link these lines to models ({linked} of {lines.length} confirmed) →
-          </Link>
-        </p>
+        {/* **"0 of 0 confirmed" was a lie by omission.** It reads as a linking
+            job nobody has started, and the pseudo deal showed what it really
+            means: that invoice has no manifest at all. Nothing was ever booked
+            in for it, because it was raised to hold shoes that only appear on a
+            settlement. There is no linking to do and there never was, so the
+            page now says which of the two situations it is in. */}
+        {lines.length === 0 ? (
+          <p className="mt-2 text-sm text-amber-700">
+            Nothing has been booked in against this invoice, so there are no lines to link. What it
+            sells is attributed through its deal instead.
+          </p>
+        ) : (
+          <p className="mt-2 text-sm">
+            <Link
+              href={`/admin/consignment/link/placed/${placement.id}`}
+              className="font-semibold text-sky-700 hover:underline"
+            >
+              Link these lines to models ({linked} of {lines.length} confirmed) →
+            </Link>
+          </p>
+        )}
       </div>
 
       {/* **Which agreement this invoice belongs to.**

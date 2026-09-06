@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 83;
+const SCHEMA_VERSION = 84;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -711,6 +711,41 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       warehouse_id INTEGER NOT NULL DEFAULT 1,
       created_by INTEGER NOT NULL REFERENCES employees(id),
       created_at TEXT NOT NULL`),
+    /* v84 — **a refund is a line on the settlement, not a rate applied to it.**
+       Owner, 6 Sep 2026: *"I should be able to add a line item that says refund
+       in the settlement, and link the amount of refunds and the product, to
+       understand that that would deduct."*
+
+       A settlement used to carry one `refunds` total for the whole document,
+       spread across its lines in proportion to gross. That is a guess, and it
+       had already moved money between deals: a shoe line belonging to one deal
+       absorbed part of a refund raised against another. A refund somebody types
+       against a product, on a deal, is a stated fact and needs no spreading.
+
+       **It is its own table, deliberately.** A refund could have been a row in
+       `consignment_report_lines` with a `kind` column, and fifty-three places
+       read that table. Every one of them would have had to learn that some of
+       its rows are not sales, and the first one anybody missed would count a
+       refund as revenue — silently, the way the bookkeeping scans once counted
+       as work. Nothing that reads sales can see these rows at all.
+
+       `deal_id` is required in spirit though nullable in the column: a refund
+       that names no deal deducts from nothing, which the settlement page says
+       out loud rather than quietly swallowing. */
+    t("consignment_refund_lines", `
+      __ID__,
+      report_id INTEGER NOT NULL REFERENCES consignment_reports(id),
+      deal_id INTEGER REFERENCES consignment_deals(id),
+      sku TEXT,
+      name TEXT NOT NULL,
+      qty INTEGER NOT NULL DEFAULT 0,
+      /* What came off the settlement, as money, positive. It is subtracted. */
+      amount DOUBLE PRECISION NOT NULL,
+      note TEXT,
+      created_by INTEGER,
+      created_at TEXT NOT NULL
+    `),
+
     t("consignment_report_lines", `
       __ID__,
       report_id INTEGER NOT NULL REFERENCES consignment_reports(id),
@@ -1200,6 +1235,8 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS consignment_placement_lines_placement ON consignment_placement_lines (placement_id)",
   "CREATE INDEX IF NOT EXISTS consignment_reports_seller ON consignment_reports (seller_id, warehouse_id)",
   "CREATE INDEX IF NOT EXISTS consignment_report_lines_report ON consignment_report_lines (report_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_refund_lines_report ON consignment_refund_lines (report_id)",
+  "CREATE INDEX IF NOT EXISTS consignment_refund_lines_deal ON consignment_refund_lines (deal_id)",
   "CREATE INDEX IF NOT EXISTS consignment_report_lines_match ON consignment_report_lines (placement_line_id)",
   "CREATE INDEX IF NOT EXISTS consignment_wires_seller ON consignment_wires (seller_id)",
   "CREATE INDEX IF NOT EXISTS consignment_wire_alloc_wire ON consignment_wire_allocations (wire_id)",

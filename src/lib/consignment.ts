@@ -1658,3 +1658,36 @@ export async function consignmentTally(
     deals, settlements, payments, outgoing,
   };
 }
+
+/** A refund stated on a settlement, with the deal it comes off. */
+export type RefundLine = {
+  id: number;
+  report_id: number;
+  deal_id: number | null;
+  deal_name: string | null;
+  sku: string | null;
+  name: string;
+  qty: number;
+  amount: number;
+  note: string | null;
+};
+
+/**
+ * The refunds somebody has typed against a settlement.
+ *
+ * scope-ok: reached through its own settlement, which the caller has already
+ * fetched under the building filter. A refund line has no warehouse of its own
+ * because it is part of the document above it.
+ */
+export async function refundLines(reportId: number): Promise<RefundLine[]> {
+  const conn = await db();
+  return conn.all<RefundLine>(
+    `SELECT rf.id, rf.report_id, rf.deal_id, d.name AS deal_name,
+            rf.sku, rf.name, rf.qty, rf.amount, rf.note
+       FROM consignment_refund_lines rf
+       LEFT JOIN consignment_deals d ON d.id = rf.deal_id
+      WHERE rf.report_id = ?
+      ORDER BY rf.id`,
+    [reportId]
+  );
+}

@@ -8903,3 +8903,69 @@ person's money is worse than one more click. Verified against the real five
 parties: Yehuda67 → Yehuda, isaac lapidus → Isaac, and Unlimited Appliances Corp
 correctly matches nothing. The cards carry `id="party-<n>"` so the link lands on
 the right one.
+
+## Refunds become lines, and "0 of 0" stops lying (6 Sep 2026)
+
+### The link on a partner's name is gone
+
+> "Remove the link for now. It shouldn't be applicable."
+
+It went to the party card on the consignment People page, on the reasoning that
+a partner's money lives there. Both destinations were wrong for different
+reasons: the employee page holds a wage they are not paid, and the party page is
+matched on a first name that two different records happen to share. Plain text
+says the true thing.
+
+### The pseudo shoes placement: what actually went wrong
+
+It reported **"0 of 0 confirmed"**, which reads as a linking job nobody started.
+It is not. Reading the data:
+
+- All eleven VIP invoices carry a manifest — 10, 10, 5, 13, 19, 1, 1, 4, 9, 15
+  and 3 lines each.
+- **Placement 13, "psudo deal", has none at all.** It is the only one.
+
+Nothing was ever booked in against it, because it was raised to hold the shoes,
+and the shoes only exist as a *settlement* line — 465 PSUDO Shoes on report 34,
+attributed to deal 2. Money came in for goods that were never recorded arriving.
+
+So there is no linking to do and there never was. **"0 of 0 confirmed" was a lie
+by omission**: it described a task, when the truth is an absence. The page now
+distinguishes the two, and says the invoice has no manifest and that what it
+sells is attributed through its deal instead.
+
+### A refund is a line item, not a rate
+
+> "I should be able to add a line item that says refund in the settlement, and
+> then link the amount of refunds and the product, to understand that that would
+> deduct."
+
+A settlement carried one `refunds` total for the whole document, spread across
+its lines in proportion to gross. That is a guess, and it had **already moved
+money between deals** — the shoe line absorbed part of a refund raised against a
+different deal with different owners, which is what prompted *"how the fuck are
+you calculating refunds?"* on 4 September. Naming the product, the money and the
+deal removes the guess entirely.
+
+**It is its own table, and that was the important decision.** A refund could
+have been a row in `consignment_report_lines` behind a `kind` column, and
+**fifty-three places read that table**. Every one would have had to learn that
+some of its rows are not sales, and the first one anybody missed would count a
+refund as revenue — silently, exactly the way a bookkeeping scan once counted as
+work and put a cleaner on the technicians' leaderboard. Nothing that reads sales
+can see `consignment_refund_lines` at all.
+
+While a settlement carries stated refund lines, its document-level total stops
+being apportioned. Two sources for one fact subtract it twice.
+
+A refund naming no deal is shown in amber as **"no deal — deducts from
+nothing"** rather than being quietly swallowed, because a settlement and the
+deals under it silently failing to add up is the failure this whole area keeps
+producing.
+
+The smoke test now proves the part that matters. It is not that a refund
+subtracts — that is one line of arithmetic — but that it subtracts from **one
+deal only**: *"a stated refund lands on its deal"*, *"and comes off what there is
+to divide"*, *"and no other deal is touched by it"* (0 leaked), *"removing the
+line puts the money back"*. The sweep clears refund rows too, so a failed run
+cannot fold a leftover into the next run's baseline.

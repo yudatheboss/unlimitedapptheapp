@@ -15,6 +15,31 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## Refunds are line items on a settlement (6 Sep 2026)
+
+Open a settlement and there is a **Refunds** card: name the product, the amount,
+and the deal it comes off. It deducts from that deal's pool and nobody else's.
+`consignment_refund_lines` (v84) is its own table on purpose — 53 places read
+`consignment_report_lines`, and a refund hiding among sales there would be
+counted as revenue by the first one anybody missed.
+
+**While a settlement has stated refund lines, its document-level `refunds` total
+is no longer apportioned across its lines.** Two sources for one fact subtract
+it twice. A refund with no deal shows in amber as deducting from nothing.
+
+Known and deliberate: the pool floors at zero, so a refund larger than a deal's
+pool caps rather than going negative. The deal's `refunds` figure still shows
+the full amount.
+
+## Why the pseudo shoes placement said "0 of 0" (6 Sep 2026)
+
+Placement 13 is the only one of the twelve with **no manifest lines at all**. It
+was raised to hold shoes that exist solely as a settlement line, so nothing was
+ever booked in against it. "0 of 0 confirmed" described a linking task that does
+not exist; the page now says the invoice has no manifest and that what it sells
+is attributed through its deal.
+
+
 ## Punch log at /admin/devices (6 Sep 2026)
 
 Every press the reader recorded, the days they pair into, the repeats that were

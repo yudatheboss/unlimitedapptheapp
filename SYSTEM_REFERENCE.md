@@ -1050,6 +1050,7 @@ also run manually against production and inspected before deploying.
 | v44 | `catalog.listing_title` — a second name, for the marketplace. `item_name` is the short name the floor reads ("Vertuo Next Chrome"); a listing needs the long keyword-heavy title that ranks in search. One column cannot be both, and the kiosk showing a 70-word Amazon title is what settled it. **Deliberately inert: nothing in this app reads it.** Written once from the model list, handed to the listing tool, and dropping it would break no query. 227 of 271 models filled from Amazon's own order data |
 | v43 | `'verify'` added to the `employees.station` CHECK. **Verify only became a station somebody holds** rather than the absence of one — it used to be inferred from having no station at all, which meant the rule lived in the UI and an account could not say what it was. Purely additive; no existing account changed |
 | v33 | `unit_order_link` — which order a machine was sold against, in its own table rather than as columns on `units`. Partial unique index keeps one live link per serial per platform while superseded rows are kept. `units` is not touched by this migration or by the matcher |
+| v84 | **A refund is a line, not a rate.** `consignment_refund_lines` (report_id, deal_id, sku, name, qty, amount, note). A settlement's refunds were one document total spread across its lines in proportion to gross, which had already moved money between deals — a shoe line belonging to one deal absorbed part of a refund raised against another. A stated line names the product, the money and the deal, so nothing is spread. **Deliberately its own table rather than a `kind` column on `consignment_report_lines`**, which fifty-three sites read: a refund among sales would be counted as revenue by the first reader that was missed. A report with stated lines has its apportionment rate zeroed so the document total is not subtracted twice |
 | v83 | **The reader names its own people.** `device_users` (sn, pin, name, privilege, card, raw) UNIQUE(sn, pin) and `device_commands` (sn, cmd, delivered_at, result). The `USER PIN=5 Name=Domingo` lines arrive **inside OPERLOG batches**, not a table of their own, which is why they went unread while the app asked somebody to type PINs by hand. `syncDeviceUsers()` reads them and links a device user to an employee **only when the name identifies exactly one person** — a name matching two or none is left for a human, and a PIN already assigned is never overwritten. `/iclock/getrequest` now hands out queued commands as `C:<id>:<CMD>`; it previously always answered with nothing, which is why the device was never asked anything, and `/iclock/devicecmd` records what came of them |
 | v82 | **The fingerprint reader becomes payroll.** `time_punches` (sn, pin, punched_at, status, verify, push_id) with UNIQUE(sn, pin, punched_at), `employees.device_pin`, `device_pushes.parsed_at`. `lib/timeclock.ts` parses ATTLOG bodies out of the captures and pairs punches into shifts. **The unique key is the punch itself**, so ingestion is an upsert and re-parsing the whole history is always safe — which is what lets the parser be corrected later. **A PIN is not an employee id**: the reader numbers its own users as they are enrolled, so the mapping is typed in and a punch on an unclaimed PIN is reported rather than attached to whoever shares the number. Hours come from pairing punches in time order, not from the device's in/out flag, and an odd punch leaves the day open and uncounted rather than closing it at a guess |
 | v80 | **What the settlement states beats what we would compute.** `consignment_report_lines.supplier_amount` holds the Supplier figure VIP prints against every SKU. Where it is filled in it is the answer: the seller's cut is the difference from gross, no fee or refund is applied on top, and the rest is divided among the **supply-side parties only** — sharing it with the seller's stake as well would pay them twice for one sale. NULL keeps the computed split. **A priced line is also out of the refund apportionment**, which previously spread a document-level refund total across every line including ones belonging to other deals with other owners. Nullable, additive, deliberately not backfilled  **Routes:** `/admin/consignment/providers/[id]` is deleted — it repeated the People card — and every reference repointed to `/admin/consignment/people` or `/admin/consignment/pay` |
@@ -1188,6 +1189,25 @@ seconds whether or not it has anything to say; on 6 Sep it had polled 11,943
 times and not uploaded a punch since the 4th. `readerHealth()` reads both facts
 and the team page states the silence, because no punches and nobody working are
 the same empty timesheet.
+
+### A refund is a stated line, and it belongs to one deal
+
+`consignment_refund_lines` (v84): report_id, deal_id, sku, name, qty, amount,
+note. **Its own table, not a `kind` column on `consignment_report_lines`** —
+fifty-three sites read that table, and a refund sitting among sales would be
+counted as revenue by whichever one was missed first. Nothing that reads sales
+can see these rows.
+
+`dealBook` subtracts a deal's stated refunds from `rawPool` before the split, so
+every party carries their share in proportion to their stake. **A report with any
+stated refund line has its `refundRate` set to zero**, so the document-level
+`refunds` total is not also apportioned across its lines; two sources for one
+fact subtract it twice. `poolForPlacement` clamps at zero, so a refund larger
+than the pool caps rather than inverting a payout, while the deal's `refunds`
+figure still reports the full amount.
+
+A refund line with a NULL `deal_id` deducts from nothing and the settlement page
+says so in amber, rather than swallowing it.
 
 ## 5. The money model — the part people get wrong
 

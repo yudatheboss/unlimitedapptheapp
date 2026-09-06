@@ -1,16 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireFinanceView } from "@/lib/auth";
+import { canWrite, requireFinanceView } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { money2 } from "@/lib/format";
-import { Card, backCls, tdCls, thCls } from "@/components/ui";
-import { filesFor, getReport, reportLines } from "@/lib/consignment";
+import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
+import { SubmitButton } from "@/components/SubmitButton";
+import { filesFor, getReport, refundLines, reportLines } from "@/lib/consignment";
 import { DocumentViewer } from "@/components/DocumentViewer";
 import { docProgress } from "@/lib/consignment-skus";
+import { addRefundLineAction, deleteRefundLineAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireFinanceView();
+  const me = await requireFinanceView();
+  const writable = canWrite(me);
   const { id } = await params;
   const report = await getReport(Number(id));
   if (!report) notFound();
@@ -19,6 +24,19 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   /* How many of this settlement's lines have been said to be a model on the
      master list. Confirmed only: a suggestion is not a decision. */
   const linked = (await docProgress("sold", report.id)).confirmed;
+  const refunds = await refundLines(report.id);
+  const refundTotal = refunds.reduce((a, r) => a + Number(r.amount), 0);
+  /* The deals this building can put a refund against. The combined view is
+     warehouse 0, which the COALESCE compares to itself and so matches all. */
+  const here = await currentWarehouse(me);
+  const whView = await currentView(me);
+  const conn = await db();
+  const allDeals = await conn.all<{ id: number; name: string }>(
+    `SELECT id, name FROM consignment_deals
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
+      ORDER BY name`,
+    [whView.all ? 0 : here.id]
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -79,6 +97,123 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             ))}
           </tbody>
         </table>
+      </Card>
+
+      {/* **A refund is a line here, not a rate applied to the document.**
+          Owner, 6 Sep 2026: *"I should be able to add a line item that says
+          refund in the settlement, and then link the amount of refunds and the
+          product, to understand that that would deduct."*
+
+          A settlement used to carry one refund total spread across its lines in
+          proportion to gross, and that guess had already moved money between
+          deals — a shoe line belonging to one deal absorbing part of a refund
+          raised against another. Naming the product, the money and the deal
+          removes the guess. While a settlement has any of these lines, its
+          document-level total is no longer apportioned, because two sources for
+          one fact subtract it twice. */}
+      <Card title="Refunds on this settlement">
+        {refunds.length === 0 ? (
+          <p className="-mt-1 text-sm text-slate-500">
+            Nothing has been refunded against this settlement.
+          </p>
+        ) : (
+          <>
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200">
+                  <th className={thCls}>SKU</th>
+                  <th className={thCls}>Product</th>
+                  <th className={thCls}>Deal</th>
+                  <th className={thCls}>Qty</th>
+                  <th className={thCls}>Refunded</th>
+                  <th className={thCls} />
+                </tr>
+              </thead>
+              <tbody>
+                {refunds.map((r) => (
+                  <tr key={r.id} className="border-b border-slate-100">
+                    <td className={`${tdCls} font-mono text-xs`}>{r.sku || "—"}</td>
+                    <td className={tdCls}>
+                      {r.name}
+                      {r.note && <span className="ml-2 text-xs text-slate-500">{r.note}</span>}
+                    </td>
+                    <td className={tdCls}>
+                      {r.deal_name ? (
+                        <Link
+                          href={`/admin/consignment/deals/${r.deal_id}`}
+                          className="text-sky-700 hover:underline"
+                        >
+                          {r.deal_name}
+                        </Link>
+                      ) : (
+                        /* Said out loud. A refund on no deal comes off nobody's
+                           share, and silently ignoring it is how a settlement
+                           and the deals under it stop adding up. */
+                        <span className="text-amber-700">no deal — deducts from nothing</span>
+                      )}
+                    </td>
+                    <td className={`${tdCls} tabular-nums`}>{r.qty || "—"}</td>
+                    <td className={`${tdCls} tabular-nums font-semibold text-rose-700`}>
+                      −{money2(Number(r.amount))}
+                    </td>
+                    <td className={tdCls}>
+                      {writable && (
+                        <form action={deleteRefundLineAction}>
+                          <input type="hidden" name="line_id" value={r.id} />
+                          <input type="hidden" name="report_id" value={report.id} />
+                          <button className="text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline">
+                            Remove
+                          </button>
+                        </form>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-sm font-semibold text-slate-900">
+              −{money2(refundTotal)} off this settlement
+            </p>
+          </>
+        )}
+
+        {writable && (
+          <form action={addRefundLineAction} className="mt-4 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="report_id" value={report.id} />
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">SKU</span>
+              <input name="sku" placeholder="optional" className={`${inputCls} w-28`} />
+            </label>
+            <label className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Product</span>
+              <input name="name" required placeholder="what came back" className={inputCls} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Deal</span>
+              <select name="deal_id" className={inputCls} defaultValue="">
+                <option value="">Not on a deal</option>
+                {allDeals.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Qty</span>
+              <input
+                name="qty" type="number" min="0" step="1" defaultValue="0"
+                className={`${inputCls} w-20 tabular-nums`}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Amount</span>
+              <input
+                name="amount" type="number" min="0" step="0.01" required placeholder="0.00"
+                className={`${inputCls} w-28 tabular-nums`}
+              />
+            </label>
+            <SubmitButton pendingLabel="Adding…">Add refund</SubmitButton>
+          </form>
+        )}
       </Card>
     </div>
   );

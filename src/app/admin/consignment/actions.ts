@@ -805,3 +805,99 @@ export async function setFreightAction(formData: FormData) {
   revalidatePath(`/admin/consignment/placements/${placementId}`);
   if (inv.deal_id) revalidatePath(`/admin/consignment/deals/${inv.deal_id}`);
 }
+
+/* ------------------------------------------------- refunds on a settlement ---- */
+
+/**
+ * Add a refund line to a settlement.
+ *
+ * **A refund is a line, not a rate.** Owner, 6 Sep 2026: *"I should be able to
+ * add a line item that says refund in the settlement, and then link the amount
+ * of refunds and the product, to understand that that would deduct."*
+ *
+ * The old model held one `refunds` total per document and spread it across the
+ * document's lines in proportion to gross. That guess had already moved money
+ * between deals — a shoe line belonging to one deal absorbed part of a refund
+ * raised against another. A line naming the product, the money and the deal
+ * needs no spreading, and while a settlement has any of these its document-level
+ * total stops being apportioned, because two sources for one fact subtract it
+ * twice.
+ */
+export async function addRefundLineAction(formData: FormData) {
+  const me = await requireAdmin();
+  const reportId = Number(formData.get("report_id"));
+  const name = String(formData.get("name") ?? "").trim();
+  const sku = String(formData.get("sku") ?? "").trim();
+  const rawDeal = String(formData.get("deal_id") ?? "").trim();
+  const dealId = rawDeal === "" || rawDeal === "0" ? null : Number(rawDeal);
+  const qty = Math.trunc(Number(formData.get("qty") ?? 0));
+  const amount = Number(formData.get("amount") ?? 0);
+  const note = String(formData.get("note") ?? "").trim();
+
+  if (!Number.isFinite(reportId) || reportId <= 0) return;
+  if (!name) return;
+  /* Money only, and positive. The sign is the table's job, not the typist's:
+     somebody entering -250 means the same thing as 250 and should not be able
+     to add a refund back onto the pool by typing a minus. */
+  if (!Number.isFinite(amount) || amount <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+
+  const report = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_reports
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [reportId, scope]
+  );
+  if (!report) return;
+
+  if (dealId !== null) {
+    const deal = await conn.get<{ id: number }>(
+      `SELECT id FROM consignment_deals
+        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+      [dealId, scope]
+    );
+    if (!deal) return;
+  }
+
+  await conn.run(
+    `INSERT INTO consignment_refund_lines
+       (report_id, deal_id, sku, name, qty, amount, note, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [reportId, dealId, sku || null, name, Number.isFinite(qty) ? Math.abs(qty) : 0,
+     Math.abs(amount), note || null, me.id, nowIso()]
+  );
+
+  revalidatePath(`/admin/consignment/reports/${reportId}`);
+  revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/deals");
+}
+
+/** Remove a refund line. A typo on a settlement should not need a migration. */
+export async function deleteRefundLineAction(formData: FormData) {
+  const me = await requireAdmin();
+  const lineId = Number(formData.get("line_id"));
+  const reportId = Number(formData.get("report_id"));
+  if (!Number.isFinite(lineId) || lineId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+
+  /* Only a line on a settlement this building can see. */
+  const row = await conn.get<{ id: number }>(
+    `SELECT rf.id FROM consignment_refund_lines rf
+       JOIN consignment_reports r ON r.id = rf.report_id
+      WHERE rf.id = ? AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)`,
+    [lineId, scope]
+  );
+  if (!row) return;
+
+  await conn.run("DELETE FROM consignment_refund_lines WHERE id = ?", [lineId]);
+  revalidatePath(`/admin/consignment/reports/${reportId}`);
+  revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/deals");
+}

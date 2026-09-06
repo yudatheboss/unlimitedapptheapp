@@ -769,6 +769,30 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       Number(r.gross) > 0 ? Number(r.refunds) / Number(r.gross) : 0,
     ])
   );
+  /* **A refund somebody typed beats a refund we apportioned.** Owner, 6 Sep
+     2026: *"I should be able to add a line item that says refund in the
+     settlement, and link the amount of refunds and the product."*
+
+     Where a settlement carries stated refund lines they are the answer for that
+     document, and its `refunds` total stops being spread across its lines. Two
+     sources for one fact is how the shoe line came to absorb a refund raised
+     against a different deal; running both at once would simply do it twice.
+     The rate map below is emptied for any report that has stated lines. */
+  const statedRefunds = await conn.all<{ reportId: number; dealId: number | null; amount: number }>(
+    `SELECT rf.report_id AS "reportId", rf.deal_id AS "dealId", rf.amount AS amount
+       FROM consignment_refund_lines rf
+       JOIN consignment_reports r ON r.id = rf.report_id
+      WHERE r.seller_id = ?
+        AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)`,
+    [sellerId, scope]
+  );
+  const refundByDeal = new Map<number, number>();
+  for (const r of statedRefunds) {
+    if (r.dealId === null) continue;
+    refundByDeal.set(Number(r.dealId), (refundByDeal.get(Number(r.dealId)) ?? 0) + Number(r.amount));
+    refundRate.set(Number(r.reportId), 0);
+  }
+
   const lineReport = new Map(
     (
       await conn.all<{ lineId: number; reportId: number }>(
@@ -847,6 +871,15 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       refunds += split.refund;
       platformFee += split.platformFee;
     }
+
+    /* **Stated refunds come off this deal's pool, whole.** They are not
+       apportioned and not rated: somebody named the product, the money and the
+       deal, so the only thing left to do is subtract it. It reduces what there
+       is to divide, which means every party carries their share of it in
+       proportion to their stake — the same way they share the sale. */
+    const statedRefund = refundByDeal.get(id) ?? 0;
+    refunds += statedRefund;
+    rawPool -= statedRefund;
 
     /* Freight is per invoice, so a deal's freight is the sum of the ones that
        take it out of the pool. */
