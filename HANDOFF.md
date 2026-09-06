@@ -15,6 +15,19 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## Consignment pages cleaned up (6 Sep 2026)
+
+- **Invoices sort by id** (upload order), not `placed_on`.
+- **A confirmed link collapses** to model · units · deal with one Edit button.
+- **No invoice-level deal** — `COALESCE(l.deal_id, p.deal_id)` means the line is
+  the only place it is said.
+- **No bulk "assign every unassigned line"** on settlements.
+- **No line items on the deal page.**
+- Add-a-line folds behind a button; the "What this invoice covers" caption is
+  gone; PDFs open `#view=FitH&navpanes=0`.
+- **Partner = read-only** on all of it, via existing `canWrite`/`canSeeFinance`.
+
+
 ## Invoice lines: model list only, no returns (6 Sep 2026)
 
 - **The item is a dropdown of `consignment_skus`, never typed.** Choosing it

@@ -147,6 +147,21 @@ export function LinkPanes({
     return [...out.entries()];
   }, [skus]);
 
+  /* **A confirmed line closes.** Owner, 6 Sep 2026: *"Once these items are
+     confirmed they should close out and just be displayed based on the data in
+     it, and they should not have all the options to edit unless you click the
+     edit tab. It's a waste of space and it is prone for errors."*
+
+     Two dropdowns, a units box and a confirm button, on a row whose decision is
+     already made, is four ways to undo it by accident on the way past. A
+     confirmed row now prints what it says and keeps one Edit button; opening it
+     puts the controls back, and confirming closes it again. */
+  const [editing, setEditing] = useState<Set<number>>(new Set());
+  const openEdit = (id: number) =>
+    setEditing((e) => { const n = new Set(e); n.add(id); return n; });
+  const closeEdit = (id: number) =>
+    setEditing((e) => { const n = new Set(e); n.delete(id); return n; });
+
   const confirmed = rows.filter((r) => rowState(r).confirmedAt).length;
   /* Both forms written out. "1 of 1 lines confirmed" reads as a screen nobody
      finished, on the one figure this page exists to state. */
@@ -206,6 +221,7 @@ export function LinkPanes({
       savedQty: res.row.qty,
       confirmedAt: res.row.confirmedAt,
       confirmedBy: res.row.confirmedBy,
+      /* Saved means settled: the row folds itself away. */
     });
     router.refresh();
   }
@@ -357,7 +373,7 @@ export function LinkPanes({
             of lines and wants the window. */}
         <DocumentViewer
           files={doc.files}
-          heightClass="h-[55vh] lg:h-[calc(100vh-11rem)]"
+          heightClass="h-[60vh] lg:h-[calc(100vh-8rem)]"
           empty="No PDF is filed against this document. The lines below can still be linked."
         />
       </section>
@@ -489,6 +505,34 @@ export function LinkPanes({
                   <div className="mt-0.5 font-mono text-[11px] text-slate-400">{row.detail}</div>
                 )}
 
+                {/* Settled and shut: what the line says, and one way back in. */}
+                {isConfirmed && !editing.has(row.id) ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span className="font-medium text-slate-900">
+                      {sku ? `${sku.sku} · ${sku.product}` : "Not linked"}
+                    </span>
+                    <span className="tabular-nums text-slate-500">{st.qty} units</span>
+                    {doc.side === "sold" && paid[row.id] && (
+                      <span className="tabular-nums text-slate-500">
+                        we get {money2(Number(paid[row.id]))}
+                      </span>
+                    )}
+                    {whose[row.id] && whose[row.id] !== "0" && (
+                      <span className="text-slate-500">
+                        {targets.find((t) => String(t.id) === whose[row.id])?.label}
+                      </span>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(row.id)}
+                        className="ml-auto rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <div className="mt-2 flex flex-wrap items-end gap-2">
                   <label className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
@@ -592,7 +636,7 @@ export function LinkPanes({
                         type="button"
                         className={`${btnCls} px-3 py-2 text-xs`}
                         disabled={st.busy || !chosen}
-                        onClick={() => void save(row, true)}
+                        onClick={() => { closeEdit(row.id); void save(row, true); }}
                       >
                         {st.busy ? "…" : isConfirmed ? "Re-confirm" : "Confirm"}
                       </button>
@@ -617,9 +661,19 @@ export function LinkPanes({
                           Unlink
                         </button>
                       )}
+                      {isConfirmed && (
+                        <button
+                          type="button"
+                          className="rounded-lg px-2 py-2 text-xs font-medium text-slate-500 hover:underline"
+                          onClick={() => closeEdit(row.id)}
+                        >
+                          Done
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
+                )}
 
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                   {isConfirmed ? (

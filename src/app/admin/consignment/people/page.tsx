@@ -123,17 +123,19 @@ export default async function PeoplePage() {
             <div className="mt-1 text-[2.6rem] font-bold leading-none tabular-nums text-slate-900">
               {money(x.earned)}
             </div>
+            {/* **Figures, not sentences.** Owner, 6 Sep 2026: *"Remove the copy
+                on the people page. Under each person it says bullshit like
+                '$0 not paid'... there's no need for bullshit copy."*
+
+                The line had grown a clause for every case — kept-not-owed for
+                the seller, nothing at all for us, still-owed for everyone else —
+                and read as an explanation of itself. What is left is the word
+                the number needs and the figures that are actually non-zero. */}
             <div className="mt-1.5 text-xs text-slate-500">
               earned
               {x.putIn > 0 && ` · ${money(x.putIn)} put in`}
               {x.paid > 0 && ` · ${money(x.paid)} paid`}
-              {x.isSeller
-                ? " · their share is kept, not owed"
-                : x.provider.is_us
-                  ? ""
-                  : x.owed > 0.005
-                    ? ` · ${money(x.owed)} still owed`
-                    : ""}
+              {!x.isSeller && !x.provider.is_us && x.owed > 0.005 && ` · ${money(x.owed)} owed`}
             </div>
 
             <div className="mt-4 border-t border-slate-100 pt-4">

@@ -9145,3 +9145,54 @@ Vertuo Next (Chrome)* ×465 with a `consignment_line_sku` row carrying
 
 Only active models are offered. A retired model is not something anybody should
 be able to send more of.
+
+## Cleaning out the consignment pages (6 Sep 2026)
+
+A long list, and most of it the same complaint: controls that are always on
+screen for decisions that are already made.
+
+**Invoices are in upload order.** *"For some reason the pseudo deal is right in
+between the nine and ten. It makes no sense — they are uploaded in order."* The
+column sorted by `placed_on`, and the pseudo invoice was raised after #11 but
+dated 24 August, so it filed between #009 and #010. Three queries now order by
+id, which is the sequence the eye is following.
+
+**A confirmed line closes.** *"Once these items are confirmed they should close
+out and just be displayed... they should not have all the options to edit unless
+you click the edit tab. It's a waste of space and it is prone for errors."* Two
+dropdowns, a units box and a confirm button, on a row whose decision is already
+made, are four ways to undo it on the way past. A confirmed row now prints the
+model, the units and the deal, with one **Edit** button; confirming closes it
+again.
+
+**The invoice-level deal is gone.** *"There should be no option that says the
+invoice's deal — each line item is assigned to a different deal."* The data
+already agreed: attribution reads `COALESCE(l.deal_id, p.deal_id)`, so a line
+naming its own deal always outranked the invoice's. Two places to say one thing
+meant the invoice-level answer quietly stood in for every line nobody had set,
+which is how a mixed truck lands entirely on one agreement.
+
+**No bulk assign on settlements.** *"There is a button that says put every
+unassigned line on a deal... we do line items. We don't do everything at once."*
+It is precisely the control that puts the shoes on the coffee deal in one click.
+
+**No line items on the deal page.** *"That entire box that displays the line
+items and lets the user fuck up everything is just dumb. Take it out."* A deal is
+read to see how the money divides; a hundred editable rows underneath are noise
+and a way to break the figures above them. The lines belong on the document.
+
+**Smaller things:** the "What this invoice covers" caption is gone (the table is
+already beside its PDF); adding a line folds behind a **+ Add a line** button
+instead of a permanent form; the people page's per-person sentence is figures
+only now; and the PDF frames open with `#view=FitH&navpanes=0`, which fits the
+page to the frame's width and drops Chrome's sidebar — most of the grey surround
+was the viewer's default zoom, not the frame.
+
+**Partners were already right.** Verified rather than assumed: a partner opening
+an invoice gets the lines and no controls — `canWrite` is admin-only and
+`canSeeFinance` admits partners, so the read-only view falls out of the existing
+rules.
+
+**And the settlement assignment he asked for was already true**: 206 lines on
+Coffee Appliances, the one PSUDO Shoes line on PSUDO. Checked before writing
+anything, and nothing was written.

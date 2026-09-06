@@ -33,8 +33,6 @@ export function PlacedLines({
   deals,
   skus,
   canEdit,
-  /** On the deal page several of these stack, so each says what it belongs to. */
-  heading,
 }: {
   placementId: number;
   lines: PlacementLine[];
@@ -42,17 +40,16 @@ export function PlacedLines({
   /** The master model list. An item is chosen from it, never typed. */
   skus: SkuOption[];
   canEdit: boolean;
-  heading?: string;
 }) {
   const covered = lines.reduce((a, l) => a + Number(l.qty), 0);
 
   return (
     <div>
-      {heading && (
-        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-          {heading}
-        </div>
-      )}
+      {/* **No heading.** Owner, 6 Sep 2026: *"There's a box on the top that
+          says what this invoice covers — that box is bullshit, remove it. My
+          eyes are already on the right side of the PDF."* The table is beside
+          the document it belongs to; a caption saying so is the page narrating
+          itself. */}
       <table className="w-full">
         <thead>
           <tr className="border-b border-slate-200 text-left">
@@ -151,10 +148,19 @@ export function PlacedLines({
             The model list is empty, so there is nothing to add yet.
           </p>
         ) : (
-          <form
-            action={addPlacementLineAction}
-            className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3"
-          >
+          /* **A button, not a permanent square.** Owner, 6 Sep 2026: *"You
+             should be able to add via a button on the top... we have to
+             standardize how things work."* A form that is always open is a form
+             that is always in the way of the list it is adding to. `details`
+             does this without shipping a client component for one toggle. */
+          <details className="mt-3 border-t border-slate-100 pt-3">
+            <summary className="inline-flex cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              + Add a line
+            </summary>
+            <form
+              action={addPlacementLineAction}
+              className="mt-3 flex flex-wrap items-end gap-2"
+            >
             <input type="hidden" name="placement_id" value={placementId} />
             <label className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Item</span>
@@ -190,8 +196,9 @@ export function PlacedLines({
                 ))}
               </select>
             </label>
-            <SubmitButton pendingLabel="Adding…">Add a line</SubmitButton>
-          </form>
+              <SubmitButton pendingLabel="Adding…">Add</SubmitButton>
+            </form>
+          </details>
         )
       )}
     </div>

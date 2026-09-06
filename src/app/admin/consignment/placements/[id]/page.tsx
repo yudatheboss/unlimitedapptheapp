@@ -205,46 +205,17 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
         )}
       </div>
 
-      {/* **Which agreement this invoice belongs to.**
-          Ownership used to sit here, and that was the modelling mistake: a deal
-          is *"more of like a lifetime deal with that person"* and one agreement
-          can carry twenty shipments. Typing the split on every invoice was
-          twenty chances to type it differently. So the split lives on the deal
-          and an invoice simply says which deal it is part of. */}
-      <Card title="Part of which deal">
-        <form action={assignInvoiceAction} className="flex flex-wrap items-end gap-2">
-          <input type="hidden" name="placement_id" value={placement.id} />
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">Deal</span>
-            <select name="deal_id" defaultValue={String(placement.deal_id ?? "")} className={inputCls}>
-              <option value="">Not in a deal yet</option>
-              {allDeals.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </label>
-          {canWrite(me) && <SubmitButton pendingLabel="Saving…">Save</SubmitButton>}
-        </form>
-        {placement.deal_id ? (
-          <p className="mt-2 text-xs text-slate-500">
-            Who owns it, and what each partner put in, is set on{" "}
-            <Link
-              href={`/admin/consignment/deals/${placement.deal_id}`}
-              className="font-semibold text-sky-700 hover:underline"
-            >
-              the deal
-            </Link>
-            , and applies to every invoice in it.
-          </p>
-        ) : (
-          <p className="mt-2 text-xs text-slate-500">
-            Until this is in a deal, what it sells is not attributed to anybody.{" "}
-            <Link href="/admin/consignment/deals" className="font-semibold text-sky-700 hover:underline">
-              Deals
-            </Link>
-          </p>
-        )}
-      </Card>
+      {/* **No invoice-level deal.** Owner, 6 Sep 2026: *"There should be no
+          option that says the invoice's deal. It's bullshit — each line item is
+          assigned to a different deal."*
+
+          He is right, and the data already agreed: attribution reads
+          COALESCE(l.deal_id, p.deal_id), so a line naming its own deal has
+          always outranked the invoice's. Two places to say one thing meant the
+          invoice-level answer quietly stood in for lines nobody had set, which
+          is how a mixed truck ends up entirely on one agreement. The line is
+          the only place it is said now. */}
+
 
       {/* **Shown, not linked to.** A deal's manifest is the thing somebody
           opened this page to read, and it used to be a filename in blue. Same

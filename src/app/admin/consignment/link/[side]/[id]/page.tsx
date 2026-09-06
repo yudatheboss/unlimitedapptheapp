@@ -13,9 +13,6 @@ import {
 } from "@/lib/consignment-skus";
 import { LinkPanes } from "../../LinkPanes";
 import { PlacedLines } from "../../../PlacedLines";
-import { SubmitButton } from "@/components/SubmitButton";
-import { inputCls } from "@/components/ui";
-import { assignWholeSettlementAction } from "../../actions";
 import { attribute } from "@/lib/consignment-owners";
 import { consignmentSeller, placementLines } from "@/lib/consignment";
 import { db } from "@/lib/db";
@@ -189,30 +186,13 @@ export default async function LinkPage({
         </div>
       ) : null}
 
-      {/* **One control for the whole document.** A settlement can run to two
-          hundred lines and almost all of them belong to the same agreement;
-          asking for that one row at a time is asking for it not to be done.
-          Lines that already name a deal are left alone, because a settlement can
-          carry two deals' goods — the shoes and the coffee arrived together. */}
-      {side === "sold" && targets.length > 0 && canWrite(me) && (
-        <form
-          action={assignWholeSettlementAction}
-          className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
-        >
-          <input type="hidden" name="report_id" value={id} />
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Put every unassigned line on one deal
-            </span>
-            <select name="deal_id" className={inputCls}>
-              {targets.map((tg) => (
-                <option key={tg.id} value={tg.id}>{tg.label}</option>
-              ))}
-            </select>
-          </label>
-          <SubmitButton pendingLabel="Assigning…">Assign them</SubmitButton>
-        </form>
-      )}
+      {/* **No bulk assign.** Owner, 6 Sep 2026: *"There is a button that says
+          put every unassigned line on a deal... it makes no sense. We do line
+          items. We don't do everything at once."*
+
+          It was built for a settlement of two hundred rows that mostly belong to
+          one agreement, and it is exactly the control that puts the shoes on the
+          coffee deal in one click. A line names its own deal, one at a time. */}
 
       {/* The lines, and the way to change them, above the linking panes —
           because with an empty manifest the panes have nothing to show and the
@@ -225,7 +205,6 @@ export default async function LinkPage({
             deals={dealsForLines}
             skus={skus}
             canEdit={canWrite(me)}
-            heading="What this invoice covers"
           />
         </div>
       )}

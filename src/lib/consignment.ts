@@ -644,7 +644,14 @@ export async function placementsForProvider(
        JOIN buyers b ON b.id = p.seller_id
        JOIN consignment_providers pr ON pr.id = p.provider_id
       WHERE p.provider_id = ? AND ${wh("p")}
-      ORDER BY p.placed_on DESC, p.id DESC`,
+      /* **Upload order, not document date.** Owner, 6 Sep 2026: *"For some
+         reason the pseudo deal is right in between the nine and ten. It makes
+         no sense — they are uploaded in order."* Right: the pseudo invoice was
+         raised after #11 but dated 24 August, so sorting by placed_on filed
+         it between #009 and #010 and the column stopped reading as a sequence.
+         The id is the order they arrived in, which is what the eye is
+         following. */
+      ORDER BY p.id DESC`,
     [providerId, scope]
   );
   const book = await loadBook(scope);
@@ -1256,7 +1263,14 @@ export async function recentPlacements(
        JOIN buyers b ON b.id = p.seller_id
        JOIN consignment_providers pr ON pr.id = p.provider_id
       WHERE ${wh("p")}
-      ORDER BY p.placed_on DESC, p.id DESC
+      /* **Upload order, not document date.** Owner, 6 Sep 2026: *"For some
+         reason the pseudo deal is right in between the nine and ten. It makes
+         no sense — they are uploaded in order."* Right: the pseudo invoice was
+         raised after #11 but dated 24 August, so sorting by placed_on filed
+         it between #009 and #010 and the column stopped reading as a sequence.
+         The id is the order they arrived in, which is what the eye is
+         following. */
+      ORDER BY p.id DESC
       LIMIT ${Number(limit)}`,
     [scope]
   );
@@ -1523,7 +1537,14 @@ export async function consignmentTally(
       WHERE p.seller_id = ?
         AND p.provider_id = COALESCE(NULLIF(?,0), p.provider_id)
         AND ${wh("p")}
-      ORDER BY p.placed_on DESC, p.id DESC`,
+      /* **Upload order, not document date.** Owner, 6 Sep 2026: *"For some
+         reason the pseudo deal is right in between the nine and ten. It makes
+         no sense — they are uploaded in order."* Right: the pseudo invoice was
+         raised after #11 but dated 24 August, so sorting by placed_on filed
+         it between #009 and #010 and the column stopped reading as a sequence.
+         The id is the order they arrived in, which is what the eye is
+         following. */
+      ORDER BY p.id DESC`,
     [sellerId, providerId, scope]
   );
 

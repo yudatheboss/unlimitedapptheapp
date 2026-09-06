@@ -86,7 +86,15 @@ export function DocumentViewer({
           leaving the previous document on screen while the next one fetches. */}
       <iframe
         key={file.href}
-        src={file.href}
+        /* **Fit the width, not the window.** Owner, 6 Sep 2026: *"For the PDF
+           display on all columns there's a lot of black space to actual PDF
+           ratio — we need to reduce that."* A PDF opened with no view
+           parameters is rendered at the browser's default zoom inside a frame
+           that is usually a different shape, and the difference is the grey
+           surround. `FitH` scales the page to the frame's width, which is the
+           dimension that is actually constrained here, and `navpanes=0`
+           reclaims the sidebar Chrome opens by default. */
+        src={`${file.href}#view=FitH&navpanes=0&toolbar=0`}
         title={file.label}
         className={`w-full rounded-xl border border-slate-200 bg-white ${heightClass}`}
       />
