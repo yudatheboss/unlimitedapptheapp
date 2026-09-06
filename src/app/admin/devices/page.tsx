@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { backCls } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
+import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { db } from "@/lib/db";
+import { resolveRange } from "@/lib/format";
+import { ingestPunches, punchAudit, readerHealth, syncDeviceUsers, type AuditDay } from "@/lib/timeclock";
 
 export const dynamic = "force-dynamic";
 
@@ -18,106 +21,249 @@ type Push = {
   replied: string | null;
 };
 
-/**
- * What the fingerprint reader has actually said to us.
- *
- * **A window, not a feature.** The terminal talks a protocol whose details
- * differ by firmware, and the only way to write a correct parser is to read the
- * real traffic first. This page is that reading. It shows the raw request, the
- * raw body and what we answered, newest first, and interprets none of it.
- *
- * It is also the diagnosis when a device goes quiet: no rows at all means the
- * terminal never reached us, which is a network or TLS problem rather than a
- * protocol one, and those two look identical from the device's screen.
- */
-export default async function DevicesPage() {
-  await requireAdmin();
-  const conn = await db();
+const hm = (t: string) => t.slice(11, 16);
 
-  /* scope-ok: a terminal has not been tied to a building yet. That is the next
-     decision after the capture is read, and inventing a filter now would hide
-     the very rows this page exists to show. */
+/**
+ * The punch log, raw and worked out, on one page.
+ *
+ * **A payroll figure you cannot check is a figure you cannot argue with.**
+ * Owner, 6 Sep 2026: *"Is there a way you can add raw scan logs that I can just
+ * look at the actual data if I have to — raw and processed."*
+ *
+ * So the page reads in two halves. The top is every press the reader recorded,
+ * grouped into the days they make, with the repeats it ignored struck through
+ * and the hours that come out at the end of the row. The bottom is the traffic
+ * itself, byte for byte, interpreting nothing.
+ *
+ * **The poll noise is hidden by default, and that is the whole reason this page
+ * needed rewriting.** The terminal asks `/iclock/getrequest` every few seconds
+ * whether there is work for it, and those empty GETs were 11,943 of the 11,979
+ * rows on file. A list of the newest 200 was therefore 200 polls, every time —
+ * the punches were thousands of rows back and could not be reached from here at
+ * all. Now anything carrying a body is shown first and the polls are one click
+ * away, because they answer a different question: whether the device is alive.
+ */
+export default async function DevicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ p?: string; from?: string; to?: string; polls?: string }>;
+}) {
+  const me = await requireAdmin();
+  const sp = await searchParams;
+  const here = await currentWarehouse(me);
+  const whView = await currentView(me);
+  const scope = whView.all ? 0 : here.id;
+  const range = resolveRange({ ...sp, p: sp.p ?? "30d" });
+  const showPolls = sp.polls === "1";
+
+  /* Read anything that arrived since the last look, so the worked-out half is
+     never behind the raw half on the same screen — and link the reader's own
+     names to the roster, or every row here reads "unclaimed PIN" purely because
+     nobody happened to open the team page first. */
+  await ingestPunches();
+  await syncDeviceUsers();
+
+  const conn = await db();
+  const audit = await punchAudit(scope, range.start, range.end);
+  const health = await readerHealth();
+
+  /* scope-ok: a terminal is a box on a wall and has never been tied to a
+     building. Filtering its own traffic by warehouse would hide the very rows
+     this page exists to show. */
   const rows = await conn.all<Push>(
     `SELECT id, received_at, sn, method, path, query, table_name, body, body_bytes, replied
-       FROM device_pushes ORDER BY id DESC LIMIT 200`
+       FROM device_pushes
+      WHERE ${showPolls ? "1 = 1" : "body_bytes > 0"}
+      ORDER BY id DESC LIMIT 150`
   );
   const devices = await conn.all<{ sn: string | null; n: number; last: string }>(
     `SELECT sn, COUNT(*) AS n, MAX(received_at) AS last
        FROM device_pushes GROUP BY sn ORDER BY MAX(received_at) DESC`
   );
 
+  const byDay = new Map<string, AuditDay[]>();
+  for (const a of audit) byDay.set(a.day.day, [...(byDay.get(a.day.day) ?? []), a]);
+
+  const qs = (extra: Record<string, string>) =>
+    "?" +
+    new URLSearchParams({ from: range.start, to: range.end, ...(showPolls ? { polls: "1" } : {}), ...extra }).toString();
+
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <Link href="/admin" className={backCls}>
-          ← Admin
+        <Link href="/admin/employees" className={backCls}>
+          ← Team
         </Link>
-        <h1 className="text-xl font-bold">Device traffic</h1>
+        <h1 className="text-xl font-bold">Punch log</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Everything the fingerprint reader has sent, exactly as it sent it. Nothing here is read
-          into inventory yet.
+          Every press the reader recorded and the hours they come to. The traffic itself is at the
+          bottom, exactly as it arrived.
         </p>
       </div>
 
-      {rows.length === 0 ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-          <p className="font-semibold">Nothing has arrived yet.</p>
-          <p className="mt-1">
-            The reader has not reached this server. On the terminal, under Cloud Server Setting, set
-            Enable Domain Name to ON, Server Address to unlimitedapp.net, Server Port to 443 and
-            HTTPS to ON. If it still says nothing, the terminal cannot negotiate TLS and it needs to
-            talk to a plain HTTP address instead.
-          </p>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {devices.map((d) => (
-            <span
-              key={d.sn ?? "none"}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
-            >
-              <b className="font-mono">{d.sn ?? "no serial"}</b>
-              <span className="ml-2 text-slate-500">
-                {d.n} requests · last {d.last.slice(0, 19).replace("T", " ")}
-              </span>
-            </span>
-          ))}
+      {health.quietHours != null && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
+          The reader has not sent a punch in {health.quietHours} hours. It is still connected, so
+          these hours are missing rather than unworked.
         </div>
       )}
 
-      <ul className="flex flex-col gap-2">
-        {rows.map((r) => (
-          <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="min-w-0 font-mono text-xs font-semibold text-slate-900">
-                {r.method} {r.path}
-                {r.table_name && (
-                  <span className="ml-2 rounded bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-800">
-                    {r.table_name}
-                  </span>
-                )}
-              </span>
-              <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
-                {r.received_at.slice(0, 19).replace("T", " ")}
-              </span>
-            </div>
-            {r.query && (
-              <div className="mt-1 break-all font-mono text-[11px] text-slate-400">{r.query}</div>
-            )}
-            {r.body ? (
-              <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-slate-900 p-2 font-mono text-[11px] leading-relaxed text-slate-100">
-                {r.body}
-              </pre>
-            ) : (
-              <div className="mt-1 text-[11px] text-slate-400">no body</div>
-            )}
-            <div className="mt-1.5 text-[11px] text-slate-500">
-              answered <span className="font-mono text-slate-700">{r.replied?.split("\n")[0]}</span>
-              {r.body_bytes > 0 && <span className="text-slate-400"> · {r.body_bytes} bytes in</span>}
-            </div>
-          </li>
+      <div className="flex flex-wrap gap-2">
+        {devices.map((d) => (
+          <span
+            key={d.sn ?? "none"}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
+          >
+            <b className="font-mono">{d.sn ?? "no serial"}</b>
+            <span className="ml-2 text-slate-500">
+              {d.n} requests · last {d.last.slice(0, 19).replace("T", " ")}
+            </span>
+          </span>
         ))}
-      </ul>
+      </div>
+
+      {/* ---------------------------------------------------- worked out ---- */}
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-4 py-3">
+          <h2 className="font-semibold text-slate-900">
+            Presses and hours <span className="font-normal text-slate-500">· {range.label}</span>
+          </h2>
+          <form className="flex items-end gap-2 text-xs">
+            {showPolls && <input type="hidden" name="polls" value="1" />}
+            <input
+              type="date" name="from" defaultValue={range.start}
+              className="rounded-lg border border-slate-300 px-2 py-1"
+            />
+            <input
+              type="date" name="to" defaultValue={range.end}
+              className="rounded-lg border border-slate-300 px-2 py-1"
+            />
+            <button className="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50">
+              Show
+            </button>
+          </form>
+        </div>
+
+        {audit.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-slate-500">No presses recorded in these dates.</p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {[...byDay.entries()].map(([day, list]) => (
+              <div key={day} className="px-4 py-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  {day}
+                </div>
+                <div className="mt-2 flex flex-col gap-2">
+                  {list.map((a) => (
+                    <div
+                      key={a.pin + a.day.day}
+                      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
+                    >
+                      <span className="w-40 shrink-0 font-medium text-slate-900">
+                        {a.who}
+                        <span className="ml-1.5 font-mono text-[11px] text-slate-400">
+                          #{a.pin}
+                        </span>
+                      </span>
+                      {!a.matched && (
+                        <span className="rounded bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-800">
+                          not on the roster
+                        </span>
+                      )}
+                      <span className="font-mono text-xs text-slate-600">
+                        {a.day.sessions.map((s, i) => (
+                          <span key={i} className="mr-2">
+                            {hm(s.in)}
+                            {s.out ? `–${hm(s.out)}` : "–?"}
+                          </span>
+                        ))}
+                        {/* The presses that were ignored, shown struck through,
+                            so the sum can be read rather than taken on trust. */}
+                        {a.day.dropped.map((t) => (
+                          <span key={t} className="mr-2 text-slate-400 line-through">
+                            {hm(t)}
+                          </span>
+                        ))}
+                      </span>
+                      <span
+                        className={`ml-auto shrink-0 font-semibold tabular-nums ${
+                          a.day.open ? "text-amber-700" : "text-slate-900"
+                        }`}
+                      >
+                        {a.day.open ? "no clock-out" : `${a.day.hours.toFixed(2)}h`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-500">
+          A struck-through time is a second press within four minutes of the one before it, ignored
+          at the reader and again here. A day with an odd number of presses counts as nothing,
+          because there is no way to tell which press is missing.
+        </p>
+      </section>
+
+      {/* ---------------------------------------------------------- raw ---- */}
+      <section className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold text-slate-900">What the reader sent</h2>
+          <Link
+            href={qs(showPolls ? { polls: "0" } : { polls: "1" })}
+            className="text-xs font-medium text-sky-700 hover:underline"
+          >
+            {showPolls ? "Hide the empty polls" : "Include the empty polls"}
+          </Link>
+        </div>
+        {rows.length === 0 ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+            <p className="font-semibold">Nothing has arrived yet.</p>
+            <p className="mt-1">
+              The reader has not reached this server. On the terminal, under Cloud Server Setting,
+              set Enable Domain Name to ON, Server Address to unlimitedapp.net, Server Port to 443
+              and HTTPS to ON. If it still says nothing, the terminal cannot negotiate TLS and it
+              needs to talk to a plain HTTP address instead.
+            </p>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {rows.map((r) => (
+              <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <span className="min-w-0 font-mono text-xs font-semibold text-slate-900">
+                    {r.method} {r.path}
+                    {r.table_name && (
+                      <span className="ml-2 rounded bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-800">
+                        {r.table_name}
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
+                    {r.received_at.slice(0, 19).replace("T", " ")}
+                  </span>
+                </div>
+                {r.query && (
+                  <div className="mt-1 break-all font-mono text-[11px] text-slate-400">{r.query}</div>
+                )}
+                {r.body ? (
+                  <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-slate-900 p-2 font-mono text-[11px] leading-relaxed text-slate-100">
+                    {r.body}
+                  </pre>
+                ) : (
+                  <div className="mt-1 text-[11px] text-slate-400">no body</div>
+                )}
+                <div className="mt-1.5 text-[11px] text-slate-500">
+                  answered{" "}
+                  <span className="font-mono text-slate-700">{r.replied?.split("\n")[0]}</span>
+                  {r.body_bytes > 0 && <span className="text-slate-400"> · {r.body_bytes} bytes in</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

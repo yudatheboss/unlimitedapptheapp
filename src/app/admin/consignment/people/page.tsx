@@ -111,7 +111,11 @@ export default async function PeoplePage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         {people.map((x) => (
-          <section key={x.provider.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section
+            key={x.provider.id}
+            id={`party-${x.provider.id}`}
+            className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
             <div className="text-lg font-semibold text-slate-900">{x.provider.name}</div>
 
             {/* The number, big, directly under the name — asked for in exactly

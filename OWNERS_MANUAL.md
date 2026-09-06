@@ -849,6 +849,22 @@ the page says so in red. It means the hours are missing, not that nobody worked,
 and the thing to check is that attendance upload is still switched on at the
 device itself.
 
+### Checking the hours yourself — the Punch log
+
+**Team → "See every press"**, or `/admin/devices`. Two halves.
+
+The top is worked out: each person, each day, the presses that make it and the
+hours they come to. A **struck-through time is a press that was ignored** as a
+repeat within four minutes, so you can see why a number is what it is instead of
+taking it on trust. Somebody the reader knows but the roster does not shows up
+too, tagged, rather than being quietly dropped.
+
+The bottom is the raw traffic, exactly as the reader sent it. The device asks us
+every few seconds whether there is anything for it, and those empty requests are
+hidden by default — they are almost every row and they bury everything else.
+"Include the empty polls" brings them back when the question is whether the
+device is talking to us at all.
+
 ### The employee scan timeline is colour-coded by job
 
 On a person's page, the scan timeline plots one dot per machine, **coloured by the

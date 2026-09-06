@@ -2,6 +2,7 @@ import Link from "next/link";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { listProviders } from "@/lib/consignment";
 import type { Employee, Role, Station } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
 import {
@@ -80,6 +81,23 @@ export default async function EmployeesPage({
   const { rows: sheet, unclaimed } = await timesheet(scope, range.start, range.end);
   const roster = await deviceRoster();
   const health = await readerHealth();
+  const parties = await listProviders();
+
+  /* **Only where the name identifies exactly one party.** The two lists are
+     kept by hand and do not agree on spelling: the roster says "Yehuda67" and
+     "isaac lapidus", the parties say "Yehuda" and "Isaac". Comparing a name
+     token with the trailing digits of a username removed matches both of those
+     and nothing else. A name matching two parties, or none, links to the list
+     instead — landing somebody on the wrong person's money is worse than one
+     more click. */
+  const norm = (v: string) => v.trim().toLowerCase().replace(/\d+$/, "");
+  const partyHref = (name: string) => {
+    const tokens = new Set(norm(name).split(/\s+/).filter(Boolean));
+    const hits = parties.filter((p) => tokens.has(norm(p.name)));
+    return hits.length === 1
+      ? `/admin/consignment/people#party-${hits[0].id}`
+      : "/admin/consignment/people";
+  };
 
   /* **The COALESCE form, not `warehouse_id = ?`.** On the combined view `scope`
      is 0, and `warehouse_id = 0` matches nobody — so the roster came back empty
@@ -185,15 +203,28 @@ export default async function EmployeesPage({
       </section>
 
       {/* ---- not on the payroll ---- */}
+      {/* **Its own section, and nothing explaining itself.** Owner, 6 Sep
+            2026: *"Take out owners and admin and take out the bullshit copy —
+            not paid by the hour so no clock and no payroll line. Take that
+            whole bullshit out, just make them have their own section."* The
+            separation is the statement. A sentence underneath telling him what
+            he already arranged is the page talking to itself.
+
+            **And a name here goes to the money, not to a timesheet.** *"They
+            are not workers, so when you click on them link it to the people's
+            page, so you can see the deals they did or the money owed."* Their
+            page as an employee holds a wage they are not paid and a clock they
+            do not punch; their page as a party holds what they are actually
+            owed. Where the roster name identifies exactly one party the link
+            lands on them, and where it does not it lands on the list — the same
+            rule the reader's PINs follow, for the same reason. */}
       {principals.length > 0 && (
-        <Card title="Owners and admins">
-          <p className="-mt-1 mb-2 text-xs text-slate-500">
-            Not paid by the hour, so no clock and no payroll line.
-          </p>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <ul className="flex flex-wrap gap-2">
             {principals.map((e) => (
               <li key={e.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm">
-                <Link href={`/admin/employees/${e.id}`} className="font-medium text-sky-700 hover:underline">
+                <Link href={partyHref(e.name)} className="font-medium text-sky-700 hover:underline">
                   {e.name}
                 </Link>
                 <span className="ml-2 text-xs text-slate-500">
@@ -203,7 +234,7 @@ export default async function EmployeesPage({
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
 
       {/* ---- who, how long, how much ---- */}
@@ -315,7 +346,12 @@ export default async function EmployeesPage({
           <p className="text-xs text-slate-500">
             {linkedNow.linked.length > 0
               ? `Just matched ${linkedNow.linked.join(", ")}.`
-              : "Matched by the name held on the device. Anything it cannot match on its own is left for you."}
+              : "Matched by the name held on the device. Anything it cannot match on its own is left for you."}{" "}
+            {/* The way to the actual presses, from the page whose totals they
+                add up to. A figure and its workings should be one click apart. */}
+            <Link href="/admin/devices" className="font-medium text-sky-700 hover:underline">
+              See every press
+            </Link>
           </p>
           {writable && (
             <form action={askReaderForUsersAction}>

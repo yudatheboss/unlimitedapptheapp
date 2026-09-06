@@ -8845,3 +8845,61 @@ before anybody opens a browser.
 Verified end to end on a sandbox holding the new format: three unlabelled presses
 with a repeat 2m28s in, statuses 255/0/4, come out as one day, 08:01–16:30,
 8.48h, $144.16 — the same figures on the team page and on the person's own page.
+
+## The punch log, and owners stop being staff (6 Sep 2026)
+
+### Every press, and the hours it makes, on one page
+
+> "Is there a way you can add raw scan logs that I can just look at the actual
+> data if I have to — raw and processed."
+
+There already was a page for the raw half, `/admin/devices`, and it was useless.
+It listed the newest 200 requests, and **11,943 of the 11,979 rows on file are
+the terminal asking whether there is work for it** — an empty GET every few
+seconds. So the newest 200 were always 200 polls, and the punches sat thousands
+of rows back where nothing on the page could reach them.
+
+It is now the **Punch log**, and it reads in two halves. The top is worked out:
+each person's day, the presses that make it, the hours at the end of the row.
+The repeats that were ignored are shown struck through, so the sum can be read
+rather than taken on trust — `WorkDay` carries a `dropped` list for exactly this.
+An unmatched PIN appears too, tagged, because a press by somebody the roster does
+not know is the row most worth seeing and hiding it would only make this page
+agree with the payroll by hiding what the payroll hides.
+
+The bottom is the traffic itself, byte for byte. Anything carrying a body is
+shown; the empty polls are one click away, since they answer the other question —
+whether the device is alive at all.
+
+It also runs `ingestPunches()` and `syncDeviceUsers()` on load. Without the
+second, every row read "unclaimed PIN" purely because nobody had opened the team
+page first, which is a page disagreeing with itself for no reason a reader could
+ever guess. "See every press" links to it from the reader card on Team.
+
+### Owners are a section, not an explanation
+
+> "Take out owners and admin and take out the bullshit copy — not paid by the
+> hour so no clock and no payroll line. Take that whole bullshit out, just make
+> them have their own section."
+
+Gone: the title and the sentence under it. The separation was already doing the
+work; a line underneath explaining an arrangement he made himself is the page
+talking to itself.
+
+> "They are not workers, so when you click on them link it to the people's page,
+> so you can see the deals they did or the money owed."
+
+Right, and the old link was actively wrong: it went to their employee page, which
+holds a wage they are not paid and a clock they do not punch. A name in this
+section now goes to their party card on the consignment People page, which holds
+what they are actually owed.
+
+**The two lists do not agree on spelling.** The roster says "Yehuda67" and
+"isaac lapidus"; the parties say "Yehuda" and "Isaac". Comparing a name token
+with the trailing digits of a username stripped matches both of those and nothing
+else — and, as with the reader's PINs, it links **only when exactly one party
+matches**. Anything else lands on the list, because putting somebody on the wrong
+person's money is worse than one more click. Verified against the real five
+parties: Yehuda67 → Yehuda, isaac lapidus → Isaac, and Unlimited Appliances Corp
+correctly matches nothing. The cards carry `id="party-<n>"` so the link lands on
+the right one.

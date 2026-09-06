@@ -134,7 +134,15 @@ export function isPayrollRole(role: string | null | undefined): boolean {
 /* -------------------------------------------------------------- hours ----- */
 
 export type Session = { in: string; out: string | null; hours: number };
-export type WorkDay = { day: string; sessions: Session[]; hours: number; open: boolean };
+export type WorkDay = {
+  day: string;
+  sessions: Session[];
+  hours: number;
+  open: boolean;
+  /** Presses ignored as a repeat of the one before. Kept so the arithmetic can
+      be read back: a day's hours are the presses that survived this list. */
+  dropped: string[];
+};
 
 /**
  * Pair one person's punches into sessions.
@@ -176,11 +184,15 @@ export const DEDUPE_SECONDS = 240;
 
 export function pairPunches(times: string[], dedupeSeconds = DEDUPE_SECONDS): WorkDay[] {
   const byDay = new Map<string, string[]>();
+  const droppedByDay = new Map<string, string[]>();
   for (const t of [...times].sort()) {
     const day = t.slice(0, 10);
     const list = byDay.get(day) ?? [];
     const last = list[list.length - 1];
-    if (last && (+new Date(t) - +new Date(last)) / 1000 < dedupeSeconds) continue;
+    if (last && (+new Date(t) - +new Date(last)) / 1000 < dedupeSeconds) {
+      droppedByDay.set(day, [...(droppedByDay.get(day) ?? []), t]);
+      continue;
+    }
     list.push(t);
     byDay.set(day, list);
   }
@@ -202,6 +214,7 @@ export function pairPunches(times: string[], dedupeSeconds = DEDUPE_SECONDS): Wo
       sessions,
       hours: sessions.reduce((a, s) => a + s.hours, 0),
       open: list.length % 2 === 1,
+      dropped: droppedByDay.get(day) ?? [],
     });
   }
   return days;
@@ -519,4 +532,78 @@ export async function readerHealth(): Promise<ReaderHealth> {
     /* Under a day is an evening or a weekend. Past that it wants saying. */
     quietHours: quiet != null && quiet >= 24 ? quiet : null,
   };
+}
+
+/* ------------------------------------------------------- the raw view ---- */
+
+export type AuditDay = {
+  pin: string;
+  /** The person the PIN is linked to, or the reader's own name for it. */
+  who: string;
+  matched: boolean;
+  day: WorkDay;
+};
+
+/**
+ * Every press on file, and the hours they add up to, side by side.
+ *
+ * **Because a payroll number nobody can check is a number nobody can argue
+ * with.** Owner, 6 Sep 2026: *"Is there a way you can add raw scan logs that I
+ * can just look at the actual data if I have to — raw and processed."*
+ *
+ * So each day shows the presses as the reader recorded them, which of them were
+ * ignored as a repeat, the pairs they make and the hours that come out. Reading
+ * down a row is the whole calculation: nothing here is fetched from anywhere
+ * the payroll does not also read.
+ *
+ * **Unmatched PINs are included.** A press by somebody the reader knows and the
+ * roster does not is exactly the row worth seeing, and leaving it out would make
+ * this page agree with the payroll by hiding the same thing the payroll hides.
+ *
+ * scope-ok: filtered through `employees.warehouse_id` in the COALESCE form for
+ * anyone matched. A press on an unclaimed PIN belongs to no building yet, which
+ * is the point of showing it.
+ */
+export async function punchAudit(
+  warehouseId: number,
+  start: string,
+  end: string,
+  limitDays = 60
+): Promise<AuditDay[]> {
+  const conn = await db();
+  const rows = await conn.all<{ pin: string; punched_at: string; name: string | null; device_name: string | null }>(
+    `SELECT p.pin, p.punched_at, e.name, du.name AS device_name
+       FROM time_punches p
+       LEFT JOIN employees e
+         ON e.device_pin = p.pin
+        AND e.warehouse_id = COALESCE(NULLIF(?, 0), e.warehouse_id)
+       LEFT JOIN device_users du ON du.pin = p.pin AND du.sn = p.sn
+      WHERE p.punched_at >= ? AND p.punched_at <= ?
+      ORDER BY p.pin, p.punched_at`,
+    [warehouseId, start, end + "T23:59:59"]
+  );
+
+  const byPin = new Map<string, { name: string | null; device: string | null; times: string[] }>();
+  for (const r of rows) {
+    const e = byPin.get(r.pin) ?? { name: r.name, device: r.device_name, times: [] };
+    e.name = e.name ?? r.name;
+    e.device = e.device ?? r.device_name;
+    e.times.push(r.punched_at);
+    byPin.set(r.pin, e);
+  }
+
+  const out: AuditDay[] = [];
+  for (const [pin, e] of byPin) {
+    for (const day of pairPunches(e.times)) {
+      out.push({
+        pin,
+        who: e.name ?? e.device ?? "unclaimed PIN",
+        matched: e.name != null,
+        day,
+      });
+    }
+  }
+  /* Newest first, and one person's day next to another's on the same date. */
+  out.sort((a, b) => (a.day.day === b.day.day ? a.who.localeCompare(b.who) : a.day.day < b.day.day ? 1 : -1));
+  return out.slice(0, limitDays);
 }

@@ -15,6 +15,19 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## Punch log at /admin/devices (6 Sep 2026)
+
+Every press the reader recorded, the days they pair into, the repeats that were
+ignored (struck through) and the hours that come out — over the raw traffic,
+byte for byte. The empty `getrequest` polls are hidden by default; they were
+11,943 of 11,979 rows and had made the old page unreadable. Reached from Team
+via "See every press".
+
+Owners and admins are their own section on Team with no explanatory copy, and a
+name there links to their party card on the consignment People page rather than
+to an employee page holding a wage they are not paid.
+
+
 ## The reader no longer labels punches (6 Sep 2026)
 
 The device is set to record a press and nothing else, and to ignore a repeat
