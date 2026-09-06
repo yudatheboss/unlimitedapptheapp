@@ -27,6 +27,14 @@ import { db, nowIso } from "./db";
  * **Only the first two fields are load-bearing.** Firmware disagrees about the
  * rest — some builds swap status and verify, some send neither — so they are
  * kept as text for the record and nothing is decided by them.
+ *
+ * **The reader no longer labels a punch at all.** Owner, 5 Sep 2026: *"there's
+ * no more labeling punches."* The device is set to record the press and nothing
+ * else, so `status` is now whatever the firmware felt like: the punches on file
+ * carry 0, 4 and 255 for presses that are all the same kind of event. Reading
+ * an in-or-out meaning out of that field would be inventing one. Which press
+ * opens a shift and which closes it comes from the order they happened in, and
+ * only from that.
  */
 export type ParsedPunch = {
   pin: string;
@@ -145,7 +153,28 @@ export type WorkDay = { day: string; sessions: Session[]; hours: number; open: b
  * half-finished day is a thing a person can look at and fix; a day silently
  * rounded to a plausible number is not.
  */
-export function pairPunches(times: string[], dedupeSeconds = 60): WorkDay[] {
+/**
+ * How close two presses have to be before the second one is the same press.
+ *
+ * **The reader does this itself now, and this matches its setting.** Owner,
+ * 5 Sep 2026: *"I changed the settings on the hardware to only record punch in,
+ * not to label the punches — and if it's within four minutes of each other it
+ * won't scan the punch."* So the device drops a repeat inside four minutes
+ * before it ever reaches us.
+ *
+ * We keep our own filter anyway, at the same width, for two reasons: the
+ * history recorded before the setting changed still has repeats in it, and a
+ * device that is re-flashed or replaced comes back with factory settings. A
+ * window narrower than the device's would let those through and pair them into
+ * a shift — the punches actually on file include 12:28:39, 12:32:16 and
+ * 12:32:24, which at the old sixty seconds became a three-minute shift and a
+ * day that could not be closed.
+ *
+ * Nobody works a four-minute shift, so nothing real is lost by this.
+ */
+export const DEDUPE_SECONDS = 240;
+
+export function pairPunches(times: string[], dedupeSeconds = DEDUPE_SECONDS): WorkDay[] {
   const byDay = new Map<string, string[]>();
   for (const t of [...times].sort()) {
     const day = t.slice(0, 10);
@@ -444,4 +473,50 @@ export async function deviceRoster(): Promise<
        LEFT JOIN employees e ON e.device_pin = d.pin
       ORDER BY CAST(d.pin AS INTEGER)`
   );
+}
+
+/* ------------------------------------------------------- is it alive? ---- */
+
+export type ReaderHealth = {
+  /** Last time the device asked us for anything. It polls every few seconds. */
+  lastContact: string | null;
+  /** Last time it actually handed over a punch. */
+  lastPunchUpload: string | null;
+  /** Whole hours since a punch arrived, when it has been quiet a while. */
+  quietHours: number | null;
+};
+
+/**
+ * Whether the reader is still sending punches, as opposed to merely plugged in.
+ *
+ * **These are two different questions and only one of them is obvious.** The
+ * device polls `/iclock/getrequest` every few seconds whether or not it has
+ * anything to say, so a healthy connection proves nothing about payroll. On
+ * 6 Sep 2026 it was polling five seconds ago and had not uploaded a punch since
+ * the afternoon of the 4th — straight through a full working Friday.
+ *
+ * Nothing on screen said so, because **no punches and nobody working look
+ * exactly alike**: both are an empty timesheet. A week of that is a week of
+ * payroll reconstructed from memory, so the silence is now stated.
+ *
+ * scope-ok: a device is a box on a wall, not a warehouse. Its own traffic
+ * carries no building and this asks only whether it has spoken.
+ */
+export async function readerHealth(): Promise<ReaderHealth> {
+  const conn = await db();
+  const row = await conn.get<{ last_contact: string | null; last_punch: string | null }>(
+    `SELECT MAX(received_at) AS last_contact,
+            MAX(CASE WHEN table_name = 'ATTLOG' THEN received_at END) AS last_punch
+       FROM device_pushes`
+  );
+  const lastPunchUpload = row?.last_punch ?? null;
+  const quiet = lastPunchUpload
+    ? Math.floor((Date.now() - +new Date(lastPunchUpload)) / 3_600_000)
+    : null;
+  return {
+    lastContact: row?.last_contact ?? null,
+    lastPunchUpload,
+    /* Under a day is an evening or a weekend. Past that it wants saying. */
+    quietHours: quiet != null && quiet >= 24 ? quiet : null,
+  };
 }

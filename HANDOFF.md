@@ -15,6 +15,19 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## The reader no longer labels punches (6 Sep 2026)
+
+The device is set to record a press and nothing else, and to ignore a repeat
+inside four minutes. The pairing never read the in/out flag anyway — it sorts a
+day's presses and takes them in twos — so a shift is worked out the same way.
+`DEDUPE_SECONDS` is 240 to match the hardware.
+
+**Watch this:** the reader had not uploaded a punch since 4 Sep while polling
+continuously, straight through a working Friday. The team page now says in red
+when it has been quiet over a day, because no punches and nobody working are the
+same empty timesheet. `npm run reader` prints the same from the terminal.
+
+
 ## The team page splits owners from the pay run (4 Sep 2026)
 
 Two sections. **Owners and admins** at the top — no clock, no payroll line,

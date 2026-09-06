@@ -825,6 +825,30 @@ built to avoid. **"On the fingerprint reader"** lower down lists everyone the
 device holds, with the unmatched in amber, and **"Ask the reader again"** pulls a
 fresh list when somebody has just been enrolled.
 
+### What the reader counts, and when to distrust it
+
+The reader records a press. It does not record whether that press was an arrival
+or a departure, and it does not need to: the presses in a day are put in order
+and taken in twos, so the first is the start and the second is the end. **One
+press in the morning and one in the afternoon gives the hours between them**,
+lunch included. Somebody who also clocks out for lunch and back in gets four
+presses and two spans, with the lunch left out. Both are handled the same way.
+
+A repeat press inside four minutes is ignored, at the reader and again here, so
+holding a finger on twice is not a shift.
+
+**A day with an odd number of presses counts as nothing and says so.** Somebody
+forgot to clock out, and since the presses carry no labels there is no way to
+know which one is missing. The page flags it in amber rather than guessing at a
+time, so it can be fixed before payroll rather than found afterwards.
+
+**If the top of the page says the reader has been quiet, believe it.** The device
+stays connected to us whether or not it is uploading anything, so a silent reader
+and a week nobody worked produce the same empty timesheet. Past a day of silence
+the page says so in red. It means the hours are missing, not that nobody worked,
+and the thing to check is that attendance upload is still switched on at the
+device itself.
+
 ### The employee scan timeline is colour-coded by job
 
 On a person's page, the scan timeline plots one dot per machine, **coloured by the

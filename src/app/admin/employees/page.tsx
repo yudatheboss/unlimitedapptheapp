@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
 import {
-  deviceRoster, ingestPunches, isPayrollRole, syncDeviceUsers, timesheet, type WorkDay,
+  deviceRoster, ingestPunches, isPayrollRole, readerHealth, syncDeviceUsers, timesheet, type WorkDay,
 } from "@/lib/timeclock";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -79,6 +79,7 @@ export default async function EmployeesPage({
   const linkedNow = await syncDeviceUsers();
   const { rows: sheet, unclaimed } = await timesheet(scope, range.start, range.end);
   const roster = await deviceRoster();
+  const health = await readerHealth();
 
   /* **The COALESCE form, not `warehouse_id = ?`.** On the combined view `scope`
      is 0, and `warehouse_id = 0` matches nobody — so the roster came back empty
@@ -163,6 +164,18 @@ export default async function EmployeesPage({
         {/* Said out loud rather than rounded away: a day with an odd number of
             punches is somebody who never clocked out, and it is worth nothing
             in the total until a person fixes it. */}
+        {/* **A quiet reader and a quiet week look the same on a timesheet.**
+            Both are no hours. The device polls every few seconds regardless, so
+            a live connection is not evidence that anything is being recorded —
+            on 6 Sep it had been polling continuously and had not sent a punch
+            since the 4th, straight through a working Friday. Silence gets said. */}
+        {health.quietHours != null && (
+          <p className="border-t border-slate-100 bg-rose-50 px-4 py-2 text-[11px] font-semibold text-rose-800">
+            The reader has not sent a punch in {health.quietHours} hours. It is still connected, so
+            these hours are missing rather than unworked. Check that attendance upload is still
+            switched on at the device.
+          </p>
+        )}
         {openDays > 0 && (
           <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-amber-700">
             {openDays} day{openDays === 1 ? "" : "s"} with a punch in and no punch out. Those hours are

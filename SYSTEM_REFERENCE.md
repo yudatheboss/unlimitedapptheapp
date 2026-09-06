@@ -1167,6 +1167,28 @@ collision wherever they work. Scoping that check to a warehouse would let a
 Florida and a New York account both claim PIN 5 and both read the same punches.
 It carries a `scope-ok:` note in `admin/employees/actions.ts` saying so.
 
+### A punch has no label; the order is the only truth
+
+The reader is set to record a press and nothing else (owner, 6 Sep 2026: *"no
+more labeling punches"*), and to drop a repeat inside four minutes. `status` and
+`verify` are still stored for the record and **nothing decides on them** — the
+same person's presses on 4 Sep carry 0, 4 and 255 for identical events. Which
+press opens a shift and which closes it comes from sorting the day and taking
+them in twos, and only from that. An odd count leaves the day **open, worth
+zero, and flagged**, because with no labels there is no way to tell whether the
+missing press was the in or the out, and guessing would put fiction in payroll.
+
+`DEDUPE_SECONDS` (240) in `lib/timeclock.ts` matches the device's own filter and
+is the default for both callers, so the timesheet and Finance cannot drift. Ours
+is kept alongside the device's because history recorded before the change still
+holds repeats, and a re-flashed reader returns to factory settings.
+
+**Connection is not payroll.** The device polls `/iclock/getrequest` every few
+seconds whether or not it has anything to say; on 6 Sep it had polled 11,943
+times and not uploaded a punch since the 4th. `readerHealth()` reads both facts
+and the team page states the silence, because no punches and nobody working are
+the same empty timesheet.
+
 ## 5. The money model — the part people get wrong
 
 There are **two distinct prices**:

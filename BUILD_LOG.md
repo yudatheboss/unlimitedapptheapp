@@ -8792,3 +8792,56 @@ Verified on a seeded sandbox holding an admin, a partner, a manager and a
 worker: the partner's page offers no clock and no hours, the manager's offers
 both, the payroll table lists only the manager, and nine hours punched by the
 admin stay out of the total.
+
+## The reader stopped labelling punches (6 Sep 2026)
+
+> "I changed the settings on the hardware to only record punch in, not to label
+> the punches — just to scan the punches, and if it's within four minutes of each
+> other it won't scan the punch. There's going to be one punch in the morning,
+> one punch in the afternoon, and that's the timing in between. There's no more
+> labeling punches."
+
+**The pairing already worked this way**, which is the one piece of luck here. It
+has never read the device's in/out flag — it sorts a day's presses and takes them
+in twos — because firmware disagreed about that field from the start. Turning
+labelling off changed nothing about how a shift is worked out. The punches on
+file prove the flag was always noise: the same person's presses on 4 Sep carry
+`0`, `4` and `255` for events that are all the same kind.
+
+**The four minutes did need matching.** Our filter was sixty seconds, and the
+real punches show why that is not enough: 12:28:39, 12:32:16, 12:32:24. At sixty
+seconds the middle press survived, so the day read as a 12.10h shift, then a
+0.49h shift, then a press that could not be paired and left the day **open and
+worth nothing**. At four minutes it is one repeat, dropped, and the day closes.
+`DEDUPE_SECONDS` is now 240 and both callers take the default, so the timesheet
+and Finance cannot drift apart.
+
+Keeping our own filter alongside the device's is deliberate: the history recorded
+before the setting changed still has the repeats in it, and a reader that is
+re-flashed comes back with factory settings. Nobody works a four-minute shift, so
+the window costs nothing.
+
+### What the data actually said, which was worse
+
+Pulling the device's traffic to check the new format turned up something else.
+**The reader had not uploaded a punch since 17:28 on 4 September** — through the
+whole of Friday the 5th — while polling us every few seconds the entire time. It
+had made 11,943 requests and posted nothing.
+
+**A quiet reader and a quiet week are the same empty timesheet.** Nothing on
+screen distinguished them, so a week of missing punches would have looked like a
+week nobody worked and been reconstructed from memory at payroll.
+
+`readerHealth()` now reads when the device last spoke and when it last handed
+over a punch, and the team page says so in red past a day: *"The reader has not
+sent a punch in 40 hours. It is still connected, so these hours are missing
+rather than unworked."* Connection and payroll are two questions, and only one of
+them was visible.
+
+`npm run reader` prints the same thing from the command line — what the device
+has sent, the newest raw bodies, who is enrolled — for when the answer is needed
+before anybody opens a browser.
+
+Verified end to end on a sandbox holding the new format: three unlabelled presses
+with a repeat 2m28s in, statuses 255/0/4, come out as one day, 08:01–16:30,
+8.48h, $144.16 — the same figures on the team page and on the person's own page.
