@@ -251,7 +251,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
             <DocumentViewer
               files={docs}
-              heightClass="h-[52vh]"
               empty="No manifest or shipping invoice on this deal's invoices."
             />
           </section>

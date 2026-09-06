@@ -30,11 +30,9 @@ export type ViewerFile = {
 
 export function DocumentViewer({
   files,
-  heightClass = "h-[60vh]",
   empty = "No document is filed here yet.",
 }: {
   files: ViewerFile[];
-  heightClass?: string;
   empty?: string;
 }) {
   const [idx, setIdx] = useState(0);
@@ -86,17 +84,25 @@ export function DocumentViewer({
           leaving the previous document on screen while the next one fetches. */}
       <iframe
         key={file.href}
-        /* **Fit the width, not the window.** Owner, 6 Sep 2026: *"For the PDF
-           display on all columns there's a lot of black space to actual PDF
-           ratio — we need to reduce that."* A PDF opened with no view
-           parameters is rendered at the browser's default zoom inside a frame
-           that is usually a different shape, and the difference is the grey
-           surround. `FitH` scales the page to the frame's width, which is the
-           dimension that is actually constrained here, and `navpanes=0`
-           reclaims the sidebar Chrome opens by default. */
-        src={`${file.href}#view=FitH&navpanes=0&toolbar=0`}
+        /* **The frame is the shape of the paper.** Owner, 6 Sep 2026: *"There's
+           a lot more space than the PDF is displayed. It looks goofy and is a
+           waste of space... it just looks stupid on the same page and it's too
+           small."*
+        
+           Fitting the page to the frame's width was only half the problem. The
+           frame itself was a slice of the viewport — a wide, short box — and a
+           portrait page centred inside it leaves grey down both sides no matter
+           how it is scaled. So the frame now takes the proportions of US Letter
+           and `view=Fit` puts exactly one whole page in it: the page fills the
+           box because the box is the page's shape, and a second page is a
+           scroll away rather than shrunk in beside the first.
+        
+           `navpanes=0` drops the thumbnail rail Chrome opens by default and
+           `toolbar=0` the strip above it, both of which were eating the height
+           this is trying to give back. */
+        src={`${file.href}#view=Fit&navpanes=0&toolbar=0`}
         title={file.label}
-        className={`w-full rounded-xl border border-slate-200 bg-white ${heightClass}`}
+        className="w-full rounded-xl border border-slate-200 bg-white aspect-[17/22]"
       />
     </div>
   );

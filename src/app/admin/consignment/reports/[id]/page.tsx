@@ -78,7 +78,6 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             label: f.filename,
             href: `/api/consignment-files/${f.id}`,
           }))}
-          heightClass="h-[70vh]"
           empty="No PDF is filed against this settlement. Its lines are below and can still be linked."
         />
       </Card>

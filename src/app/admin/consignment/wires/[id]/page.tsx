@@ -148,7 +148,6 @@ export default async function WirePage({
         <Card title="Paperwork">
           <DocumentViewer
             files={docs}
-            heightClass="h-[60vh]"
             empty="No proof is filed against this payment, and no receipt can issue until it says which account the money reached."
           />
           {/* The empty state on the viewer already says a receipt needs an

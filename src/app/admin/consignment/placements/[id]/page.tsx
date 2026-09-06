@@ -282,7 +282,6 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
       <Card title="The document">
         <DocumentViewer
           files={docs}
-          heightClass="h-[70vh]"
           empty="No document is filed against this deal."
         />
       </Card>

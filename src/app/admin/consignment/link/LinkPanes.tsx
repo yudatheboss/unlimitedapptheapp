@@ -123,10 +123,11 @@ export function LinkPanes({
   const [whoseBusy, setWhoseBusy] = useState<number | null>(null);
   /* What the settlement itself says comes back to us. Typed straight off the
      document's Supplier column, and where it is filled in nothing is computed. */
-  const [paid, setPaid] = useState<Record<number, string>>(() =>
+  /* Kept for display: a figure a settlement stated still shows on the row,
+     it simply cannot be typed here any more. */
+  const [paid] = useState<Record<number, string>>(() =>
     Object.fromEntries(rows.map((r) => [r.id, supplier[r.id] != null ? String(supplier[r.id]) : ""]))
   );
-  const [paidBusy, setPaidBusy] = useState<number | null>(null);
   /* Which line the reason box is open for, and what has been typed into it. */
   const [dropping, setDropping] = useState<number | null>(null);
   const [reason, setReason] = useState("");
@@ -245,18 +246,6 @@ export function LinkPanes({
     router.refresh();
   }
 
-  async function savePaid(row: LinkRow) {
-    setPaidBusy(row.id);
-    const raw = (paid[row.id] ?? "").trim();
-    const res = await setSupplierAmountAction({
-      reportId: doc.id,
-      lineId: row.id,
-      amount: raw === "" ? null : Number(raw),
-    });
-    setPaidBusy(null);
-    if ("error" in res) return patch(row.id, { error: res.error });
-    router.refresh();
-  }
 
   async function unlink(row: LinkRow) {
     patch(row.id, { busy: true, error: null });
@@ -319,7 +308,12 @@ export function LinkPanes({
        wider than its column, and the lines table scrolls itself. */
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
       {/* ---------------------------------------------------------- the PDF */}
-      <section className="w-full min-w-0 lg:sticky lg:top-20 lg:w-[46%]">
+      {/* **Not sticky any more.** The frame takes the shape of the paper now, so
+          on a wide screen it is taller than the window — and a sticky element
+          taller than the window pins its top and hides its bottom, which is the
+          half of the page you scroll down to read. The column scrolls with the
+          lines instead. */}
+      <section className="w-full min-w-0 lg:w-[46%]">
         <h2 className="mb-2 text-sm font-bold text-slate-900">The document</h2>
         {/* **This screen's viewer became everybody's.** The tabs, the new-tab
             escape and the empty state were written here first; they are now
@@ -328,7 +322,6 @@ export function LinkPanes({
             of lines and wants the window. */}
         <DocumentViewer
           files={doc.files}
-          heightClass="h-[60vh] lg:h-[calc(100vh-8rem)]"
           empty="No PDF is filed against this document. The lines below can still be linked."
         />
       </section>
@@ -557,26 +550,22 @@ export function LinkPanes({
                       </select>
                     </label>
                   )}
-                  {/* **What the document says we get for this line.** VIP
-                      prints it against every SKU and it is the answer wherever
-                      it is filled in — no fee, no refund, no computed split
-                      applied on top. */}
-                  {doc.side === "sold" && (
-                    <label className="flex w-28 flex-col gap-1">
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                        We get
-                      </span>
-                      <input
-                        type="number" min="0" step="0.01" inputMode="decimal"
-                        value={paid[row.id] ?? ""}
-                        disabled={!canEdit || paidBusy === row.id}
-                        placeholder="from doc"
-                        onChange={(e) => setPaid((p) => ({ ...p, [row.id]: e.target.value }))}
-                        onBlur={() => void savePaid(row)}
-                        className={`${inputCls} tabular-nums`}
-                      />
-                    </label>
-                  )}
+                  {/* **"We get" is gone from the row.** Owner, 6 Sep 2026:
+                      *"Take out the 'we get' option in the line items — that is
+                      determined by the deal."*
+
+                      Removed from the screen, not from the record.
+                      `supplier_amount` still exists and every figure already
+                      entered still wins over the computed split, because those
+                      are what VIP's settlements actually stated. What changes is
+                      that a new one cannot be typed here: a line with nothing
+                      stated is divided by the deal's percentages instead.
+
+                      Worth knowing, because it is the case that went wrong
+                      before: on the 4 Sep settlement VIP's own Supplier column
+                      said $3,554.16 and the percentages computed $3,706.55.
+                      Where a document prints a figure, the deal's percentages
+                      will not reproduce it. */}
                   <label className="flex w-24 flex-col gap-1">
                     <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                       Units

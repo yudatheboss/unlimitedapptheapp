@@ -9288,3 +9288,41 @@ It inherited `p.deal_id`, a field he can no longer see or set, because the
 invoice-level deal was removed a commit earlier. An option resolving to something
 invisible is a way of not answering the question. Every line names its own deal,
 and the placeholder is a disabled "Choose a deal".
+
+## The PDF frame is the shape of the paper (6 Sep 2026)
+
+> "There's a lot more space than the PDF is displayed. It looks goofy and is a
+> waste of space... it just looks stupid on the same page and it's too small."
+
+Fitting the page to the frame's width was half a fix. **The frame itself was a
+slice of the viewport** — a wide, short box set by `h-[60vh]` and friends — and a
+portrait page centred in a landscape box leaves grey down both sides however it
+is scaled.
+
+The frame now takes the proportions of US Letter (`aspect-[17/22]`, width-driven
+so it is as large as its column allows) and `view=Fit` puts exactly one whole
+page in it. The page fills the box because **the box is the page's shape**, and a
+second page is a scroll away rather than shrunk in beside the first.
+`navpanes=0` and `toolbar=0` drop the thumbnail rail and the strip above it,
+which were eating the height this is trying to give back. `heightClass` is gone
+from all five callers, because a height that is not the paper's height is the bug.
+
+The linking screen's PDF column **stops being sticky**: a paper-shaped frame on a
+wide screen is taller than the window, and a sticky element taller than the
+window pins its top and hides its bottom — the half you scroll down to read.
+
+## "We get" comes off the line (6 Sep 2026)
+
+> "Take out the 'we get' option in the line items — that is determined by the
+> deal."
+
+Removed from the screen, **not from the record**. `supplier_amount` still exists,
+every figure already entered still wins over the computed split, and a collapsed
+row still prints it. What changes is that a new one cannot be typed.
+
+**This is worth him knowing, because it is the case that went wrong before.** On
+the 4 September settlement VIP's own Supplier column said **$3,554.16** and the
+deal's percentages computed **$3,706.55** — VIP's share ran 42% to 50% by line
+and 46.1% overall, so no single percentage reproduces it. Where a document prints
+a figure, the deal's percentages will not match it. Said plainly rather than
+buried, so the decision can be reversed if that is not what he meant.
