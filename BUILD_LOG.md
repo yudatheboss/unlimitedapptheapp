@@ -9246,3 +9246,45 @@ Verified on an invoice with one confirmed line and one open: the top box is gone
 the open row, the confirmed row reads *ENV120C · Nespresso Vertuo Next (Chrome) ·
 200 units* with one **Edit**, and the page carries four selects — the open row's
 model and deal, and the add form's two.
+
+## A settlement can take goods back off an invoice (6 Sep 2026)
+
+> "We place 1000 Nespresso, and then in a settlement we have to deduct 400 for
+> refunds — that has to deduct from one of the invoice line items."
+
+The most important thing outstanding, and it now works exactly like that. On the
+settlement: **Goods returned against an invoice** — pick the line that came back
+and how many. The picker prints what is still out on each line, so the number is
+chosen against a fact rather than from memory.
+
+**It is stored as a negative placement line on that invoice**, against the same
+model, linked and confirmed like any other. That single choice is the whole
+design: placed quantity is summed in **eight** different places — units, pods,
+open lines, cost, and the FIFO supply attribution walks — and every one of them
+is a `SUM`. One negative row deducts in all eight at once and cannot fall out of
+step. A returns table would have needed the subtraction written into each, and
+the first one anybody missed would go on counting goods that came back as still
+being out there. It is the same reasoning that kept refunds *out* of
+`consignment_report_lines`, applied in the opposite direction.
+
+`from_report_id` (v85) records which settlement raised it, so it lists there and
+can be undone from there, and an ordinary invoice line is not that button's to
+delete.
+
+**It refuses to take back more than went out**, net of anything already
+returned. An invoice that has returned more than it placed is a figure nobody can
+defend, and it would push a negative supply into attribution.
+
+Verified end to end on his own numbers: 1000 placed, 400 returned from the
+settlement, **600 still out**; the return listed on the settlement with an Undo,
+visible on the invoice, and 601 refused.
+
+### "Same as invoice" is gone from the deal dropdown
+
+> "What does it actually do for us? We haven't sent the invoice — remove the
+> option from the dropdown."
+
+It inherited `p.deal_id`, a field he can no longer see or set, because the
+invoice-level deal was removed a commit earlier. An option resolving to something
+invisible is a way of not answering the question. Every line names its own deal,
+and the placeholder is a disabled "Choose a deal".

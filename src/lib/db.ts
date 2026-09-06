@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 84;
+const SCHEMA_VERSION = 85;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -2551,6 +2551,34 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v85 — **a settlement can take goods back off an invoice.**
+   *
+   * Owner, 6 Sep 2026: *"We place 1000 Nespresso, and then in a settlement we
+   * have to deduct 400 for refunds — that has to deduct from one of the invoice
+   * line items."*
+   *
+   * The deduction is entered on the settlement, because that is the document it
+   * appears on, but what it changes is what the invoice covers. So it is stored
+   * as **a placement line with a negative quantity**, linked and confirmed to
+   * the same model as the line it reduces.
+   *
+   * **That choice is the whole design.** Placed quantity is summed in eight
+   * different places — units, pods, open lines, cost, the FIFO supply that
+   * attribution walks — and every one of them is a `SUM`. A negative row
+   * deducts in all eight at once and cannot fall out of step with the others. A
+   * "returns" table would have needed the subtraction written into each of
+   * them, and the first one anybody missed would keep counting goods that came
+   * back as still being out there.
+   *
+   * `from_report_id` records which settlement raised it, so the line can be
+   * listed on that settlement and undone from it. NULL means an ordinary line
+   * off the invoice itself. */
+  for (const ddl of [
+    "ALTER TABLE consignment_placement_lines ADD COLUMN from_report_id INTEGER",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
   }
 
   /* v83 — the reader's user list, and a way to ask for it.

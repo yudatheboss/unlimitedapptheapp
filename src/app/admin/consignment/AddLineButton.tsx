@@ -78,8 +78,8 @@ export function AddLineButton({
           <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             Deal
           </span>
-          <select name="deal_id" defaultValue="" className={`${inputCls} max-w-[10rem]`}>
-            <option value="">same as invoice</option>
+          <select name="deal_id" required defaultValue="" className={`${inputCls} max-w-[10rem]`}>
+            <option value="" disabled>Choose a deal</option>
             {deals.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}

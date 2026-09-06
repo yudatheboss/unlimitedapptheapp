@@ -549,7 +549,7 @@ export function LinkPanes({
                             ? inferred[row.id]
                               ? `Worked out: ${inferred[row.id]}`
                               : "Not worked out yet"
-                            : "The invoice's deal"}
+                            : "Choose a deal"}
                         </option>
                         {targets.map((tg) => (
                           <option key={tg.id} value={tg.id}>{tg.label}</option>

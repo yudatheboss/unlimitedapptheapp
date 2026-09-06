@@ -1115,3 +1115,147 @@ export async function setPlacementLineDealAction(formData: FormData) {
   revalidatePath("/admin/consignment");
   revalidatePath("/admin/consignment/deals");
 }
+
+/* ------------------------------------ a settlement takes goods back off an invoice ---- */
+
+/**
+ * Record that some of what an invoice placed came back, on the settlement that
+ * says so.
+ *
+ * Owner, 6 Sep 2026: *"We place 1000 Nespresso, and then in a settlement we have
+ * to deduct 400 for refunds — that has to deduct from one of the invoice line
+ * items."*
+ *
+ * The deduction is entered here because the settlement is the document it
+ * appears on, but what it changes is what the invoice covers. It is written as
+ * **a placement line with a negative quantity**, on the same invoice, against
+ * the same model, linked and confirmed like any other line.
+ *
+ * **That is why there is no returns table.** Placed quantity is summed in eight
+ * places — units, pods, open lines, cost, and the FIFO supply attribution walks
+ * — and all eight are a `SUM`. One negative row deducts in every one of them at
+ * once. A separate table would need the subtraction repeated in each, and the
+ * first one missed would go on counting returned goods as still out there.
+ */
+export async function addSettlementReturnAction(formData: FormData) {
+  const me = await requireAdmin();
+  const reportId = Number(formData.get("report_id"));
+  const lineId = Number(formData.get("placement_line_id"));
+  const qty = Math.trunc(Number(formData.get("qty") ?? 0));
+
+  if (!Number.isFinite(reportId) || reportId <= 0) return;
+  if (!Number.isFinite(lineId) || lineId <= 0) return;
+  /* Positive in, negative out. The sign is the record's job: somebody typing
+     -400 means the same thing, and should not be able to put goods back on an
+     invoice by typing a minus into a box labelled "came back". */
+  if (!Number.isFinite(qty) || qty <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+
+  const report = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_reports
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [reportId, scope]
+  );
+  if (!report) return;
+
+  /* The line it comes off, and the model it was confirmed as. A line nobody has
+     linked has no model to return, and returning "some units of something" is
+     not a fact anybody can check later. */
+  const line = await conn.get<{
+    id: number; placement_id: number; sku: string | null; name: string;
+    model_number: string | null; cost: number | null; deal_id: number | null; sku_id: number | null;
+  }>(
+    `SELECT l.id, l.placement_id, l.sku, l.name, l.model_number, l.cost, l.deal_id,
+            (SELECT ls.sku_id FROM consignment_line_sku ls
+              WHERE ls.side = 'placed' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL) AS sku_id
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE l.id = ? AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)`,
+    [lineId, scope]
+  );
+  if (!line || line.sku_id == null) return;
+
+  /* Never more than went out on that line, net of anything already returned
+     against it. An invoice that has taken back more than it placed is a figure
+     nobody can defend, and it would drive a negative supply into attribution. */
+  const net = await conn.get<{ n: number }>(
+    `SELECT COALESCE(SUM(ls.qty), 0) AS n
+       FROM consignment_placement_lines l
+       JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+      WHERE l.placement_id = ? AND ls.sku_id = ?`,
+    [line.placement_id, line.sku_id]
+  );
+  if (qty > Number(net?.n ?? 0)) return;
+
+  const last = await conn.get<{ n: number | null }>(
+    "SELECT MAX(sort_order) AS n FROM consignment_placement_lines WHERE placement_id = ?",
+    [line.placement_id]
+  );
+
+  await conn.run(
+    `INSERT INTO consignment_placement_lines
+       (placement_id, deal_id, sku, name, model_number, qty, cost, sort_order, from_report_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [line.placement_id, line.deal_id, line.sku, `${line.name} — returned`,
+     line.model_number, -qty, line.cost, Number(last?.n ?? -1) + 1, reportId]
+  );
+
+  const made = await conn.get<{ id: number }>(
+    "SELECT id FROM consignment_placement_lines WHERE placement_id = ? ORDER BY id DESC LIMIT 1",
+    [line.placement_id]
+  );
+  if (made) {
+    /* Linked negative, so every placed sum deducts without being told to. */
+    await saveLink(conn, {
+      side: "placed",
+      lineId: Number(made.id),
+      skuId: Number(line.sku_id),
+      qty: -qty,
+      confirm: true,
+      employeeId: me.id,
+      now: nowIso(),
+    });
+  }
+
+  revalidatePath(`/admin/consignment/reports/${reportId}`);
+  revalidatePath(`/admin/consignment/placements/${line.placement_id}`);
+  revalidatePath(`/admin/consignment/link/placed/${line.placement_id}`);
+  revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/deals");
+}
+
+/** Undo a return, from the settlement that raised it. */
+export async function deleteSettlementReturnAction(formData: FormData) {
+  const me = await requireAdmin();
+  const lineId = Number(formData.get("line_id"));
+  const reportId = Number(formData.get("report_id"));
+  if (!Number.isFinite(lineId) || lineId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+
+  /* Only a return, and only one this settlement raised. An ordinary invoice
+     line is not this button's to delete. */
+  const row = await conn.get<{ id: number; placement_id: number }>(
+    `SELECT l.id, l.placement_id FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE l.id = ? AND l.from_report_id = ? AND l.qty < 0
+        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)`,
+    [lineId, reportId, scope]
+  );
+  if (!row) return;
+
+  await conn.run("DELETE FROM consignment_line_sku WHERE side = 'placed' AND line_id = ?", [lineId]);
+  await conn.run("DELETE FROM consignment_placement_lines WHERE id = ?", [lineId]);
+
+  revalidatePath(`/admin/consignment/reports/${reportId}`);
+  revalidatePath(`/admin/consignment/placements/${row.placement_id}`);
+  revalidatePath("/admin/consignment");
+  revalidatePath("/admin/consignment/deals");
+}

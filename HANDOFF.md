@@ -15,6 +15,21 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## Settlement returns deduct from invoices (v85, 6 Sep 2026)
+
+Settlement page → **Goods returned against an invoice**: pick the placed line and
+the units back. Stored as a **negative `consignment_placement_lines` row** on that
+invoice, same model, linked and confirmed, with `from_report_id` naming the
+settlement.
+
+**Why negative rather than a returns table:** placed quantity is summed in eight
+places (units, pods, open lines, cost, FIFO supply) and all eight are a SUM, so
+one negative row deducts everywhere at once. A table would need the subtraction
+repeated in each.
+
+Refuses more than is net out on that line. Undo from the settlement only.
+
+
 ## The invoice page is one list (6 Sep 2026)
 
 `/admin/consignment/link/placed/<id>` — the PDF on the left, one list of lines on

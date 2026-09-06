@@ -6,10 +6,15 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { money2 } from "@/lib/format";
 import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
-import { filesFor, getReport, refundLines, reportLines } from "@/lib/consignment";
+import {
+  filesFor, getReport, refundLines, reportLines, returnableLines, settlementReturns,
+} from "@/lib/consignment";
 import { DocumentViewer } from "@/components/DocumentViewer";
 import { docProgress } from "@/lib/consignment-skus";
-import { addRefundLineAction, deleteRefundLineAction } from "../../actions";
+import {
+  addRefundLineAction, addSettlementReturnAction,
+  deleteRefundLineAction, deleteSettlementReturnAction,
+} from "../../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +30,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
      master list. Confirmed only: a suggestion is not a decision. */
   const linked = (await docProgress("sold", report.id)).confirmed;
   const refunds = await refundLines(report.id);
+  const returns = await settlementReturns(report.id);
   const refundTotal = refunds.reduce((a, r) => a + Number(r.amount), 0);
   /* The deals this building can put a refund against. The combined view is
      warehouse 0, which the COALESCE compares to itself and so matches all. */
@@ -37,6 +43,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       ORDER BY name`,
     [whView.all ? 0 : here.id]
   );
+  const returnable = await returnableLines(whView.all ? 0 : here.id);
 
   return (
     <div className="flex flex-col gap-6">
@@ -97,6 +104,87 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             ))}
           </tbody>
         </table>
+      </Card>
+
+      {/* **Goods that came back come off the invoice they went out on.**
+          Owner, 6 Sep 2026: *"We place 1000 Nespresso, and then in a settlement
+          we have to deduct 400 for refunds — that has to deduct from one of the
+          invoice line items."*
+
+          Entered here because the settlement is the document that says so, and
+          written as a negative line on that invoice against the same model.
+          Placed quantity is summed in eight places and all eight are a SUM, so
+          one negative row deducts in every one of them at once — which is why
+          there is no returns table to keep in step. */}
+      <Card title="Goods returned against an invoice">
+        {returns.length === 0 ? (
+          <p className="-mt-1 text-sm text-slate-500">
+            Nothing on this settlement has been taken back off an invoice.
+          </p>
+        ) : (
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className={thCls}>Invoice</th>
+                <th className={thCls}>Item</th>
+                <th className={thCls}>Units back</th>
+                <th className={thCls} />
+              </tr>
+            </thead>
+            <tbody>
+              {returns.map((r) => (
+                <tr key={r.id} className="border-b border-slate-100">
+                  <td className={tdCls}>
+                    <Link
+                      href={`/admin/consignment/link/placed/${r.placement_id}`}
+                      className="text-sky-700 hover:underline"
+                    >
+                      {r.order_number ?? `#${r.placement_id}`}
+                    </Link>
+                  </td>
+                  <td className={tdCls}>{r.name}</td>
+                  <td className={`${tdCls} tabular-nums font-semibold text-rose-700`}>{r.qty}</td>
+                  <td className={tdCls}>
+                    {writable && (
+                      <form action={deleteSettlementReturnAction}>
+                        <input type="hidden" name="line_id" value={r.id} />
+                        <input type="hidden" name="report_id" value={report.id} />
+                        <button className="text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline">
+                          Undo
+                        </button>
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {writable && returnable.length > 0 && (
+          <form action={addSettlementReturnAction} className="mt-4 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="report_id" value={report.id} />
+            <label className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Which invoice line came back</span>
+              <select name="placement_line_id" required defaultValue="" className={`${inputCls} min-w-0`}>
+                <option value="" disabled>Choose the line</option>
+                {returnable.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {(l.order_number ?? `#${l.placement_id}`) + " · " + l.name + " · " + l.net + " out"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-slate-500">Units back</span>
+              <input
+                name="qty" type="number" min="1" step="1" required
+                className={`${inputCls} w-24 tabular-nums`}
+              />
+            </label>
+            <SubmitButton pendingLabel="Recording…">Deduct from the invoice</SubmitButton>
+          </form>
+        )}
       </Card>
 
       {/* **A refund is a line here, not a rate applied to the document.**

@@ -1718,3 +1718,60 @@ export async function refundLines(reportId: number): Promise<RefundLine[]> {
     [reportId]
   );
 }
+
+/** A placed line a settlement can take goods back off, and what is left on it. */
+export type ReturnableLine = {
+  id: number;
+  placement_id: number;
+  order_number: string | null;
+  name: string;
+  sku: string | null;
+  /** Units still counted as placed on this line, after anything already back. */
+  net: number;
+};
+
+/**
+ * Every invoice line this seller has that still has goods out on it.
+ *
+ * The list a settlement picks from when some of what went out came back. Only
+ * confirmed lines: a line nobody has said is a model has no model to return,
+ * and "some units of something" is not a fact anybody can check later.
+ *
+ * scope-ok: filtered through the invoice's own building with the
+ * COALESCE(NULLIF(?,0), ...) form, so the combined view sees both.
+ */
+export async function returnableLines(scope: number): Promise<ReturnableLine[]> {
+  const conn = await db();
+  return conn.all<ReturnableLine>(
+    `SELECT l.id, l.placement_id, p.order_number, l.name, l.sku,
+            COALESCE((SELECT SUM(ls2.qty)
+                        FROM consignment_placement_lines l2
+                        JOIN consignment_line_sku ls2
+                          ON ls2.side = 'placed' AND ls2.line_id = l2.id
+                       WHERE l2.placement_id = l.placement_id
+                         AND ls2.sku_id = ls.sku_id), 0) AS net
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+       JOIN consignment_line_sku ls
+         ON ls.side = 'placed' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+      WHERE l.qty > 0
+        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+      ORDER BY p.id DESC, l.sort_order, l.id`,
+    [scope]
+  );
+}
+
+/** The returns a settlement has raised against invoices. */
+export async function settlementReturns(reportId: number): Promise<{
+  id: number; placement_id: number; order_number: string | null; name: string; qty: number;
+}[]> {
+  const conn = await db();
+  return conn.all(
+    `SELECT l.id, l.placement_id, p.order_number, l.name, l.qty
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE l.from_report_id = ?
+      ORDER BY l.id`,
+    [reportId]
+  );
+}

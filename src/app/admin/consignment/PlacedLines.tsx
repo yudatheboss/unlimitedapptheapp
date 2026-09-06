@@ -88,7 +88,7 @@ export function PlacedLines({
                       defaultValue={String(l.deal_id ?? "")}
                       className="min-w-0 max-w-[9rem] rounded border border-slate-300 px-1 py-0.5 text-xs"
                     >
-                      <option value="">same as invoice</option>
+                      <option value="" disabled>Choose a deal</option>
                       {deals.map((d) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
@@ -98,7 +98,7 @@ export function PlacedLines({
                     </button>
                   </form>
                 ) : (
-                  <span className="text-xs text-slate-500">{l.deal_name ?? "same as invoice"}</span>
+                  <span className="text-xs text-slate-500">{l.deal_name ?? "no deal"}</span>
                 )}
               </td>
               <td className={`${tdCls} tabular-nums`}>{l.qty}</td>
@@ -190,7 +190,7 @@ export function PlacedLines({
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Deal</span>
               <select name="deal_id" defaultValue="" className={`${inputCls} max-w-[10rem]`}>
-                <option value="">same as invoice</option>
+                <option value="" disabled>Choose a deal</option>
                 {deals.map((d) => (
                   <option key={d.id} value={d.id}>{d.name}</option>
                 ))}
