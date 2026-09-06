@@ -9040,3 +9040,37 @@ Verified end to end: 465 placed, a 20 return and 10 on another deal give a
 covered total of **455**, the return renders badged and red, the per-line deal
 persists and shows selected, and the smoke test now holds it — *"a return
 deducts from what the invoice covers"* and *"removing it puts the count back"*.
+
+### He was on the deal page the whole time
+
+> "Am I retarded? Because I am looking at the pseudo deal and I do not see a
+> line item I can add. What am I missing?"
+
+No. **The editor was on the invoice page and he was on the deal page**, where an
+invoice is a small blue link labelled by its order number. Three rounds of
+"shipped" against "still not there" were that one gap, and both earlier fixes —
+writing the form, then lifting it above the document viewer — landed on the page
+he was not looking at.
+
+The wrong instinct, twice, was to trust the code over the report. The form did
+render and he genuinely could not reach it; for any useful definition it was not
+there. When somebody says a thing is missing and the code says it exists, the
+gap is the route to it, and finding that route is the job.
+
+His rule for this area, given weeks ago and still right: *"A deal is a deal. You
+open the deal page and everything should be there."*
+
+So `PlacedLines` is now a component and the deal page renders it under each of
+its invoices, headed *"What VIP ORDER #003 covers"*. Same add, same remove, same
+return, same per-line deal. The invoice page keeps it too, for when that is where
+you already are.
+
+Loading the lines is a plain sequential loop over the deal's invoices rather than
+a `Promise.all`. `dealBook` above it is already holding connections, and nesting
+concurrency across the pool is exactly how eleven queries wanting five
+connections once stopped the dashboard loading altogether.
+
+Verified against the shape of the real thing: a deal whose only invoice has no
+manifest renders *"What VIP ORDER #003 covers — Nothing booked in yet. Add the
+first line below."* with the full form beneath it, which is what the PSUDO deal
+will now show.

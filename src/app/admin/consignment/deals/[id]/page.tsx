@@ -8,9 +8,10 @@ import { Donut, type Slice } from "@/components/Donut";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import { money } from "@/lib/format";
 import { db } from "@/lib/db";
-import { consignmentSeller, DOC_LABEL, filesFor, listProviders } from "@/lib/consignment";
+import { consignmentSeller, DOC_LABEL, filesFor, listProviders, placementLines } from "@/lib/consignment";
 import { dealBook, ownersFor } from "@/lib/consignment-owners";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
+import { PlacedLines } from "../../PlacedLines";
 import { assignInvoiceAction, setFreightAction, updateDealAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +47,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   const scope = whView.all ? 0 : here.id;
 
   const conn = await db();
+
   const deal = await conn.get<{ id: number; name: string; note: string | null; size: number | null }>(
     `SELECT id, name, note, size FROM consignment_deals
       WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
@@ -55,6 +57,26 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
 
   const seller = await consignmentSeller();
   const row = seller ? (await dealBook(scope, seller.id)).find((d) => d.placementId === id) ?? null : null;
+  /* **The lines come to the deal.** Owner, 6 Sep 2026: *"Am I retarded? I'm
+     looking at the pseudo deal and I don't see a line item I can add."* He was
+     not: the editor was on the invoice page, reachable only through a small
+     blue link labelled by an order number. His rule for this whole area, given
+     weeks ago: *"A deal is a deal. You open the deal page and everything should
+     be there."*
+
+     Sequential on purpose. `dealBook` above already holds the pool open, and
+     wrapping these in their own `Promise.all` is how eleven queries once wanted
+     a connection pool of five and the dashboard stopped loading. */
+  const dealsForLines = await conn.all<{ id: number; name: string }>(
+    `SELECT id, name FROM consignment_deals
+      WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
+      ORDER BY name`,
+    [scope]
+  );
+  const linesByInvoice = new Map<number, Awaited<ReturnType<typeof placementLines>>>();
+  for (const i of row?.invoices ?? []) {
+    linesByInvoice.set(Number(i.id), await placementLines(Number(i.id)));
+  }
   const owners = await ownersFor(id);
   const providers = await listProviders();
 
@@ -254,7 +276,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             ) : (
               <ul className="divide-y divide-slate-100">
                 {row!.invoices.map((i) => (
-                  <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm">
+                  <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-sm">
                     <Link
                       href={`/admin/consignment/placements/${i.id}`}
                       className="font-medium text-sky-700 hover:underline"
@@ -293,6 +315,18 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                         </button>
                       </form>
                     )}
+                    {/* The lines themselves, on the deal, because this is the
+                        page he opens. A link labelled by an order number is not
+                        a place anybody knows to look for an editor. */}
+                    <div className="w-full">
+                      <PlacedLines
+                        placementId={Number(i.id)}
+                        lines={linesByInvoice.get(Number(i.id)) ?? []}
+                        deals={dealsForLines}
+                        canEdit={writable}
+                        heading={`What ${i.label} covers`}
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>

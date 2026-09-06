@@ -31,6 +31,13 @@ Known and deliberate: the pool floors at zero, so a refund larger than a deal's
 pool caps rather than going negative. The deal's `refunds` figure still shows
 the full amount.
 
+## Invoice lines are editable ON THE DEAL PAGE (6 Sep 2026)
+
+`PlacedLines` renders on both the deal page (under each invoice, headed "What
+<invoice> covers") and the invoice page. **The deal page is the one that
+matters** — the editor lived only on the invoice page for three rounds while the
+owner looked at the deal and correctly reported it missing.
+
 ## An invoice's lines are editable (6 Sep 2026)
 
 On any invoice, above the document viewer: **add a line, remove a line, mark a
