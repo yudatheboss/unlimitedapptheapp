@@ -9210,3 +9210,39 @@ only place the question is asked.
 Verified per side: the invoice page shows three line-table selects and no
 linking-row ones; the settlement shows two linking-row ones and no table. Neither
 page asks the same question twice.
+
+### One list, and everything dangerous behind Edit
+
+> "The line of the box at the top that shows the item and the deal and the
+> quantity is already in the box on the right — the line items. So we can remove
+> the box on the top for all invoices."
+
+Right, and it had been true since the box arrived: it listed the same lines the
+linking pane lists, three feet apart, each with its own controls. The box is
+gone. The one thing it could do that the pane cannot — add a line that is not on
+the document — survives as **+ Add a line** in the pane's header, which is what
+he asked for two rounds ago and I built as a permanent form instead.
+
+With the box gone the deal dropdown comes back to the linking row, where it is
+now the only one on the page.
+
+> "The 'not goods' button should also be behind the edit button. It should not
+> be available right now."
+
+Dropping a line from every count is the most destructive control on the screen,
+and it sat one stray click from rows that were already settled. It now appears
+only while a row is open.
+
+> "The button 'confirm every line with a model chosen' — I don't know what that
+> is, I don't know what its purpose is. Probably remove it."
+
+Gone, with its state and its action import. A control whose effect nobody can
+name, that commits every suggestion on a document at once, is the fastest way to
+confirm a guess. Lines are confirmed one at a time, which is the only way anybody
+can say they read them.
+
+Verified on an invoice with one confirmed line and one open: the top box is gone,
+**+ Add a line** is there, the bulk button is gone, *Not goods* appears only on
+the open row, the confirmed row reads *ENV120C · Nespresso Vertuo Next (Chrome) ·
+200 units* with one **Edit**, and the page carries four selects — the open row's
+model and deal, and the add form's two.

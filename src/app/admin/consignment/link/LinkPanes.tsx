@@ -13,7 +13,6 @@ import type {
   SkuOption,
 } from "@/lib/consignment-skus";
 import {
-  confirmManyAction,
   dropLineAction,
   restoreLineAction,
   saveLinkAction,
@@ -86,6 +85,7 @@ export function LinkPanes({
   supplier,
   inferred,
   canEdit,
+  addLine,
 }: {
   doc: LinkDoc;
   rows: LinkRow[];
@@ -108,6 +108,8 @@ export function LinkPanes({
    */
   inferred: Record<number, string | null>;
   canEdit: boolean;
+  /** The invoice's own "add a line" control, when there is one. */
+  addLine?: React.ReactNode;
 }) {
   const router = useRouter();
   const [state, setState] = useState<Record<number, RowState>>(() =>
@@ -125,8 +127,6 @@ export function LinkPanes({
     Object.fromEntries(rows.map((r) => [r.id, supplier[r.id] != null ? String(supplier[r.id]) : ""]))
   );
   const [paidBusy, setPaidBusy] = useState<number | null>(null);
-  const [bulk, setBulk] = useState<string | null>(null);
-  const [bulkBusy, setBulkBusy] = useState(false);
   /* Which line the reason box is open for, and what has been typed into it. */
   const [dropping, setDropping] = useState<number | null>(null);
   const [reason, setReason] = useState("");
@@ -312,51 +312,6 @@ export function LinkPanes({
     router.refresh();
   }
 
-  async function confirmAllSuggested() {
-    /* Through `rowState` for the same reason the render is: a line put back
-       has no entry yet, and reading the map directly skipped it silently,
-       which on a bulk button is the worst place to lose a row. */
-    const pending = rows
-      .map((r) => ({ r, st: rowState(r) }))
-      .filter(({ st }) => !st.confirmedAt && Number(st.skuId) > 0)
-      .map(({ r, st }) => ({
-        lineId: r.id,
-        skuId: Number(st.skuId),
-        qty: Number(st.qty),
-      }));
-    if (!pending.length) {
-      setBulk("Every line with a model chosen is already confirmed.");
-      return;
-    }
-    setBulkBusy(true);
-    setBulk(null);
-    const res = await confirmManyAction({ side: doc.side, docId: doc.id, rows: pending });
-    setBulkBusy(false);
-    if ("error" in res) {
-      setBulk(res.error);
-      return;
-    }
-    setState((s) => {
-      const next = { ...s };
-      for (const r of res.saved) {
-        next[r.lineId] = {
-          ...next[r.lineId],
-          savedSkuId: r.skuId,
-          savedQty: r.qty,
-          confirmedAt: r.confirmedAt,
-          confirmedBy: r.confirmedBy,
-          error: null,
-        };
-      }
-      return next;
-    });
-    setBulk(
-      res.failed
-        ? `${res.saved.length} confirmed. ${res.failed} could not be saved.`
-        : `${res.saved.length} confirmed.`
-    );
-    router.refresh();
-  }
 
 
   return (
@@ -384,22 +339,15 @@ export function LinkPanes({
           <h2 className="text-sm font-bold text-slate-900">
             {confirmed} of {rows.length} {lineWord} confirmed
           </h2>
-          {canEdit && (
-            <button
-              type="button"
-              className={`${btnSecondary} px-3 py-1.5 text-xs`}
-              disabled={bulkBusy}
-              onClick={() => void confirmAllSuggested()}
-            >
-              {bulkBusy ? "Confirming…" : "Confirm every line with a model chosen"}
-            </button>
-          )}
+          {/* **The bulk confirm is gone.** Owner, 6 Sep 2026: *"The button
+              'confirm every line with a model chosen' — I don't know what that
+              is, I don't know what its purpose is. Probably remove it."* A
+              control whose effect nobody can name, that commits every
+              suggestion on the document at once, is the fastest way to confirm a
+              guess. Lines are confirmed one at a time, which is the only way
+              anybody can say they read them. */}
         </div>
-        {bulk && (
-          <div className="mb-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-            {bulk}
-          </div>
-        )}
+        {addLine}
 
         <ul className="flex flex-col gap-2">
           {rows.length === 0 && (
@@ -430,8 +378,15 @@ export function LinkPanes({
                   <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-slate-500">
                     the file says <b className="text-slate-700">{row.docQty}</b>
                     {row.each != null ? ` at ${money2(row.each)}` : ""}
-                    {canEdit && (
-                      /* **It was `text-slate-300` and nobody could find it.**
+                    {canEdit && (!isConfirmed || editing.has(row.id)) && (
+                      /* **Behind Edit now.** Owner, 6 Sep 2026: *"The 'not goods'
+                         button should also be behind the edit button. It should
+                         not be available right now."* Dropping a line from every
+                         count is the most destructive thing on this screen, and
+                         it sat one stray click from a row that was already
+                         settled.
+
+                         **It was `text-slate-300` and nobody could find it.**
                          A bare glyph at that weight is decoration, not a
                          control: the owner dropped three lines off one invoice
                          and then reported there was no X at all. It is a
@@ -572,15 +527,13 @@ export function LinkPanes({
                       default is the honest one either way: on a deal, ours; on
                       a settlement, "work it out", which is the inference that
                       has always run. */}
-                  {/* **Only on the settlement side.** Owner, 6 Sep 2026: *"We
-                      need to reduce redundancy — why are there two deal
-                      dropdowns?"* On an invoice there were: this one, and the
-                      one on the lines table above it, both setting the same
-                      line's deal on the same screen. The table's is the one
-                      that stays, because it sits with the line's own item and
-                      quantity. On a settlement there is no such table, so this
-                      is the only place the question is asked. */}
-                  {doc.side === "sold" && targets.length > 0 && (
+                  {/* **The only deal dropdown on the page now.** Owner, 6 Sep
+                      2026: *"Why are there two deal dropdowns?"* There were —
+                      this one and the lines table above it, both setting the
+                      same line's deal three feet apart. The table is gone, so
+                      this is the single place the question is asked, and it is
+                      only asked while the row is open. */}
+                  {targets.length > 0 && (
                     <label className="flex w-44 min-w-0 flex-col gap-1">
                       <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                         {doc.side === "sold" ? "Off which deal" : "Which deal"}

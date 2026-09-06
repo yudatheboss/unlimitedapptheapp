@@ -15,6 +15,15 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## The invoice page is one list (6 Sep 2026)
+
+`/admin/consignment/link/placed/<id>` — the PDF on the left, one list of lines on
+the right. No duplicate table above it. **+ Add a line** in the pane header
+(`AddLineButton`). A confirmed row collapses to model · units · deal with one
+**Edit**; the model select, deal select, units box and *Not goods* all live
+inside that open state. No bulk confirm.
+
+
 ## Consignment pages cleaned up (6 Sep 2026)
 
 - **Invoices sort by id** (upload order), not `placed_on`.

@@ -12,7 +12,7 @@ import {
   type SkuOption,
 } from "@/lib/consignment-skus";
 import { LinkPanes } from "../../LinkPanes";
-import { PlacedLines } from "../../../PlacedLines";
+import { AddLineButton } from "../../../AddLineButton";
 import { attribute } from "@/lib/consignment-owners";
 import { consignmentSeller, placementLines } from "@/lib/consignment";
 import { db } from "@/lib/db";
@@ -194,23 +194,14 @@ export default async function LinkPage({
           one agreement, and it is exactly the control that puts the shoes on the
           coffee deal in one click. A line names its own deal, one at a time. */}
 
-      {/* The lines, and the way to change them, above the linking panes —
-          because with an empty manifest the panes have nothing to show and the
-          only useful action on the page is adding the first line. */}
-      {side === "placed" && (
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-          <PlacedLines
-            placementId={id}
-            lines={placed}
-            deals={dealsForLines}
-            skus={skus}
-            canEdit={canWrite(me)}
-          />
-        </div>
-      )}
 
       <LinkPanes
         doc={doc}
+        addLine={
+          side === "placed" && canWrite(me) ? (
+            <AddLineButton placementId={id} deals={dealsForLines} skus={skus} />
+          ) : null
+        }
         rows={rows}
         dropped={dropped}
         skus={skus}
