@@ -9618,3 +9618,33 @@ Every `refunds` column is untouched. `FH50141FDI` (−10) and `VERTPOD` (−7,57
 were already negative before this — more sold than any invoice ever placed — and
 the deduction makes those pre-existing gaps slightly larger rather than creating
 them. Backups in `~/UnlimitedAppBackups/deletions/2026-09-08-refunded-units*.json`.
+
+## Six settlements loaded, 31 Aug – 5 Sep (8 Sep 2026)
+
+Six documents from Kevin, entered whole: 47 lines, 1,243 units, $29,689.79 of
+gross, each with a confirmed model link, a deal per line and its PDF filed
+against it. Reports 35–40.
+
+**The printed average is not the money; the revenue column is.** These documents
+state a rounded average and an exact revenue, and the two do not agree —
+394 PSUDO at the printed $17.36 is $6,839.84 against a stated $6,841.00. Entering
+from the average would have put every settlement a dollar or two out and made the
+book impossible to reconcile against the paper. `avg_price` is derived as
+`revenue / qty` at full precision instead, so the app's own `qty_sold *
+avg_price` gives the document's figure back exactly. The loader refuses to write
+if any settlement is more than half a cent from its stated gross; on the first
+run it refused two, which is how this was found.
+
+**No model was guessed.** Every mapping is either an exact match to a product
+name already confirmed on an earlier settlement — "De Longhi Dedica Arte 15-Bar
+2-Cup Metal Espresso Machine" was one, "Machine Only Nespresso" had been linked
+to ENV120C twenty-two times — or the catalogue's own name for the model. Pods
+link in **capsules** at ×10, matching every pod line already on file.
+
+Deals are set per line, so PSUDO shoes sit on the PSUDO deal and the machines on
+Coffee Appliances even where both appear on one document.
+
+**Two readings left open**, both flagged rather than settled: "Brewsense" and
+"BRAUN BREWSENSE" appear as separate lines on the same document and both went to
+KF7000BK; "DLG specialista" and "Delonghi La Specialista Arte Evo with Cold Brew"
+likewise both went to EC9255M, there being no cold-brew SKU on the list.
