@@ -842,6 +842,14 @@ forgot to clock out, and since the presses carry no labels there is no way to
 know which one is missing. The page flags it in amber rather than guessing at a
 time, so it can be fixed before payroll rather than found afterwards.
 
+**"On the clock now" is not the same as hours.** The green strip at the top of
+Team lists everybody who has punched in and not yet out, with the time they
+started and how long they have been in so far. It is what is happening right
+now, and it deliberately counts towards nothing: a shift is only worth hours
+once somebody clocks out, so the figures below it stay at what can actually be
+paid. A morning where the team is in and nobody has left reads as several people
+on the clock and 0.00 hours, and both halves of that are true.
+
 **If the top of the page says the reader has been quiet, believe it.** A silent
 reader and a week nobody worked produce the same empty timesheet, so the page
 says which it is in red. There are two different messages and they send you to

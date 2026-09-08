@@ -9427,3 +9427,31 @@ OPERLOG, USERINFO. A passer-by does not. Verified three ways on a seeded sandbox
 through the real page: real device silent 37h plus a stray hit one minute ago
 still shows offline; a healthy device raises nothing; and the punch-quiet case is
 unchanged.
+
+## "0.00 hours" while the team is standing there (8 Sep 2026)
+
+> "It still says 0 hours although they clocked in already. Saying 0.00 hours
+> when they logged in already makes no sense."
+
+He is right, and the code was also right, which is what made it confusing. A
+shift is worth hours only once it is closed — `pairPunches` gives an unfinished
+session `hours: 0` and marks the day open — because paying an unfinished shift
+means guessing when somebody will leave. That is correct for payroll and it is
+the wrong answer to the question actually being asked at ten in the morning,
+which is *who is here and since when*.
+
+So both are answered now, and kept apart. `TimesheetRow` gains `openSince` and
+`elapsedNow`, and a green strip at the top of Team lists everybody currently in,
+with their punch-in time and time so far. **Nothing there is added to any total
+or to anybody's pay** — the hours and payroll figures below are untouched, still
+closed shifts only.
+
+**On the clock means today, not merely open.** An open day from last Tuesday is
+somebody who forgot to clock out — a different problem, with its own warning
+already — and counting it here would print a shift ninety hours long. The check
+is that the newest day *is* today and its last session has no out.
+
+Verified against production's real punches: the six who clocked in between 07:26
+and 07:32 each show their in-time and elapsed, a person who clocked out shows
+4.00h paid and does not appear on the clock, and an open day from 1 Sep does not
+appear either.

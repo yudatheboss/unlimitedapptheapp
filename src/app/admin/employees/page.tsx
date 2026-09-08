@@ -80,6 +80,11 @@ export default async function EmployeesPage({
   const { rows: sheet, unclaimed } = await timesheet(scope, range.start, range.end);
   const roster = await deviceRoster();
   const health = await readerHealth();
+  /* Sorted by who has been in longest, which is the order somebody scanning the
+     row actually cares about. */
+  const onClock = sheet
+    .filter((r) => r.openSince)
+    .sort((a, b) => b.elapsedNow - a.elapsedNow);
   /* **The COALESCE form, not `warehouse_id = ?`.** On the combined view `scope`
      is 0, and `warehouse_id = 0` matches nobody — so the roster came back empty
      while the summary above it, which already used this form, cheerfully
@@ -136,6 +141,45 @@ export default async function EmployeesPage({
                 ? "Name, username and password are required."
                 : decodeURIComponent(error)}
         </div>
+      )}
+
+      {/* **Who is on the clock right now.** Owner, 8 Sep 2026: *"It still says
+          0 hours although they clocked in already... saying 0.00 hours when
+          they logged in already makes no sense."*
+
+          An unfinished shift is worth nothing to payroll and that stays true —
+          nothing here is added to a total or to anybody's pay. But a page that
+          answers only the payroll question is silent all morning about the
+          people standing in the building, which is the question actually being
+          asked at ten o'clock. Both are answered now, apart, so neither is
+          mistaken for the other. */}
+      {onClock.length > 0 && (
+        <section className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 shadow-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+              On the clock now · {onClock.length}
+            </h2>
+            <span className="text-[11px] text-emerald-700">
+              Time so far today. Not counted as hours until they clock out.
+            </span>
+          </div>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {onClock.map((r) => (
+              <li
+                key={r.employeeId}
+                className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-sm"
+              >
+                <span className="font-semibold text-slate-900">{r.name}</span>
+                <span className="ml-2 tabular-nums text-slate-500">
+                  in at {r.openSince!.slice(11, 16)}
+                </span>
+                <span className="ml-2 font-semibold tabular-nums text-emerald-700">
+                  {hrs(r.elapsedNow)} so far
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {/* ---- the week, in one line ---- */}

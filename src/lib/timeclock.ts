@@ -231,6 +231,24 @@ export type TimesheetRow = {
   pay: number;
   /** A day they punched in and never out. Counted as zero, and said out loud. */
   openDays: number;
+  /**
+   * When the shift they are still in started, if they are in one right now.
+   *
+   * **Because "0.00 hours" for somebody standing in the building is a lie the
+   * page tells every morning.** Owner, 8 Sep 2026: *"It still says 0 hours
+   * although they clocked in already. Saying 0.00 hours when they logged in
+   * already makes no sense."* He is right: an unfinished shift is worth nothing
+   * to payroll, and that is correct, but it is not worth nothing to the person
+   * looking at the screen at ten in the morning.
+   *
+   * So the two questions are answered separately. `hours` stays what can be
+   * paid — closed shifts only, never a guess about when somebody will leave.
+   * This is what is happening now, and it is deliberately not added to any
+   * total.
+   */
+  openSince: string | null;
+  /** Hours between `openSince` and now. Zero when they are not on the clock. */
+  elapsedNow: number;
 };
 
 /**
@@ -241,6 +259,19 @@ export type TimesheetRow = {
  * them as strings is exactly right for a date range. Parsing them into Dates to
  * compare would introduce a timezone that neither side has.
  */
+/* The reader's clock is local wall time with no zone on it, and the books run
+   on America/New_York. These two turn "now" into the same shape the punches are
+   stored in, so an elapsed figure is a subtraction rather than a guess. */
+function readerTime(stamp: string): Date {
+  return new Date(stamp + "-04:00");
+}
+function nowLocal(): number {
+  return Date.now();
+}
+function todayAtReader(): string {
+  return new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
+}
+
 export async function timesheet(
   scope: number,
   start: string,
@@ -281,6 +312,14 @@ export async function timesheet(
     if (pin) claimed.add(pin);
     const days = pin ? pairPunches(byPin.get(pin) ?? []) : [];
     const hours = days.reduce((a, d) => a + d.hours, 0);
+    /* On the clock means the newest day is today and its last session has no
+       out. An open day from last Tuesday is somebody who forgot to clock out,
+       which is a different problem and already has its own warning — counting
+       it here would show a shift ninety hours long. */
+    const newest = days[0];
+    const last = newest?.sessions[newest.sessions.length - 1];
+    const openSince =
+      newest && newest.day === todayAtReader() && last && !last.out ? last.in : null;
     return {
       employeeId: e.id,
       name: e.name,
@@ -291,6 +330,8 @@ export async function timesheet(
       hours,
       pay: hours * Number(e.hourly_wage ?? 0),
       openDays: days.filter((d) => d.open).length,
+      openSince,
+      elapsedNow: openSince ? Math.max(0, (nowLocal() - +readerTime(openSince)) / 3_600_000) : 0,
     };
   });
 
