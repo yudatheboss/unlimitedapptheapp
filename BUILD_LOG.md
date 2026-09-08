@@ -9578,3 +9578,43 @@ It links to their own employee page now, where the account is actually edited.
 The old objection stays true and is handled there rather than by taking the door
 away: the wage on that page is not what they are paid, which is the whole reason
 they sit in this card and not in the payroll table.
+
+## The 205 refunded units, entered (8 Sep 2026)
+
+Counted off the two settlements that carry a Refund Log, and entered as units
+off the provided side — no money, per the rule set the day before.
+
+| Settlement | Model | Units |
+|---|---|---|
+| 17 Jul | ENV120C | 46 |
+| 17 Jul | VERTPOD | 70 capsules |
+| 17 Jul | BRAUNMIX | 1 |
+| 10 Aug | ENV120C | 10 |
+| 17 Aug | ENV120C | 70 |
+| 1 Jul | ENV92B | 4 |
+| 25 Jun | ENV92B | 1 |
+| 10 Jun | ENV92B | 1 |
+| 9 Jun | FH50141FDI | 2 |
+
+**Pods are capsules, not lots.** The 17 Jul log refunds four "10 CT" orders and
+one "30 CT" order: five orders, **70 capsules**. The CT is part of the product
+name and is the only place the count appears.
+
+**Eight of them belong to earlier settlements than the one reporting them.** A
+refund log covers a window that ends before its own settlement period — 17 Jul
+deducts refunds from Jun 9 to Jul 14 — so six Vertuo POP+ and two Hoovers had
+no sold line on the settlement that listed them. The order **date** printed
+against each one settles it without guessing: every one falls on a settlement
+dated that same day which sold that exact model with the units to cover it.
+Four POP+ dated 1 Jul to the 1 Jul settlement, one dated 25 Jun, one dated
+10 Jun, two Hoovers dated 9 Jun.
+
+**Independently verified.** A second pass re-derived both logs from the PDFs
+without reference to these figures and matched each document's own stated total
+to the cent: 60 orders / $2,676.00 and 10 orders / $482.10.
+
+Result: Chrome still-out falls from **507 to 381**, Vertuo Pop from 22 to 16.
+Every `refunds` column is untouched. `FH50141FDI` (−10) and `VERTPOD` (−7,572)
+were already negative before this — more sold than any invoice ever placed — and
+the deduction makes those pre-existing gaps slightly larger rather than creating
+them. Backups in `~/UnlimitedAppBackups/deletions/2026-09-08-refunded-units*.json`.
