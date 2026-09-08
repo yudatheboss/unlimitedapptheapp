@@ -842,12 +842,23 @@ forgot to clock out, and since the presses carry no labels there is no way to
 know which one is missing. The page flags it in amber rather than guessing at a
 time, so it can be fixed before payroll rather than found afterwards.
 
-**If the top of the page says the reader has been quiet, believe it.** The device
-stays connected to us whether or not it is uploading anything, so a silent reader
-and a week nobody worked produce the same empty timesheet. Past a day of silence
-the page says so in red. It means the hours are missing, not that nobody worked,
-and the thing to check is that attendance upload is still switched on at the
-device itself.
+**If the top of the page says the reader has been quiet, believe it.** A silent
+reader and a week nobody worked produce the same empty timesheet, so the page
+says which it is in red. There are two different messages and they send you to
+two different places:
+
+- **"has not reached this app in N hours"** — the reader is off. It normally
+  calls us every ten seconds, so hours of nothing means the box has lost power
+  or lost the network. **Presses taken while it is off are kept on the device
+  and upload themselves once it is back**, so nothing is lost by waiting. Go and
+  look at the reader itself.
+- **"has not sent a punch in N hours. It is still connected"** — the reader is
+  talking to us and simply has no attendance to hand over. Check that attendance
+  upload is still switched on at the device.
+
+Until 8 Sep 2026 the page printed the second message in both cases, which sent
+somebody to check an upload setting on a reader that had been unplugged since
+the Sunday evening.
 
 ### Checking the hours yourself — the Punch log
 
@@ -912,6 +923,27 @@ can be fixed.
 Once a settlement has refund lines on it, the single refunds figure for the whole
 document is no longer spread across its lines. The lines you typed are the
 answer; spreading as well would take the money off twice.
+
+### Taking refunded units off what we provided
+
+That card above is about **money**. This one is about **count**, and they are
+separate on purpose.
+
+Open the settlement and use the **Refunded units** card. Pick the model and type
+how many came back. Add a line per model, on any settlement, as many times as
+there are refunds to record — the dropdown counts down as you go, so the same
+units can never be taken twice.
+
+**No money moves.** The refund money was never wired to us; the seller took it
+out before paying, and the settlement already states the net. What it fixes is
+the count. If we sent 600 and the settlement says 300 sold, the screen says 300
+are still sitting out there — but if 50 of those came back defective, they are
+not sitting anywhere. They come off the provided side, and the gap stops looking
+like half the stock vanished.
+
+Behind it: a negative line on the invoice that supplied that model, oldest first,
+spread across several invoices if no single one has enough. It refuses rather
+than doing half. **Undo** removes exactly the one line, and puts the units back.
 
 ### The employee scan timeline is colour-coded by job
 

@@ -168,12 +168,26 @@ export default async function EmployeesPage({
             a live connection is not evidence that anything is being recorded —
             on 6 Sep it had been polling continuously and had not sent a punch
             since the 4th, straight through a working Friday. Silence gets said. */}
-        {health.quietHours != null && (
+        {/* **Off the network and merely not uploading are different faults.**
+            The old banner said "it is still connected" whatever the truth was,
+            because it only ever looked at when a punch last arrived. On 8 Sep
+            2026 the reader had been silent for 37 hours — a clean stop on the
+            Sunday evening, no gaps before it — and the page sent somebody to
+            check an upload setting on a box that was not talking at all. */}
+        {health.offlineHours != null ? (
           <p className="border-t border-slate-100 bg-rose-50 px-4 py-2 text-[11px] font-semibold text-rose-800">
-            The reader has not sent a punch in {health.quietHours} hours. It is still connected, so
-            these hours are missing rather than unworked. Check that attendance upload is still
-            switched on at the device.
+            The reader has not reached this app in {health.offlineHours} hours. Presses since then
+            are held on the device itself and arrive once it is back, so nothing is lost. Check its
+            power and its network connection.
           </p>
+        ) : (
+          health.quietHours != null && (
+            <p className="border-t border-slate-100 bg-rose-50 px-4 py-2 text-[11px] font-semibold text-rose-800">
+              The reader has not sent a punch in {health.quietHours} hours. It is still connected, so
+              these hours are missing rather than unworked. Check that attendance upload is still
+              switched on at the device.
+            </p>
+          )
         )}
         {openDays > 0 && (
           <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-amber-700">

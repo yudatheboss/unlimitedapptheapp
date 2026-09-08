@@ -9326,3 +9326,75 @@ deal's percentages computed **$3,706.55** — VIP's share ran 42% to 50% by line
 and 46.1% overall, so no single percentage reproduces it. Where a document prints
 a figure, the deal's percentages will not match it. Said plainly rather than
 buried, so the decision can be reversed if that is not what he meant.
+
+## A refund is units, not money (7 Sep 2026)
+
+> "I'm not trying to deduct the money from the refund, because that money was
+> never sent in a wire — the money has just been deducted from the money before
+> we received it, so the money is not a variable."
+
+The half-built version deducted from the settlement **and** the invoice **and**
+moved money. All three were wrong together, and the money one was wrong on its
+own: the settlement states its net payout, the books already agree with it, and
+subtracting again would take the same money off twice.
+
+What was actually broken is the count:
+
+> "It's not accurate to compare those 600 against the 600 sold of [which] 300
+> have been refunded... I would think to myself, how did 50% of my items
+> disappear? They did not disappear."
+
+A machine that came back defective is not stock sitting with the seller. So
+**Refunded units** on the settlement page writes one negative
+`consignment_placement_lines` row against the model, on the invoice that supplied
+it, and nothing else. Placed quantity is a SUM in eight places, so the deduction
+lands in all of them at once.
+
+**Built as a feature, not a one-off**, because it is asked for per settlement,
+per model, over and over: *"make it a logic so that we can do it repeatable in
+the future."* `from_report_id` says which settlement raised each line, so the
+control offers only what is left — 425 of 465, then 385 of 465 — and the same
+units can never be taken twice.
+
+Four faults in the earlier version, found by review and fixed before it ran:
+
+- **Undo deleted every refund on the settlement**, matching on `from_report_id`
+  alone. It now deletes one row by its own id.
+- **The combined view could write across buildings.** It passed `scope` (0 on
+  the all-warehouses page) into the invoice lookup; writes use `here`.
+- **A refund could deduct off another seller's invoice** — the supply query never
+  compared `seller_id`.
+- **It gave up if the oldest invoice was drawn down**, which is precisely the one
+  attribution has already consumed. It now walks on and spreads across invoices,
+  and refuses rather than half-doing it.
+
+Both writes are in one transaction. Verified end to end on the sandbox through
+the real screen: 1000 provided → 960 on a 40-unit refund, sold side and prices
+byte-identical, 500-of-465 refused, undo back to 1000 with no orphan links.
+
+## Off the network and merely quiet are different faults (8 Sep 2026)
+
+> "Can we fix or diagnose the team section? We just had three logins and nothing
+> appeared on the software."
+
+Nothing was wrong with the setup. The reader had stopped talking on **Sunday
+6 Sep at 18:19 local** — 19,008 polls every ten seconds, no gaps at all, then a
+clean stop. Thirty-seven hours of silence. The three presses were sitting in the
+device's own memory waiting to upload.
+
+**The page said the opposite.** `readerHealth()` only ever asked when a punch had
+last arrived, so the banner read *"It is still connected, so these hours are
+missing rather than unworked. Check that attendance upload is still switched on
+at the device"* — and **"it is still connected" was hardcoded**. It sent somebody
+to check an upload setting on a box that was not on the network at all.
+
+`offlineHours` now sits beside `quietHours`, at a **2-hour** threshold rather
+than 24: the device polls every ten seconds, and unlike the punch figure there is
+no evening or weekend that explains a gap away. The banner prefers it, and says
+that presses taken while it is off are held on the device and arrive on
+reconnect — so nobody goes looking for lost hours that are not lost.
+
+Checked while there: every person is enrolled correctly. Jacinto clocks in with a
+**passcode** rather than a finger, which is why he has no template and is not a
+gap — `verify` and `status` are recorded and read by nothing, so a passcode press
+produces the same row as a fingerprint press.

@@ -15,17 +15,30 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
-## Settlement returns deduct from invoices (v85, 6 Sep 2026)
+## Refunded units come off the provided side (v85, 7 Sep 2026)
 
-Settlement page → **Goods returned against an invoice**: pick the placed line and
-the units back. Stored as a **negative `consignment_placement_lines` row** on that
-invoice, same model, linked and confirmed, with `from_report_id` naming the
-settlement.
+Settlement page → **Refunded units**: pick the model and type how many came back.
+Stored as a **negative `consignment_placement_lines` row** on the invoice that
+supplied it, same model, linked and confirmed, with `from_report_id` naming the
+settlement. Repeatable — add a line per model per settlement, as many as there
+are refunds.
+
+**Units only. No money moves.** Owner, 7 Sep 2026: *"I'm not trying to deduct the
+money from the refund, because that money was never sent in a wire — it was
+deducted before we received it, so the money is not a variable."* The settlement
+already states its own net payout and the books already agree with it. What was
+wrong is the count: *"how did 50% of my items disappear? They did not
+disappear."* A machine that came back defective is not stock sitting with the
+seller, so it stops being counted as provided.
 
 **Why negative rather than a returns table:** placed quantity is summed in eight
 places (units, pods, open lines, cost, FIFO supply) and all eight are a SUM, so
 one negative row deducts everywhere at once. A table would need the subtraction
 repeated in each.
+
+Draws oldest invoice first and **spreads across several** when no single one has
+enough. Refuses rather than half-doing it. Both writes are in one transaction.
+Undo deletes **one** row by its own id, never everything the settlement raised.
 
 Refuses more than is net out on that line. Undo from the settlement only.
 
@@ -559,9 +572,10 @@ it.
   oldest-first inference. `dealBook()` is the one function every screen reads,
   so no two screens can disagree about a deal.
 
-  **Refunds are still not attributable and that is deliberate** — see the end of
-  the 3 Sep evening entry in `BUILD_LOG.md`. It needs a decision about where a
-  refunded machine physically ends up before it can be built.
+  **A refund's money is still not attributed and that is deliberate** — see the
+  end of the 3 Sep evening entry in `BUILD_LOG.md`. Its **units** are, since
+  7 Sep: the Refunded units control takes them off the provided side, which was
+  the half that had an answer.
 
 - **The provider is the selector; the seller is stated.** There is one seller and
   it is not expected to change. Choosing a provider narrows **every** figure,

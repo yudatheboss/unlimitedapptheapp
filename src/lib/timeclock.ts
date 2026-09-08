@@ -497,6 +497,16 @@ export type ReaderHealth = {
   lastPunchUpload: string | null;
   /** Whole hours since a punch arrived, when it has been quiet a while. */
   quietHours: number | null;
+  /**
+   * Whole hours since the device said anything at all, when it has stopped.
+   *
+   * **A separate number because it means a different job.** Punch-quiet with a
+   * live connection is a setting on the device; contact-quiet is the box being
+   * off, unplugged, or on a network that can no longer reach us. Telling
+   * somebody to check the upload setting on a reader that is switched off sends
+   * them to the wrong end of the building.
+   */
+  offlineHours: number | null;
 };
 
 /**
@@ -523,14 +533,25 @@ export async function readerHealth(): Promise<ReaderHealth> {
        FROM device_pushes`
   );
   const lastPunchUpload = row?.last_punch ?? null;
+  const lastContact = row?.last_contact ?? null;
   const quiet = lastPunchUpload
     ? Math.floor((Date.now() - +new Date(lastPunchUpload)) / 3_600_000)
     : null;
+  /* **Two hours, not a day.** The device polls every ten seconds, so a gap of
+     hours is already the box being off rather than a lull — and unlike the
+     punch figure there is no evening or weekend that explains it away. On
+     8 Sep 2026 it had been silent since the Sunday evening and the page still
+     read "it is still connected", which sent somebody to check an upload
+     setting on a reader that was not on the network at all. */
+  const off = lastContact
+    ? Math.floor((Date.now() - +new Date(lastContact)) / 3_600_000)
+    : null;
   return {
-    lastContact: row?.last_contact ?? null,
+    lastContact,
     lastPunchUpload,
     /* Under a day is an evening or a weekend. Past that it wants saying. */
     quietHours: quiet != null && quiet >= 24 ? quiet : null,
+    offlineHours: off != null && off >= 2 ? off : null,
   };
 }
 

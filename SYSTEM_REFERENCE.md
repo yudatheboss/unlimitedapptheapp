@@ -1191,6 +1191,16 @@ times and not uploaded a punch since the 4th. `readerHealth()` reads both facts
 and the team page states the silence, because no punches and nobody working are
 the same empty timesheet.
 
+**Off the network is a third state, and it reads differently.** `readerHealth()`
+returns `offlineHours` beside `quietHours`: hours since the device said anything
+at all, at a **2-hour** threshold rather than 24, because it polls every ten
+seconds and there is no evening or weekend that explains a gap away. The banner
+prefers it — on 8 Sep the reader had been silent since Sunday 18:19 local, a
+clean stop with no gaps before it, and the page still read *"it is still
+connected"*, which was hardcoded. It sent somebody to check an upload setting on
+a box that was not on the network. Punches taken while it is offline are held in
+the device and upload on reconnect, so the message says so.
+
 ### A refund is a stated line, and it belongs to one deal
 
 `consignment_refund_lines` (v84): report_id, deal_id, sku, name, qty, amount,
