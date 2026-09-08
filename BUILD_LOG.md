@@ -9515,3 +9515,24 @@ Two things survived, because both are alarms rather than a listing: a punch on a
 PIN nobody carries is somebody's hours going nowhere, and "Ask the reader again"
 is how a newly enrolled person gets matched at all. `syncDeviceUsers()` still
 runs on every load for that reason; only its return value went.
+
+## Team is the books, so it goes behind the books' door (8 Sep 2026)
+
+> "And make sure only admin and partners can see."
+
+It was `requireView()` — admins, partners **and managers** — with `canSeeFinance`
+hiding the wage and pay columns from the manager. That is the wrong shape: the
+page is wages, hours and payroll owed from the top down, so hiding two columns
+left a manager everybody's attendance with the point cut out of it, and left the
+attendance itself visible to somebody whose job is the floor.
+
+Both `/admin/employees` and `/admin/employees/[id]` now use
+`requireFinanceView()` — the helper Finance already uses, not a new rule — and
+the nav entry carries `money: true` so the tab is never shown to a manager.
+Without that last part the tab stayed visible and bounced them to `/admin`,
+which reads as the app being broken rather than as a door that was never theirs.
+
+`/admin/devices`, the raw punch log, was already `requireAdmin()`.
+
+Checked by logging in as each: a manager is redirected away from Team and
+Finance and still gets Inventory; an admin gets all three.

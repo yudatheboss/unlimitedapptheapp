@@ -842,6 +842,11 @@ forgot to clock out, and since the presses carry no labels there is no way to
 know which one is missing. The page flags it in amber rather than guessing at a
 time, so it can be fixed before payroll rather than found afterwards.
 
+**Team is admins and partners only.** It is wages, hours and payroll owed from
+the top down, so it follows the same rule as Finance: a manager runs the floor,
+not the books. The tab is not shown to them and the page refuses them if they
+reach it another way.
+
 **Who is here, at a glance.** **Here now** at the top of Team is how many of the
 team are clocked in this minute. In the table below, anybody currently in has a
 **green dot** beside their name and reads *"in 07:26 · 1.04h so far"*.

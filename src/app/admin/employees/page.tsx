@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { canSeeFinance, canWrite, requireView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
+import { canSeeFinance, canWrite, requireFinanceView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
@@ -53,7 +53,12 @@ export default async function EmployeesPage({
     device_pin?: string;
   }>;
 }) {
-  const me = await requireView();
+  /* **Admins and partners only.** Owner, 8 Sep 2026: *"Make sure only admin and
+     partners can see."* The page is wages, hours and payroll owed from the top
+     down — it was already hiding the money columns from a manager, which left
+     them a page of everybody's attendance with the point cut out of it. A
+     manager runs the floor; this is the books. */
+  const me = await requireFinanceView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers never see wages or pay
   const { error, span, ...sp } = await searchParams;

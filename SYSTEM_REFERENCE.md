@@ -1191,6 +1191,12 @@ times and not uploaded a punch since the 4th. `readerHealth()` reads both facts
 and the team page states the silence, because no punches and nobody working are
 the same empty timesheet.
 
+**Team is gated by `requireFinanceView()`** — admins and partners, the same
+helper Finance uses — on both `/admin/employees` and `/admin/employees/[id]`,
+with `money: true` on its nav entry so a manager is never shown a tab that would
+bounce them. It used to be `requireView()` with the wage and pay columns hidden,
+which left a manager everybody's attendance with the point cut out of it.
+
 **Off the network is a third state, and it reads differently.** `readerHealth()`
 returns `offlineHours` beside `quietHours`: hours since the device said anything
 at all, at a **2-hour** threshold rather than 24, because it polls every ten

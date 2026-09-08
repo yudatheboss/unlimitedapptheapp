@@ -1,7 +1,7 @@
 /* scope-ok: one person, found by id, and their own work. */
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { canSeeFinance, canWrite, requireView } from "@/lib/auth";
+import { canSeeFinance, canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee } from "@/lib/types";
 import {
@@ -29,7 +29,9 @@ export default async function EmployeePage({
     saved?: string; error?: string;
   }>;
 }) {
-  const me = await requireView();
+  /* Same gate as the list it is reached from: one person's wage and hours is
+     the same fact as everybody's, one row at a time. */
+  const me = await requireFinanceView();
   const writable = canWrite(me);
   const showMoney = canSeeFinance(me); // managers see output counts, never wage/pay/value
   const { id } = await params;

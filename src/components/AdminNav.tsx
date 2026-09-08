@@ -36,6 +36,11 @@ const NAV: {
     // Stations are accounts too, so they live under Team rather than on a URL
     // somebody has to be told about.
     match: (p: string) => p.startsWith("/admin/employees") || p.startsWith("/admin/kiosks"),
+    /* Wages and payroll, so it follows the same rule as Finance: a manager
+       never sees money. Without this the tab stayed visible and bounced them
+       back to /admin, which reads as the app being broken rather than as a
+       door that was never theirs. */
+    money: true,
   },
   { href: "/admin/finance", label: "Finance", Icon: IconCash, match: (p: string) => p.startsWith("/admin/finance"), money: true },
   /* **Last, and set apart.** Consignment is a different part of the business:
