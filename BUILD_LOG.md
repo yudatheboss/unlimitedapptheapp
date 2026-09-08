@@ -9561,3 +9561,20 @@ numerator counted an admin who was clocked in, the denominator was the payroll
 list. Both sides are now the same list: enrolled on the reader, active, paid by
 the hour. *"Make it 6 of 6, don't count me."* So the dot and the headcount answer
 two different questions, and only the headcount is filtered.
+
+## Principals get their page back (8 Sep 2026)
+
+> "My bad on removing the profile links from Isaac and Yehuda, add that back.
+> They are still on the team and I should be able to edit them by clicking on
+> them."
+
+The name in the principals card briefly linked to the party card on the
+consignment People page — a different person's list that happens to share a
+first name — and on 4 Sep was made plain text because that destination was
+wrong. Removing the link solved the wrong half: the destination was wrong, not
+the idea of having one.
+
+It links to their own employee page now, where the account is actually edited.
+The old objection stays true and is handled there rather than by taking the door
+away: the wage on that page is not what they are paid, which is the whole reason
+they sit in this card and not in the payroll table.

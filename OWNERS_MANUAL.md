@@ -855,6 +855,8 @@ twice.
 
 Admins and partners get the same green dot — they are on the reader like
 everybody — but they are not in the "Here now" count, which is about the team.
+Their names are links to their own pages, same as anybody else's, so the account
+is edited the ordinary way.
 
 **A running shift counts.** Hours and payroll include the time somebody has
 already stood today, whether or not they have clocked out yet — an hour worked

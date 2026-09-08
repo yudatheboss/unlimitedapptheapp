@@ -256,13 +256,19 @@ export default async function EmployeesPage({
           whole bullshit out, just make them have their own section."* The
           separation is the statement.
 
-          **A name here goes nowhere.** It briefly linked to the party card on
-          the consignment People page, on the reasoning that a partner's money
-          lives there rather than on a timesheet. Owner, same day: *"Remove the
-          link for now. It shouldn't be applicable."* Both destinations were
-          wrong for different reasons — the employee page holds a wage they are
-          not paid, and the party page is a different person's list that happens
-          to share a first name. Plain text says the true thing. */}
+          **The name links to their own page again.** It briefly linked to the
+          party card on the consignment People page — a different person's list
+          that happens to share a first name — and was then made plain text on
+          4 Sep because that destination was wrong. Owner, 8 Sep 2026: *"My bad
+          on removing the profile links from Isaac and Yehuda, add that back.
+          They are still on the team and I should be able to edit them by
+          clicking on them."*
+
+          The right destination was always the ordinary one: their own employee
+          page, where the account is edited. What was true about the old
+          objection stays true and is handled there rather than by taking the
+          door away — the wage on that page is not what they are paid, which is
+          the whole reason they sit in this card and not in the payroll table. */}
       {principals.length > 0 && (
 
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -272,7 +278,12 @@ export default async function EmployeesPage({
                 {/* On the reader like anybody else, even though the hours are
                     not what they are paid on. */}
                 {byId.get(e.id)?.openSince && <LiveDot since={byId.get(e.id)!.openSince!} />}
-                <span className="font-medium text-slate-900">{e.name}</span>
+                <Link
+                  href={`/admin/employees/${e.id}`}
+                  className="font-medium text-sky-700 hover:underline"
+                >
+                  {e.name}
+                </Link>
                 <span className="ml-2 text-xs text-slate-500">
                   {e.role === "admin" ? "Admin" : "Partner"}
                 </span>
