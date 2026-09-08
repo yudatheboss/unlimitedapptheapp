@@ -229,7 +229,16 @@ export type TimesheetRow = {
   days: WorkDay[];
   hours: number;
   pay: number;
-  /** A day they punched in and never out. Counted as zero, and said out loud. */
+  /**
+   * A **past** day they punched in and never out. Counted as zero, and said so.
+   *
+   * **Today is not one of these.** Somebody who is on the clock right now has
+   * an open day by definition, and counting it here made the page announce
+   * "6 days with a punch in and no punch out" about six people who were simply
+   * at work — the same six the green strip was already naming. What is left is
+   * the thing actually worth a warning: a day that has ended with nobody having
+   * clocked out of it.
+   */
   openDays: number;
   /**
    * When the shift they are still in started, if they are in one right now.
@@ -329,7 +338,7 @@ export async function timesheet(
       days,
       hours,
       pay: hours * Number(e.hourly_wage ?? 0),
-      openDays: days.filter((d) => d.open).length,
+      openDays: days.filter((d) => d.open && d.day !== todayAtReader()).length,
       openSince,
       elapsedNow: openSince ? Math.max(0, (nowLocal() - +readerTime(openSince)) / 3_600_000) : 0,
     };

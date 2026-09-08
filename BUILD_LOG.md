@@ -9455,3 +9455,21 @@ Verified against production's real punches: the six who clocked in between 07:26
 and 07:32 each show their in-time and elapsed, a person who clocked out shows
 4.00h paid and does not appear on the clock, and an open day from 1 Sep does not
 appear either.
+
+## The open-day warning was counting people who were at work (8 Sep 2026)
+
+> "6 days with a punch in and no punch out. Those hours are not counted. Remove
+> bullshit copy."
+
+Two faults in one line. It counted **today**, so a morning with six people
+clocked in announced six problems — about the same six the new green strip was
+already naming, three inches above. And it explained itself twice in a sentence
+nobody needed.
+
+`openDays` now excludes today. Somebody on the clock has an open day by
+definition; what is left is the case worth a warning, a day that has ended with
+nobody having clocked out of it, which really does cost somebody hours. The copy
+is now "N days never clocked out. Not counted."
+
+Checked four ways: on the clock now counts 0, a forgotten 1 Sep counts 1, both
+together count 1, a normal closed day counts 0.

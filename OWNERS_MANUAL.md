@@ -850,6 +850,11 @@ once somebody clocks out, so the figures below it stay at what can actually be
 paid. A morning where the team is in and nobody has left reads as several people
 on the clock and 0.00 hours, and both halves of that are true.
 
+**"Never clocked out" is about past days only.** Somebody still in the building
+has an open day by definition, so today is never counted there — the warning is
+for a day that has ended with nobody having clocked out of it, which is the case
+that actually costs somebody hours.
+
 **If the top of the page says the reader has been quiet, believe it.** A silent
 reader and a week nobody worked produce the same empty timesheet, so the page
 says which it is in red. There are two different messages and they send you to

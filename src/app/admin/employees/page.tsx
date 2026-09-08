@@ -233,10 +233,14 @@ export default async function EmployeesPage({
             </p>
           )
         )}
+        {/* **Past days only, and said in as few words as it takes.** It used
+            to count today too, so a morning with six people at work announced
+            "6 days with a punch in and no punch out" — about the same six the
+            strip above was already naming, in a sentence that explained itself
+            twice. */}
         {openDays > 0 && (
           <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-amber-700">
-            {openDays} day{openDays === 1 ? "" : "s"} with a punch in and no punch out. Those hours are
-            not counted.
+            {openDays} day{openDays === 1 ? "" : "s"} never clocked out. Not counted.
           </p>
         )}
       </section>
