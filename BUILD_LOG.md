@@ -9683,3 +9683,31 @@ cost with no terms check, so the same shoes were treated two ways inside one
 deal: the 465 VIP priced recovered $697.50, and the 1,055 it did not price
 recovered nothing. The branch now checks the supplying invoice's terms, like
 everywhere else does.
+
+## A statement you can send a supplier (8 Sep 2026)
+
+> "So that we can send separate breakdowns and wires to the individual
+> suppliers."
+
+Knowing somebody is owed money is not the same as being able to show them why.
+`/admin/consignment/deals/[id]/breakdown/[party]` is one party's sheet for one
+deal: the sales by date, what came off the top, what was left to divide, and
+their share — with the deal's own figures beside theirs so a partner can check
+the arithmetic instead of trusting it. Reached from a **Statement →** link on
+each party row of the deal page, and printable to PDF, which is how this business
+actually sends things.
+
+**Per party, not per deal.** Avi holds 25% of PSUDO; his sheet is PSUDO's sales
+with 25% applied.
+
+**Every figure comes from `dealBook` and `dealSales`** — nothing is recomputed.
+If this page and the deal page disagreed, one of them would be lying to a
+business partner.
+
+**The seller is a party in the sum, not a deduction from it**, and the first
+draft got that wrong. `dealBook` divides the pool among every slice by stake and
+the seller holds one, so listing "VIP kept" as a deduction *and then* applying a
+stake percentage subtracts it twice — on VIP ORDER #003 that turned a true $2,880
+into $1,440. Rendering the page is what caught it. The chain is now gross, less
+what comes off the top, equals the pool; the pool is divided by stake, seller
+included, and the sheet foots: $4,020 − $336 − $804 = $2,880.

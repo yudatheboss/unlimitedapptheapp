@@ -221,6 +221,16 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                     <span className="ml-auto font-semibold tabular-nums text-slate-900">
                       {money(e.amount)}
                     </span>
+                    {/* Their own statement — what sold, what came off it, and
+                        their share — as a sheet that can be printed and sent.
+                        Knowing somebody is owed money is not the same as being
+                        able to show them why. */}
+                    <Link
+                      href={`/admin/consignment/deals/${deal.id}/breakdown/${e.providerId}`}
+                      className="text-[11px] font-semibold text-sky-700 hover:underline"
+                    >
+                      Statement →
+                    </Link>
                   </li>
                 ))}
               </ul>
