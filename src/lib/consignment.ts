@@ -1719,59 +1719,115 @@ export async function refundLines(reportId: number): Promise<RefundLine[]> {
   );
 }
 
-/** A placed line a settlement can take goods back off, and what is left on it. */
-export type ReturnableLine = {
+/** A model this settlement sold, and how many of it can still be refunded. */
+export type RefundableModel = {
+  skuId: number;
+  sku: string;
+  product: string;
+  /** Units of that model this settlement counted sold. */
+  sold: number;
+  /** Units already taken off the provided side by this settlement. */
+  refunded: number;
+  /** What is left to refund: sold minus refunded. */
+  remaining: number;
+};
+
+/**
+ * What can still be marked refunded on one settlement.
+ *
+ * **A refund is units, not money.** Owner, 7 Sep 2026: *"I'm not trying to
+ * deduct the money from the refund, because that money was never sent in a
+ * wire — it was deducted before we received it, so the money is not a
+ * variable."* The settlement already states its own net payout and the books
+ * already agree with it. What is wrong is the count: a machine that came back
+ * defective is still being counted as goods sitting with the seller.
+ *
+ * So this drives one control that deducts from the **provided** side only, and
+ * it is grouped by model rather than by line — a settlement can price the same
+ * model on two lines, and "how many Vertuo Next came back" has one answer, not
+ * two.
+ *
+ * Confirmed links only: a line nobody has said is a model has no model to give
+ * back, and the invoice it came off is found by that model.
+ *
+ * scope-ok: reached through its own settlement, which the caller fetched under
+ * the building filter.
+ */
+export async function refundableModels(reportId: number): Promise<RefundableModel[]> {
+  const conn = await db();
+  const sold = await conn.all<{ skuId: number; sku: string; product: string; sold: number }>(
+    `SELECT sk.id AS "skuId", sk.sku, sk.product, COALESCE(SUM(ls.qty), 0) AS sold
+       FROM consignment_report_lines l
+       JOIN consignment_line_sku ls
+         ON ls.side = 'sold' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+       JOIN consignment_skus sk ON sk.id = ls.sku_id
+      WHERE l.report_id = ? AND ${droppedSql("l", "sold")}
+      GROUP BY sk.id, sk.sku, sk.product
+      ORDER BY sk.sort_order, sk.id`,
+    [reportId]
+  );
+  /* Already taken off by this settlement, so the control never offers the same
+     units twice. Negative rows only: an ordinary invoice line is not a refund. */
+  const done = new Map(
+    (
+      await conn.all<{ skuId: number; n: number }>(
+        `SELECT ls.sku_id AS "skuId", COALESCE(SUM(-ls.qty), 0) AS n
+           FROM consignment_placement_lines pl
+           JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = pl.id
+          WHERE pl.from_report_id = ? AND pl.qty < 0
+          GROUP BY ls.sku_id`,
+        [reportId]
+      )
+    ).map((r) => [Number(r.skuId), Number(r.n)])
+  );
+  return sold
+    .map((r) => {
+      const refunded = done.get(Number(r.skuId)) ?? 0;
+      return {
+        skuId: Number(r.skuId),
+        sku: r.sku,
+        product: r.product,
+        sold: Number(r.sold),
+        refunded,
+        remaining: Number(r.sold) - refunded,
+      };
+    })
+    .filter((r) => r.remaining > 0 || r.refunded > 0);
+}
+
+/** One refund raised by a settlement: units taken back off an invoice. */
+export type SettlementRefund = {
   id: number;
   placement_id: number;
   order_number: string | null;
   name: string;
   sku: string | null;
-  /** Units still counted as placed on this line, after anything already back. */
-  net: number;
+  product: string | null;
+  qty: number;
 };
 
 /**
- * Every invoice line this seller has that still has goods out on it.
+ * The refunds one settlement has raised, read off the rows themselves.
  *
- * The list a settlement picks from when some of what went out came back. Only
- * confirmed lines: a line nobody has said is a model has no model to return,
- * and "some units of something" is not a fact anybody can check later.
+ * **Found by `from_report_id`, never by matching names.** The column exists to
+ * say which settlement raised the deduction; matching on text would break the
+ * first time a product was renamed, and would silently pair a refund with the
+ * wrong invoice line when a model appears twice.
  *
- * scope-ok: filtered through the invoice's own building with the
- * COALESCE(NULLIF(?,0), ...) form, so the combined view sees both.
+ * scope-ok: reached through its own settlement, which the caller fetched under
+ * the building filter.
  */
-export async function returnableLines(scope: number): Promise<ReturnableLine[]> {
+export async function settlementRefunds(reportId: number): Promise<SettlementRefund[]> {
   const conn = await db();
-  return conn.all<ReturnableLine>(
-    `SELECT l.id, l.placement_id, p.order_number, l.name, l.sku,
-            COALESCE((SELECT SUM(ls2.qty)
-                        FROM consignment_placement_lines l2
-                        JOIN consignment_line_sku ls2
-                          ON ls2.side = 'placed' AND ls2.line_id = l2.id
-                       WHERE l2.placement_id = l.placement_id
-                         AND ls2.sku_id = ls.sku_id), 0) AS net
-       FROM consignment_placement_lines l
-       JOIN consignment_placements p ON p.id = l.placement_id
-       JOIN consignment_line_sku ls
-         ON ls.side = 'placed' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
-      WHERE l.qty > 0
-        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
-      ORDER BY p.id DESC, l.sort_order, l.id`,
-    [scope]
-  );
-}
-
-/** The returns a settlement has raised against invoices. */
-export async function settlementReturns(reportId: number): Promise<{
-  id: number; placement_id: number; order_number: string | null; name: string; qty: number;
-}[]> {
-  const conn = await db();
-  return conn.all(
-    `SELECT l.id, l.placement_id, p.order_number, l.name, l.qty
-       FROM consignment_placement_lines l
-       JOIN consignment_placements p ON p.id = l.placement_id
-      WHERE l.from_report_id = ?
-      ORDER BY l.id`,
+  return conn.all<SettlementRefund>(
+    `SELECT pl.id, pl.placement_id, p.order_number, pl.name,
+            sk.sku, sk.product, -pl.qty AS qty
+       FROM consignment_placement_lines pl
+       JOIN consignment_placements p ON p.id = pl.placement_id
+       LEFT JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = pl.id
+       LEFT JOIN consignment_skus sk ON sk.id = ls.sku_id
+      WHERE pl.from_report_id = ? AND pl.qty < 0
+      ORDER BY pl.id`,
     [reportId]
   );
 }

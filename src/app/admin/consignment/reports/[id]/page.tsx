@@ -7,13 +7,13 @@ import { money2 } from "@/lib/format";
 import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
-  filesFor, getReport, refundLines, reportLines, returnableLines, settlementReturns,
+  filesFor, getReport, refundableModels, refundLines, reportLines, settlementRefunds,
 } from "@/lib/consignment";
 import { DocumentViewer } from "@/components/DocumentViewer";
 import { docProgress } from "@/lib/consignment-skus";
 import {
-  addRefundLineAction, addSettlementReturnAction,
-  deleteRefundLineAction, deleteSettlementReturnAction,
+  addRefundLineAction, addSettlementRefundAction,
+  deleteRefundLineAction, deleteSettlementRefundAction,
 } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
      master list. Confirmed only: a suggestion is not a decision. */
   const linked = (await docProgress("sold", report.id)).confirmed;
   const refunds = await refundLines(report.id);
-  const returns = await settlementReturns(report.id);
+  const returns = await settlementRefunds(report.id);
   const refundTotal = refunds.reduce((a, r) => a + Number(r.amount), 0);
   /* The deals this building can put a refund against. The combined view is
      warehouse 0, which the COALESCE compares to itself and so matches all. */
@@ -43,7 +43,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       ORDER BY name`,
     [whView.all ? 0 : here.id]
   );
-  const returnable = await returnableLines(whView.all ? 0 : here.id);
+  const refundable = await refundableModels(report.id);
 
   return (
     <div className="flex flex-col gap-6">
@@ -105,34 +105,43 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         </table>
       </Card>
 
-      {/* **Goods that came back come off the invoice they went out on.**
-          Owner, 6 Sep 2026: *"We place 1000 Nespresso, and then in a settlement
-          we have to deduct 400 for refunds — that has to deduct from one of the
-          invoice line items."*
+      {/* **A refund is units, not money.** Owner, 7 Sep 2026: *"I'm not trying
+          to deduct the money from the refund, because that money was never sent
+          in a wire — it was deducted before we received it, so the money is not
+          a variable."*
 
-          Entered here because the settlement is the document that says so, and
-          written as a negative line on that invoice against the same model.
+          What it fixes is the count: *"how did 50% of my items disappear? They
+          did not disappear."* A machine that came back defective is not stock
+          sitting with the seller, so it stops being counted as provided.
+
+          Written as a negative line on the invoice that supplied the model.
           Placed quantity is summed in eight places and all eight are a SUM, so
           one negative row deducts in every one of them at once — which is why
-          there is no returns table to keep in step. */}
-      <Card title="Goods returned against an invoice">
-        {returns.length === 0 ? (
-          <p className="-mt-1 text-sm text-slate-500">
-            Nothing on this settlement has been taken back off an invoice.
-          </p>
-        ) : (
-          <table className="w-full">
+          there is no returns table to keep in step. Add as many as there are
+          refunds to record; each remembers the settlement that raised it. */}
+      <Card title="Refunded units">
+        <p className="-mt-1 text-sm text-slate-500">
+          Units that came back off this settlement. They stop counting as goods
+          provided. No money moves: the settlement already states its net payout.
+        </p>
+
+        {returns.length > 0 && (
+          <table className="mt-3 w-full">
             <thead>
               <tr className="border-b border-slate-200">
-                <th className={thCls}>Invoice</th>
-                <th className={thCls}>Item</th>
-                <th className={thCls}>Units back</th>
+                <th className={thCls}>Model</th>
+                <th className={thCls}>Units refunded</th>
+                <th className={thCls}>Off which invoice</th>
                 <th className={thCls} />
               </tr>
             </thead>
             <tbody>
               {returns.map((r) => (
                 <tr key={r.id} className="border-b border-slate-100">
+                  <td className={tdCls}>
+                    {r.sku ? `${r.sku} · ${r.product}` : r.name}
+                  </td>
+                  <td className={`${tdCls} tabular-nums font-semibold text-rose-700`}>−{r.qty}</td>
                   <td className={tdCls}>
                     <Link
                       href={`/admin/consignment/link/placed/${r.placement_id}`}
@@ -141,11 +150,9 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                       {r.order_number ?? `#${r.placement_id}`}
                     </Link>
                   </td>
-                  <td className={tdCls}>{r.name}</td>
-                  <td className={`${tdCls} tabular-nums font-semibold text-rose-700`}>{r.qty}</td>
                   <td className={tdCls}>
                     {writable && (
-                      <form action={deleteSettlementReturnAction}>
+                      <form action={deleteSettlementRefundAction}>
                         <input type="hidden" name="line_id" value={r.id} />
                         <input type="hidden" name="report_id" value={report.id} />
                         <button className="text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline">
@@ -160,29 +167,40 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           </table>
         )}
 
-        {writable && returnable.length > 0 && (
-          <form action={addSettlementReturnAction} className="mt-4 flex flex-wrap items-end gap-2">
+        {writable && refundable.length > 0 && (
+          /* Grouped by model, not by line: a settlement can price the same model
+             on two lines, and "how many came back" has one answer. Each option
+             says what is left to refund, so the same units cannot be taken
+             twice. */
+          <form action={addSettlementRefundAction} className="mt-4 flex flex-wrap items-end gap-2">
             <input type="hidden" name="report_id" value={report.id} />
             <label className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Which invoice line came back</span>
-              <select name="placement_line_id" required defaultValue="" className={`${inputCls} min-w-0`}>
-                <option value="" disabled>Choose the line</option>
-                {returnable.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {(l.order_number ?? `#${l.placement_id}`) + " · " + l.name + " · " + l.net + " out"}
+              <span className="text-xs font-medium text-slate-500">Which model came back</span>
+              <select name="sku_id" required defaultValue="" className={`${inputCls} min-w-0`}>
+                <option value="" disabled>Choose a model</option>
+                {refundable.map((m) => (
+                  <option key={m.skuId} value={m.skuId} disabled={m.remaining <= 0}>
+                    {`${m.sku} · ${m.product} · ${m.remaining} of ${m.sold} left`}
                   </option>
                 ))}
               </select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Units back</span>
+              <span className="text-xs font-medium text-slate-500">Units refunded</span>
               <input
                 name="qty" type="number" min="1" step="1" required
-                className={`${inputCls} w-24 tabular-nums`}
+                className={`${inputCls} w-28 tabular-nums`}
               />
             </label>
-            <SubmitButton pendingLabel="Recording…">Deduct from the invoice</SubmitButton>
+            <SubmitButton pendingLabel="Deducting…">Take off provided</SubmitButton>
           </form>
+        )}
+
+        {writable && refundable.length === 0 && (
+          <p className="mt-3 text-sm text-slate-500">
+            Nothing on this settlement is linked to a model yet, so there is
+            nothing to take back.
+          </p>
         )}
       </Card>
 

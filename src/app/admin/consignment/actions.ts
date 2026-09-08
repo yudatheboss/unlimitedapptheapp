@@ -28,7 +28,7 @@ import {
   type IncomingReportLine,
 } from "@/lib/consignment";
 import { allocateFifo } from "@/lib/consignment-match";
-import { saveLink } from "@/lib/consignment-skus";
+import { droppedSql, saveLink } from "@/lib/consignment-skus";
 import { isWireMethod } from "@/lib/wire-method";
 import { replaceOwners } from "@/lib/consignment-owners";
 
@@ -1119,143 +1119,206 @@ export async function setPlacementLineDealAction(formData: FormData) {
 /* ------------------------------------ a settlement takes goods back off an invoice ---- */
 
 /**
- * Record that some of what an invoice placed came back, on the settlement that
- * says so.
+ * Mark units on a settlement as refunded, taking them off the provided side.
  *
- * Owner, 6 Sep 2026: *"We place 1000 Nespresso, and then in a settlement we have
- * to deduct 400 for refunds — that has to deduct from one of the invoice line
- * items."*
+ * **A refund is units, not money.** Owner, 7 Sep 2026: *"I'm not trying to
+ * deduct the money from the refund, because that money was never sent in a
+ * wire — the money has just been deducted from the money before we received
+ * it, so the money is not a variable."* The settlement states its own net
+ * payout and the books already agree with it, so nothing here touches a price,
+ * a gross or a share.
  *
- * The deduction is entered here because the settlement is the document it
- * appears on, but what it changes is what the invoice covers. It is written as
- * **a placement line with a negative quantity**, on the same invoice, against
- * the same model, linked and confirmed like any other line.
+ * What it fixes is the count. *"It's not accurate to compare those 600 against
+ * the 600 sold of [which] 300 have been refunded... I would think to myself,
+ * how did 50% of my items disappear? They did not disappear."* A machine that
+ * came back defective is not stock sitting with the seller, so it stops being
+ * counted as provided.
  *
- * **That is why there is no returns table.** Placed quantity is summed in eight
- * places — units, pods, open lines, cost, and the FIFO supply attribution walks
- * — and all eight are a `SUM`. One negative row deducts in every one of them at
- * once. A separate table would need the subtraction repeated in each, and the
- * first one missed would go on counting returned goods as still out there.
+ * **It is a placement line with a negative quantity**, on the invoice that
+ * supplied the model, linked and confirmed like any other line. That is why
+ * there is no returns table: placed quantity is summed in eight places and all
+ * eight are a `SUM`, so one negative row deducts in every one of them at once.
+ * A separate table would need the subtraction repeated in each, and the first
+ * one missed would go on counting returned goods as still out there.
+ *
+ * **Repeatable by design.** It is entered per settlement, per model, as many
+ * times as there are refunds to record; `from_report_id` says which settlement
+ * raised each one, so the same settlement can be added to later without
+ * double-counting what was already taken off.
  */
-export async function addSettlementReturnAction(formData: FormData) {
+export async function addSettlementRefundAction(formData: FormData) {
   const me = await requireAdmin();
   const reportId = Number(formData.get("report_id"));
-  const lineId = Number(formData.get("placement_line_id"));
+  const skuId = Number(formData.get("sku_id"));
   const qty = Math.trunc(Number(formData.get("qty") ?? 0));
 
   if (!Number.isFinite(reportId) || reportId <= 0) return;
-  if (!Number.isFinite(lineId) || lineId <= 0) return;
+  if (!Number.isFinite(skuId) || skuId <= 0) return;
   /* Positive in, negative out. The sign is the record's job: somebody typing
-     -400 means the same thing, and should not be able to put goods back on an
-     invoice by typing a minus into a box labelled "came back". */
+     -400 means the same thing, and must not be able to put goods back onto an
+     invoice by typing a minus into a box labelled "units refunded". */
   if (!Number.isFinite(qty) || qty <= 0) return;
 
+  /* **Writes use the real building, never the combined view.** `scope` is 0 on
+     the all-warehouses page, and a 0 passed into the invoice lookup would let a
+     Florida settlement deduct goods off a New York invoice. */
   const here = await currentWarehouse(me);
-  const view = await currentView(me);
-  const scope = view.all ? 0 : here.id;
   const conn = await db();
 
-  const report = await conn.get<{ id: number }>(
-    `SELECT id FROM consignment_reports
-      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
-    [reportId, scope]
+  const report = await conn.get<{ id: number; seller_id: number }>(
+    "SELECT id, seller_id FROM consignment_reports WHERE id = ? AND warehouse_id = ?",
+    [reportId, here.id]
   );
   if (!report) return;
 
-  /* The line it comes off, and the model it was confirmed as. A line nobody has
-     linked has no model to return, and returning "some units of something" is
-     not a fact anybody can check later. */
-  const line = await conn.get<{
-    id: number; placement_id: number; sku: string | null; name: string;
-    model_number: string | null; cost: number | null; deal_id: number | null; sku_id: number | null;
-  }>(
-    `SELECT l.id, l.placement_id, l.sku, l.name, l.model_number, l.cost, l.deal_id,
-            (SELECT ls.sku_id FROM consignment_line_sku ls
-              WHERE ls.side = 'placed' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL) AS sku_id
-       FROM consignment_placement_lines l
-       JOIN consignment_placements p ON p.id = l.placement_id
-      WHERE l.id = ? AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)`,
-    [lineId, scope]
-  );
-  if (!line || line.sku_id == null) return;
-
-  /* Never more than went out on that line, net of anything already returned
-     against it. An invoice that has taken back more than it placed is a figure
-     nobody can defend, and it would drive a negative supply into attribution. */
-  const net = await conn.get<{ n: number }>(
+  /* Never more than this settlement counted sold of that model, net of what it
+     has already taken off. A settlement that has refunded more than it sold is
+     a figure nobody can defend. Confirmed links only, and dropped lines are not
+     goods. */
+  const sold = await conn.get<{ n: number }>(
     `SELECT COALESCE(SUM(ls.qty), 0) AS n
-       FROM consignment_placement_lines l
-       JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
-      WHERE l.placement_id = ? AND ls.sku_id = ?`,
-    [line.placement_id, line.sku_id]
+       FROM consignment_report_lines l
+       JOIN consignment_line_sku ls
+         ON ls.side = 'sold' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+      WHERE l.report_id = ? AND ls.sku_id = ? AND ${droppedSql("l", "sold")}`,
+    [reportId, skuId]
   );
-  if (qty > Number(net?.n ?? 0)) return;
+  const already = await conn.get<{ n: number }>(
+    `SELECT COALESCE(SUM(-ls.qty), 0) AS n
+       FROM consignment_placement_lines pl
+       JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = pl.id
+      WHERE pl.from_report_id = ? AND pl.qty < 0 AND ls.sku_id = ?`,
+    [reportId, skuId]
+  );
+  if (qty > Number(sold?.n ?? 0) - Number(already?.n ?? 0)) return;
 
-  const last = await conn.get<{ n: number | null }>(
-    "SELECT MAX(sort_order) AS n FROM consignment_placement_lines WHERE placement_id = ?",
-    [line.placement_id]
+  /* **The seller's own invoices, oldest first** — the order attribution already
+     walks. Matching the seller matters: without it a refund on one seller's
+     settlement could deduct goods off another seller's invoice. */
+  const supply = await conn.all<{
+    placementId: number; net: number; srcId: number | null;
+  }>(
+    `SELECT p.id AS "placementId",
+            COALESCE((SELECT SUM(ls2.qty)
+                        FROM consignment_placement_lines l2
+                        JOIN consignment_line_sku ls2
+                          ON ls2.side = 'placed' AND ls2.line_id = l2.id
+                         AND ls2.confirmed_at IS NOT NULL
+                       WHERE l2.placement_id = p.id AND ls2.sku_id = ?), 0) AS net,
+            (SELECT l3.id
+               FROM consignment_placement_lines l3
+               JOIN consignment_line_sku ls3
+                 ON ls3.side = 'placed' AND ls3.line_id = l3.id
+                AND ls3.confirmed_at IS NOT NULL
+              WHERE l3.placement_id = p.id AND ls3.sku_id = ? AND l3.qty > 0
+              ORDER BY l3.id LIMIT 1) AS "srcId"
+       FROM consignment_placements p
+      WHERE p.seller_id = ? AND p.warehouse_id = ?
+      ORDER BY p.placed_on, p.id`,
+    [skuId, skuId, report.seller_id, here.id]
   );
 
-  await conn.run(
-    `INSERT INTO consignment_placement_lines
-       (placement_id, deal_id, sku, name, model_number, qty, cost, sort_order, from_report_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [line.placement_id, line.deal_id, line.sku, `${line.name} — returned`,
-     line.model_number, -qty, line.cost, Number(last?.n ?? -1) + 1, reportId]
-  );
-
-  const made = await conn.get<{ id: number }>(
-    "SELECT id FROM consignment_placement_lines WHERE placement_id = ? ORDER BY id DESC LIMIT 1",
-    [line.placement_id]
-  );
-  if (made) {
-    /* Linked negative, so every placed sum deducts without being told to. */
-    await saveLink(conn, {
-      side: "placed",
-      lineId: Number(made.id),
-      skuId: Number(line.sku_id),
-      qty: -qty,
-      confirm: true,
-      employeeId: me.id,
-      now: nowIso(),
-    });
+  /* **Spread across invoices when no single one has enough.** The oldest
+     invoice is precisely the one attribution has already drawn down, so
+     stopping at the first would refuse refunds that the book can plainly
+     cover. */
+  const draw: { placementId: number; srcId: number; take: number }[] = [];
+  let left = qty;
+  for (const s of supply) {
+    if (left <= 0) break;
+    const free = Number(s.net);
+    if (free <= 0 || s.srcId == null) continue;
+    const take = Math.min(free, left);
+    draw.push({ placementId: Number(s.placementId), srcId: Number(s.srcId), take });
+    left -= take;
   }
+  /* Refuse rather than half-do it. A refund that deducted 40 of 46 and said
+     nothing would be a figure nobody could reconcile later. */
+  if (left > 0) return;
 
+  /* **All of it or none of it.** Two writes per invoice drawn from, and a
+     failure between them would leave a line nothing counts, or a count with no
+     line behind it. */
+  const now = nowIso();
+  await conn.tx(async (t) => {
+    for (const d of draw) {
+      const src = await t.get<{
+        deal_id: number | null; sku: string | null; name: string;
+        model_number: string | null; cost: number | null;
+      }>(
+        `SELECT deal_id, sku, name, model_number, cost
+           FROM consignment_placement_lines WHERE id = ?`,
+        [d.srcId]
+      );
+      if (!src) throw new Error("the invoice line went away");
+      const last = await t.get<{ n: number | null }>(
+        "SELECT MAX(sort_order) AS n FROM consignment_placement_lines WHERE placement_id = ?",
+        [d.placementId]
+      );
+      /* The cost rides along so the per-unit base cost of that model on that
+         invoice is unchanged: both halves of the average move together. */
+      const made = await t.get<{ id: number }>(
+        `INSERT INTO consignment_placement_lines
+           (placement_id, deal_id, sku, name, model_number, qty, cost, sort_order, from_report_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        [d.placementId, src.deal_id, src.sku, `${src.name} — refunded`,
+         src.model_number, -d.take, src.cost, Number(last?.n ?? -1) + 1, reportId]
+      );
+      if (!made) throw new Error("the refund line was not written");
+      await saveLink(t, {
+        side: "placed", lineId: Number(made.id), skuId,
+        qty: -d.take, confirm: true, employeeId: me.id, now,
+      });
+    }
+  });
+
+  for (const d of draw) {
+    revalidatePath(`/admin/consignment/placements/${d.placementId}`);
+    revalidatePath(`/admin/consignment/link/placed/${d.placementId}`);
+  }
   revalidatePath(`/admin/consignment/reports/${reportId}`);
-  revalidatePath(`/admin/consignment/placements/${line.placement_id}`);
-  revalidatePath(`/admin/consignment/link/placed/${line.placement_id}`);
   revalidatePath("/admin/consignment");
   revalidatePath("/admin/consignment/deals");
 }
 
-/** Undo a return, from the settlement that raised it. */
-export async function deleteSettlementReturnAction(formData: FormData) {
+/**
+ * Undo one refund, from the settlement that raised it.
+ *
+ * **One row, named by its own id.** Deleting by `from_report_id` alone would
+ * take every refund on the settlement with it, which is how undoing one line
+ * quietly undid five.
+ */
+export async function deleteSettlementRefundAction(formData: FormData) {
   const me = await requireAdmin();
   const lineId = Number(formData.get("line_id"));
   const reportId = Number(formData.get("report_id"));
   if (!Number.isFinite(lineId) || lineId <= 0) return;
+  if (!Number.isFinite(reportId) || reportId <= 0) return;
 
   const here = await currentWarehouse(me);
-  const view = await currentView(me);
-  const scope = view.all ? 0 : here.id;
   const conn = await db();
 
-  /* Only a return, and only one this settlement raised. An ordinary invoice
-     line is not this button's to delete. */
+  /* Only a refund row, only one raised by this settlement, and only on an
+     invoice this building holds. An ordinary invoice line is not this button's
+     to delete. */
   const row = await conn.get<{ id: number; placement_id: number }>(
-    `SELECT l.id, l.placement_id FROM consignment_placement_lines l
-       JOIN consignment_placements p ON p.id = l.placement_id
-      WHERE l.id = ? AND l.from_report_id = ? AND l.qty < 0
-        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)`,
-    [lineId, reportId, scope]
+    `SELECT pl.id, pl.placement_id
+       FROM consignment_placement_lines pl
+       JOIN consignment_placements p ON p.id = pl.placement_id
+      WHERE pl.id = ? AND pl.from_report_id = ? AND pl.qty < 0
+        AND p.warehouse_id = ?`,
+    [lineId, reportId, here.id]
   );
   if (!row) return;
 
-  await conn.run("DELETE FROM consignment_line_sku WHERE side = 'placed' AND line_id = ?", [lineId]);
-  await conn.run("DELETE FROM consignment_placement_lines WHERE id = ?", [lineId]);
+  await conn.tx(async (t) => {
+    await t.run("DELETE FROM consignment_line_sku WHERE side = 'placed' AND line_id = ?", [lineId]);
+    await t.run("DELETE FROM consignment_placement_lines WHERE id = ?", [lineId]);
+  });
 
-  revalidatePath(`/admin/consignment/reports/${reportId}`);
   revalidatePath(`/admin/consignment/placements/${row.placement_id}`);
+  revalidatePath(`/admin/consignment/link/placed/${row.placement_id}`);
+  revalidatePath(`/admin/consignment/reports/${reportId}`);
   revalidatePath("/admin/consignment");
   revalidatePath("/admin/consignment/deals");
 }
