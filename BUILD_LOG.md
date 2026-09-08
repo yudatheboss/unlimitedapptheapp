@@ -9764,3 +9764,14 @@ applied, not a separate page with its own layout.
 Kept from it: the correction that **the seller is a party in the split, not a
 deduction from it**. That reasoning is recorded here and in
 `consignment-owners.ts`, and the sheet's own footer follows it.
+
+## The sales sheet, grouped the way it was asked for (8 Sep 2026)
+
+The first sheet flattened the settlements into one five-column table with a quiet
+subtotal at the foot of each group, and the shape of the thing was lost. The
+owner sent back the layout he wanted and it is the obvious one: **a settlement is
+a date with a total, and its lines belong under it.**
+
+So each settlement is a heading — the date, and what it came to — with its lines
+beneath, and one total at the bottom. Same figures, same document, in the frame
+with the manifest.

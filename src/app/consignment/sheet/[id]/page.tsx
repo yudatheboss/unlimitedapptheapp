@@ -57,9 +57,6 @@ export default async function DealSheetPage({
   const row = book.find((d) => d.placementId === deal.id);
   const sales = await dealSales(deal.id, scope);
 
-  const th = "px-2 py-1.5 text-left text-[9px] font-semibold uppercase tracking-wide text-slate-500";
-  const td = "px-2 py-1 align-top text-[11px]";
-
   return (
     /* The sheet is white on grey and holds its own margins, so it reads as paper
        whether it is inside the viewer's frame or filling a tab on its own. */
