@@ -527,10 +527,22 @@ export type ReaderHealth = {
  */
 export async function readerHealth(): Promise<ReaderHealth> {
   const conn = await db();
+  /* **Only a real terminal counts as contact.** The endpoint is public and
+     unauthenticated — it has to be, ADMS carries no credential — so anything on
+     the internet can GET `/iclock/getrequest` with a serial it made up. Read
+     across every row and one stray request marks a dead reader alive: on 8 Sep
+     2026 two diagnostic calls did exactly that, and the page went from "silent
+     for 37 hours" to "fine" without the device having moved.
+
+     A serial earns its place by having POSTed a named table — ATTLOG, OPERLOG,
+     USERINFO — which a passer-by does not do. Contact is then the last time one
+     of those serials said anything, heartbeat included. */
   const row = await conn.get<{ last_contact: string | null; last_punch: string | null }>(
     `SELECT MAX(received_at) AS last_contact,
             MAX(CASE WHEN table_name = 'ATTLOG' THEN received_at END) AS last_punch
-       FROM device_pushes`
+       FROM device_pushes
+      WHERE sn IN (SELECT sn FROM device_pushes
+                    WHERE sn IS NOT NULL AND table_name IS NOT NULL)`
   );
   const lastPunchUpload = row?.last_punch ?? null;
   const lastContact = row?.last_contact ?? null;

@@ -9398,3 +9398,32 @@ Checked while there: every person is enrolled correctly. Jacinto clocks in with 
 **passcode** rather than a finger, which is why he has no template and is not a
 gap — `verify` and `status` are recorded and read by nothing, so a passcode press
 produces the same row as a fingerprint press.
+
+## A stray request could hide a dead reader (8 Sep 2026)
+
+> "I don't understand why the punchclock is not showing. It is setup and working
+> and everyone has punched in today."
+
+Both true at once. The reader records every press in its own memory, so it beeps
+and shows the name and from the floor it *is* working — it simply could not hand
+anything over. Its last request was still Sunday 6 Sep 18:19 ET; nothing since,
+not even a heartbeat.
+
+The app was proved innocent by calling the live endpoint from outside: handshake
+correct, row written, 0.25s. What the device's own last request revealed was the
+cause — `x-forwarded-for: 172.56.76.73`, a **T-Mobile cellular address**, geo
+Atlanta. The reader talks over a mobile connection, not warehouse broadband, and
+that connection died on the Sunday evening. Its `host` header was
+`unlimitedapp.net`, so nothing was misconfigured.
+
+**And making that call broke the thing that reports it.** `readerHealth()` read
+`MAX(received_at)` across every row of `device_pushes` with no serial filter, so
+two diagnostic requests instantly moved "last contact" to now and the page
+declared a dead reader healthy. The endpoint is public and unauthenticated by
+necessity, so any passer-by could do the same by accident.
+
+Contact now counts only from a serial that has POSTed a named table — ATTLOG,
+OPERLOG, USERINFO. A passer-by does not. Verified three ways on a seeded sandbox
+through the real page: real device silent 37h plus a stray hit one minute ago
+still shows offline; a healthy device raises nothing; and the punch-quiet case is
+unchanged.

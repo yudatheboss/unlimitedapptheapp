@@ -1201,6 +1201,13 @@ connected"*, which was hardcoded. It sent somebody to check an upload setting on
 a box that was not on the network. Punches taken while it is offline are held in
 the device and upload on reconnect, so the message says so.
 
+**Contact counts only from a serial that has POSTed a named table.** `/iclock/*`
+is public and unauthenticated — ADMS carries no credential — so anything on the
+internet can GET `getrequest` with an invented serial. Reading `MAX(received_at)`
+across every row let one stray request mark a dead reader alive; two diagnostic
+calls on 8 Sep flipped the page from "silent for 37 hours" to "fine" without the
+device moving. A passer-by does not POST ATTLOG or OPERLOG, so that is the test.
+
 ### A refund is a stated line, and it belongs to one deal
 
 `consignment_refund_lines` (v84): report_id, deal_id, sku, name, qty, amount,
