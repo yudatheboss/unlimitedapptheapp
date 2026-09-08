@@ -303,7 +303,7 @@ export default async function EmployeesPage({
                 <th className={thCls}>Name</th>
                 <th className={thCls}>Role / Station</th>
                 {showMoney && <th className={thCls}>Wage</th>}
-                <th className={`${thCls} text-right`}>In</th>
+                <th className={`${thCls} whitespace-nowrap text-right`}>Punch in</th>
                 <th className={`${thCls} text-right`}>Hours</th>
                 {showMoney && <th className={`${thCls} text-right`}>Pay</th>}
                 <th className={thCls}>Reader</th>
@@ -342,7 +342,9 @@ export default async function EmployeesPage({
                     {/* **The clock-in as a column, not a sentence.** It used
                         to read "in 07:26 · 1.10h so far" beside the name, which
                         put three numbers in a cell meant for a name and left the
-                        Hours column saying the same thing again. */}
+                        Hours column saying the same thing again. Headed "Punch
+                        in" rather than "In", which beside Hours and Pay read as
+                        a preposition rather than a thing. */}
                     <td className={`${tdCls} text-right tabular-nums`}>
                       {t?.openSince ? (
                         <span className="font-semibold text-emerald-700">{t.openSince.slice(11, 16)}</span>
