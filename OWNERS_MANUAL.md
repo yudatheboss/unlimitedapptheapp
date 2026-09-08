@@ -849,7 +849,12 @@ reach it another way.
 
 **Who is here, at a glance.** **Here now** at the top of Team is how many of the
 team are clocked in this minute. In the table below, anybody currently in has a
-**green dot** beside their name and reads *"in 07:26 · 1.04h so far"*.
+**green dot** beside their name, and the **In** column gives the time they
+started. The Hours column already carries how long that is, so it is not said
+twice.
+
+Admins and partners get the same green dot — they are on the reader like
+everybody — but they are not in the "Here now" count, which is about the team.
 
 **A running shift counts.** Hours and payroll include the time somebody has
 already stood today, whether or not they have clocked out yet — an hour worked

@@ -9536,3 +9536,28 @@ which reads as the app being broken rather than as a door that was never theirs.
 
 Checked by logging in as each: a manager is redirected away from Team and
 Finance and still gets Inventory; an admin gets all three.
+
+## Tidying the Team page (8 Sep 2026)
+
+> "In 07:26 · 1.10 hours so far — it's just a whole lot of numbers that look
+> super messy... we already have the hours on the right side so we don't need a
+> display on the left side."
+
+Four cuts, all of the same kind: the same fact was being stated more than once.
+
+- **The clock-in is a column now.** It read *"in 07:26 · 1.10h so far"* inside
+  the name cell — three numbers in a cell meant for a name, with the Hours
+  column saying the second one again. It is an **In** column beside Hours;
+  together they read as a row of figures instead of a sentence.
+- **The per-person day dropdown is gone.** *"It also says what time you clocked
+  in on the one-day dropdown below, so maybe we should remove it."* On a
+  one-day range it repeated the row above it.
+- **The green dot stays**, and is the only marker in the name cell.
+- **Admins and partners get the dot too.** *"Add green next to my name."* They
+  are on the reader like anybody else.
+
+**"Here now" counts the team, not the principals.** It read *"7 of 6"* — the
+numerator counted an admin who was clocked in, the denominator was the payroll
+list. Both sides are now the same list: enrolled on the reader, active, paid by
+the hour. *"Make it 6 of 6, don't count me."* So the dot and the headcount answer
+two different questions, and only the headcount is filtered.

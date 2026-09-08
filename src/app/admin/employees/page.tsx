@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
 import { money2, resolveRange } from "@/lib/format";
 import {
-  deviceRoster, ingestPunches, isPayrollRole, readerHealth, syncDeviceUsers, timesheet, type WorkDay,
+  deviceRoster, ingestPunches, isPayrollRole, readerHealth, syncDeviceUsers, timesheet,
 } from "@/lib/timeclock";
 import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -15,12 +15,20 @@ import { askReaderForUsersAction, createEmployeeAction, setDevicePinAction } fro
 export const dynamic = "force-dynamic";
 
 const hrs = (n: number) => `${n.toFixed(2)}h`;
-const clock = (iso: string) => iso.slice(11, 16);
 
-/** Mon 1 Sep — short enough for a column, unambiguous enough for a timesheet. */
-function dayLabel(day: string): string {
-  const d = new Date(`${day}T12:00:00`);
-  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+/**
+ * On the clock, this minute.
+ *
+ * **Colour is never the whole message.** The title says it in words for anybody
+ * who cannot see green, and the In column carries the same fact as a number.
+ */
+function LiveDot({ since }: { since: string }) {
+  return (
+    <span
+      title={`On the clock since ${since.slice(11, 16)}`}
+      className="mr-1.5 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle"
+    />
+  );
 }
 
 /**
@@ -95,8 +103,13 @@ export default async function EmployeesPage({
   const unclaimedNow = unclaimed
     .filter((u) => !roster.some((r) => r.pin === u.pin))
     .map((u) => u.pin);
+  /* **"Here now" counts the team, not the principals.** Owner, 8 Sep 2026:
+     *"Make it 6/6, don't count me."* An admin or partner is on the reader and
+     gets the same green dot as anybody — they are simply not who "how many of
+     the team are in" is asking about. So the dot and the headcount answer two
+     different questions and only the headcount is filtered. */
   const onClock = sheet
-    .filter((r) => r.openSince)
+    .filter((r) => r.openSince && isPayrollRole(r.role))
     .sort((a, b) => b.elapsedNow - a.elapsedNow);
   /* **The COALESCE form, not `warehouse_id = ?`.** On the combined view `scope`
      is 0, and `warehouse_id = 0` matches nobody — so the roster came back empty
@@ -123,6 +136,12 @@ export default async function EmployeesPage({
   const totalHours = paidSheet.reduce((a, r) => a + r.hours, 0);
   const totalPay = paidSheet.reduce((a, r) => a + r.pay, 0);
   const openDays = paidSheet.reduce((a, r) => a + r.openDays, 0);
+  /* Both sides of "6 of 6" are the same list: the team, enrolled on the reader
+     and still active. It read "7 of 6" while the numerator counted principals
+     and the denominator did not. */
+  const canClockIn = employees.filter(
+    (e) => e.active === 1 && e.device_pin && isPayrollRole(e.role)
+  ).length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -186,7 +205,7 @@ export default async function EmployeesPage({
               >
                 {onClock.length}
               </span>
-              <span className="text-sm text-slate-500">of {paidSheet.length}</span>
+              <span className="text-sm text-slate-500">of {canClockIn}</span>
             </div>
           </div>
         </div>
@@ -250,6 +269,9 @@ export default async function EmployeesPage({
           <ul className="flex flex-wrap gap-2">
             {principals.map((e) => (
               <li key={e.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm">
+                {/* On the reader like anybody else, even though the hours are
+                    not what they are paid on. */}
+                {byId.get(e.id)?.openSince && <LiveDot since={byId.get(e.id)!.openSince!} />}
                 <span className="font-medium text-slate-900">{e.name}</span>
                 <span className="ml-2 text-xs text-slate-500">
                   {e.role === "admin" ? "Admin" : "Partner"}
@@ -270,6 +292,7 @@ export default async function EmployeesPage({
                 <th className={thCls}>Name</th>
                 <th className={thCls}>Role / Station</th>
                 {showMoney && <th className={thCls}>Wage</th>}
+                <th className={`${thCls} text-right`}>In</th>
                 <th className={`${thCls} text-right`}>Hours</th>
                 {showMoney && <th className={`${thCls} text-right`}>Pay</th>}
                 <th className={thCls}>Reader</th>
@@ -285,45 +308,11 @@ export default async function EmployeesPage({
                           alone is never the whole message — the title says it
                           in words, and the elapsed figure beside the name is
                           the same fact for anybody who cannot see the dot. */}
-                      {t?.openSince && (
-                        <span
-                          title={`On the clock since ${t.openSince.slice(11, 16)}`}
-                          className="mr-1.5 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle"
-                        />
-                      )}
+                      {t?.openSince && <LiveDot since={t.openSince} />}
                       <Link href={`/admin/employees/${e.id}`} className="font-medium text-sky-700 hover:underline">
                         {e.name}
                       </Link>
-                      {t?.openSince && (
-                        <span className="ml-2 whitespace-nowrap text-xs font-semibold tabular-nums text-emerald-700">
-                          in {t.openSince.slice(11, 16)} · {hrs(t.elapsedNow)} so far
-                        </span>
-                      )}
                       {!e.active && <span className="ml-2 text-xs text-slate-400">deactivated</span>}
-                      {/* The days sit inside the person's own row, so reading
-                          one person's week never means leaving the sheet. */}
-                      {t && t.days.length > 0 && (
-                        <details className="mt-1">
-                          <summary className="cursor-pointer text-[11px] text-slate-500 hover:text-sky-700">
-                            {t.days.length} day{t.days.length === 1 ? "" : "s"}
-                          </summary>
-                          <ul className="mt-1 flex flex-col gap-0.5">
-                            {t.days.map((d: WorkDay) => (
-                              <li key={d.day} className="flex flex-wrap items-baseline gap-x-2 text-[11px] tabular-nums">
-                                <span className="w-24 shrink-0 text-slate-500">{dayLabel(d.day)}</span>
-                                <span className="text-slate-600">
-                                  {d.sessions
-                                    .map((s) => `${clock(s.in)}–${s.out ? clock(s.out) : "—"}`)
-                                    .join(", ")}
-                                </span>
-                                <span className={`ml-auto font-semibold ${d.open ? "text-amber-700" : "text-slate-800"}`}>
-                                  {d.open ? "no clock-out" : hrs(d.hours)}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </details>
-                      )}
                     </td>
                     <td className={tdCls}>
                       {e.role === "manager" ? (
@@ -339,6 +328,17 @@ export default async function EmployeesPage({
                         {Number(e.hourly_wage) > 0 ? `${money2(e.hourly_wage)}/hr` : "—"}
                       </td>
                     )}
+                    {/* **The clock-in as a column, not a sentence.** It used
+                        to read "in 07:26 · 1.10h so far" beside the name, which
+                        put three numbers in a cell meant for a name and left the
+                        Hours column saying the same thing again. */}
+                    <td className={`${tdCls} text-right tabular-nums`}>
+                      {t?.openSince ? (
+                        <span className="font-semibold text-emerald-700">{t.openSince.slice(11, 16)}</span>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
+                    </td>
                     <td className={`${tdCls} text-right font-semibold tabular-nums`}>
                       {t && t.hours > 0 ? hrs(t.hours) : <span className="text-slate-300">—</span>}
                     </td>
