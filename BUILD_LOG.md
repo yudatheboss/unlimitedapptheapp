@@ -9648,3 +9648,38 @@ Coffee Appliances even where both appear on one document.
 "BRAUN BREWSENSE" appear as separate lines on the same document and both went to
 KF7000BK; "DLG specialista" and "Delonghi La Specialista Arte Evo with Cold Brew"
 likewise both went to EC9255M, there being no cold-brew SKU on the list.
+
+## Each deal pulls its own lines out of a shared settlement (8 Sep 2026)
+
+> "If we have three deals for different suppliers, and VIP sends us a settlement
+> of all three products, I want each deal to pull its own product — so that we
+> can send separate breakdowns and wires to the individual suppliers."
+
+Already knowable and simply never shown. Every settlement line carries the deal
+it came off, so one document splits cleanly along its own lines: `dealSales()`
+groups a deal's lines by settlement and date, and the deal page prints them
+beside the manifest and the shipping invoice.
+
+Checked on the 31 August settlement — $8,719 in total, **$6,960 PSUDO and $1,759
+Coffee Appliances**, which add back to the document to the cent. Across the book:
+Coffee Appliances 3,819 units over 40 settlements, PSUDO 1,520 over 6.
+
+**Read, never stored.** A second copy of a sale is a second answer to what a
+supplier is owed.
+
+## "Cost back" was appearing on a deal that cannot have it (8 Sep 2026)
+
+> "I don't know what that bullshit is on the PSUDO shoes. I don't know what cost
+> back means."
+
+**Cost back is cost recovery**: on *waterfall* terms we take back what the goods
+cost us before any profit is split. On *straight* terms it does not happen at
+all — a straight deal is a share of the sale, not of the profit — and
+`splitLine` returns `baseCostRecovered: 0` accordingly.
+
+The PSUDO invoice is straight terms, so it should never have shown the row. But
+`dealBook`'s stated-supplier branch skips `splitLine` entirely and was recovering
+cost with no terms check, so the same shoes were treated two ways inside one
+deal: the 465 VIP priced recovered $697.50, and the 1,055 it did not price
+recovered nothing. The branch now checks the supplying invoice's terms, like
+everywhere else does.

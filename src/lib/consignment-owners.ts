@@ -852,7 +852,18 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
            side only. Sharing it with the seller's stake as well would pay them
            twice for one sale. */
         statedSellerCut += Math.max(0, a.gross - a.supplier);
-        const recover = Math.min(baseCost, a.supplier);
+        /* **Cost comes back only on waterfall terms, here as everywhere.**
+           `splitLine` returns `baseCostRecovered: 0` on a straight split,
+           because a straight deal is a share of the sale and not of the profit.
+           This branch skips `splitLine` and was recovering cost regardless — so
+           the same goods were treated two different ways inside one deal
+           depending on whether the seller happened to print a supplier figure
+           against them. On the PSUDO deal, which is straight terms throughout,
+           that put a $697.50 "Cost back" on the 465 shoes VIP priced and $0 on
+           the 1,055 it did not. Owner, 8 Sep 2026: *"I don't know what that
+           bullshit is on the PSUDO shoes, I don't know what cost back means."*
+           It should not have been there to ask about. */
+        const recover = inv?.terms === "waterfall" ? Math.min(baseCost, a.supplier) : 0;
         recoveredCost += recover;
         statedPool += Math.max(0, a.supplier - recover);
         continue;

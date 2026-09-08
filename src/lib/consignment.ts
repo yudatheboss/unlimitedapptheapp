@@ -1831,3 +1831,96 @@ export async function settlementRefunds(reportId: number): Promise<SettlementRef
     [reportId]
   );
 }
+
+/* ------------------------------------------------- one deal's own sales ----
+ * **A settlement is one document; a deal is one supplier's share of it.**
+ *
+ * Owner, 8 Sep 2026: *"If we have three deals for different suppliers, and VIP
+ * sends us a settlement of all three products, I want each deal to pull its own
+ * product — so that we can send separate breakdowns and wires to the individual
+ * suppliers."*
+ *
+ * That is already knowable and was simply never shown: every settlement line
+ * carries the deal it came off, so one document splits cleanly along its own
+ * lines. The 31 August settlement is $8,719 of which $6,960 is PSUDO's and
+ * $1,759 is the coffee deal's, and until now the only way to see that was to
+ * read the deal's total and take it on trust.
+ *
+ * **Read from the settlements, never stored.** A second copy of the same sale
+ * would be a second answer to what a supplier is owed.
+ * --------------------------------------------------------------------------- */
+
+export type DealSaleLine = {
+  reportId: number;
+  reportedOn: string;
+  name: string;
+  sku: string | null;
+  product: string | null;
+  qty: number;
+  price: number;
+  gross: number;
+  /** What the settlement itself said comes back to us, where it said. */
+  supplier: number | null;
+};
+
+export type DealSalesDay = {
+  day: string;
+  reportId: number;
+  lines: DealSaleLine[];
+  qty: number;
+  gross: number;
+};
+
+/**
+ * Every sale attributed to one deal, newest day first, with its settlement.
+ *
+ * scope-ok: filtered through `consignment_reports.warehouse_id` in the COALESCE
+ * form, the same as every other figure on the deal page.
+ */
+export async function dealSales(
+  dealId: number,
+  scope: number
+): Promise<{ days: DealSalesDay[]; qty: number; gross: number; documents: number }> {
+  const conn = await db();
+  const rows = await conn.all<DealSaleLine & { day: string }>(
+    `SELECT r.id AS "reportId", r.reported_on AS "reportedOn", r.reported_on AS day,
+            l.name, sk.sku, sk.product,
+            l.qty_sold AS qty, COALESCE(l.avg_price, 0) AS price,
+            COALESCE(l.qty_sold * l.avg_price, 0) AS gross,
+            l.supplier_amount AS supplier
+       FROM consignment_report_lines l
+       JOIN consignment_reports r ON r.id = l.report_id
+       LEFT JOIN consignment_line_sku ls
+         ON ls.side = 'sold' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+       LEFT JOIN consignment_skus sk ON sk.id = ls.sku_id
+      WHERE l.deal_id = ?
+        AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
+        AND ${droppedSql("l", "sold")}
+      ORDER BY r.reported_on DESC, r.id DESC, l.sort_order, l.id`,
+    [dealId, scope]
+  );
+
+  const byDay = new Map<string, DealSalesDay>();
+  for (const r of rows) {
+    const key = `${String(r.day).slice(0, 10)}|${r.reportId}`;
+    const day = byDay.get(key) ?? {
+      day: String(r.day).slice(0, 10),
+      reportId: Number(r.reportId),
+      lines: [],
+      qty: 0,
+      gross: 0,
+    };
+    day.lines.push({ ...r, qty: Number(r.qty), price: Number(r.price), gross: Number(r.gross),
+      supplier: r.supplier === null ? null : Number(r.supplier) });
+    day.qty += Number(r.qty);
+    day.gross += Number(r.gross);
+    byDay.set(key, day);
+  }
+  const days = [...byDay.values()];
+  return {
+    days,
+    qty: days.reduce((a, d) => a + d.qty, 0),
+    gross: days.reduce((a, d) => a + d.gross, 0),
+    documents: days.length,
+  };
+}

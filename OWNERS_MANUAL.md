@@ -2032,6 +2032,20 @@ deal's takings are divided among its people → we pay them out.
 and any base cost recovered. Everything after that is divided by percentage, and
 VIP's 50% is one of those percentages.
 
+### Each deal pulls its own sales out of a shared settlement
+
+A settlement is one document from the seller; a deal is **one supplier's share of
+it**. If three suppliers' goods sell on the same day, VIP sends one settlement
+covering all of them — and the deal page now shows only the lines that belong to
+that deal, day by day, with the settlement each came from.
+
+That is what you send a supplier: their breakdown, their total, their wire. The
+31 August settlement is $8,719 in total, of which **$6,960 is PSUDO's and $1,759
+is the coffee deal's**, and the two add back to the document exactly.
+
+Nothing is copied to make this. It reads the settlements each time, because a
+second copy of a sale would be a second answer to what somebody is owed.
+
 ### How a deal works
 
 *Set out 3 Sep 2026 night, after the deal became its own record.*
