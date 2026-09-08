@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { requireFinanceView, canWrite } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { backCls, inputCls, tdCls, thCls } from "@/components/ui";
+import { backCls, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
+import { Donut, type Slice } from "@/components/Donut";
 import { money } from "@/lib/format";
 import { consignmentSeller, listProviders } from "@/lib/consignment";
 import { dealBook, ledger } from "@/lib/consignment-owners";
@@ -10,26 +11,28 @@ import { createProviderAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-/** Which deals a party is on. Was the donut's slice shape; now it is a list. */
-type DealRef = { key: string; label: string; value: number; href: string };
-
 /**
- * Everybody who can hold a stake — and what each of them is owed.
+ * Everybody who can hold a stake.
  *
- * **This is a payout run, and it was laid out as a directory.** Every wire in
- * the book is incoming; not one has ever gone out. Avi holds 25% of the PSUDO
- * deal and Isaac 25% of it and 38% of FANATICS, and neither has been paid a
- * cent. So the question the page exists to answer is *who do I owe, and how
- * much* — and that figure was sitting inside a card, in small grey text, below a
- * 140-pixel donut of which deals their earnings came from.
+ * **A name, one number, and a pie.** Owner, 3 Sep 2026: *"I want their name and
+ * their number under, and maybe a pie chart from different deals — just make it
+ * more visual."* And on 4 Sep: *"Make the people bigger, make the graphs bigger,
+ * make the boxes bigger. I can't see that."*
  *
- * One row each, **sorted by what is owed, largest first**, so the page reads as
- * a list of things to do. The donut is gone: which deals somebody is on is a
- * short line of text, and it was never the thing anybody came here for.
+ * **There is no page behind a name any more.** Clicking one led to four figures
+ * and a list of deals, which is what the card already says: *"it brings me to
+ * this page that really doesn't provide any more data than what I see on the
+ * cover of the person."* A page that repeats the card is a page that exists to
+ * be clicked.
  *
- * **The seller's row says "kept", not a figure.** Their cut never travels — it
- * comes off before the money reaches us — so printing it as a debt invites a
- * wire that should never be sent.
+ * The number is what they have earned, because that is what a party is for.
+ * The pie is which deals it came from, which is the only per-person breakdown
+ * that is not just the deals page repeated.
+ *
+ * **Nobody is labelled.** They were tagged "us" and "buys from us", and the
+ * owner threw that out: *"These people are parties. I don't know why you're
+ * putting them into boxes."* The one place a difference still matters is the
+ * money owed, and that says so in words on the row it belongs to.
  */
 export default async function PeoplePage() {
   const me = await requireFinanceView();
@@ -46,7 +49,7 @@ export default async function PeoplePage() {
   const people = providers
     .map((p) => {
       const row = book?.owners.find((o) => o.providerId === p.id) ?? null;
-      const pie: DealRef[] = deals
+      const pie: Slice[] = deals
         .map((d) => ({
           key: `deal-${d.placementId}`,
           label: d.label,
@@ -56,7 +59,7 @@ export default async function PeoplePage() {
         .filter((x) => x.value > 0);
       /* Before anything has sold, show where their stake sits instead: an empty
          chart says "no deals", which is a different and wrong claim. */
-      const stakePie: DealRef[] = deals
+      const stakePie: Slice[] = deals
         .map((d) => ({
           key: `deal-${d.placementId}`,
           label: d.label,
@@ -79,13 +82,7 @@ export default async function PeoplePage() {
         deals: stakePie.length,
       };
     })
-    /* Owed first: the page is a to-do list, so the top of it is the next thing
-       to do. Earnings break the tie, so a paid-up party still ranks sensibly. */
-    .sort((a, b) => {
-      const owedA = a.isSeller ? -1 : a.owed;
-      const owedB = b.isSeller ? -1 : b.owed;
-      return owedB - owedA || b.earned - a.earned || a.provider.name.localeCompare(b.provider.name);
-    });
+    .sort((a, b) => b.earned - a.earned || a.provider.name.localeCompare(b.provider.name));
 
   const owedOut = people
     .filter((x) => !x.isSeller && !x.provider.is_us)
@@ -112,90 +109,46 @@ export default async function PeoplePage() {
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-slate-200 text-left">
-              <th className={thCls}>Party</th>
-              <th className={`${thCls} text-right`}>Earned</th>
-              <th className={`${thCls} text-right`}>Paid</th>
-              <th className={`${thCls} text-right`}>Owed</th>
-              <th className={thCls}>On which deals</th>
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((x) => (
-              <tr key={x.provider.id} id={`party-${x.provider.id}`} className="scroll-mt-24 border-b border-slate-100 hover:bg-slate-50">
-                <td className={tdCls}>
-                  <span className="font-semibold text-slate-900">{x.provider.name}</span>
-                  {x.putIn > 0 && (
-                    <div className="text-[11px] text-slate-400">{money(x.putIn)} put in</div>
-                  )}
-                </td>
-                <td className={`${tdCls} text-right tabular-nums`}>
-                  {x.earned > 0.005 ? money(x.earned) : <span className="text-slate-300">—</span>}
-                </td>
-                <td className={`${tdCls} text-right tabular-nums`}>
-                  {x.paid > 0.005 ? money(x.paid) : <span className="text-slate-300">—</span>}
-                </td>
-                {/* **The seller keeps their cut; it is not a debt.** It never
-                    travels to them — it comes off before the money reaches us —
-                    so a figure here would invite a wire that must not be sent. */}
-                <td className={`${tdCls} text-right font-semibold tabular-nums`}>
-                  {x.isSeller ? (
-                    <span className="text-[12px] font-normal text-slate-400">kept</span>
-                  ) : x.owed > 0.005 ? (
-                    <span className="text-emerald-700">{money(x.owed)}</span>
-                  ) : x.owed < -0.005 ? (
-                    <span className="text-rose-700" title="Paid more than they have earned">
-                      {money(x.owed)}
-                    </span>
-                  ) : (
-                    <span className="text-slate-300">—</span>
-                  )}
-                </td>
-                <td className={`${tdCls} text-[12px] text-slate-500`}>
-                  {x.pie.length === 0 ? (
-                    <span className="text-amber-700">not on a deal yet</span>
-                  ) : (
-                    x.pie.map((sl, i) => (
-                      <span key={sl.key}>
-                        {i > 0 && " · "}
-                        <Link href={sl.href ?? "#"} className="hover:text-sky-700 hover:underline">
-                          {sl.label}
-                        </Link>
-                      </span>
-                    ))
-                  )}
-                </td>
-              </tr>
-            ))}
-            {/* What the whole book still owes out, on one line. */}
-            <tr className="bg-slate-50 font-semibold text-slate-900">
-              <td className={tdCls}>{people.length} {people.length === 1 ? "party" : "parties"}</td>
-              <td className={`${tdCls} text-right tabular-nums`}>
-                {money(people.reduce((a, x) => a + x.earned, 0))}
-              </td>
-              <td className={`${tdCls} text-right tabular-nums`}>
-                {money(people.reduce((a, x) => a + x.paid, 0))}
-              </td>
-              {/* **Foots its own column.** `owedOut` above is what is owed to
-                  outside parties, which is the right figure for "to pay out" in
-                  the heading — but printing it here read as a total of the
-                  column and disagreed with it, because our own row is in the
-                  column and not in that figure. */}
-              <td className={`${tdCls} text-right tabular-nums text-emerald-700`}>
-                {(() => {
-                  const t = people
-                    .filter((x) => !x.isSeller)
-                    .reduce((a, x) => a + Math.max(0, x.owed), 0);
-                  return t > 0.005 ? money(t) : "—";
-                })()}
-              </td>
-              <td className={tdCls} />
-            </tr>
-          </tbody>
-        </table>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {people.map((x) => (
+          <section
+            key={x.provider.id}
+            id={`party-${x.provider.id}`}
+            className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <div className="text-lg font-semibold text-slate-900">{x.provider.name}</div>
+
+            {/* The number, big, directly under the name — asked for in exactly
+                those terms. */}
+            <div className="mt-1 text-[2.6rem] font-bold leading-none tabular-nums text-slate-900">
+              {money(x.earned)}
+            </div>
+            {/* **Figures, not sentences.** Owner, 6 Sep 2026: *"Remove the copy
+                on the people page. Under each person it says bullshit like
+                '$0 not paid'... there's no need for bullshit copy."*
+
+                The line had grown a clause for every case — kept-not-owed for
+                the seller, nothing at all for us, still-owed for everyone else —
+                and read as an explanation of itself. What is left is the word
+                the number needs and the figures that are actually non-zero. */}
+            <div className="mt-1.5 text-xs text-slate-500">
+              earned
+              {x.putIn > 0 && ` · ${money(x.putIn)} put in`}
+              {x.paid > 0 && ` · ${money(x.paid)} paid`}
+              {!x.isSeller && !x.provider.is_us && x.owed > 0.005 && ` · ${money(x.owed)} owed`}
+            </div>
+
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <Donut
+                slices={x.pie}
+                size={140}
+                thickness={28}
+                caption={x.byEarnings ? "of what they earned, by deal" : "their stake, by deal"}
+                empty="Not on a deal yet"
+              />
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   );
