@@ -8,7 +8,7 @@ import { Donut, type Slice } from "@/components/Donut";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import { money } from "@/lib/format";
 import { db } from "@/lib/db";
-import { consignmentSeller, dealSales, DOC_LABEL, filesFor, listProviders } from "@/lib/consignment";
+import { consignmentSeller, DOC_LABEL, filesFor, listProviders } from "@/lib/consignment";
 import { dealBook, ownersFor } from "@/lib/consignment-owners";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
 import { assignInvoiceAction, setFreightAction, updateDealAction } from "../../actions";
@@ -96,9 +96,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
       ORDER BY p.placed_on DESC, p.id DESC`,
     [scope]
   );
-
-  /* This deal's own share of every settlement it appears on. */
-  const sales = await dealSales(deal.id, scope);
 
   const slices = (row?.slices ?? []).filter((s) => s.pct > 0);
   const pie: Slice[] = slices.map((s) => ({
@@ -262,84 +259,26 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
         {/* ---- the paperwork, and what is in the deal ---- */}
         <div className="flex flex-col gap-4">
           <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+            {/* **The sales sheet sits with the paperwork, because it is
+                paperwork.** Owner, 8 Sep 2026: *"It should be an image sort of
+                format, the same way the manifest is viewed... it should be in
+                the same part of the page as the manifest."* It was a list
+                stapled to the side of this page; now it is a tab in the same
+                frame, and "Open in a new tab" prints it like any other
+                document. It is generated rather than filed, so it leads. */}
             <DocumentViewer
-              files={docs}
+              files={[
+                {
+                  id: "sales-sheet",
+                  label: "Sales",
+                  href: `/consignment/sheet/${deal.id}`,
+                },
+                ...docs,
+              ]}
               empty="No manifest or shipping invoice on this deal's invoices."
             />
           </section>
 
-          {/* **This deal's own lines out of every settlement.** Owner, 8 Sep
-              2026: *"If we have three deals for different suppliers and VIP
-              sends a settlement of all three products, I want each deal to pull
-              its own product — so we can send separate breakdowns and wires to
-              the individual suppliers."*
-
-              A settlement is one document; a deal is one supplier's share of it.
-              Every settlement line already carries the deal it came off, so the
-              split is a filter rather than a new record — read from the
-              settlements each time, never copied, because a second copy of a
-              sale is a second answer to what somebody is owed. */}
-          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-4 py-3">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Sales on this deal
-              </h2>
-              <p className="text-xs text-slate-500 tabular-nums">
-                {sales.qty} units across {sales.documents}{" "}
-                {sales.documents === 1 ? "settlement" : "settlements"} ·{" "}
-                <b className="text-slate-800">{money(sales.gross)}</b>
-              </p>
-            </div>
-            {sales.days.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-slate-500">
-                Nothing on this deal has sold yet.
-              </p>
-            ) : (
-              <div className="max-h-[30rem] overflow-y-auto">
-                {sales.days.map((d) => (
-                  <div key={`${d.day}-${d.reportId}`} className="border-b border-slate-100 last:border-b-0">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 bg-slate-50 px-4 py-1.5">
-                      <Link
-                        href={`/admin/consignment/reports/${d.reportId}`}
-                        className="text-xs font-semibold text-sky-700 hover:underline"
-                      >
-                        {d.day}
-                      </Link>
-                      <span className="text-xs tabular-nums text-slate-600">
-                        {d.qty} units · {money(d.gross)}
-                      </span>
-                    </div>
-                    <ul>
-                      {d.lines.map((l, i) => (
-                        <li
-                          key={i}
-                          className="flex flex-wrap items-baseline gap-x-3 px-4 py-1.5 text-[13px]"
-                        >
-                          <span className="min-w-0 flex-1 truncate text-slate-800">
-                            {l.sku ? (
-                              <>
-                                <span className="font-mono text-[11px] text-slate-500">{l.sku}</span>{" "}
-                                {l.product}
-                              </>
-                            ) : (
-                              <span className="text-amber-700">{l.name} — not linked to a model</span>
-                            )}
-                          </span>
-                          <span className="tabular-nums text-slate-500">{l.qty}</span>
-                          <span className="w-20 text-right tabular-nums text-slate-500">
-                            {money(l.price)}
-                          </span>
-                          <span className="w-24 text-right font-semibold tabular-nums text-slate-900">
-                            {money(l.gross)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
 
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">

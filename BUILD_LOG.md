@@ -9711,3 +9711,37 @@ stake percentage subtracts it twice — on VIP ORDER #003 that turned a true $2,
 into $1,440. Rendering the page is what caught it. The chain is now gross, less
 what comes off the top, equals the pool; the pool is divided by stake, seller
 included, and the sheet foots: $4,020 − $336 − $804 = $2,880.
+
+## The deals and people redesign, reverted (8 Sep 2026)
+
+> "Revert that shit. That was an absolute shit job. You just made it a little
+> harder to read without the graph."
+
+Both table rewrites are reverted and the pages are byte-identical to what they
+were. The donuts are back.
+
+The reasoning that took them out was wrong in the way that matters: I treated
+"comparable" as the goal, when the pages are read one deal or one person at a
+time and the graph was carrying the shape of a split at a glance. A table made
+every figure equally quiet, which is not neutrality — it is losing the one thing
+that was working.
+
+## The sales sheet becomes a document (8 Sep 2026)
+
+> "I still want the feature that pulls all the line items for a certain deal, but
+> I don't like the way it's laid out... it should be an image sort of format, the
+> same way the manifest is viewed. It shouldn't be line items like that, it's
+> kinda goofy. It should be in the same part of the page as the manifest."
+
+Right on both counts: the figures were wanted, the shape was not. A list stapled
+to the side of the page competed with the paperwork instead of joining it.
+
+`/consignment/sheet/[id]` renders the same data as a sheet — by date, by item,
+subtotal per settlement, what came off the top, who divides the rest — and it is
+now the first tab of the viewer that already holds the manifest and the shipping
+invoice. "Open in a new tab" prints it.
+
+**It lives outside `/admin` on purpose.** Everything under that path wears the
+navigation chrome, and a nav bar inside the document frame would be the frame
+showing the app rather than the paper. `/kiosk` escapes the same way. The login
+is unchanged: `requireFinanceView()`, the same gate the deal page uses.

@@ -2034,10 +2034,19 @@ VIP's 50% is one of those percentages.
 
 ### Each deal pulls its own sales out of a shared settlement
 
+On the deal page, the document viewer that holds the manifest and the shipping
+invoice now has a **Sales** tab first. It is a sheet of that deal's own sales —
+by date, by item, with a subtotal per settlement and what came off the top — read
+straight from the settlements. "Open in a new tab" gives you the full page, and
+it prints like any other document.
+
+A settlement is one document from the seller; a deal is **one supplier's share of
+it**.
+
 A settlement is one document from the seller; a deal is **one supplier's share of
 it**. If three suppliers' goods sell on the same day, VIP sends one settlement
-covering all of them — and the deal page now shows only the lines that belong to
-that deal, day by day, with the settlement each came from.
+covering all of them, and the Sales sheet shows only the lines belonging to that
+deal.
 
 That is what you send a supplier: their breakdown, their total, their wire. The
 31 August settlement is $8,719 in total, of which **$6,960 is PSUDO's and $1,759
