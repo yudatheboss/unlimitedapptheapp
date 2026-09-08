@@ -2055,21 +2055,6 @@ is the coffee deal's**, and the two add back to the document exactly.
 Nothing is copied to make this. It reads the settlements each time, because a
 second copy of a sale would be a second answer to what somebody is owed.
 
-### Sending a supplier their statement
-
-On the deal page, each party has a **Statement →** link. It opens their own
-sheet: what sold on that deal by date, what came off the top, what was left to
-divide, and their share of it — with the deal's own figures beside theirs so the
-arithmetic can be checked rather than taken on trust. **Print / save as PDF** is
-what you send them.
-
-It is per party, not per deal. Avi holds 25% of PSUDO, so his statement is
-PSUDO's sales with 25% applied.
-
-**The seller is a party in that sum, not a deduction from it.** Their cut is
-their share of the same pool everybody else divides, so the sheet shows one
-"Left to divide" line and then each stake against it.
-
 ### How a deal works
 
 *Set out 3 Sep 2026 night, after the deal became its own record.*

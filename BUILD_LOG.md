@@ -9745,3 +9745,22 @@ invoice. "Open in a new tab" prints it.
 navigation chrome, and a nav bar inside the document frame would be the frame
 showing the app rather than the paper. `/kiosk` escapes the same way. The login
 is unchanged: `requireFinanceView()`, the same gate the deal page uses.
+
+## The per-party statement is removed (8 Sep 2026)
+
+> "Remove the per party statement."
+
+`deals/[id]/breakdown/[party]` and its link are gone. It was built to answer
+*"so that we can send separate breakdowns and wires to the individual
+suppliers"*, and it did — but it was a second reading surface for figures the
+deal page already carries, in the same list shape that was rejected everywhere
+else on the page.
+
+The part of it that was right survives in the sales sheet: the settlements
+belonging to one deal, as a document, in the viewer with the manifest. If a
+per-party version is wanted later it should be that sheet with a percentage
+applied, not a separate page with its own layout.
+
+Kept from it: the correction that **the seller is a party in the split, not a
+deduction from it**. That reasoning is recorded here and in
+`consignment-owners.ts`, and the sheet's own footer follows it.

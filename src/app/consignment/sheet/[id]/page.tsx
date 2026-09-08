@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
@@ -68,9 +67,11 @@ export default async function DealSheetPage({
       <div className="mx-auto max-w-3xl bg-white p-8 shadow-sm print:shadow-none">
         <div className="flex items-start justify-between gap-6 border-b-2 border-slate-900 pb-3">
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-900">{deal.name}</h1>
+            <h1 className="text-lg font-bold tracking-tight text-slate-900">
+              Sales on this deal
+            </h1>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Sales breakdown{seller ? ` · sold by ${seller.name}` : ""}
+              {deal.name}{seller ? ` · sold by ${seller.name}` : ""}
             </p>
           </div>
           <div className="text-right">
@@ -90,63 +91,55 @@ export default async function DealSheetPage({
             Nothing has sold on this deal yet.
           </p>
         ) : (
-          <table className="mt-4 w-full">
-            <thead>
-              <tr className="border-b border-slate-300">
-                <th className={th}>Date</th>
-                <th className={th}>Item</th>
-                <th className={`${th} text-right`}>Qty</th>
-                <th className={`${th} text-right`}>Price</th>
-                <th className={`${th} text-right`}>Gross</th>
-              </tr>
-            </thead>
-            <tbody>
-              {/* Keyed on the settlement, not the day: one date can carry two
-                  documents, and an unkeyed fragment leaves React unable to tell
-                  them apart when the list changes. */}
-              {sales.days.map((d) => (
-                <Fragment key={`${d.day}-${d.reportId}`}>
+          /* **Grouped by settlement, not flattened into one table.** The first
+             draft made it five columns with a quiet subtotal at the foot of each
+             group, and the shape of the thing was lost: a settlement is a day
+             with a total, and its lines belong under it. Owner, 8 Sep 2026 sent
+             back the layout he wanted, and it is this — the date and what it
+             came to, then what made it up. */
+          <div className="mt-4">
+            {sales.days.map((d) => (
+              <div key={`${d.day}-${d.reportId}`} className="mb-3 break-inside-avoid">
+                <div className="flex items-baseline justify-between gap-4 border-b border-slate-300 pb-1">
+                  <span className="text-[12px] font-bold tabular-nums text-slate-900">{d.day}</span>
+                  <span className="text-[11px] tabular-nums text-slate-600">
+                    {d.qty.toLocaleString("en-US")} units · {money(d.gross)}
+                  </span>
+                </div>
+                <ul>
                   {d.lines.map((l, i) => (
-                    <tr key={`${d.day}-${d.reportId}-${i}`} className="border-b border-slate-100">
-                      {/* The date is written once per settlement, the way a
-                          statement groups its days rather than repeating one. */}
-                      <td className={`${td} whitespace-nowrap tabular-nums text-slate-500`}>
-                        {i === 0 ? d.day : ""}
-                      </td>
-                      <td className={`${td} text-slate-800`}>
-                        {l.sku ? `${l.sku} · ${l.product}` : l.name}
-                      </td>
-                      <td className={`${td} text-right tabular-nums`}>{l.qty}</td>
-                      <td className={`${td} text-right tabular-nums text-slate-500`}>
+                    <li
+                      key={`${d.day}-${d.reportId}-${i}`}
+                      className="flex items-baseline gap-3 border-b border-slate-100 py-1 text-[11px]"
+                    >
+                      <span className="min-w-0 flex-1 text-slate-800">
+                        {l.sku ? (
+                          <>
+                            <span className="font-semibold">{l.sku}</span> {l.product}
+                          </>
+                        ) : (
+                          l.name
+                        )}
+                      </span>
+                      <span className="w-12 text-right tabular-nums text-slate-600">{l.qty}</span>
+                      <span className="w-16 text-right tabular-nums text-slate-500">
                         {money(l.price)}
-                      </td>
-                      <td className={`${td} text-right font-semibold tabular-nums`}>
+                      </span>
+                      <span className="w-20 text-right font-semibold tabular-nums text-slate-900">
                         {money(l.gross)}
-                      </td>
-                    </tr>
+                      </span>
+                    </li>
                   ))}
-                  <tr key={`${d.day}-${d.reportId}-sub`} className="border-b border-slate-200">
-                    <td className={td} />
-                    <td className={`${td} text-[10px] text-slate-400`} colSpan={2}>
-                      {d.day} subtotal
-                    </td>
-                    <td className={td} />
-                    <td className={`${td} text-right text-[10px] tabular-nums text-slate-500`}>
-                      {money(d.gross)}
-                    </td>
-                  </tr>
-                </Fragment>
-              ))}
-              <tr className="border-t-2 border-slate-900 text-sm font-bold text-slate-900">
-                <td className={`${td} py-2`} colSpan={2}>
-                  Total
-                </td>
-                <td className={`${td} py-2 text-right tabular-nums`}>{sales.qty}</td>
-                <td className={td} />
-                <td className={`${td} py-2 text-right tabular-nums`}>{money(sales.gross)}</td>
-              </tr>
-            </tbody>
-          </table>
+                </ul>
+              </div>
+            ))}
+            <div className="mt-4 flex items-baseline justify-between border-t-2 border-slate-900 pt-2">
+              <span className="text-sm font-bold text-slate-900">Total</span>
+              <span className="text-sm font-bold tabular-nums text-slate-900">
+                {sales.qty.toLocaleString("en-US")} units · {money(sales.gross)}
+              </span>
+            </div>
+          </div>
         )}
 
         {/* What came off the top and who divides the rest — the same figures the
