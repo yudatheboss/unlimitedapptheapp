@@ -18,7 +18,6 @@ import {
   saveLinkAction,
   unlinkAction,
   attributeLineAction,
-  setSupplierAmountAction,
 } from "./actions";
 
 type RowState = {
@@ -82,7 +81,6 @@ export function LinkPanes({
   skus,
   targets,
   attributed,
-  supplier,
   inferred,
   canEdit,
   addLine,
@@ -95,8 +93,6 @@ export function LinkPanes({
   targets: { id: number; label: string }[];
   /** What each line is currently attributed to. Absent means nobody has said. */
   attributed: Record<number, number | null>;
-  /** Settlements only: what the document says comes back to us, per line. */
-  supplier: Record<number, number | null>;
   /**
    * What the app would work out for each line if nobody said.
    *
@@ -121,13 +117,6 @@ export function LinkPanes({
     Object.fromEntries(rows.map((r) => [r.id, String(attributed[r.id] ?? 0)]))
   );
   const [whoseBusy, setWhoseBusy] = useState<number | null>(null);
-  /* What the settlement itself says comes back to us. Typed straight off the
-     document's Supplier column, and where it is filled in nothing is computed. */
-  /* Kept for display: a figure a settlement stated still shows on the row,
-     it simply cannot be typed here any more. */
-  const [paid] = useState<Record<number, string>>(() =>
-    Object.fromEntries(rows.map((r) => [r.id, supplier[r.id] != null ? String(supplier[r.id]) : ""]))
-  );
   /* Which line the reason box is open for, and what has been typed into it. */
   const [dropping, setDropping] = useState<number | null>(null);
   const [reason, setReason] = useState("");
@@ -460,11 +449,6 @@ export function LinkPanes({
                       {sku ? `${sku.sku} · ${sku.product}` : "Not linked"}
                     </span>
                     <span className="tabular-nums text-slate-500">{st.qty} units</span>
-                    {doc.side === "sold" && paid[row.id] && (
-                      <span className="tabular-nums text-slate-500">
-                        we get {money2(Number(paid[row.id]))}
-                      </span>
-                    )}
                     {whose[row.id] && whose[row.id] !== "0" && (
                       <span className="text-slate-500">
                         {targets.find((t) => String(t.id) === whose[row.id])?.label}

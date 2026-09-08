@@ -115,7 +115,6 @@ export default async function LinkPage({
     )
   ).map((r) => ({ id: Number(r.id), label: r.label }));
 
-  const supplier: Record<number, number | null> = {};
   const attributed: Record<number, number | null> = {};
   if (rows.length > 0) {
     const holes = rows.map(() => "?").join(",");
@@ -132,15 +131,6 @@ export default async function LinkPage({
             rows.map((r) => r.id)
           );
     for (const g of got) attributed[Number(g.id)] = g.target === null ? null : Number(g.target);
-    if (side === "sold") {
-      /* scope-ok: the ids came from `linkRows`, resolved through the document. */
-      for (const r of await conn.all<{ id: number; amt: number | null }>(
-        `SELECT id, supplier_amount AS amt FROM consignment_report_lines WHERE id IN (${holes})`,
-        rows.map((r) => r.id)
-      )) {
-        supplier[Number(r.id)] = r.amt === null ? null : Number(r.amt);
-      }
-    }
   }
 
   /* What the app would work out for each line if nobody stated a deal, so the
@@ -207,7 +197,6 @@ export default async function LinkPage({
         skus={skus}
         targets={targets}
         attributed={attributed}
-        supplier={supplier}
         inferred={inferred}
         canEdit={canWrite(me) && skus.length > 0}
       />
