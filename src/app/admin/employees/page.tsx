@@ -76,12 +76,20 @@ export default async function EmployeesPage({
      asking for something it already had: the `USER PIN=5 Name=Domingo` lines
      arrive inside OPERLOG batches, and only ATTLOG was being read. Matched on
      the name, and only where the name identifies exactly one person. */
-  const linkedNow = await syncDeviceUsers();
+  /* Still run on every load: it is what matches a newly enrolled person to
+     their account. Its return value was only ever used by the listing that is
+     gone, so nothing reads it now. */
+  await syncDeviceUsers();
   const { rows: sheet, unclaimed } = await timesheet(scope, range.start, range.end);
   const roster = await deviceRoster();
   const health = await readerHealth();
   /* Sorted by who has been in longest, which is the order somebody scanning the
      row actually cares about. */
+  /* PINs that have punched but belong to nobody. The roster is still fetched
+     to answer that question and no longer to be listed. */
+  const unclaimedNow = unclaimed
+    .filter((u) => !roster.some((r) => r.pin === u.pin))
+    .map((u) => u.pin);
   const onClock = sheet
     .filter((r) => r.openSince)
     .sort((a, b) => b.elapsedNow - a.elapsedNow);
@@ -109,7 +117,6 @@ export default async function EmployeesPage({
   const paidSheet = sheet.filter((r) => isPayrollRole(r.role));
   const totalHours = paidSheet.reduce((a, r) => a + r.hours, 0);
   const totalPay = paidSheet.reduce((a, r) => a + r.pay, 0);
-  const worked = paidSheet.filter((r) => r.hours > 0).length;
   const openDays = paidSheet.reduce((a, r) => a + r.openDays, 0);
 
   return (
@@ -143,45 +150,6 @@ export default async function EmployeesPage({
         </div>
       )}
 
-      {/* **Who is on the clock right now.** Owner, 8 Sep 2026: *"It still says
-          0 hours although they clocked in already... saying 0.00 hours when
-          they logged in already makes no sense."*
-
-          An unfinished shift is worth nothing to payroll and that stays true —
-          nothing here is added to a total or to anybody's pay. But a page that
-          answers only the payroll question is silent all morning about the
-          people standing in the building, which is the question actually being
-          asked at ten o'clock. Both are answered now, apart, so neither is
-          mistaken for the other. */}
-      {onClock.length > 0 && (
-        <section className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 shadow-sm">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
-              On the clock now · {onClock.length}
-            </h2>
-            <span className="text-[11px] text-emerald-700">
-              Time so far today. Not counted as hours until they clock out.
-            </span>
-          </div>
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {onClock.map((r) => (
-              <li
-                key={r.employeeId}
-                className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-sm"
-              >
-                <span className="font-semibold text-slate-900">{r.name}</span>
-                <span className="ml-2 tabular-nums text-slate-500">
-                  in at {r.openSince!.slice(11, 16)}
-                </span>
-                <span className="ml-2 font-semibold tabular-nums text-emerald-700">
-                  {hrs(r.elapsedNow)} so far
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       {/* ---- the week, in one line ---- */}
       <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-end gap-x-10 gap-y-4 px-4 py-4 tabular-nums">
@@ -197,10 +165,23 @@ export default async function EmployeesPage({
               <div className="text-[2rem] font-bold leading-none text-slate-900">{money2(totalPay)}</div>
             </div>
           )}
+          {/* **"Here now", not "Worked".** Owner, 8 Sep 2026: *"I don't know
+              what 'Worked 0 of 8' means — replace it with something that says
+              how many are here right now."* It counted people with closed
+              shifts, so on any morning before the first person leaves it read
+              "0 of 8" while eight people were in the building. Who is here is
+              the question the top of this page should answer. */}
           <div>
-            <div className="text-[11px] uppercase tracking-wide text-slate-400">Worked</div>
-            <div className="text-xl font-semibold text-slate-900">
-              {worked} of {sheet.length}
+            <div className="text-[11px] uppercase tracking-wide text-slate-400">Here now</div>
+            <div className="flex items-baseline gap-2">
+              <span
+                className={`text-[2rem] font-bold leading-none ${
+                  onClock.length > 0 ? "text-emerald-600" : "text-slate-400"
+                }`}
+              >
+                {onClock.length}
+              </span>
+              <span className="text-sm text-slate-500">of {paidSheet.length}</span>
             </div>
           </div>
         </div>
@@ -295,9 +276,24 @@ export default async function EmployeesPage({
                 return (
                   <tr key={e.id} className="border-b border-slate-100 align-top hover:bg-slate-50">
                     <td className={tdCls}>
+                      {/* A green dot means on the clock this minute. Colour
+                          alone is never the whole message — the title says it
+                          in words, and the elapsed figure beside the name is
+                          the same fact for anybody who cannot see the dot. */}
+                      {t?.openSince && (
+                        <span
+                          title={`On the clock since ${t.openSince.slice(11, 16)}`}
+                          className="mr-1.5 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle"
+                        />
+                      )}
                       <Link href={`/admin/employees/${e.id}`} className="font-medium text-sky-700 hover:underline">
                         {e.name}
                       </Link>
+                      {t?.openSince && (
+                        <span className="ml-2 whitespace-nowrap text-xs font-semibold tabular-nums text-emerald-700">
+                          in {t.openSince.slice(11, 16)} · {hrs(t.elapsedNow)} so far
+                        </span>
+                      )}
                       {!e.active && <span className="ml-2 text-xs text-slate-400">deactivated</span>}
                       {/* The days sit inside the person's own row, so reading
                           one person's week never means leaving the sheet. */}
@@ -378,18 +374,32 @@ export default async function EmployeesPage({
         </div>
       </Card>
 
-      {/* ---- who the reader thinks it has ---- */}
-      <Card title="On the fingerprint reader">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      {/* **The roster listing is gone.** Owner, 8 Sep 2026: *"Remove the 'On
+          the fingerprint reader' section, we can see the ID on each employee
+          page."* It listed every PIN the device holds beside the name it has
+          for them, which is the same pairing the employee's own page shows and
+          the PIN column already covers.
+
+          Two things from it survive, because both are alarms rather than a
+          listing: a punch on a PIN nobody carries is somebody's hours going
+          nowhere, and asking the reader for its list again is how a new hire
+          gets matched at all. */}
+      {(unclaimedNow.length > 0 || writable) && (
+        <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
           <p className="text-xs text-slate-500">
-            {linkedNow.linked.length > 0
-              ? `Just matched ${linkedNow.linked.join(", ")}.`
-              : "Matched by the name held on the device. Anything it cannot match on its own is left for you."}{" "}
-            {/* The way to the actual presses, from the page whose totals they
-                add up to. A figure and its workings should be one click apart. */}
-            <Link href="/admin/devices" className="font-medium text-sky-700 hover:underline">
-              See every press
-            </Link>
+            {unclaimedNow.length > 0 ? (
+              <span className="font-semibold text-amber-700">
+                Punches on {unclaimedNow.join(", ")} — nobody carries that PIN, so those hours count
+                for no one.
+              </span>
+            ) : (
+              <>
+                Every PIN on the reader is matched to somebody.{" "}
+                <Link href="/admin/devices" className="font-medium text-sky-700 hover:underline">
+                  See every press
+                </Link>
+              </>
+            )}
           </p>
           {writable && (
             <form action={askReaderForUsersAction}>
@@ -398,40 +408,8 @@ export default async function EmployeesPage({
               </button>
             </form>
           )}
-        </div>
-        {roster.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            The reader has not sent its user list yet. It answers on its next poll.
-          </p>
-        ) : (
-          <ul className="flex flex-wrap gap-2">
-            {roster.map((r) => (
-              <li
-                key={r.pin}
-                className={`rounded-lg border px-2.5 py-1 text-sm ${
-                  r.employeeId
-                    ? "border-slate-200 bg-slate-50"
-                    : "border-amber-200 bg-amber-50"
-                }`}
-              >
-                <span className="font-mono text-xs text-slate-500">{r.pin}</span>
-                <span className="ml-2 font-medium text-slate-800">{r.name ?? "unnamed"}</span>
-                <span className="ml-2 text-xs text-slate-500">
-                  {r.employeeName ?? "not matched — set the PIN above"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {/* Punches on a PIN the reader has never named. Rare, and worth saying:
-            it means somebody was enrolled and then removed. */}
-        {unclaimed.filter((u) => !roster.some((r) => r.pin === u.pin)).length > 0 && (
-          <p className="mt-2 text-xs text-amber-700">
-            Punches on {unclaimed.filter((u) => !roster.some((r) => r.pin === u.pin)).map((u) => u.pin).join(", ")} —
-            a PIN the reader no longer lists.
-          </p>
-        )}
-      </Card>
+        </section>
+      )}
 
       {writable && (
         <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!error}>

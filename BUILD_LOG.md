@@ -9473,3 +9473,45 @@ is now "N days never clocked out. Not counted."
 
 Checked four ways: on the clock now counts 0, a forgotten 1 Sep counts 1, both
 together count 1, a normal closed day counts 0.
+
+## A running shift is worth the hours it has already run (8 Sep 2026)
+
+> "Hours · today 0.00h, Payroll owed $0.00"
+
+Seven people had been in since half past seven. The rule was that an unfinished
+session is worth nothing, on the reasoning that guessing when somebody will
+leave puts fiction in payroll. The reasoning is sound and it was answering the
+wrong question: nobody is guessing the future, they are counting hours already
+stood. **An hour worked is owed whether or not the person has gone home.**
+
+So an open session **on today** accrues up to now, done inside `pairPunches` —
+the one function Team, Finance and the punch log all read, so no two screens can
+disagree about the same morning. An open day from last Tuesday still counts
+zero: there the original objection does hold, because nobody knows when they
+left, and accruing it would bill a ninety-hour shift.
+
+Three pieces of the page went with it, all for the same reason — they existed to
+work around the zero:
+
+- **The "On the clock now" strip is gone.** *"Remove the green strip, it's
+  useless — when was the last time I needed to see 0.09 hours worked."* It was
+  a second place to read a number the hours column now states properly.
+- **"Worked 0 of 8" is now "Here now".** *"I don't know what 'Worked 0 of 8'
+  means."* It counted people with closed shifts, so every morning before the
+  first person left it read 0 of 8 with eight people in the building.
+- **A green dot** beside anybody currently in, with *"in 07:26 · 1.04h so far"*
+  next to it. *"Make it intuitive and easy to see who is here at the current
+  moment."*
+
+## The reader's PIN list was a list, not information (8 Sep 2026)
+
+> "Remove the 'On the fingerprint reader' section, we can see the ID on each
+> employee page."
+
+It listed every PIN the device holds against the name it has for them — the same
+pairing the employee's own page shows and the PIN column already carries.
+
+Two things survived, because both are alarms rather than a listing: a punch on a
+PIN nobody carries is somebody's hours going nowhere, and "Ask the reader again"
+is how a newly enrolled person gets matched at all. `syncDeviceUsers()` still
+runs on every load for that reason; only its return value went.

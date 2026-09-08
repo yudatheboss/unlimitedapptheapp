@@ -182,7 +182,42 @@ export type WorkDay = {
  */
 export const DEDUPE_SECONDS = 240;
 
-export function pairPunches(times: string[], dedupeSeconds = DEDUPE_SECONDS): WorkDay[] {
+/* The reader's clock is local wall time with no zone on it, and the books run
+   on America/New_York. These turn "now" into the same shape the punches are
+   stored in, so an elapsed figure is a subtraction rather than a guess. */
+function readerTime(stamp: string): Date {
+  return new Date(stamp + "-04:00");
+}
+function todayAtReader(now: number = Date.now()): string {
+  return new Date(now - 4 * 3_600_000).toISOString().slice(0, 10);
+}
+
+
+/**
+ * **A shift that is still running is worth the time it has already run.**
+ *
+ * Owner, 8 Sep 2026: *"Hours today 0.00h, payroll owed $0.00"* — with seven
+ * people in the building since half past seven. The old rule was that an
+ * unfinished session is worth nothing, on the reasoning that guessing when
+ * somebody will leave puts fiction in payroll. That reasoning is sound and it
+ * was answering the wrong question: nobody is guessing the future here, they
+ * are counting the hours already stood. An hour worked is owed whether or not
+ * the person has gone home yet.
+ *
+ * So an open session **on today** accrues up to now. It is done here, in the
+ * one function the Team page, Finance and the punch log all read, so no two
+ * screens can disagree about the same morning.
+ *
+ * **Only today.** An open day from last Tuesday is somebody who forgot to clock
+ * out, and there the objection does hold — we genuinely do not know when they
+ * left, and accruing it would bill a ninety-hour shift. Those stay at zero and
+ * keep their own warning.
+ */
+export function pairPunches(
+  times: string[],
+  dedupeSeconds = DEDUPE_SECONDS,
+  now: number = Date.now()
+): WorkDay[] {
   const byDay = new Map<string, string[]>();
   const droppedByDay = new Map<string, string[]>();
   for (const t of [...times].sort()) {
@@ -203,10 +238,15 @@ export function pairPunches(times: string[], dedupeSeconds = DEDUPE_SECONDS): Wo
     for (let i = 0; i < list.length; i += 2) {
       const start = list[i];
       const end = list[i + 1] ?? null;
+      const running = !end && day === todayAtReader(now);
       sessions.push({
         in: start,
         out: end,
-        hours: end ? (+new Date(end) - +new Date(start)) / 3_600_000 : 0,
+        hours: end
+          ? (+new Date(end) - +new Date(start)) / 3_600_000
+          : running
+            ? Math.max(0, (now - +readerTime(start)) / 3_600_000)
+            : 0,
       });
     }
     days.push({
@@ -268,19 +308,6 @@ export type TimesheetRow = {
  * them as strings is exactly right for a date range. Parsing them into Dates to
  * compare would introduce a timezone that neither side has.
  */
-/* The reader's clock is local wall time with no zone on it, and the books run
-   on America/New_York. These two turn "now" into the same shape the punches are
-   stored in, so an elapsed figure is a subtraction rather than a guess. */
-function readerTime(stamp: string): Date {
-  return new Date(stamp + "-04:00");
-}
-function nowLocal(): number {
-  return Date.now();
-}
-function todayAtReader(): string {
-  return new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
-}
-
 export async function timesheet(
   scope: number,
   start: string,
@@ -340,7 +367,7 @@ export async function timesheet(
       pay: hours * Number(e.hourly_wage ?? 0),
       openDays: days.filter((d) => d.open && d.day !== todayAtReader()).length,
       openSince,
-      elapsedNow: openSince ? Math.max(0, (nowLocal() - +readerTime(openSince)) / 3_600_000) : 0,
+      elapsedNow: openSince ? Math.max(0, (Date.now() - +readerTime(openSince)) / 3_600_000) : 0,
     };
   });
 

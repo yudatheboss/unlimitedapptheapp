@@ -842,18 +842,23 @@ forgot to clock out, and since the presses carry no labels there is no way to
 know which one is missing. The page flags it in amber rather than guessing at a
 time, so it can be fixed before payroll rather than found afterwards.
 
-**"On the clock now" is not the same as hours.** The green strip at the top of
-Team lists everybody who has punched in and not yet out, with the time they
-started and how long they have been in so far. It is what is happening right
-now, and it deliberately counts towards nothing: a shift is only worth hours
-once somebody clocks out, so the figures below it stay at what can actually be
-paid. A morning where the team is in and nobody has left reads as several people
-on the clock and 0.00 hours, and both halves of that are true.
+**Who is here, at a glance.** **Here now** at the top of Team is how many of the
+team are clocked in this minute. In the table below, anybody currently in has a
+**green dot** beside their name and reads *"in 07:26 · 1.04h so far"*.
 
-**"Never clocked out" is about past days only.** Somebody still in the building
-has an open day by definition, so today is never counted there — the warning is
-for a day that has ended with nobody having clocked out of it, which is the case
-that actually costs somebody hours.
+**A running shift counts.** Hours and payroll include the time somebody has
+already stood today, whether or not they have clocked out yet — an hour worked
+is owed. Nothing is guessed about when they will leave; it accrues up to now and
+settles when they clock out.
+
+**"Never clocked out" is about past days only**, and those are the ones worth
+nothing: a day that has ended with nobody having clocked out of it cannot be
+counted, because nobody knows when they left. Today is never in that warning.
+
+**The reader's PIN list is not a section any more.** Each person's PIN is on
+their own page. What is left on Team is the part that is an alarm rather than a
+list: a punch on a PIN nobody carries means somebody's hours are counting for no
+one, and it says so.
 
 **If the top of the page says the reader has been quiet, believe it.** A silent
 reader and a week nobody worked produce the same empty timesheet, so the page
