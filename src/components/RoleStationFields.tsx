@@ -8,7 +8,7 @@ const ROLE_HELP: Record<Role, string> = {
   worker: "Scanner only. Never sees the admin area.",
   manager:
     "Runs the floor: inventory, batches, QR labels. Never sees any money. Give a station below if they also work machines — leave blank and their scanner only looks.",
-  partner: "View only. Sees everything, can't change anything.",
+  partner: "Sees everything including money. The only thing he can change is a model's price.",
   admin: "Full control. Their scanner is verify-only — it never moves a machine.",
 };
 
@@ -49,7 +49,7 @@ export default function RoleStationFields({
         >
           <option value="worker">Worker</option>
           <option value="manager">Manager (no finances)</option>
-          <option value="partner">Partner (view only)</option>
+          <option value="partner">Partner (prices only)</option>
           <option value="admin">Admin</option>
         </select>
         <span className="text-xs text-slate-400">{ROLE_HELP[role]}</span>

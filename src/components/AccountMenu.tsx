@@ -61,8 +61,11 @@ export default function AccountMenu({
         >
           <div className="border-b border-slate-100 px-3 py-2">
             <div className="text-sm font-semibold text-slate-900">{name}</div>
+            {/* It used to read "Partner · view only", which stopped being true
+                the day he was given prices and then told him, on his own
+                screen, that he could not do the thing he could do. */}
             <div className="text-xs capitalize text-slate-500">
-              {role === "partner" ? "Partner · view only" : role}
+              {role === "partner" ? "Partner · sets prices" : role}
             </div>
           </div>
 
@@ -80,8 +83,15 @@ export default function AccountMenu({
 
           {/* A manager has no Settings area, but he does edit the model list, so
               he gets a direct way in. Named "Models" rather than "Catalog"
-              because that is the word used for it on the floor. */}
-          {role === "manager" && (
+              because that is the word used for it on the floor.
+
+              **The partner needs the same door and never had one.** He was given
+              the price field in August and no way to reach it: Settings is
+              admin-only, the main nav has no Catalog item, and this menu offered
+              the link to managers alone. The permission worked the whole time.
+              He simply could not get to the page without typing the URL, so the
+              feature read as broken to the one person it was built for. */}
+          {(role === "manager" || role === "partner") && (
             <Link href="/admin/catalog" className={item} onClick={() => setOpen(false)}>
               <IconSettings className="h-4 w-4 text-slate-400" />
               Models

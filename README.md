@@ -70,7 +70,8 @@ Four account types (role shows as a badge next to the name, top-right):
   **verify-only** scanner (reads a unit's position, never moves it). They see
   **no money or financials of any kind** — the Finance and Consignment tabs and every dollar
   figure are hidden.
-- **Partners** can view the whole admin area, money included, but cannot change data.
+- **Partners** can view the whole admin area, money included. The one thing they
+  can change is a model's price, because the partner does the buying.
 - **Admins** manage everything — intake, inventory, clients, consignment, returns, catalog,
   team, finance, labels, backups. Their scanner is also **verify-only** (only
   workers move machines).

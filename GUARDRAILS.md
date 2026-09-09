@@ -657,6 +657,15 @@ is friction with no safety value.
 `setModelPriceAction`. Enforced in the action, not only by hiding the form,
 because a hidden form is still reachable by a post.
 
+**A permission with no way in is not a feature.** From 21 Aug to 9 Sep 2026 this
+worked perfectly and the partner could not use it. `requireView` let him onto
+`/admin/catalog`, `canSetPrice` drew the editor, the action accepted his post —
+and nothing anywhere linked to the page. Settings is admin-only, the main nav has
+no Catalog item, and the account menu offered the link to managers alone. His own
+menu also read "Partner · view only", so the app told him he could not do the
+thing he could do. **When a role gains a write, give that role the door and check
+the words it reads on the way in.**
+
 **Scope is one field.** A manager still cannot set a price — a manager sees no
 money anywhere in the application and a price field would be a door around that.
 A partner still cannot touch stock, wages, listings, employees or intake; 44

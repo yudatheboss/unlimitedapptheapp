@@ -186,7 +186,7 @@ export default async function EmployeePage({
         <div>
           <h1 className="text-xl font-bold">{emp.name}</h1>
           <div className="text-sm text-slate-500">
-            {emp.role === "admin" ? "Admin" : emp.role === "partner" ? "Partner · view only" : emp.role === "manager" ? "Manager" : `Worker — ${emp.station}`}
+            {emp.role === "admin" ? "Admin" : emp.role === "partner" ? "Partner · sets prices" : emp.role === "manager" ? "Manager" : `Worker — ${emp.station}`}
             {showMoney ? ` · ${money2(emp.hourly_wage)}/hr` : ""} ·{" "}
             {emp.active ? "active" : "deactivated"}
           </div>

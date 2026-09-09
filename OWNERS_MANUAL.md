@@ -436,7 +436,7 @@ only the *value* metric is fix+clean.)
 ## 10. Day-to-day operations
 
 - **Hire:** Team → + Add employee. Pick Worker (then a station), Manager (floor
-  ops, no finances), Partner (view only), or Admin. **Fire:** open them, untick
+  ops, no finances), Partner (sees everything, sets prices), or Admin. **Fire:** open them, untick
   Active — their login dies immediately.
 - **Truck arrives:** Inventory → Intake → name the shipment, enter how many of
   each model, pick the starting stage → **Create shipment & print stickers**.

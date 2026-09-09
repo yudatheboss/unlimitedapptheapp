@@ -9775,3 +9775,40 @@ a date with a total, and its lines belong under it.**
 So each settlement is a heading — the date, and what it came to — with its lines
 beneath, and one total at the bottom. Same figures, same document, in the frame
 with the manifest.
+
+## 9 Sep 2026 — the partner had the permission and no door
+
+*"I don't believe the partner can change prices of inventory. We added that
+feature previously but he says he can't."*
+
+He was right, and the permission was never the problem. Isaac is `partner`,
+active, and every layer under him worked:
+
+- `requireView` lets a partner onto `/admin/catalog`
+- `canSetPrice` returns true, so the page draws the price editor
+- `requirePriceWrite` accepts his post and `setModelPriceAction` writes
+
+Proved end to end in the sandbox as a partner account before changing anything:
+logged in, opened the catalog, set EC9555M to $275, and the page came back
+"EC9555M set to $275" with the missing-price count falling from 22 machines to
+14. The feature has worked since 21 August.
+
+**Nothing linked to the page.** Settings is admin-only, the main nav has no
+Catalog item, and the account menu offered `/admin/catalog` to managers alone.
+The only way a partner could reach the one screen he has a write on was to type
+the URL.
+
+**And his own menu told him he could not.** The badge read "Partner · view
+only", which stopped being true the day he was given prices. So the app both hid
+the feature and denied it existed, which is exactly the report that came back.
+
+Fixed in three places, all copy and one condition:
+
+- the account menu now shows **Models** to a partner as well as a manager
+- the badge reads "Partner · sets prices", in the menu and on the employee page
+- the role picker says "Partner (prices only)" instead of "Partner (view only)",
+  so the next person creating one is not told the wrong thing either
+
+`GUARDRAILS.md` carries the rule this bought: **a permission with no way in is
+not a feature.** When a role gains a write, give that role the door and check
+the words it reads on the way in.
