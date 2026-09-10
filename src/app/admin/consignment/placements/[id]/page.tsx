@@ -6,7 +6,7 @@ import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { assignInvoiceAction } from "../../actions";
 import { PlacedLines } from "../../PlacedLines";
-import { DOC_LABEL, consignmentSeller, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
+import { DOC_LABEL, consignmentSeller, dealByModel, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import { db } from "@/lib/db";
 import { dealBook } from "@/lib/consignment-owners";
@@ -77,6 +77,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
   /* How many of this deal's lines have been said to be a model on the master
      list. Confirmed only: a suggestion is not a decision. */
   const linked = (await docProgress("placed", placement.id)).confirmed;
+  const byModel = await dealByModel(placement.id);
   const usPct = ((100 - placement.seller_split_pct) * (100 - placement.provider_of_remainder_pct)) / 100;
   const themPct = ((100 - placement.seller_split_pct) * placement.provider_of_remainder_pct) / 100;
   /* **A waterfall deal must not print as a flat 50/50.**
@@ -278,6 +279,52 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
           </table>
         </Card>
       </div>
+
+      {/* What this deal put out and what came back, per model.
+
+          Sold belongs to a model, never to a line: a settlement says a model
+          sold and never which of four identical lines it came off. Where a
+          model sits on more than one deal the figure is about all of them, so
+          it is not shown rather than shown wrong. */}
+      {byModel.length > 0 && (
+        <Card title="By model">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-left">
+                <th className={thCls}>Model</th>
+                <th className={`${thCls} text-right`}>Placed</th>
+                <th className={`${thCls} text-right`}>Sold</th>
+                <th className={`${thCls} text-right`}>Avg price</th>
+                <th className={`${thCls} text-right`}>Still out</th>
+              </tr>
+            </thead>
+            <tbody>
+              {byModel.map((m) => (
+                <tr key={m.sku} className="border-b border-slate-100">
+                  <td className={tdCls}>
+                    <span className="font-mono text-xs text-slate-500">{m.sku}</span>{" "}
+                    <span className="text-slate-800">{m.product}</span>
+                  </td>
+                  <td className={`${tdCls} text-right tabular-nums`}>{m.placed}</td>
+                  <td className={`${tdCls} text-right tabular-nums`}>
+                    {m.sold == null ? (
+                      <span className="text-xs text-slate-400">also on other deals</span>
+                    ) : (
+                      m.sold
+                    )}
+                  </td>
+                  <td className={`${tdCls} text-right tabular-nums`}>
+                    {m.sold == null || m.avgPrice <= 0 ? "—" : money2(m.avgPrice)}
+                  </td>
+                  <td className={`${tdCls} text-right font-semibold tabular-nums`}>
+                    {m.sold == null ? "—" : m.placed - m.sold}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
 
       <Card title="The document">
         <DocumentViewer

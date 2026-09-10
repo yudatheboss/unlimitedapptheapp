@@ -707,6 +707,74 @@ export async function placementLines(placementId: number): Promise<PlacementLine
   );
 }
 
+export type DealModel = {
+  sku: string;
+  product: string;
+  placed: number;
+  /** Null when this deal holds only part of the model, so the figure would be
+      about every deal rather than about this one. */
+  sold: number | null;
+  avgPrice: number;
+  lines: number;
+};
+
+/**
+ * What this deal put out and what came back, per model.
+ *
+ * **Sold belongs to a model, not to a line.** A deal can list "Box of loose
+ * pods" four times and a settlement never says which of the four it sold from,
+ * so the answer only exists one level up. Putting it on the line printed the
+ * model total against each of them and read as ten times the real figure.
+ *
+ * Nothing is worked out here that By model does not already work out. Both
+ * sides link to a model, only confirmed links count, and this asks that same
+ * question about the models on one deal.
+ *
+ * The old per-line sold_qty reads consignment_report_lines.placement_line_id,
+ * which is NULL on every settlement line there has ever been, so it has always
+ * answered zero. It is left alone rather than repointed: the delete guard reads
+ * it, and a guard that starts refusing on a rule it never had is a change
+ * nobody asked for.
+ *
+ * **A model's sold figure only belongs to a deal that holds all of it.** A
+ * settlement says a model sold; it never says which deal it came off. Where a
+ * model sits on one deal that is the same question, and where it sits on seven
+ * it is not: the chromes are on seven, and printing their lifetime 2,177 sold
+ * against the 101 on one of them would be a number nobody could act on. So
+ * `sold` is null unless this deal holds every unit of that model ever placed,
+ * which is exactly what the pods deal was made to be.
+ */
+export async function dealByModel(placementId: number): Promise<DealModel[]> {
+  const conn = await db();
+  /* scope-ok: one deal, resolved by id, and the page showing it has already
+     been checked against the building. */
+  return conn.all<DealModel>(
+    `SELECT sk.sku, sk.product,
+            SUM(ls.qty) AS placed,
+            COUNT(ls.id) AS lines,
+            CASE WHEN SUM(ls.qty) = (SELECT SUM(a.qty) FROM consignment_line_sku a
+                                       WHERE a.side = 'placed' AND a.sku_id = sk.id
+                                         AND a.confirmed_at IS NOT NULL)
+                 THEN COALESCE((SELECT SUM(s.qty) FROM consignment_line_sku s
+                                 WHERE s.side = 'sold' AND s.sku_id = sk.id
+                                   AND s.confirmed_at IS NOT NULL), 0)
+                 END AS sold,
+            COALESCE((SELECT SUM(rl.qty_sold * rl.avg_price) / NULLIF(SUM(rl.qty_sold), 0)
+                        FROM consignment_line_sku s
+                        JOIN consignment_report_lines rl ON rl.id = s.line_id
+                       WHERE s.side = 'sold' AND s.sku_id = sk.id
+                         AND s.confirmed_at IS NOT NULL), 0) AS "avgPrice"
+       FROM consignment_line_sku ls
+       JOIN consignment_skus sk ON sk.id = ls.sku_id
+       JOIN consignment_placement_lines l ON l.id = ls.line_id
+      WHERE ls.side = 'placed' AND ls.confirmed_at IS NOT NULL
+        AND l.placement_id = ?
+      GROUP BY sk.id, sk.sku, sk.product
+      ORDER BY sk.sku`,
+    [placementId]
+  );
+}
+
 export async function filesFor(
   kind: "placement" | "report" | "wire",
   id: number
