@@ -172,8 +172,11 @@ export async function loadBook(scope: number): Promise<Book> {
        FROM consignment_placements WHERE ${wh("consignment_placements")}`,
     [scope]
   );
-  const pLines = await conn.all<{ id: number; placement_id: number; qty: number; cost: number | null }>(
-    `SELECT l.id, l.placement_id, l.qty, l.cost
+  const pLines = await conn.all<{
+    id: number; placement_id: number; qty: number; cost: number | null;
+    terms: Terms | null; platform_fee_pct: number | null;
+  }>(
+    `SELECT l.id, l.placement_id, l.qty, l.cost, l.terms, l.platform_fee_pct
        FROM consignment_placement_lines l
        JOIN consignment_placements p ON p.id = l.placement_id
       WHERE ${wh("p")}`,
@@ -239,10 +242,13 @@ export async function loadBook(scope: number): Promise<Book> {
         baseCost: qty * Number(pl.cost ?? 0),
       },
       {
-        terms: placement.terms,
+        /* The line's own terms win where it has them. One deal can then hold
+           lines that arrived under two agreements, which is what the pods deal
+           is: June came in on waterfall at 20%, the recent ones straight. */
+        terms: pl.terms ?? placement.terms,
         sellerSplitPct: Number(placement.seller_split_pct),
         providerOfRemainderPct: Number(placement.provider_of_remainder_pct),
-        platformFeePct: Number(placement.platform_fee_pct),
+        platformFeePct: Number(pl.platform_fee_pct ?? placement.platform_fee_pct),
       }
     );
     rows.push({
@@ -889,6 +895,11 @@ export type DraftLine = {
   qty: number;
   cost?: number | null;
   model_number?: string | null;
+  /* This line's own terms, when they differ from the deal's. Set on a line
+     that came in under a different agreement to the rest of the document.
+     Undefined means the deal's, which is almost every line. */
+  terms?: "straight" | "waterfall" | null;
+  platform_fee_pct?: number | null;
 };
 
 export async function insertPlacement(
@@ -995,8 +1006,8 @@ export async function insertPlacement(
   for (const line of row.lines) {
     await c.run(
       `INSERT INTO consignment_placement_lines
-         (placement_id, sku, name, model_number, qty, cost, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (placement_id, sku, name, model_number, qty, cost, sort_order, terms, platform_fee_pct)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         placed.id,
         line.sku || null,
@@ -1005,6 +1016,8 @@ export async function insertPlacement(
         line.qty,
         line.cost ?? null,
         i++,
+        line.terms ?? null,
+        line.platform_fee_pct ?? null,
       ]
     );
   }

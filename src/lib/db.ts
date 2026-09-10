@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 88;
+const SCHEMA_VERSION = 89;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -714,7 +714,19 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          normally, the original order can still say what left it, and putting a
          line back is setting one column. NULL means the line is where it has
          always been, which is every line but eleven. */
-      moved_from_placement_id INTEGER REFERENCES consignment_placements(id)`),
+      moved_from_placement_id INTEGER REFERENCES consignment_placements(id),
+      /* **This line's own terms, when they differ from the deal's.**
+
+         Terms, fee and split live on the placement, because they are an
+         agreement and an agreement covers a document. That stopped being
+         enough the moment one deal had to hold pods that arrived under two
+         agreements: the June pods came in on waterfall at a 20% fee, the
+         recent ones on a straight 50/50, and no single setting on the deal is
+         right for both.
+
+         NULL means the deal's, which is every line but eight. */
+      terms TEXT CHECK (terms IN ('straight','waterfall')),
+      platform_fee_pct DOUBLE PRECISION`),
     t("consignment_reports", `
       __ID__,
       seller_id INTEGER NOT NULL REFERENCES buyers(id),
@@ -2611,6 +2623,15 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v89 — a line may carry its own terms, so one deal can hold lines that
+     arrived under two agreements. NULL means the deal's. */
+  for (const ddl of [
+    "ALTER TABLE consignment_placement_lines ADD COLUMN terms TEXT",
+    "ALTER TABLE consignment_placement_lines ADD COLUMN platform_fee_pct DOUBLE PRECISION",
+  ]) {
+    try { await c.run(ddl); } catch { /* already there */ }
   }
 
   /* v88 — a placement line remembers the order it arrived on when it is moved

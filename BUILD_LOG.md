@@ -10003,3 +10003,26 @@ Checked afterwards that nothing was left behind, by name as well as by category:
 no line anywhere outside VIP PODS matches pod, capsule, sleeve, sampler or
 OriginalLine in its name, sku or model number, and no line linked to a PODS
 model sits on another deal. All eleven, Vertuo and OriginalLine, are on it.
+
+## 10 Sep 2026 — a line can carry its own terms
+
+*"I don't want 2 deals. Make a line item option for waterfall, as simple as
+possible."*
+
+Right. Terms, fee and split lived on the placement, because they describe an
+agreement and an agreement covers a document. That stopped being enough the
+moment one deal had to hold pods from two agreements, and my answer to that was
+a second deal, which is not what separating the pods was for.
+
+Two nullable columns on the line, `terms` and `platform_fee_pct`, and the split
+reads `line ?? placement`. NULL is every line but eight, so nothing that exists
+changes meaning.
+
+The eight June pod lines were then given the terms of the order they actually
+arrived on, read from `moved_from_placement_id` rather than typed: waterfall at
+20%. Asserted afterwards across every moved line that its **effective** terms —
+its own, or its deal's where it has none — equal the terms of the order it came
+in on. Zero differ.
+
+So there is one pods deal holding all eleven, and the money is what it was
+before any of them moved.
