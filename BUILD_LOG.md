@@ -10026,3 +10026,23 @@ in on. Zero differ.
 
 So there is one pods deal holding all eleven, and the money is what it was
 before any of them moved.
+
+## 10 Sep 2026 — no platform fee, anywhere
+
+*"I never told you or authorized you to include that. That was Kevin's mistake.
+There is no platform fee. Revert that everywhere."*
+
+Five deals carried 20%: VIP Order #001 to #005. It came off his June settlement
+sheets, which state a waterfall in words and bill a "Fee 20%" column in dollars,
+and the placements were created from those sheets on 27 August. Zeroed on all
+five, and any line-level fee cleared with them. Nothing else on any row changed.
+
+They remain `waterfall`, which now means only that base cost is recovered before
+the split — $41,587 across the five, in our favour and a separate term from the
+fee. Left alone because he objected to the fee, not to getting his cost back.
+
+Also today, the pods: the whole job was two columns. `deal_id` on the eleven
+placed lines and `deal_id` on the thirty-four sold lines, both to the VIP PODS
+deal that already existed. `dealBook` does the rest — supply per model, oldest
+deal first, sales allocated against it. Everything built in between was mine and
+is reverted.
