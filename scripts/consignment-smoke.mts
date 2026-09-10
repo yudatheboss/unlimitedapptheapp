@@ -1072,17 +1072,31 @@ check("and does not touch what they earned", Math.abs(brokerNow.earned - theirs)
 check("nor what we earned",
   Math.abs((settled.owners.find((o) => o.providerId === usProvider.id)?.earned ?? 0) - oursSplit) < 0.005, true);
 
-/* Freight is a per-deal switch, and it comes out of the pool before the pie. */
+/* **Shipping is not a deduction from what the sales divide (v93).**
+   Owner, 10 Sep 2026: *"It doesn't really matter who paid for the shipping,
+   because it's factored into the deal size. It's not about who paid for
+   shipping. It's about who owns what percent of the deal size."*
+
+   These three assertions used to say the opposite, because the app did. They
+   are inverted rather than deleted: the rule that freight moved the owners'
+   money is exactly the thing that must never come back by accident. */
 await conn.run("UPDATE consignment_placements SET freight = 500, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
 const withFreight = await ledger(0, seller.id);
-const afterFreight = withFreight.owners.reduce((a, o) => a + o.earned, 0);
-check("freight off the pool reduces what the owners share",
-  afterFreight < split.owners.reduce((a, o) => a + o.earned, 0), true);
+check("freight on an invoice no longer moves what the owners share",
+  Math.abs(withFreight.owners.reduce((a, o) => a + o.earned, 0)
+         - split.owners.reduce((a, o) => a + o.earned, 0)) < 0.02, true);
 await conn.run("UPDATE consignment_placements SET freight_from_pool = 0 WHERE id = ?", [podPlacement]);
 const freeShipping = await ledger(0, seller.id);
-check("and switching it off gives it back",
+check("and the old shared switch does nothing either way",
   Math.abs(freeShipping.owners.reduce((a, o) => a + o.earned, 0)
          - split.owners.reduce((a, o) => a + o.earned, 0)) < 0.02, true);
+/* The deal's own stated shipping is a tracked figure and must not move it. */
+await conn.run("UPDATE consignment_deals SET shipping_cost = 5000 WHERE id = ?", [podAgreement]);
+const shipped = await ledger(0, seller.id);
+check("and a deal's stated shipping cost does not move it either",
+  Math.abs(shipped.owners.reduce((a, o) => a + o.earned, 0)
+         - split.owners.reduce((a, o) => a + o.earned, 0)) < 0.02, true);
+await conn.run("UPDATE consignment_deals SET shipping_cost = NULL WHERE id = ?", [podAgreement]);
 await conn.run("UPDATE consignment_placements SET freight = NULL, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
 
 /* --- a stake and a contribution are two different facts ------------------
@@ -1199,7 +1213,10 @@ check("pricing a line takes it out of the refund spread",
    deal reports each deduction and they have to reconcile. */
 await conn.run("UPDATE consignment_placements SET freight = 100, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
 const withFreightRow = (await dealBook(0, seller.id)).find((d) => d.placementId === podAgreement)!;
-check("the deal reports the freight it carries", withFreightRow.freight, 100);
+/* v93 — the freight row is gone from the deductions because there is no longer
+   a freight deduction. What a deal spent moving its goods is `shippingCost`,
+   part of what it cost to acquire rather than a bite out of the sales. */
+check("the deal reports no freight deduction", withFreightRow.freight, 0);
 /* gross − refunds − fee − freight + base back === what was shared out */
 const reconciled =
   withFreightRow.gross - withFreightRow.refunds - withFreightRow.platformFee
@@ -1209,11 +1226,13 @@ check("and the deductions reconcile with what was shared out",
 check("the shared-out figure is what the parties actually got",
   Math.abs(withFreightRow.earned.reduce((a, e) => a + e.amount, 0)
     - (withFreightRow.pool + withFreightRow.recoveredCost)) < 0.05, true);
-/* Freight big enough to swallow the sale leaves nothing, and says so rather
-   than going negative. */
+/* Freight big enough to swallow the sale used to leave nothing. Now it leaves
+   the pool alone entirely, which is the point: a shipping bill is not a claim
+   on somebody's share of what sold. */
 await conn.run("UPDATE consignment_placements SET freight = 9999999 WHERE id = ?", [podPlacement]);
 const drowned = (await dealBook(0, seller.id)).find((d) => d.placementId === podAgreement)!;
-check("freight larger than the sale leaves nothing, not a negative", drowned.pool, 0);
+check("freight larger than the sale cannot touch the pool at all",
+  Math.abs(drowned.pool - withFreightRow.pool) < 0.005, true);
 await conn.run("UPDATE consignment_placements SET freight = NULL, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
 
 /* --- a deal can take a sale before it has an invoice --------------------

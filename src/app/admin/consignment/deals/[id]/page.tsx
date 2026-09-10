@@ -12,7 +12,7 @@ import { consignmentSeller, DOC_LABEL, dealDocs, filesFor, listProviders } from 
 import { dealBook, ownersFor } from "@/lib/consignment-owners";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
 import { DealPaperwork } from "./DealPaperwork";
-import { updateDealAction } from "../../actions";
+import { assignInvoiceAction, updateDealAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -170,27 +170,103 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           <Link href="/admin/consignment/deals" className={backCls}>← Deals</Link>
           <h1 className="text-xl font-bold">{deal.name}</h1>
         </div>
-        {/* **The name and cost boxes are gone from the top.** Owner, 4 Sep
-            2026: *"What are those boxes doing for me? We already inputted that
-            data."* Right — a form that restates what the heading already says is
-            furniture. Renaming is behind one control, and the cost sits with
-            the base price where it means something. */}
+        {/* **Editing a deal is one form, and it is the same shape as making
+            one.** Owner, 10 Sep 2026: *"We have to streamline what the process
+            is for adding deals, and exactly what the process for editing it."*
+            It was a Rename box next to a cost override, with which invoices the
+            deal covers and what shipping cost living in a panel on the far side
+            of the page. A deal is its name, what it cost, and what is in it, so
+            that is what this asks. */}
         {writable && (
           <details className="shrink-0">
             <summary className="cursor-pointer list-none rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-50">
-              Rename
+              Edit deal
             </summary>
-            <form action={updateDealAction} className="mt-2 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="deal_id" value={deal.id} />
-              <input type="hidden" name="note" value={deal.note ?? ""} />
-              <input name="name" defaultValue={deal.name} required className={`${inputCls} w-48`} />
-              <input
-                name="size" type="number" min="0" step="0.01" inputMode="decimal"
-                defaultValue={deal.size ?? ""} placeholder="cost override"
-                className={`${inputCls} w-32 tabular-nums`}
-              />
-              <SubmitButton pendingLabel="…">Save</SubmitButton>
-            </form>
+            <div className="mt-2 flex w-full flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:w-[26rem]">
+              <form action={updateDealAction} className="grid gap-2 sm:grid-cols-2">
+                <input type="hidden" name="deal_id" value={deal.id} />
+                <input type="hidden" name="note" value={deal.note ?? ""} />
+                <label className="flex flex-col gap-1 sm:col-span-2">
+                  <span className="text-[11px] font-medium text-slate-500">Name</span>
+                  <input name="name" defaultValue={deal.name} required className={inputCls} />
+                </label>
+                {/* The two figures that make the deal size. Stated, because he
+                    knows them the day it is agreed and the paper comes later. */}
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-medium text-slate-500">Product cost</span>
+                  <input
+                    name="product_cost" type="number" min="0" step="0.01" inputMode="decimal"
+                    defaultValue={row?.productCost ?? ""}
+                    className={`${inputCls} tabular-nums`}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-medium text-slate-500">Shipping cost</span>
+                  <input
+                    name="shipping_cost" type="number" min="0" step="0.01" inputMode="decimal"
+                    defaultValue={row?.shippingCost ?? ""}
+                    className={`${inputCls} tabular-nums`}
+                  />
+                </label>
+                <div className="sm:col-span-2">
+                  <SubmitButton pendingLabel="Saving…">Save</SubmitButton>
+                </div>
+              </form>
+
+              {/* **Which invoices the deal covers.** This was a panel in the
+                  document viewer with a freight box and a Save on every row:
+                  *"the invoices button, I don't know what the fuck that does."*
+                  It is deal membership, so it belongs with editing the deal, and
+                  it is a list and one control rather than a form per row. */}
+              <div className="border-t border-slate-100 pt-3">
+                <h2 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Invoices in this deal
+                </h2>
+                {(row?.invoices.length ?? 0) === 0 ? (
+                  <p className="text-xs text-slate-500">None yet.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {row!.invoices.map((i) => (
+                      <li key={i.id} className="flex items-center gap-2 py-1.5 text-xs">
+                        <Link
+                          href={`/admin/consignment/placements/${i.id}`}
+                          className="min-w-0 flex-1 truncate font-medium text-sky-700 hover:underline"
+                        >
+                          {i.label}
+                        </Link>
+                        <span className="shrink-0 text-[11px] tabular-nums text-slate-400">
+                          {i.placedOn}
+                        </span>
+                        <form action={assignInvoiceAction} className="shrink-0">
+                          <input type="hidden" name="placement_id" value={i.id} />
+                          <input type="hidden" name="deal_id" value="" />
+                          <button
+                            type="submit"
+                            className="rounded-lg border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            Take out
+                          </button>
+                        </form>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {free.length > 0 && (
+                  <form
+                    action={assignInvoiceAction}
+                    className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2"
+                  >
+                    <input type="hidden" name="deal_id" value={deal.id} />
+                    <select name="placement_id" className={`${inputCls} min-w-0 flex-1 py-1 text-xs`}>
+                      {free.map((f) => (
+                        <option key={f.id} value={f.id}>{f.label} · {f.placedOn}</option>
+                      ))}
+                    </select>
+                    <SubmitButton pendingLabel="…">Add invoice</SubmitButton>
+                  </form>
+                )}
+              </div>
+            </div>
           </details>
         )}
       </div>
@@ -303,24 +379,12 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             here are two buttons on that same row. */}
         <DealPaperwork
           dealId={deal.id}
-          files={[
-            {
-              id: "sales-sheet",
-              label: "Sales",
-              href: `/consignment/sheet/${deal.id}`,
-            },
-            ...docs,
-          ]}
+          files={docs}
           costs={paperwork}
-          invoices={(row?.invoices ?? []).map((i) => ({
-            id: i.id,
-            label: i.label,
-            placedOn: i.placedOn,
-            freight: i.freight,
-            freightFromPool: i.freightFromPool,
-          }))}
-          free={free}
-          parties={owners.map((o) => ({ id: o.provider_id, name: o.provider_name }))}
+          productCost={row?.productCost ?? null}
+          shippingCost={row?.shippingCost ?? null}
+          salesGross={row?.gross ?? 0}
+          sheetHref={`/consignment/sheet/${deal.id}`}
           isAdmin={writable}
         />
       </div>

@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 92;
+const SCHEMA_VERSION = 93;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -909,6 +909,33 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       /* What the whole deal is worth, when the invoices cannot say. NULL means
          "add up the invoices", which is the better answer whenever it exists. */
       size DOUBLE PRECISION,
+      /* v93 — **a deal is two costs and their proof.** Owner, 10 Sep 2026:
+         "We have the product total cost, and then we have the shipping total
+         cost. And then we have the product invoice, the shipping invoice, and
+         the bill of lading. We have to have all the proof for where the
+         hundred k is going."
+
+         Both are STATED, not summed. He chose that deliberately over adding up
+         the filed papers, because the figure is known the day the deal is
+         agreed and the paperwork arrives over the following weeks. The papers
+         are filed against the deal and their total is printed beside the stated
+         one, so a gap is visible without either number pretending to be the
+         other. NULL means nobody has said yet, which is not the same as zero.
+
+         **Neither is a deduction from anybody's split, and shipping least of
+         all.** Owner, 10 Sep 2026, correcting an earlier design that took
+         freight out of the pool: "It doesn't really matter who paid for the
+         shipping, because it's factored into the deal size. It's not about who
+         paid for shipping. It's about who owns what percent of the deal size.
+         The shipping is just a metric we have to track to understand the deal
+         better."
+
+         So the deal size is product plus shipping, and a party holding 40
+         percent of the deal holds 40 percent of that whole, shipping included.
+         Nothing here is subtracted from what the sales divide.
+         NO BACKTICKS IN THIS COMMENT. */
+      product_cost DOUBLE PRECISION,
+      shipping_cost DOUBLE PRECISION,
       warehouse_id INTEGER NOT NULL DEFAULT 1,
       created_by INTEGER NOT NULL REFERENCES employees(id),
       created_at TEXT NOT NULL`),
@@ -2691,6 +2718,73 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v93 — **the deal states its own two costs.**
+     Owner, 10 Sep 2026: *"We have the product total cost, and then we have the
+     shipping total cost... one button that has the total deal size, let's say a
+     hundred k. We have to have all the proof for where the hundred k is
+     going."*
+
+     **Shipping stops being a deduction, and that was measured before it was
+     done.** It used to come out of the pool per invoice when a checkbox said
+     so. Across the whole live book exactly one invoice carries freight —
+     PSUDO's 7,000 — and its checkbox was off, so the freight going into every
+     deal's pool was already 0.00 across the board. Removing the deduction
+     entirely therefore reproduces every existing payout to the cent.
+
+     Which is the right answer as well as a safe one. The checkbox was never a
+     decision anybody made: owner, 10 Sep 2026, "no one said we absorb it. I
+     didn't say we absorb it. I have yet to set who paid for it." A default
+     nobody chose was standing in for a fact nobody had stated.
+
+     product_cost and shipping_cost seed from the papers already filed against
+     the deal, because a figure somebody can see on a document beats an empty
+     box. A deal with neither stays NULL and asks.
+
+     The old consignment_placements.freight columns are LEFT IN PLACE and stop
+     being read. Data is added, never replaced: they are the record of what the
+     per-invoice model held, and dropping them would destroy the only copy.
+     NO BACKTICKS IN THIS COMMENT. */
+  for (const ddl of [
+    "ALTER TABLE consignment_deals ADD COLUMN product_cost DOUBLE PRECISION",
+    "ALTER TABLE consignment_deals ADD COLUMN shipping_cost DOUBLE PRECISION",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+  try {
+    const deals = await c.all<{ id: number }>("SELECT id FROM consignment_deals");
+    for (const d of deals) {
+      const already = await c.get<{ product_cost: number | null; shipping_cost: number | null }>(
+        "SELECT product_cost, shipping_cost FROM consignment_deals WHERE id = ?",
+        [d.id]
+      );
+      if (already?.product_cost != null || already?.shipping_cost != null) continue;
+
+      const fr = await c.get<{ total: number }>(
+        `SELECT COALESCE(SUM(freight), 0) AS total
+           FROM consignment_placements WHERE deal_id = ?`,
+        [d.id]
+      );
+      const papers = await c.get<{ product: number; shipping: number }>(
+        `SELECT COALESCE(SUM(CASE WHEN doc_type = 'purchase_invoice' THEN amount END), 0) AS product,
+                COALESCE(SUM(CASE WHEN doc_type = 'freight_invoice' THEN amount END), 0) AS shipping
+           FROM consignment_deal_docs WHERE deal_id = ?`,
+        [d.id]
+      );
+      /* Freight already stated on an invoice wins over a filed freight invoice:
+         it is the figure the split has been using, and this must not move it. */
+      const shipping = Number(fr?.total ?? 0) > 0
+        ? Number(fr?.total)
+        : Number(papers?.shipping ?? 0);
+      const product = Number(papers?.product ?? 0);
+      await c.run(
+        `UPDATE consignment_deals SET product_cost = ?, shipping_cost = ? WHERE id = ?`,
+        [product > 0 ? product : null, shipping > 0 ? shipping : null, d.id]
+      );
+    }
+  } catch {
+    // the tables are not there yet on this driver, or the work is already done
   }
 
   /* v92 — **who pays for it.** Owner, 10 Sep 2026, on filing a shipment's

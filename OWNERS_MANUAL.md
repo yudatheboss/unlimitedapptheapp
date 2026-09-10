@@ -2064,29 +2064,39 @@ second copy of a sale would be a second answer to what somebody is owed.
 
 ### The right side of the deal page
 
-One card, and one row of controls along its top.
+**Two buttons, and each one is a number.**
 
-- **The dropdown** picks what is on screen. **Sales** is open when you arrive.
-  Under it, *Manifests and invoices* holds the paperwork of every invoice in the
-  deal, and *What the deal cost* holds the deal's own papers. They are in a menu
-  rather than a row of buttons because a deal with eleven invoices had
-  twenty-three buttons above the page you were trying to read.
-- **Files and costs** shows what the deal cost — one line per cost, with its
-  papers as links and the total on the right. **Add a file** asks what it is
-  (shipment, purchase, other), **who pays for it**, who billed us, the number,
-  the date, the total, and takes as many documents as the cost came with. A
-  shipment brings an invoice and a bill of lading; both go on the one cost.
-- **Invoices** is the invoices in the deal. Each is one line: the freight, who
-  pays it — *the parties share it* or *we absorb it* — Save, and Take out.
-  Adding one is the row underneath.
+- **The deal** — what it cost, in its two halves: product and shipping. Under
+  them, every paper the deal has, in one dropdown: product invoices, shipping
+  invoices, bills of lading, manifests, anything else. **Add a file** puts a new
+  one on the deal — pick what it is, give the amount if it carries one, choose
+  the file.
+- **Sales** — what came back. **Consolidated** is one line per model with the
+  quantity, the average price and the total, and it is what opens.
+  **By date** is settlement by settlement, the long version.
 
-**Who pays is a record, not a calculation.** On a cost it is filed beside the
-paper and changes no figure on the page. The one exception is an invoice's
-freight, which has always come off the pool when the parties share it, and that
-is the same switch it always was.
+**The two costs are typed, not worked out.** You know what the deal is worth the
+day you agree it; the invoices arrive later. Type them in **Edit deal**. What
+the filed papers add up to prints beside each figure in grey, so you can see at
+a glance whether the paperwork has caught up.
+
+**Shipping is tracked, not deducted.** It is part of what the deal cost, and a
+party on 40% of the deal is on 40% of that, shipping included. It never comes off
+what the sales divide, and nothing asks who paid for it any more.
+
+### Editing a deal
+
+**Edit deal**, beside the deal's name. One form:
+
+- the name
+- the product cost and the shipping cost
+- which invoices the deal covers, and adding or taking one out
+
+Making a deal and editing one ask the same things, so filing a paper a month
+later is the same act as filing it on day one.
 
 **Nothing here deletes a document.** Taking an invoice out of a deal says it
-belongs somewhere else; it does not remove it. A filed cost stays filed.
+belongs somewhere else. A filed paper stays filed.
 
 ### How a deal works
 

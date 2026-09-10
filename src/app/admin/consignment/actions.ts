@@ -284,10 +284,34 @@ export async function updateDealAction(formData: FormData) {
   if (!name) return;
   if (size !== null && (!Number.isFinite(size) || size < 0)) return;
 
+  /* **v93 — what the deal cost, in its two halves.** Owner, 10 Sep 2026: *"We
+     have the product total cost, and then we have the shipping total cost."*
+     Both are stated rather than summed, so both are edited here beside the
+     name. An empty box is NULL, which means nobody has said yet, and that is a
+     different fact from zero.
+
+     Absent fields are left alone rather than blanked, so a form that sends only
+     the name does not quietly wipe two figures somebody typed last week. */
+  const money = (key: string): { set: boolean; value: number | null } => {
+    if (!formData.has(key)) return { set: false, value: null };
+    const raw = String(formData.get(key) ?? "").trim();
+    if (raw === "") return { set: true, value: null };
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? { set: true, value: n } : { set: false, value: null };
+  };
+  const product = money("product_cost");
+  const shipping = money("shipping_cost");
+
   await conn.run(
     "UPDATE consignment_deals SET name = ?, size = ?, note = ? WHERE id = ?",
     [name, size, note, id]
   );
+  if (product.set) {
+    await conn.run("UPDATE consignment_deals SET product_cost = ? WHERE id = ?", [product.value, id]);
+  }
+  if (shipping.set) {
+    await conn.run("UPDATE consignment_deals SET shipping_cost = ? WHERE id = ?", [shipping.value, id]);
+  }
   revalidateAll();
   revalidatePath(`/admin/consignment/deals/${id}`);
 }
@@ -1374,7 +1398,14 @@ function text(v: FormDataEntryValue | null, max = 200): string | null {
  * still filed and one refused is lost.
  */
 function fileDocType(raw: string, rowType: DocType): DocType {
-  const ok: DocType[] = ["purchase_invoice", "freight_invoice", "bol", "other"];
+  /* **A manifest is one of these now.** v93 put every kind of deal paperwork
+     behind one control, and the owner's reasoning is why: *"the manifest and
+     the invoices and the product documents are the same thing."* They were
+     filed in two different places because of how they arrived, not because
+     they are different, and only invoices were legal here. */
+  const ok: DocType[] = [
+    "purchase_invoice", "freight_invoice", "bol", "manifest", "shipping_invoice", "other",
+  ];
   const found = ok.find((t) => t === raw);
   return found ?? rowType;
 }
@@ -1550,6 +1581,108 @@ export async function addDealDocAction(
   } catch {
     for (const f of attached) await deleteOrphan(f.path);
     return { error: "The cost was not saved." };
+  }
+  revalidateAll();
+  revalidatePath(`/admin/consignment/deals/${dealId}`);
+}
+
+/**
+ * Put a paper on a deal, and a figure with it when the paper carries one.
+ *
+ * **One door for every kind of paper.** Owner, 10 Sep 2026, working it out
+ * aloud: *"the manifest and the invoices and the product documents are the same
+ * thing. So that should be in one file. One button is the invoices for
+ * everything."* Filing a manifest and filing a freight invoice used to be two
+ * different acts in two different panels; they are the same act now, and what
+ * separates them is a dropdown saying which it is.
+ *
+ * **A figure is optional, because most papers are not costs.** A manifest lists
+ * what went out and has no amount; a freight invoice has one. When an amount
+ * comes in, the paper is filed against a cost row so the money and the proof
+ * stay together. When it does not, the paper hangs off the deal on its own.
+ *
+ * Nothing here reaches the split. The deal's product and shipping figures are
+ * stated on the deal itself, and what the parties divide is what the sales
+ * brought in.
+ */
+export async function addDealFilesAction(
+  formData: FormData
+): Promise<{ error: string } | undefined> {
+  const me = await requireAdmin();
+  const dealId = Number(formData.get("deal_id"));
+  if (!Number.isFinite(dealId) || dealId <= 0) return { error: "That is not a deal." };
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+  const deal = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_deals
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [dealId, scope]
+  );
+  if (!deal) return { error: "That deal is not in this building's book." };
+
+  /* What the paper IS, in the words on the dropdown. */
+  const kind = fileDocType(String(formData.get("doc_type") ?? ""), "other");
+
+  /* What a cost row may be called. A manifest is not a cost, so when one
+     carries a figure anyway the row is filed as "other" and the paper keeps its
+     own name. */
+  const costType =
+    kind === "purchase_invoice" ? "purchase_invoice"
+    : kind === "freight_invoice" ? "freight_invoice"
+    : "other";
+
+  const attached: { path: string; name: string; type: string; size: number }[] = [];
+  for (let i = 0; ; i++) {
+    const path = text(formData.get(`file${i}_path`), 500);
+    const name = text(formData.get(`file${i}_name`), 120);
+    if (!path || !name) break;
+    attached.push({
+      path, name,
+      type: text(formData.get(`file${i}_type`), 120) ?? "",
+      size: num(formData.get(`file${i}_size`)) ?? 0,
+    });
+  }
+
+  const amount = num(formData.get("amount"));
+  if (attached.length === 0 && amount == null) {
+    return { error: "Choose a file, or give the amount." };
+  }
+
+  try {
+    await conn.tx(async (c) => {
+      let costId: number | null = null;
+      if (amount != null) {
+        const made = await c.get<{ id: number }>(
+          `INSERT INTO consignment_deal_docs
+             (deal_id, doc_type, supplier, doc_number, doc_date,
+              qty, unit_price, amount, description, note, entered_by, entered_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+          [
+            dealId, costType,
+            text(formData.get("supplier")),
+            text(formData.get("doc_number"), 60),
+            text(formData.get("doc_date"), 20),
+            num(formData.get("qty")),
+            null,
+            amount,
+            text(formData.get("description"), 500),
+            null,
+            me.id, nowIso(),
+          ]
+        );
+        if (!made?.id) throw new Error("cost id missing");
+        costId = made.id;
+      }
+      for (const f of attached) {
+        await insertFile(c, "deal", dealId, f, me.id, nowIso(), kind, costId ?? undefined);
+      }
+    });
+  } catch {
+    for (const f of attached) await deleteOrphan(f.path);
+    return { error: "It was not filed." };
   }
   revalidateAll();
   revalidatePath(`/admin/consignment/deals/${dealId}`);

@@ -37,6 +37,24 @@ through Goflow, so nothing ships unmatched and sales break down by platform
 against real machines. It is blocked on Goflow listing mapping, which is also
 Phase 1 §4 — the same job unlocks both.
 
+## Shipped 10 Sep 2026, later — two buttons, and shipping stops being a deduction (v93)
+
+The right side is `$132,216 Deal` and `$13,040 Sales`, and each label is its own
+figure rather than a name for a drawer. Every paper — product invoice, shipping
+invoice, bill of lading, manifest — is in one picker behind one **Add a file**.
+Sales opens **consolidated**, one row per model, with **by date** a click away.
+Editing a deal is one form beside its name.
+
+**Shipping is tracked, never deducted.** A deal is product cost plus shipping
+cost and a party owns a percentage of that whole, so taking shipping off the
+sales as well charged them twice. Measured before removing: freight into every
+deal's pool was already 0.00, so no payout moved.
+
+**And the viewer showed manifests at last.** It was redirecting to the storage
+bucket, which made the PDF cross-origin, and Chrome will not run its PDF viewer
+in a cross-origin iframe. It streams the bytes now, which also keeps the signed
+URL out of the browser's address bar and history.
+
 ## Shipped 10 Sep 2026 — the deal page's right side, bulldozed (v92)
 
 One card where there were four boxes and a scroll. The document picker is a

@@ -15,39 +15,59 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
-## The deal page's right side, bulldozed (v92, 10 Sep 2026)
+## The deal page's right side: two buttons (v93, 10 Sep 2026)
 
-`/admin/consignment/deals/[id]` was a viewer with one button per document, a
-**Documents and costs** disclosure over a five-column table, and an **Invoices**
-panel giving every invoice a freight box, a shared checkbox and its own Save.
-Owner, 10 Sep 2026: *"The whole right side of the page is incoherent. It needs
-to be fully bulldozed."*
+`/admin/consignment/deals/[id]` is **one card with two buttons, and each button
+is a number.**
 
-It is now **one card**, and everything an admin does is on its header row:
-
-| control | what it is |
+| button | what it holds |
 |---|---|
-| the dropdown | every document, **Sales first and open**. Manifests and shipping invoices under *Manifests and invoices*, the deal's own papers under *What the deal cost* |
-| **Files and costs** | the money spent on this deal with its papers, one line each, and **Add a file** — what it is, **who pays**, who billed us, the number, the date, the total, and as many documents as it came with |
-| **Invoices** | the invoices in the deal, one line each: freight, **who pays** (the parties share it / we absorb it), Save, Take out. Adding one is the row underneath |
+| **$132,216 · Deal** | product cost and shipping cost, the filed total beside each, every paper in one picker, and **Add a file** |
+| **$13,040 · Sales** | **Consolidated** (one row per model, opens by default) or **By date** (settlement by settlement) |
 
-Both panels open **above the frame**, not below it, because a panel under a
-letter-shaped iframe is a panel nobody knows is open.
+The names used to be *Files and costs* and *Invoices*. Owner: *"the name is just
+confusing and stupid. It doesn't fucking do anything for me"* and *"the invoices
+button, I don't know what the fuck that does."* He was right twice — the first
+named a drawer instead of a thing, and the second was deal *editing* sitting
+inside a document viewer. **The label is the figure now**, and editing moved to
+**Edit deal** beside the heading, which holds the name, the two costs, and which
+invoices the deal covers.
 
-**The sales sheet was reading a different book from the deal page.** Owner:
-*"When I click on the coffee appliances tab I only see through invoice number
-10. There's some sort of syncing issue."* There was. `dealSales()` filtered
-`consignment_report_lines.deal_id`, which is only written when a person states
-the deal by hand; the page's Sold figure reads `attribute()`, which states then
-infers across every invoice in the deal. So the sheet stopped wherever the
-hand-annotating had stopped. `dealSales` now reads the same attribution, and on
-the sandbox book VIP ORDER #003 went from **$0.00 over 0 settlements** to
-**$8,039.85 over 1**, which is what the page had been saying all along.
+**Every paper is in one picker**, because he worked out mid-sentence that they
+are one kind of thing: *"the manifest and the invoices and the product documents
+are the same thing. So that should be in one file."* Product invoice, shipping
+invoice, bill of lading, manifest, other — one **Add a file** control, one
+dropdown, and a new upload attaches to the deal rather than to an invoice.
 
-**The sheet's price column has a name now** — *"I see the average cost number
-but it doesn't say the average cost anywhere"*. Every settlement group carries
-Item / Qty / Avg price / Total, prices print to the cent, and the sheet's
-header states the average price beside the gross.
+### Shipping is tracked, never deducted
+
+Owner: *"It doesn't really matter who paid for the shipping, because it's
+factored into the deal size. It's not about who paid for shipping. It's about
+who owns what percent of the deal size."*
+
+So **a deal is product cost plus shipping cost**, and a party on 40% owns 40% of
+that whole. Nothing is taken off what the sales divide. The old per-invoice
+freight box and its shared checkbox are gone from every screen; the columns stay
+in the database, unread. Measured first: one invoice in the book had freight and
+its switch was off, so no payout moves by a cent.
+
+**Both costs are typed, not summed.** He knows the deal is a hundred thousand the
+day it is agreed; the paperwork arrives over the following weeks. What the filed
+papers come to prints beside the stated figure in grey, so a gap is visible
+without an alarm about the ordinary state of a new deal.
+
+### The viewer went blank on manifests, and this is why
+
+*"When I choose the manifests, nothing actually, I can't see anything."*
+
+`/api/consignment-files/[id]` redirected to the storage bucket. That made the
+document **cross-origin to the page framing it, and Chrome will not run its PDF
+viewer in a cross-origin iframe** — the request succeeded, the redirect was
+followed, and the frame stayed white with no error anywhere. It streams the
+bytes now. Three things fall out of it: the signed URL never reaches the browser
+(it was in the address bar, history and referrers), there is no five-minute
+expiry to trip over, and `Content-Disposition: inline` is stated rather than
+guessed.
 
 ---
 

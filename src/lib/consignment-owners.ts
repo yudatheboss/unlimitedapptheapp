@@ -612,6 +612,10 @@ export type DealRow = {
    *  worth less than no figure. */
   refunds: number;
   platformFee: number;
+  /** **Always 0 now, and kept so nothing reading it breaks.** Shipping stopped
+   *  being a deduction in v93: what a deal spent moving its goods is
+   *  `shippingCost`, part of the deal's size rather than a bite out of what the
+   *  sales divide. */
   freight: number;
   /** The seller's cut of that gross, under this deal's own terms. */
   sellerCut: number;
@@ -619,6 +623,13 @@ export type DealRow = {
   pool: number;
   /** Base cost handed back to the supply side before anything was divided. */
   recoveredCost: number;
+  /** v93 — what the deal states it paid for the goods. NULL means nobody said. */
+  productCost: number | null;
+  /** v93 — what the deal states it paid to move them. NULL means nobody said.
+   *  A tracked figure, never a deduction: it is part of the deal size that the
+   *  parties own a percentage of, not something taken off what the sales
+   *  divide. */
+  shippingCost: number | null;
   /** The effective pie, money-derived where the deal records contributions. */
   slices: DealSlice[];
   /** Each owner's share of this deal's pool. */
@@ -630,8 +641,14 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
   const conn = await db();
   const owners = await allOwners(scope, sellerId);
   const costs = await dealCosts(scope, sellerId);
-  const deals = await conn.all<{ id: number; name: string; note: string | null; size: number | null }>(
-    `SELECT id, name, note, size FROM consignment_deals
+  const deals = await conn.all<{
+    id: number; name: string; note: string | null; size: number | null;
+    productCost: number | null; shippingCost: number | null;
+  }>(
+    `SELECT id, name, note, size,
+            product_cost AS "productCost",
+            shipping_cost AS "shippingCost"
+       FROM consignment_deals
       WHERE warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
       ORDER BY id`,
     [scope]
@@ -892,12 +909,26 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
     refunds += statedRefund;
     rawPool -= statedRefund;
 
-    /* Freight is per invoice, so a deal's freight is the sum of the ones that
-       take it out of the pool. */
-    const freight = mineInvoices.reduce(
-      (a, i) => a + (Number(i.freightFromPool) === 1 ? Number(i.freight ?? 0) : 0), 0
-    );
-    const pool = poolForPlacement(rawPool, freight, true);
+    /* **Shipping is not a deduction from what the sales divide.**
+       Owner, 10 Sep 2026: *"It doesn't really matter who paid for the shipping,
+       because it's factored into the deal size. It's not about who paid for
+       shipping. It's about who owns what percent of the deal size. The shipping
+       is just a metric we have to track to understand the deal better."*
+
+       That settles a model that had been wrong in two ways at once. Freight was
+       coming off the pool when a per-invoice checkbox said so, and the checkbox
+       was a default nobody had chosen — *"no one said we absorb it. I have yet
+       to set who paid for it."* A deal's shipping is part of what the deal cost
+       to acquire, and a party on 40 percent of the deal is on 40 percent of
+       that cost already. Taking it off the sales as well charged them twice.
+
+       **Measured before it was removed.** One invoice in the live book carries
+       freight, PSUDO's 7,000, and its checkbox was off, so freight into the
+       pool was already 0.00 on every deal. This changes no payout by a cent.
+
+       `poolForPlacement` still clamps at zero, which is the whole of what it
+       does now that nothing is subtracted here. */
+    const pool = poolForPlacement(rawPool, 0, false);
     const slices = dealSlices(owners.get(id) ?? []);
     const shares = distributePool(pool, slices.map((sl) => ({ providerId: sl.providerId, pct: sl.pct })));
     /* The shop's take is its party's share, not a separate step. */
@@ -939,6 +970,8 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
         freightFromPool: Number(i.freightFromPool) === 1,
       })),
       size: d.size === null || d.size === undefined ? null : Number(d.size),
+      productCost: d.productCost === null || d.productCost === undefined ? null : Number(d.productCost),
+      shippingCost: d.shippingCost === null || d.shippingCost === undefined ? null : Number(d.shippingCost),
       cost: costs.get(id) ?? null,
       placedUnits: units,
       placedPods: pods,
@@ -946,7 +979,7 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       gross: money(gross),
       refunds: money(refunds),
       platformFee: money(platformFee),
-      freight: money(freight),
+      freight: 0,
       sellerCut: money(sellerCut),
       pool: money(pool + statedPool),
       slices,

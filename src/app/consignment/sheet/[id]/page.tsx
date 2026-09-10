@@ -42,8 +42,10 @@ export const dynamic = "force-dynamic";
  */
 export default async function DealSheetPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ view?: string }>;
 }) {
   const me = await requireFinanceView();
   const here = await currentWarehouse(me);
@@ -67,6 +69,38 @@ export default async function DealSheetPage({
   const row = book.find((d) => d.placementId === deal.id);
   const sales = await dealSales(deal.id, scope, seller?.id ?? null);
 
+  /* **Two ways to read the same sales, and consolidated is the one he asked
+     for.** Owner, 10 Sep 2026: *"I want to be able to see the sales breakdown,
+     which is either a consolidated view which combines all the items, or a date
+     view, which is what it is currently. It's a long scroll down file."*
+
+     By date answers "what came in on the 31st". Consolidated answers "what has
+     this deal sold", which is the question somebody has when they are about to
+     pay a supplier, and it was a scroll and a calculator away. */
+  const { view } = await searchParams;
+  const byDate = view === "dates";
+
+  /* One row per model, across every settlement. A line with no model matched
+     keeps its own name rather than being folded in with something else, because
+     two unnamed lines are not evidence of the same product. */
+  const models = new Map<string, { key: string; sku: string | null; product: string; qty: number; gross: number }>();
+  for (const d of sales.days) {
+    for (const l of d.lines) {
+      const key = l.sku ?? `name:${l.name}`;
+      const at = models.get(key) ?? {
+        key,
+        sku: l.sku,
+        product: l.sku ? (l.product ?? l.name) : l.name,
+        qty: 0,
+        gross: 0,
+      };
+      at.qty += l.qty;
+      at.gross += l.gross;
+      models.set(key, at);
+    }
+  }
+  const consolidated = [...models.values()].sort((a, b) => b.gross - a.gross);
+
   return (
     /* The sheet is white on grey and holds its own margins, so it reads as paper
        whether it is inside the viewer's frame or filling a tab on its own. */
@@ -79,6 +113,10 @@ export default async function DealSheetPage({
             </h1>
             <p className="mt-0.5 text-[11px] text-slate-500">
               {deal.name}{seller ? ` · sold by ${seller.name}` : ""}
+            </p>
+            {/* A printed copy has to say which of the two it is. */}
+            <p className="text-[10px] text-slate-400">
+              {byDate ? "By settlement date" : "Every model, consolidated"}
             </p>
           </div>
           <div className="text-right">
@@ -107,6 +145,51 @@ export default async function DealSheetPage({
           <p className="py-10 text-center text-sm text-slate-500">
             Nothing has sold on this deal yet.
           </p>
+        ) : !byDate ? (
+          /* **Consolidated: one line per model, biggest first.** The same money
+             as the dated view, added up the way somebody about to pay a
+             supplier needs it. */
+          <div className="mt-4">
+            <div className="flex items-baseline gap-3 border-b-2 border-slate-900 py-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+              <span className="min-w-0 flex-1">Item</span>
+              <span className="w-12 text-right">Qty</span>
+              <span className="w-16 text-right">Avg price</span>
+              <span className="w-20 text-right">Total</span>
+            </div>
+            <ul>
+              {consolidated.map((m) => (
+                <li
+                  key={m.key}
+                  className="flex items-baseline gap-3 border-b border-slate-100 py-1 text-[11px]"
+                >
+                  <span className="min-w-0 flex-1 text-slate-800">
+                    {m.sku ? (
+                      <>
+                        <span className="font-semibold">{m.sku}</span> {m.product}
+                      </>
+                    ) : (
+                      m.product
+                    )}
+                  </span>
+                  <span className="w-12 text-right tabular-nums text-slate-600">
+                    {m.qty.toLocaleString("en-US")}
+                  </span>
+                  <span className="w-16 text-right tabular-nums text-slate-500">
+                    {m.qty > 0 ? money2(m.gross / m.qty) : "—"}
+                  </span>
+                  <span className="w-20 text-right font-semibold tabular-nums text-slate-900">
+                    {money(m.gross)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 flex items-baseline justify-between border-t-2 border-slate-900 pt-2">
+              <span className="text-sm font-bold text-slate-900">Total</span>
+              <span className="text-sm font-bold tabular-nums text-slate-900">
+                {sales.qty.toLocaleString("en-US")} units · {money(sales.gross)}
+              </span>
+            </div>
+          </div>
         ) : (
           /* **Grouped by settlement, not flattened into one table.** The first
              draft made it five columns with a quiet subtotal at the foot of each

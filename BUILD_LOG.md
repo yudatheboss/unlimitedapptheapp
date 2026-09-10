@@ -10309,3 +10309,102 @@ better than tidiness.
 including an unauthenticated RCE in the image optimizer and an App Router
 middleware bypass. Upgrading a live app is the owner's call, not a reviewer's
 tidy-up.
+
+---
+
+## 10 Sep 2026, evening — two buttons, and shipping stops being a deduction (v93)
+
+### The names were doing nothing
+
+*"The files and costs, the name is stupid. The name is just confusing and
+stupid. It doesn't fucking do anything for me."* And: *"The invoices button, I
+don't know what the fuck that does. It gives you this text box. I don't know
+what it's for."*
+
+Both true, for different reasons. **Files and costs** named a drawer rather than
+a thing. **Invoices** was deal editing — a freight box, a who-pays dropdown, a
+Save and a Take-out on every row — living inside a panel whose whole job is
+looking at documents.
+
+The right side is two buttons now and **each one is a figure**: `$132,216 Deal`
+and `$13,040 Sales`. A button that says its own number needs no noun explaining
+it. Editing moved to **Edit deal** beside the heading, which asks what a deal is:
+its name, its two costs, and which invoices it covers.
+
+### One picker for every paper
+
+He worked this out mid-sentence and it is the best line in the brief:
+
+> "The manifest and the invoices and the product documents are the same thing.
+> So that should be in one file. One button is the invoices for everything. The
+> deal size is a hundred k. We have to have all the proof for where the hundred
+> k is going."
+
+So one **Add a file** control, one dropdown, five kinds — product invoice,
+shipping invoice, bill of lading, manifest, other — and a new upload attaches to
+the deal rather than to one of its twelve invoices. The amount field only appears
+for the two kinds that are money; a manifest has no total and asking for one
+invites a number that means nothing.
+
+### Consolidated sales
+
+*"Either a consolidated view which combines all the items, or a date view, which
+is what it is currently. It's a long scroll down file."*
+
+Consolidated is one row per model across every settlement, and it opens by
+default, because "what has this deal sold" is the question somebody has when they
+are about to pay a supplier and it was a scroll and a calculator away. Proved on
+a seeded second settlement: three dated rows of 465, 100 and 50 become one row of
+615 at a weighted $21.20, and both views total $13,040.
+
+### Shipping is a metric, not a deduction
+
+The first draft of this change moved freight from the invoice to the deal and
+kept taking it off the pool. That was wrong, and he said so:
+
+> "It doesn't really matter who paid for the shipping, because it's factored into
+> the deal size. It's not about who paid for shipping. It's about who owns what
+> percent of the deal size. The shipping is just a metric that we have to track
+> to understand the deal better."
+
+A deal is product cost plus shipping cost, and a party on 40% of it owns 40% of
+that whole. Taking shipping off the sales as well charged them for it twice.
+
+And the switch that had been doing the deducting was never a decision anybody
+made: *"no one said we absorb it. I didn't say we absorb it. I have yet to set
+who paid for it."* A default nobody chose was standing in for a fact nobody had
+stated. It is gone, along with v92's who-pays field on a filed cost, which was
+superseded by the same reasoning a day after it shipped.
+
+**Measured before removing it.** Exactly one invoice in the live book carries
+freight — PSUDO's 7,000 — and its switch was off, so freight into every deal's
+pool was already 0.00. Removing the deduction moves no payout by a cent. The
+three smoke assertions that asserted the old rule are inverted rather than
+deleted, because that rule must not come back by accident.
+
+### The blank viewer, and it was not the files
+
+*"When I choose the manifests, nothing actually, I can't see anything. The
+viewer's a little fucked in that sense."*
+
+Every manifest fetched as a valid PDF: 200, `application/pdf`, `%PDF-1.3`, no
+framing headers, correct byte length. The route was fine and the files were fine.
+
+What was wrong was the **shape** of the answer. `/api/consignment-files/[id]`
+returned a 307 to `supabase.co`, which makes the document cross-origin to the
+page framing it, and **Chrome will not run its PDF viewer inside an iframe that
+lands on another origin.** The request succeeded, the redirect was followed, the
+frame stayed white, and nothing anywhere logged an error — which is why it read
+as "the viewer is a little fucked" rather than as a bug with a cause.
+
+It streams the bytes now. Three more things fall out of it: the signed URL stops
+appearing in the address bar, history and referrers, where anyone it was pasted
+to could read the document for five minutes without an account; there is no
+expiry to trip over on a tab left open; and `Content-Disposition: inline` is
+stated rather than inferred.
+
+**One trap on the way.** The first version 500'd with `Cannot convert argument to
+a ByteString because the character at index 29 has a value of 8212`. A manifest
+here is called `2026-08-27 — Consignment Order #10.pdf`, that dash is U+2014, and
+a header value is a ByteString. RFC 5987 is why `filename*` exists: an ASCII
+fallback in `filename`, the real name percent-encoded in `filename*=UTF-8''`.
