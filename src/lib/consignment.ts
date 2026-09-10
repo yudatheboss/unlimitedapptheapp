@@ -1095,11 +1095,11 @@ export type DealDoc = {
   description: string | null;
   note: string | null;
   entered_at: string;
-  /** v92 — the party that bore it, when somebody has said. */
-  paid_by: number | null;
-  paid_by_name: string | null;
-  /** v92 — 1 when the parties carry it between them, by stake. */
-  paid_shared: number;
+  /* v92 added `paid_by` and `paid_shared` here. v93 removed the question:
+     "it's not about who paid for shipping, it's about who owns what percent of
+     the deal size." The columns stay in the database because data is added and
+     never replaced, and nothing reads them, so they are not carried into this
+     type or joined for on every deal page load. */
   /** Every document filed against this cost. A shipment has two. */
   files: DealDocFile[];
 };
@@ -1118,9 +1118,8 @@ export async function dealDocs(dealId: number): Promise<DealDoc[]> {
   const rows = await conn.all<Omit<DealDoc, "files">>(
     `SELECT d.id, d.deal_id, d.doc_type, d.supplier, d.doc_number,
             d.doc_date, d.qty, d.unit_price, d.amount, d.description, d.note,
-            d.entered_at, d.paid_by, d.paid_shared, pr.name AS paid_by_name
+            d.entered_at
        FROM consignment_deal_docs d
-       LEFT JOIN consignment_providers pr ON pr.id = d.paid_by
       WHERE d.deal_id = ?
       ORDER BY (d.doc_date IS NULL), d.doc_date, d.id`,
     [dealId]

@@ -612,14 +612,12 @@ export type DealRow = {
    *  worth less than no figure. */
   refunds: number;
   platformFee: number;
-  /** **Always 0 now, and kept so nothing reading it breaks.** Shipping stopped
-   *  being a deduction in v93: what a deal spent moving its goods is
-   *  `shippingCost`, part of the deal's size rather than a bite out of what the
-   *  sales divide. */
-  freight: number;
+  /* v93 removed the `freight` deduction rather than leaving it at zero. A field
+     nothing can set and nothing reads is a question somebody has to answer
+     later. What a deal spent moving its goods is `shippingCost`. */
   /** The seller's cut of that gross, under this deal's own terms. */
   sellerCut: number;
-  /** What is left for the owners after the seller and this deal's freight. */
+  /** What the deal handed its parties: what sold, less what actually left it. */
   pool: number;
   /** Base cost handed back to the supply side before anything was divided. */
   recoveredCost: number;
@@ -1016,7 +1014,6 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       gross: money(gross),
       refunds: money(refunds),
       platformFee: money(platformFee),
-      freight: 0,
       sellerCut: money(sellerCut),
       /* **The seller's stated cut is part of what the deal handed out.**
          Owner, 10 Sep 2026: *"PSUDO says $20,269 when it should be more."*

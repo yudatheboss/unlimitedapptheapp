@@ -1301,10 +1301,6 @@ check("pricing a line takes it out of the refund spread",
   const allowed = new Set(["Sold", "Refunds", "Platform fee"]);
   const strange = hitSteps.steps.map((st) => st.label).filter((l) => !allowed.has(l));
   check("the column names only what actually leaves the deal", strange, []);
-  /* Said twice on purpose: a step carrying a party's name is the specific
-     mistake that made one deal show the same money leaving and arriving. */
-  check("no step is named after a party",
-    hitSteps.steps.some((st) => hit.earned.some((e) => e.name && st.label.includes(e.name))), false);
 
   await conn.run("UPDATE consignment_report_lines SET supplier_amount = NULL WHERE id = ?",
     [line.reportLineId]);
@@ -1325,14 +1321,11 @@ check("pricing a line takes it out of the refund spread",
    deal reports each deduction and they have to reconcile. */
 await conn.run("UPDATE consignment_placements SET freight = 100, freight_from_pool = 1 WHERE id = ?", [podPlacement]);
 const withFreightRow = (await dealBook(0, seller.id)).find((d) => d.placementId === podAgreement)!;
-/* v93 — the freight row is gone from the deductions because there is no longer
-   a freight deduction. What a deal spent moving its goods is `shippingCost`,
-   part of what it cost to acquire rather than a bite out of the sales. */
-check("the deal reports no freight deduction", withFreightRow.freight, 0);
-/* gross − refunds − fee − freight + base back === what was shared out */
+/* gross − refunds − fee + base back === what was shared out. No freight term:
+   v93 stopped taking shipping off the sales entirely. */
 const reconciled =
   withFreightRow.gross - withFreightRow.refunds - withFreightRow.platformFee
-  - withFreightRow.freight + withFreightRow.recoveredCost;
+  + withFreightRow.recoveredCost;
 check("and the deductions reconcile with what was shared out",
   Math.abs(reconciled - (withFreightRow.pool + withFreightRow.recoveredCost)) < 0.05, true);
 check("the shared-out figure is what the parties actually got",

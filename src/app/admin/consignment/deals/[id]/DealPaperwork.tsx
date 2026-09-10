@@ -22,16 +22,6 @@ const FILE_KINDS = [
   { value: "other", label: "Other", money: false },
 ];
 
-export type DealInvoice = {
-  id: number;
-  label: string;
-  placedOn: string;
-  freight: number | null;
-  freightFromPool: boolean;
-};
-
-export type Party = { id: number; name: string };
-
 type Uploaded = { path: string; name: string; type: string; size: number };
 type Picked = { id: string; file: File; kind: string; put?: Uploaded };
 

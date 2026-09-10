@@ -10534,3 +10534,45 @@ resolves:
     PSUDO               $24,753 sold                        =  $24,753
     VIP PODS            $13,626 sold, less $264 refunds     =  $13,362
     FANATICS            nothing sold                        =  $0
+
+---
+
+## 10 Sep 2026 — a pass over the last three days for things that stopped mattering
+
+Asked whether any of it was overcomplicated. Some of it was, and one piece was
+worse than clutter.
+
+**Three server actions had become unreachable and were left in place.**
+`addDealDocAction`, `attachDealDocFileAction` and `setFreightAction` lost their
+last caller when the viewer became two buttons and shipping stopped being a
+per-invoice question. This file already says why that matters, about a delete
+action it removed for the same reason: *"a server action that exists is
+reachable whether or not a button points at it."* Three write paths nobody could
+see, still callable, one of them able to change a figure that reaches the split.
+Deleted.
+
+**v92's "who pays for it" is gone from the read path.** The columns stay, because
+data is added and never replaced, but nothing renders them, so `dealDocs()` no
+longer selects them or joins `consignment_providers` for a name on every deal
+page load. A field collected and never shown is a question somebody answers for
+no reason.
+
+**`DealRow.freight` was being kept at zero "so nothing reading it breaks", and
+nothing reads it.** A field that cannot be set and is never displayed is a
+question for whoever finds it next. Removed, along with the smoke check
+asserting it equals the literal it was hardcoded to.
+
+**And one of the new checks was saying the same thing twice.** "No step is named
+after a party" cannot fail unless "the column names only what actually leaves the
+deal" has already failed, since a party's name is not in the allowed set. The
+narrower one went.
+
+The three regression scenarios were re-run afterwards to make sure the trimming
+had not quietly weakened the guard. All three still turn it red.
+
+**Deliberately kept:** `dealSteps()`, even though it is a small function for a
+short sum. Three screens each did that sum independently and all three had
+drifted from it; the point is not the arithmetic, it is that there is one place
+to change it. And the shape check on the column, which reads like a rule about
+labels but is the only thing that caught two of the three regressions — the
+arithmetic passed both, because the fixture's numbers made the bad rows zero.
