@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { Card, backCls, inputCls } from "@/components/ui";
+import { Card, inputCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { money, todayKey } from "@/lib/format";
 import { consignmentSeller, listProviders } from "@/lib/consignment";
@@ -46,10 +47,10 @@ export default async function PayPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-        <h1 className="text-xl font-bold">Pay somebody</h1>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="Pay somebody"
+      />
 
       {payable.length === 0 ? (
         <Card title="Nobody to pay">

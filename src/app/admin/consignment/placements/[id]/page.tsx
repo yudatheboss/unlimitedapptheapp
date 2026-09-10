@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireFinanceView, canWrite } from "@/lib/auth";
 import { money, money2 } from "@/lib/format";
-import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
+import { Card, inputCls, tdCls, thCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { assignInvoiceAction } from "../../actions";
 import { PlacedLines } from "../../PlacedLines";
@@ -91,119 +92,119 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
         {/* Back goes where you came from. It used to go to the PROVIDER page,
             which is a company nobody was looking at: you click a deal on the
             Consignment tab and land on "Unlimited Appliances Corp" with no way
             back. The provider is still named below, where it is information
             rather than an exit. */}
-        <Link href="/admin/consignment" className={backCls}>
-          ← Consignment
-        </Link>
         {/* Named by its order number. It used to carry the seller's name, so
             every deal was headed "VIPLiquidations" and pressing back from the
             linking screen looked like it had gone somewhere else entirely. The
             seller is one line down, where it is a fact rather than a title. */}
-        <h1 className="text-xl font-bold">
-          {placement.order_number?.trim() || `Deal ${placement.id}`}
-        </h1>
-        <p className="text-sm text-slate-500">{placement.seller_name}</p>
-        <p className="mt-1 text-sm text-slate-500">
-          {placement.placed_on}
-          {waterfall ? (
-            <>
-              {" · "}
-              {placement.platform_fee_pct}% fee, cost back, then split
-            </>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title={placement.order_number?.trim() || `Deal ${placement.id}`}
+        meta={
+          <>
+  <p className="text-sm text-slate-500">{placement.seller_name}</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {placement.placed_on}
+            {waterfall ? (
+              <>
+                {" · "}
+                {placement.platform_fee_pct}% fee, cost back, then split
+              </>
+            ) : null}
+            {" · "}
+            {waterfall ? "of what is left, " : ""}
+            seller {placement.seller_split_pct}%
+            {placement.provider_is_us
+              ? ` · us ${100 - placement.seller_split_pct}%`
+              : ` · us ${usPct}% · ${placement.provider_name} ${themPct}%`}
+            {placement.freight ? ` · freight ${money2(Number(placement.freight))}` : ""}
+          </p>
+          {waterfall && (
+            <p className="mt-0.5 text-xs text-slate-500">
+              The platform fee comes off the gross and the base cost of each line is recovered before
+              anything is split. A line with no base cost is split whole.
+            </p>
+          )}
+          {placement.freight ? (
+            /* Recorded against the lot, not netted off anybody's share. Whose
+               cost the pickup is has not been settled, and a figure that quietly
+               moved the split would be the wrong way to ask. */
+            <p className="mt-0.5 text-xs text-slate-500">
+              Freight is recorded on this placement. It is not taken off any share.
+            </p>
           ) : null}
-          {" · "}
-          {waterfall ? "of what is left, " : ""}
-          seller {placement.seller_split_pct}%
-          {placement.provider_is_us
-            ? ` · us ${100 - placement.seller_split_pct}%`
-            : ` · us ${usPct}% · ${placement.provider_name} ${themPct}%`}
-          {placement.freight ? ` · freight ${money2(Number(placement.freight))}` : ""}
-        </p>
-        {waterfall && (
-          <p className="mt-0.5 text-xs text-slate-500">
-            The platform fee comes off the gross and the base cost of each line is recovered before
-            anything is split. A line with no base cost is split whole.
-          </p>
-        )}
-        {placement.freight ? (
-          /* Recorded against the lot, not netted off anybody's share. Whose
-             cost the pickup is has not been settled, and a figure that quietly
-             moved the split would be the wrong way to ask. */
-          <p className="mt-0.5 text-xs text-slate-500">
-            Freight is recorded on this placement. It is not taken off any share.
-          </p>
-        ) : null}
-        {(files.length > 0 || lot) && (
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {lot && (
-              <li>
-                <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Agreement
-                </span>
-                <a
-                  href={`/api/sale-document/${lot.anchor_id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-sky-700 hover:underline"
-                >
-                  {lot.doc_filename ?? "Sale & Profit-Share Agreement"}
-                </a>
-              </li>
-            )}
-            {files.map((f) => (
-              <li key={f.id}>
-                <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  {DOC_LABEL[f.doc_type] ?? DOC_LABEL.other}
-                </span>
-                <a
-                  href={`/api/consignment-files/${f.id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-sky-700 hover:underline"
-                >
-                  {f.filename}
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-        {lot && (
-          <p className="mt-1 text-xs text-slate-500">
-            Imported from a Clients order. The machines left through that sale.{" "}
-            <Link href="/admin/clients" className="text-sky-700 hover:underline">Clients</Link>
-          </p>
-        )}
-        {/* **Every deal is linkable, however old.** The link screen puts this
-            document's PDF beside its lines so each one can be said to be a
-            model on the master list. It is the only thing that makes placed and
-            sold comparable, because the two sides never share wording. */}
-        {/* **"0 of 0 confirmed" was a lie by omission.** It reads as a linking
-            job nobody has started, and the pseudo deal showed what it really
-            means: that invoice has no manifest at all. Nothing was ever booked
-            in for it, because it was raised to hold shoes that only appear on a
-            settlement. There is no linking to do and there never was, so the
-            page now says which of the two situations it is in. */}
-        {lines.length === 0 ? (
-          <p className="mt-2 text-sm text-amber-700">
-            Nothing has been booked in against this invoice yet. Add what it covers under{" "}
-            <b>Placed</b> below, then link those lines to models.
-          </p>
-        ) : (
-          <p className="mt-2 text-sm">
-            <Link
-              href={`/admin/consignment/link/placed/${placement.id}`}
-              className="font-semibold text-sky-700 hover:underline"
-            >
-              Link these lines to models ({linked} of {lines.length} confirmed) →
-            </Link>
-          </p>
-        )}
-      </div>
+          {(files.length > 0 || lot) && (
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {lot && (
+                <li>
+                  <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Agreement
+                  </span>
+                  <a
+                    href={`/api/sale-document/${lot.anchor_id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-sky-700 hover:underline"
+                  >
+                    {lot.doc_filename ?? "Sale & Profit-Share Agreement"}
+                  </a>
+                </li>
+              )}
+              {files.map((f) => (
+                <li key={f.id}>
+                  <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    {DOC_LABEL[f.doc_type] ?? DOC_LABEL.other}
+                  </span>
+                  <a
+                    href={`/api/consignment-files/${f.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-sky-700 hover:underline"
+                  >
+                    {f.filename}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {lot && (
+            <p className="mt-1 text-xs text-slate-500">
+              Imported from a Clients order. The machines left through that sale.{" "}
+              <Link href="/admin/clients" className="text-sky-700 hover:underline">Clients</Link>
+            </p>
+          )}
+          {/* **Every deal is linkable, however old.** The link screen puts this
+              document's PDF beside its lines so each one can be said to be a
+              model on the master list. It is the only thing that makes placed and
+              sold comparable, because the two sides never share wording. */}
+          {/* **"0 of 0 confirmed" was a lie by omission.** It reads as a linking
+              job nobody has started, and the pseudo deal showed what it really
+              means: that invoice has no manifest at all. Nothing was ever booked
+              in for it, because it was raised to hold shoes that only appear on a
+              settlement. There is no linking to do and there never was, so the
+              page now says which of the two situations it is in. */}
+          {lines.length === 0 ? (
+            <p className="mt-2 text-sm text-amber-700">
+              Nothing has been booked in against this invoice yet. Add what it covers under{" "}
+              <b>Placed</b> below, then link those lines to models.
+            </p>
+          ) : (
+            <p className="mt-2 text-sm">
+              <Link
+                href={`/admin/consignment/link/placed/${placement.id}`}
+                className="font-semibold text-sky-700 hover:underline"
+              >
+                Link these lines to models ({linked} of {lines.length} confirmed) →
+              </Link>
+            </p>
+          )}
+          </>
+        }
+      />
 
       {/* **No invoice-level deal.** Owner, 6 Sep 2026: *"There should be no
           option that says the invoice's deal. It's bullshit — each line item is

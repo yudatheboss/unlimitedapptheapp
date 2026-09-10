@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { storageConfigured } from "@/lib/storage";
-import { Card, backCls } from "@/components/ui";
+import { Card } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { listSellers } from "@/lib/consignment";
 import { ReportUpload } from "../../ReportUpload";
 
@@ -19,10 +20,10 @@ export default async function NewReportPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-        <h1 className="text-xl font-bold">Sales report</h1>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="Sales report"
+      />
       {!writable ? (
         <p className="text-sm text-slate-500">View only.</p>
       ) : (

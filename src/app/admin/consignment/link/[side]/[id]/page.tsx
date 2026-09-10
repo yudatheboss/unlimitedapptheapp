@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { backCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { notFound } from "next/navigation";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
@@ -150,22 +150,24 @@ export default async function LinkPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <Link href={back} className={backCls}>
-          ← Consignment
-        </Link>
-        <h1 className="text-xl font-bold">{doc.title}</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {doc.sellerName} · {doc.subtitle} · {side === "placed" ? "what we placed" : "what they sold"}
-        </p>
-        <p className="mt-1 text-sm text-slate-500">
-          Read each line against the document and say which model it is. A line counts once somebody
-          confirms it.{" "}
-          <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
-            Edit the model list
-          </Link>
-        </p>
-      </div>
+      <PageHead
+        back={{ href: back, label: "Consignment" }}
+        title={doc.title}
+        meta={
+          <>
+  <p className="mt-1 text-sm text-slate-500">
+            {doc.sellerName} · {doc.subtitle} · {side === "placed" ? "what we placed" : "what they sold"}
+          </p>
+          <p className="mt-1 text-sm text-slate-500">
+            Read each line against the document and say which model it is. A line counts once somebody
+            confirms it.{" "}
+            <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
+              Edit the model list
+            </Link>
+          </p>
+          </>
+        }
+      />
 
       {skus.length === 0 ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

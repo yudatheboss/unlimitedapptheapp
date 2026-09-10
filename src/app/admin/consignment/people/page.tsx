@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireFinanceView, canWrite } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { backCls, inputCls } from "@/components/ui";
+import { inputCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Donut, type Slice } from "@/components/Donut";
 import { money } from "@/lib/format";
@@ -91,16 +92,20 @@ export default async function PeoplePage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-          <h1 className="text-xl font-bold">People</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {people.length} {people.length === 1 ? "party" : "parties"}
-            {owedOut > 0.005 && ` · ${money(owedOut)} to pay out`}
-            {(book?.unattributedGross ?? 0) > 0.005 &&
-              ` · ${money(book!.unattributedGross)} of sales not linked to a deal, so nobody's figure includes it`}
-          </p>
-        </div>
+        <PageHead
+          back={{ href: "/admin/consignment", label: "Consignment" }}
+          title="People"
+          meta={
+            <>
+  <p className="mt-1 text-sm text-slate-500">
+              {people.length} {people.length === 1 ? "party" : "parties"}
+              {owedOut > 0.005 && ` · ${money(owedOut)} to pay out`}
+              {(book?.unattributedGross ?? 0) > 0.005 &&
+                ` · ${money(book!.unattributedGross)} of sales not linked to a deal, so nobody's figure includes it`}
+            </p>
+            </>
+          }
+        />
         {writable && (
           <form action={createProviderAction} className="flex shrink-0 items-end gap-2">
             <input name="name" placeholder="Add somebody" required className={inputCls} />

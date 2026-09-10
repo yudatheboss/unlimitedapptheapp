@@ -2,7 +2,8 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { storageConfigured } from "@/lib/storage";
-import { Card, backCls } from "@/components/ui";
+import { Card } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { existingConsignmentMoves, listProviders, listSellers } from "@/lib/consignment";
 import { PlacementForm } from "../../PlacementForm";
 import { db } from "@/lib/db";
@@ -35,10 +36,10 @@ export default async function NewPlacementPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-        <h1 className="text-xl font-bold">New placement</h1>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="New placement"
+      />
       {!writable ? (
         <p className="text-sm text-slate-500">View only.</p>
       ) : sellers.length === 0 ? (

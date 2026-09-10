@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { storageConfigured } from "@/lib/storage";
-import { Card, backCls } from "@/components/ui";
+import { Card } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { depositAccountLabel, listDepositAccounts, listSellers } from "@/lib/consignment";
 import { WireForm } from "../../WireForm";
 
@@ -20,10 +21,10 @@ export default async function NewWirePage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-        <h1 className="text-xl font-bold">Incoming wire</h1>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="Incoming wire"
+      />
       {!writable ? (
         <p className="text-sm text-slate-500">View only.</p>
       ) : (

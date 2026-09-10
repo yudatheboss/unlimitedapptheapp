@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { fmtYmd, money2 } from "@/lib/format";
-import { Card, backCls, inputCls } from "@/components/ui";
+import { Card, inputCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import {
@@ -84,16 +85,18 @@ export default async function WirePage({
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-        <h1 className="text-xl font-bold">
-          Payment {wire.confirmation_no || `#${wire.id}`}
-        </h1>
-        <p className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-slate-500">
-          <span className="text-lg font-bold tabular-nums text-slate-900">{money2(wire.amount)}</span>
-          <span>received {fmtYmd(wire.wired_on)}</span>
-        </p>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title=<>Payment {wire.confirmation_no || `#${wire.id}`}</>
+        meta={
+          <>
+  <p className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-slate-500">
+            <span className="text-lg font-bold tabular-nums text-slate-900">{money2(wire.amount)}</span>
+            <span>received {fmtYmd(wire.wired_on)}</span>
+          </p>
+          </>
+        }
+      />
 
       {saved && (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">

@@ -4,7 +4,8 @@ import { canWrite, requireFinanceView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { money2 } from "@/lib/format";
-import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
+import { Card, inputCls, tdCls, thCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
   filesFor, getReport, refundableModels, refundLines, reportLines, settlementRefunds,
@@ -47,29 +48,33 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-        <h1 className="text-xl font-bold">{report.seller_name}</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {report.reported_on}
-          {report.period_start ? ` · ${report.period_start}` : ""}
-          {report.period_end ? `–${report.period_end}` : ""}
-        </p>
-        {/* The filenames used to be links and nothing else, which made a
-            settlement a thing you opened a tab to read. It is shown here now,
-            the same viewer the linking screen uses. */}
-        {/* **Every settlement is linkable, however old.** One from June opens
-            today and is linked line by line, because the link is a row beside
-            the document rather than something the upload had to do. */}
-        <p className="mt-2 text-sm">
-          <Link
-            href={`/admin/consignment/link/sold/${report.id}`}
-            className="font-semibold text-sky-700 hover:underline"
-          >
-            Link these lines to models ({linked} of {lines.length} confirmed) →
-          </Link>
-        </p>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title={report.seller_name}
+        meta={
+          <>
+  <p className="mt-1 text-sm text-slate-500">
+            {report.reported_on}
+            {report.period_start ? ` · ${report.period_start}` : ""}
+            {report.period_end ? `–${report.period_end}` : ""}
+          </p>
+          {/* The filenames used to be links and nothing else, which made a
+              settlement a thing you opened a tab to read. It is shown here now,
+              the same viewer the linking screen uses. */}
+          {/* **Every settlement is linkable, however old.** One from June opens
+              today and is linked line by line, because the link is a row beside
+              the document rather than something the upload had to do. */}
+          <p className="mt-2 text-sm">
+            <Link
+              href={`/admin/consignment/link/sold/${report.id}`}
+              className="font-semibold text-sky-700 hover:underline"
+            >
+              Link these lines to models ({linked} of {lines.length} confirmed) →
+            </Link>
+          </p>
+          </>
+        }
+      />
 
       <Card title="The document">
         <DocumentViewer

@@ -104,9 +104,19 @@ export const btnSecondary =
  * One definition so every page's exit is the same size and in the same place.
  */
 export const backCls =
-  "inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 " +
+  "inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 " +
   "text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50 " +
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600";
+
+/**
+ * The height every control on a page's top row shares.
+ *
+ * The back button was 42px, the buttons beside it 38px and the inputs 38px, so
+ * nothing on a header line agreed with anything else. Owner, 10 Sep 2026, of
+ * the one on the deals page: *"the make a deal button is disproportionate."*
+ * One number, used by all three.
+ */
+export const headControl = "h-11";
 
 export const thCls = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500";
 export const tdCls = "px-3 py-2 text-sm text-slate-700";

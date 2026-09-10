@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { backCls, inputCls } from "@/components/ui";
+import { headControl, inputCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Donut, type Slice } from "@/components/Donut";
 import { type ViewerFile } from "@/components/DocumentViewer";
@@ -162,21 +163,22 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link href="/admin/consignment/deals" className={backCls}>← Deals</Link>
-          <h1 className="text-xl font-bold">{deal.name}</h1>
-        </div>
-        {/* **Editing a deal is one form, and it is the same shape as making
-            one.** Owner, 10 Sep 2026: *"We have to streamline what the process
-            is for adding deals, and exactly what the process for editing it."*
-            It was a Rename box next to a cost override, with which invoices the
-            deal covers and what shipping cost living in a panel on the far side
-            of the page. A deal is its name, what it cost, and what is in it, so
-            that is what this asks. */}
-        {writable && (
-          <details className="shrink-0">
-            <summary className="cursor-pointer list-none rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-50">
+      <PageHead
+        back={{ href: "/admin/consignment/deals", label: "Deals" }}
+        title={deal.name}
+        /* **Editing a deal is one form, and it is the same shape as making
+           one.** Owner, 10 Sep 2026: *"We have to streamline what the process
+           is for adding deals, and exactly what the process for editing it."*
+           It was a Rename box next to a cost override, with which invoices the
+           deal covers and what shipping cost living in a panel on the far side
+           of the page. A deal is its name, what it cost, and what is in it, so
+           that is what this asks. */
+        action={writable && (
+          <details className="relative">
+            {/* The same height as the back button across the row from it. A
+                summary at eleven pixels beside a full-size button was the same
+                mismatch as the one on the deals page. */}
+            <summary className={`flex ${headControl} cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50`}>
               Edit deal
             </summary>
             <div className="mt-2 flex w-full flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:w-[26rem]">
@@ -266,7 +268,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             </div>
           </details>
         )}
-      </div>
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* ---- the money, top to bottom ---- */}

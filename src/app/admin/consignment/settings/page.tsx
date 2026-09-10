@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
-import { Card, backCls, inputCls } from "@/components/ui";
+import { Card, inputCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { depositAccountLabel, listDepositAccounts, listProviders } from "@/lib/consignment";
 import { createDepositAccountAction, createProviderAction } from "../actions";
@@ -33,10 +34,10 @@ export default async function ConsignmentSettings({
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-        <h1 className="text-xl font-bold">Settings</h1>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="Settings"
+      />
 
       {error === "provider" && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

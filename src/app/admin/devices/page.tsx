@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { backCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { requireAdmin } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { db } from "@/lib/db";
@@ -93,16 +93,18 @@ export default async function DevicesPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <Link href="/admin/employees" className={backCls}>
-          ← Team
-        </Link>
-        <h1 className="text-xl font-bold">Punch log</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Every press the reader recorded and the hours they come to. The traffic itself is at the
-          bottom, exactly as it arrived.
-        </p>
-      </div>
+      <PageHead
+        back={{ href: "/admin/employees", label: "Team" }}
+        title="Punch log"
+        meta={
+          <>
+  <p className="mt-1 text-sm text-slate-500">
+            Every press the reader recorded and the hours they come to. The traffic itself is at the
+            bottom, exactly as it arrived.
+          </p>
+          </>
+        }
+      />
 
       {health.quietHours != null && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
-import { Card, backCls, btnSecondary, inputCls, tdCls } from "@/components/ui";
+import { Card, btnSecondary, inputCls, tdCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
   isPodCategory, listSkusWithModels, skuLinkCounts, type SkuWithModel,
@@ -81,22 +82,24 @@ export default async function SkusPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>
-          ← Consignment
-        </Link>
-        <h1 className="text-xl font-bold">Model list</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500">
-          The list both sides link to. Our invoices link a line to a model here, their settlements
-          link a line to the same model, and neither side ever points at the other. Retire a model
-          you have stopped carrying. Retiring keeps every link that already points at it.
-        </p>
-        <p className="mt-2 text-sm">
-          <Link href="/admin/consignment/by-sku" className="font-semibold text-sky-700 hover:underline">
-            See what each model has provided and sold →
-          </Link>
-        </p>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="Model list"
+        meta={
+          <>
+  <p className="mt-1 max-w-2xl text-sm text-slate-500">
+            The list both sides link to. Our invoices link a line to a model here, their settlements
+            link a line to the same model, and neither side ever points at the other. Retire a model
+            you have stopped carrying. Retiring keeps every link that already points at it.
+          </p>
+          <p className="mt-2 text-sm">
+            <Link href="/admin/consignment/by-sku" className="font-semibold text-sky-700 hover:underline">
+              See what each model has provided and sold →
+            </Link>
+          </p>
+          </>
+        }
+      />
 
       {error && ERRORS[error] && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

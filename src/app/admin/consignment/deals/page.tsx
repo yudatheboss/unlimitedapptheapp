@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { backCls, inputCls } from "@/components/ui";
+import { btnCls, headControl, inputCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Donut, type Slice } from "@/components/Donut";
 import { createDealAction } from "../actions";
@@ -45,21 +46,34 @@ export default async function DealsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link href="/admin/consignment" className={backCls}>← Consignment</Link>
-          <h1 className="text-xl font-bold">Deals</h1>
-          <p className="mt-1 text-sm text-slate-500">
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="Deals"
+        meta={
+          <>
             {count(deals.length)} deal{deals.length === 1 ? "" : "s"}
             {totalBase > 0 && ` · ${money(totalBase)} of goods`}
             {totalPool > 0 && ` · ${money(totalPool)} to the parties`}
-          </p>
-        </div>
-        <form action={createDealAction} className="flex shrink-0 items-end gap-2">
-          <input name="name" placeholder="New deal, e.g. VIP 50/50 with Avi" required className={inputCls} />
-          <SubmitButton pendingLabel="Making…">Make a deal</SubmitButton>
-        </form>
-      </div>
+          </>
+        }
+        action={
+          /* **The same height as everything else on the row.** The input was
+             `w-full` inside a shrink-0 flex and the button two pixels shorter
+             than the back button beside it, which is what "disproportionate"
+             was describing. */
+          <form action={createDealAction} className="flex w-full items-stretch gap-2 sm:w-auto">
+            <input
+              name="name"
+              placeholder="New deal, e.g. VIP 50/50 with Avi"
+              required
+              className={`${inputCls} ${headControl} w-full sm:w-64`}
+            />
+            <SubmitButton className={`${btnCls} ${headControl} shrink-0 whitespace-nowrap`} pendingLabel="Making…">
+              Make a deal
+            </SubmitButton>
+          </form>
+        }
+      />
 
       {deals.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500 shadow-sm">

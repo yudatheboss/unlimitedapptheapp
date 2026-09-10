@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { Card, backCls, tdCls, thCls } from "@/components/ui";
+import { Card, tdCls, thCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { settlementBySku, type QtyGroup } from "@/lib/consignment-skus";
 import { count } from "@/lib/format";
 
@@ -83,19 +84,21 @@ export default async function BySkuPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <Link href="/admin/consignment" className={backCls}>
-          ← Consignment
-        </Link>
-        <h1 className="text-xl font-bold">By model</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500">
-          What we provided of each model and what they report sold of it. Only lines a person has
-          confirmed are counted.{" "}
-          <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
-            Edit the model list
-          </Link>
-        </p>
-      </div>
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="By model"
+        meta={
+          <>
+  <p className="mt-1 max-w-2xl text-sm text-slate-500">
+            What we provided of each model and what they report sold of it. Only lines a person has
+            confirmed are counted.{" "}
+            <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
+              Edit the model list
+            </Link>
+          </p>
+          </>
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Group what="Machines and goods" unit="units" g={units} />

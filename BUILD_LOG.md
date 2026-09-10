@@ -10611,3 +10611,44 @@ So each kind now declares what it carries, and the form asks only that:
 Quantity survives on the product invoice alone, and only because the deal's
 unit total is summed from it. Checked by opening the form and stepping through
 all five.
+
+---
+
+## 10 Sep 2026 — the way out sits beside the title, not on top of it
+
+*"That consignment button is above the word Deals. It makes it look stupid and
+it makes it look jammed together."* And one level deeper: *"when I click on a
+deal the back button is above the name of the deal. It just looks really
+unprofessional and goofy."*
+
+Both are the same markup, and it was on **fifteen pages**: a 42px bordered
+button with nothing under it, and a bold heading pressed against its bottom
+edge. Two heavy things stacked with no space between them read as one jammed
+thing rather than as a control and a title.
+
+The way out now sits **beside** the title. That is where a back control belongs,
+and it stops it competing with the heading for the top-left of the page. The
+button keeps its size, because that was a deliberate decision — it is a target
+for somebody on a phone with a machine in the other hand, which is why it
+stopped being a small blue word in the first place.
+
+**And nothing on the row agreed with anything else.** The back button was 42px,
+the buttons beside it 38px, the inputs 38px. *"The make a deal button is
+disproportionate."* It was, and so was the Edit deal summary on the deal page,
+which was eleven-pixel text next to a full-size button. `headControl` is one
+height and all of them use it. The deals page's input was also `w-full` inside a
+`shrink-0` flex, which is a width fighting itself.
+
+**One component, not fifteen copies.** `AGENTS.md`: *"Never build for one row.
+Build the parameter."* Fixing the two pages he named would have left thirteen
+still jammed and the app looking half-finished. `PageHead` takes the way out,
+the title, the quiet line under it and whatever you can do from here, and every
+page that had this shape now renders it.
+
+Its `meta` is a `div` rather than a `p`, because several of these hand over
+paragraphs of their own and a `p` inside a `p` is not valid markup. The title
+truncates and the meta does not: some carry a whole sentence explaining a
+figure, and half of that is worse than a second line.
+
+All fifteen opened and returned 200 afterwards, and the three he named were
+looked at rather than assumed.
