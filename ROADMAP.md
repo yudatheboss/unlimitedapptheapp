@@ -1073,3 +1073,103 @@ assigned to people, checked exactly as stations are checked now.
 Until then the risk is carried knowingly: every saveable machine ever scrapped —
 all 30 — was scrapped by Domingo. Recorded in `GUARDRAILS.md` §3 so it is not
 rediscovered as a surprise.
+
+
+---
+
+## The consignment page is the deals, and a deal is two bars per model  `DESIGN`
+
+Owner's vision, stated 10 Sep 2026. **Recorded to be built later, not built.**
+
+> "I had a vision for what the consignment page should look like. It's very
+> simple. The only real thing you need to see on that page is the deals."
+
+### What stays exactly as it is
+
+The four columns on `/admin/consignment` — deals, settlements, payments in,
+payments out — **are not going anywhere.**
+
+> "The four columns that we have currently are obviously very important because
+> that data needs to be there no matter what. We can backtrack everything, and
+> it's also proof of everything. So that's extremely important."
+
+Every invoice and every settlement stays saved, whole, and reachable. This is a
+change to what the front page *leads with*, not to what the system keeps. The
+columns become the record you go to when you need to prove something; they stop
+being the first thing somebody has to read to find out how a deal is doing.
+
+**Open: where they live afterwards.** A tab, a second page, a link off each
+deal, or all three. Not decided.
+
+### What the consignment page becomes
+
+Deals. That is the whole page.
+
+> "When you click the consignment page, you only see the deals."
+
+Nothing else competing for the top of the screen. A deal is the unit that
+answers the question people actually arrive with, which is how a partnership is
+doing, and every other figure on that page today is a step on the way to it.
+
+### What a deal page shows
+
+Three things, in this order down the page:
+
+1. **Who owns it.** The pie chart, which already exists.
+2. **A horizontal bar chart across the middle: every model provided against
+   every model sold, in pairs.**
+
+   > "A horizontal bar chart of every model provided and every model sold on
+   > that deal. I'm thinking pairs of two. So, for example, DJI Mini 3
+   > provided, DJI Mini 3 sold. You get what I'm saying?"
+
+   One pair per model. The provided bar and the sold bar sit next to each other
+   so the gap between them is the thing you see first, because that gap is the
+   question: what went out and has not come back as money.
+3. **The owners, clickable.** Each one leads to that person's page.
+
+And every bar is a way in to the paperwork behind it:
+
+> "Obviously, we can click on any one of those to see the exact data from the
+> settlements or the invoices or whatever."
+
+So a bar is a filter, not a picture. Click the sold bar on a model and you get
+the settlement lines that make it up; click the provided bar and you get the
+invoice lines.
+
+### Why this is a lens, not a new thing
+
+Per `AGENTS.md`, the first question is which existing thing this is a view of,
+and the answer is clean: **the bars are `consignment_line_sku` grouped by model,
+split by side, filtered to one deal.** That is what `settlementBySku` and
+`dealBook` already compute. No new table, no stored chart, no second count that
+could disagree with the columns it replaces on screen.
+
+That matters more than it sounds: the whole point of keeping the four columns is
+that they are the proof. A chart that stored its own numbers would be a second
+answer to the same question, and the day the two disagreed nobody could say
+which was right.
+
+### Questions to settle before building
+
+None of these are blockers; all of them change what gets drawn.
+
+- **Pods and machines do not share a unit.** VIP PODS is 6,498 capsules provided
+  against 14,424 sold, and both numbers are correct — the sold side counts
+  capsules out of packs that were counted as packs. Two bars of wildly different
+  length that are both right need either separate scales, a note, or a separate
+  section for pods.
+- **A model only appears once somebody confirms its link.** 52 of 107 placement
+  lines still have no cost and some lines have no model at all. Does the chart
+  show an "not linked yet" bar so the missing goods are visible, or does it show
+  only what is known and say how much it is leaving out?
+- **Quantity or money on the bars?** Units answer "what is still out there";
+  dollars answer "what is this worth". Probably quantity, with money on hover or
+  underneath, but that is his call.
+- **Sort order of the pairs.** Biggest gap first would put the problems at the
+  top, which is probably the useful answer, but alphabetical is what a person
+  scanning for one model wants.
+- **A deal with no invoice** (the PSUDO shoes case) has sold bars and no
+  provided bars. That should read as a known state, not an empty chart.
+- **Returns.** A settlement return is a negative on the sold side. Whether that
+  shortens the sold bar or draws its own mark is a design question.
