@@ -60,7 +60,15 @@ export function PageHead({
           {meta && <div className="mt-0.5 text-sm text-slate-500">{meta}</div>}
         </div>
       </div>
-      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+      {/* **Full width on a phone, inline from `sm:` up.** `shrink-0` alone made
+          this box size itself to its contents, so a form inside it asking for
+          `w-full` was asking for 100% of a width its own content had just
+          decided — which is a control that stays narrow on the one screen where
+          it needs the room. Wrapping onto its own line is what the header's
+          `flex-wrap` is for. */}
+      {action && (
+        <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">{action}</div>
+      )}
     </header>
   );
 }

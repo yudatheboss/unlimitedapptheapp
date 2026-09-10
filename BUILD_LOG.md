@@ -10652,3 +10652,20 @@ figure, and half of that is worse than a second line.
 
 All fifteen opened and returned 200 afterwards, and the three he named were
 looked at rather than assumed.
+
+### Follow-up: the action row was sizing itself to its own contents
+
+`PageHead`'s action box was `flex shrink-0`, so it sized itself to what was
+inside it. A form in there asking for `w-full` was asking for 100% of a width
+its own content had just decided, which is a control that stays narrow on the
+one screen where it needs the room. It is `w-full sm:w-auto` now, so on a phone
+it takes the line the header's `flex-wrap` gives it and from `sm:` up it sits
+inline as before.
+
+**Said plainly: the 375px check was not done with a browser.** The extension
+stopped responding partway through and did not recover across several attempts,
+so this rests on the markup rather than a measurement — nothing in the new
+header carries a fixed width or a `min-w`, the title truncates, the row wraps,
+and `globals.css` still clips the document under 767px so a mistake here would
+show as a hidden control rather than a sideways scroll. Worth a look on a real
+phone before trusting it.
