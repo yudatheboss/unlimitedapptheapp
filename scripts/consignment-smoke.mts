@@ -415,10 +415,25 @@ check("placed qty", lines.map((l) => l.qty), [10, 4]);
 check("sold before any report", lines.map((l) => Number(l.sold_qty)), [0, 0]);
 
 // --- a brokered placement -------------------------------------------------
+/* The broker's own agreement, made before the invoice that joins it. */
+const brokerAgreement = await conn.tx(async (c) => {
+  const made = await c.get<{ id: number }>(
+    `INSERT INTO consignment_deals (name, warehouse_id, created_by, created_at)
+     VALUES (?, 1, 1, ?) RETURNING id`,
+    [`BROKER DEAL ${stamp}`, nowIso()]
+  );
+  await c.run(
+    `INSERT INTO consignment_deal_owners (deal_id, provider_id, pct, created_by, created_at)
+     VALUES (?, ?, 100, 1, ?)`,
+    [made!.id, broker.id, nowIso()]
+  );
+  return made!.id;
+});
 const brokerPlacement = await conn.tx((c) =>
   insertPlacement(c, {
     sellerId: seller.id,
     providerId: broker.id,
+    dealId: brokerAgreement,
     placedOn: "2026-08-02",
     terms: "straight",
     platformFeePct: 0,
@@ -885,11 +900,28 @@ check("and a machine to sit beside it", machineSkuId > 0, true);
 
 const tallyBefore = await consignmentTally(1, seller.id, 0);
 
+/* The agreement is made first and by hand, because that is the only way one
+   gets made now. An invoice joins a deal somebody chose; it never mints one. */
+const podAgreement = await conn.tx(async (c) => {
+  const made = await c.get<{ id: number }>(
+    `INSERT INTO consignment_deals (name, warehouse_id, created_by, created_at)
+     VALUES (?, 1, 1, ?) RETURNING id`,
+    [`PODS DEAL ${stamp}`, nowIso()]
+  );
+  await c.run(
+    `INSERT INTO consignment_deal_owners (deal_id, provider_id, pct, created_by, created_at)
+     VALUES (?, ?, 100, 1, ?)`,
+    [made!.id, usProvider.id, nowIso()]
+  );
+  return made!.id;
+});
+
 /* One deal: two machines, and forty-five boxes of ten. The document counts
    boxes; the link counts capsules. */
 const podPlacement = await conn.tx((c) =>
   insertPlacement(c, {
     sellerId: seller.id, providerId: usProvider.id, placedOn: "2026-09-01",
+    dealId: podAgreement,
     terms: "straight", platformFeePct: 0, orderNumber: `PODS-${stamp}`, freight: null,
     bulkMoveBuyerId: null, bulkMoveAt: null, sellerSplitPct: 50, providerOfRemainderPct: 0,
     note: null, warehouseId: 1, createdBy: 1, createdAt: nowIso(),
@@ -970,16 +1002,29 @@ check("a model with no heading is a unit", isPodCategory(null), false);
    changing who owns a deal changes who is owed, and by exactly the pie. */
 console.log("\nthe pie, end to end");
 
-/* v78 — ownership hangs off the agreement, and `insertPlacement` makes one per
-   invoice, so the deal to ask about is the one this invoice was put into. */
+/* v78 — ownership hangs off the agreement, so the deal to ask about is the one
+   this invoice was pointed at when it was written down. */
 const dealOf = async (placementId: number) =>
-  Number((await conn.get<{ d: number }>(
+  Number((await conn.get<{ d: number | null }>(
     "SELECT deal_id AS d FROM consignment_placements WHERE id = ?", [placementId]
-  ))!.d);
-const podAgreement = await dealOf(podPlacement);
-check("a new invoice is put into a deal of its own", podAgreement > 0, true);
+  ))!.d ?? 0);
+check("an invoice sent to a deal lands in it", await dealOf(podPlacement), podAgreement);
+
+/* **And an invoice sent to no deal makes none.** This is the rule the owner
+   asked for on 10 Sep 2026 after "VIP ORDER #12" appeared on the deals page as
+   though it were a standing partnership. An order is a shipment; a deal is who
+   shares in it, and only a person knows which one a shipment belongs to. */
+check("an invoice with no deal chosen stays unassigned", await dealOf(ourPlacement), 0);
+check("and no deal was invented in its name",
+  (await conn.all<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM consignment_deals WHERE name LIKE ?", [`Deal for invoice %`]
+  ))[0].n, 0);
+/* Its lines are still there. They used to be written after the deal block, and
+   the branch that joins an existing deal returned early. */
+check("its lines were written down all the same", (await placementLines(podPlacement)).length, 2);
+
 const podDealOwners = await ownersFor(podAgreement);
-check("a new deal is backfilled to one owner at 100%",
+check("the deal owns itself until somebody is added",
   podDealOwners.map((o) => [o.pct, o.is_us]), [[100, 1]]);
 
 const base = await ledger(0, seller.id);
@@ -1333,7 +1378,26 @@ const mixedLines = await conn.all<{ id: number }>(
 );
 check("the mixed-truck test has linked lines to move", mixedLines.length >= 2, true);
 
-const awayAgreement = await dealOf(ourPlacement);
+/* Somewhere for the line to go. A second agreement, made the way agreements
+   are made: by hand, and named after who it is with. The invoice that started
+   out unassigned is put into it here, which is the ordinary course of things —
+   the paperwork arrives, and somebody says later which deal it belongs to. */
+const awayAgreement = await conn.tx(async (c) => {
+  const made = await c.get<{ id: number }>(
+    `INSERT INTO consignment_deals (name, warehouse_id, created_by, created_at)
+     VALUES (?, 1, 1, ?) RETURNING id`,
+    [`OTHER DEAL ${stamp}`, nowIso()]
+  );
+  await c.run(
+    `INSERT INTO consignment_deal_owners (deal_id, provider_id, pct, created_by, created_at)
+     VALUES (?, ?, 100, 1, ?)`,
+    [made!.id, usProvider.id, nowIso()]
+  );
+  await c.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [made!.id, ourPlacement]);
+  return made!.id;
+});
+check("an unassigned invoice can be put into a deal afterwards",
+  await dealOf(ourPlacement), awayAgreement);
 const homeAgreement = podAgreement;
 const goodsBefore = await dealBook(0, seller.id);
 const homeBefore = goodsBefore.find((d) => d.placementId === homeAgreement)!;
@@ -1541,8 +1605,8 @@ await conn.tx(async (c) => {
   for (const p of placements) {
     await c.run("DELETE FROM consignment_placement_owners WHERE placement_id = ?", [p]);
     /* v78 — and the agreement the invoice was put into, with its owners and any
-       settlement line that named it. Deals are made by `insertPlacement`, so a
-       run that does not remove them leaves one behind per invoice. */
+       settlement line that named it. The fixture makes those deals itself now,
+       so a run that does not remove them leaves one behind per invoice. */
     await c.run(
       `DELETE FROM consignment_deal_owners WHERE deal_id IN
          (SELECT deal_id FROM consignment_placements WHERE id = ?)`, [p]

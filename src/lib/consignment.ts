@@ -951,57 +951,12 @@ export async function insertPlacement(
   );
   if (!placed?.id) throw new Error("placement id missing");
 
-  /* **A deal is never without a pie.** The v76 migration gave every existing
-     deal one owner row at 100%, but a deal created afterwards had none — so its
-     settlement money was attributed to a deal nobody owned and then distributed
-     across an empty set of slices, which is to say it vanished. The smoke test
-     caught it: "we earn something before any partner is added" came back false.
-
-     So the deal's own provider starts at 100% of the pool, which is exactly the
-     behaviour before ownership existed. The editor on the deal page is then a
-     change to a complete pie rather than the act of creating one, and a deal
-     nobody has apportioned still pays out to somebody. */
-  /* v78 — and the pie hangs off the **agreement**. An invoice can join one
-     that already exists, and otherwise gets one of its own: until somebody says
-     this shipment is part of a standing partnership, it is its own one-off.
-     Moving it later is one dropdown either way. */
-  if (row.dealId) {
-    const joining = await c.get<{ id: number }>(
-      `SELECT id FROM consignment_deals
-        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
-      [row.dealId, row.warehouseId]
-    );
-    if (joining) {
-      await c.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [joining.id, placed.id]);
-      return placed.id;
-    }
-  }
-  await c.run(
-    `INSERT INTO consignment_deals (name, note, warehouse_id, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    [
-      row.orderNumber?.trim() || `Deal for invoice ${placed.id}`,
-      "made with the invoice; move it into a bigger deal if it belongs to one",
-      row.warehouseId,
-      row.createdBy,
-      row.createdAt,
-    ]
-  );
-  const madeDeal = await c.get<{ id: number }>(
-    `SELECT id FROM consignment_deals WHERE created_at = ? AND created_by = ?
-      ORDER BY id DESC LIMIT 1`,
-    [row.createdAt, row.createdBy]
-  );
-  if (madeDeal) {
-    await c.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [madeDeal.id, placed.id]);
-    await c.run(
-      `INSERT INTO consignment_deal_owners
-         (deal_id, provider_id, pct, note, created_by, created_at)
-       VALUES (?, ?, 100, NULL, ?, ?)`,
-      [madeDeal.id, row.providerId, row.createdBy, row.createdAt]
-    );
-  }
-
+  /* The lines go in first, before anything to do with agreements. They used to
+     go in last, after the deal block, and the branch that joins an existing
+     deal returns early, so from 3 Sep 2026 every invoice created against a deal
+     that already existed was saved with no lines at all. Nothing about a
+     shipment depends on who shares in it, so nothing about writing the shipment
+     down should either. */
   let i = 0;
   for (const line of row.lines) {
     await c.run(
@@ -1021,6 +976,43 @@ export async function insertPlacement(
       ]
     );
   }
+
+  /* **A deal is never without a pie.** The v76 migration gave every existing
+     deal one owner row at 100%, but a deal created afterwards had none — so its
+     settlement money was attributed to a deal nobody owned and then distributed
+     across an empty set of slices, which is to say it vanished. The smoke test
+     caught it: "we earn something before any partner is added" came back false.
+
+     So the deal's own provider starts at 100% of the pool, which is exactly the
+     behaviour before ownership existed. The editor on the deal page is then a
+     change to a complete pie rather than the act of creating one, and a deal
+     nobody has apportioned still pays out to somebody. */
+  /* v78 — and the pie hangs off the **agreement**. An invoice can join one
+     that already exists.
+
+     **It no longer gets one of its own when it does not.** That rule made a
+     deal per invoice, named after the order number, owned 100% by us, and by
+     10 Sep 2026 "VIP ORDER #12" was sitting on the deals page beside Coffee
+     Appliances, PSUDO and FANATICS as though it were a standing partnership.
+     Owner: *"Why is order #12 a deal? It shouldn't be, and it shouldn't happen
+     in the future."*
+
+     An order is a shipment. A deal is who shares in it, and only a person
+     knows which one a shipment belongs to. So an invoice with no deal chosen
+     is left without one and shows as unassigned, which is a question on a
+     screen rather than a wrong answer on the deals page. */
+  if (row.dealId) {
+    const joining = await c.get<{ id: number }>(
+      `SELECT id FROM consignment_deals
+        WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+      [row.dealId, row.warehouseId]
+    );
+    if (joining) {
+      await c.run("UPDATE consignment_placements SET deal_id = ? WHERE id = ?", [joining.id, placed.id]);
+      return placed.id;
+    }
+  }
+  /* No deal chosen, so none is invented. See above. */
   return placed.id;
 }
 

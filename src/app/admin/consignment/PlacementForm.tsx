@@ -360,13 +360,16 @@ export function PlacementForm({
         </label>
         {/* **Which deal, not which provider.** Whose goods these are follows
             from the deal's parties, and a deal can have several — which is the
-            case the single provider field could not describe. A blank means the
-            invoice makes its own deal, which is the honest default until
-            somebody says it belongs to a standing one. */}
+            case the single provider field could not describe.
+
+            A blank used to mean the invoice made a deal of its own, and that is
+            how "VIP ORDER #12" ended up on the deals page beside real
+            partnerships. It now means nobody has said yet, and the invoice waits
+            to be put into one. Deals are made on the Deals page. */}
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Deal</span>
           <select value={dealId} onChange={(e) => setDealId(e.target.value)} className={inputCls}>
-            <option value="">A new deal for this invoice</option>
+            <option value="">Not decided yet</option>
             {deals.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}

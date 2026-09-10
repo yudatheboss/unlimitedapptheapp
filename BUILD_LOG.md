@@ -10046,3 +10046,43 @@ placed lines and `deal_id` on the thirty-four sold lines, both to the VIP PODS
 deal that already existed. `dealBook` does the rest — supply per model, oldest
 deal first, sales allocated against it. Everything built in between was mine and
 is reverted.
+
+## 10 Sep 2026 — an order stops turning into a deal
+
+*"Why is order #12 a deal? It shouldn't be, and it shouldn't happen in the
+future."*
+
+He was looking at the deals page. Coffee Appliances, PSUDO, FANATICS, VIP PODS
+and then "VIP ORDER #12", which is not a partnership with anybody. It was there
+because `insertPlacement` created a deal for every invoice that did not name
+one: named after the order number, noted "made with the invoice", and given a
+single owner row at 100%.
+
+The rule came from v76, where a deal without owners was money divided across an
+empty pie, which is money that vanishes. The fix at the time was to make sure
+every deal had an owner. What it should never have done is make sure every
+invoice had a deal.
+
+An order is a shipment. A deal is who shares in it. Only a person knows which
+deal a shipment belongs to, and a machine guessing "its own" is a guess that
+prints on a screen as a fact. An invoice with no deal chosen is now left with
+none, which is a question somebody can answer rather than an answer nobody gave.
+
+The data: the "VIP ORDER #12" deal is deleted, its placement and its one line
+(50 Vertuo Plus silver) moved to Coffee Appliances, whole rows exported to
+`2026-09-10-order-12-autodeal-before.json` first. Four deals remain and all four
+are agreements with people.
+
+Removing the block turned up something else. The lines were inserted at the
+bottom of the function, below the deal work, and the branch that joins an
+existing deal returns early — so from 3 Sep, when joining was added, an invoice
+created against a deal that already existed was written with no lines at all.
+Nobody hit it: production has 13 placements and every one has lines, because
+every real invoice so far was made before that branch existed or without using
+it. The lines now go in first. Nothing about a shipment depends on who shares in
+it, so nothing about writing the shipment down should either.
+
+The smoke test asserted the old rule in four places and had to be taught the new
+one: deals are made by hand in the fixture, the pod invoice and the broker
+invoice each join one, and there are two new assertions — an invoice with no
+deal chosen stays unassigned, and its lines are written down all the same.

@@ -558,6 +558,23 @@ it.
   Terms stay on the invoice — VIP's split is agreed per shipment — so a chunk is
   split under its own invoice's terms and the deal only divides the result.
 
+- **An order is not a deal (10 Sep 2026).** Creating an invoice used to create a
+  deal alongside it, named after the order number and owned by us outright, if
+  no deal was picked. "VIP ORDER #12" duly appeared on the deals page next to
+  Coffee Appliances, PSUDO and FANATICS. Owner: *"Why is order #12 a deal? It
+  shouldn't be, and it shouldn't happen in the future."*
+
+  It no longer happens. Deals are made by hand on `/admin/consignment/deals`,
+  and an invoice either joins one or stays unassigned until somebody says which
+  one it belongs to. An unassigned invoice is a question on a screen; an
+  invented deal was a wrong answer on the deals page.
+
+  The same edit fixed a bug nobody had noticed: the invoice's lines were written
+  after the deal block, and the branch that joins an existing deal returned
+  early, so since 3 Sep an invoice created against an existing deal was saved
+  with no lines. Production has 13 placements and none of them are empty, so
+  nothing was lost, but the ordering is now the other way round.
+
 - **Four columns, and the deal is the unit of account (3 Sep 2026, evening).**
   Deals, settlements, payments in, payments out. Above them a reconciliation
   strip, because a derived "earned" figure sat $20,672 below the bank and read
