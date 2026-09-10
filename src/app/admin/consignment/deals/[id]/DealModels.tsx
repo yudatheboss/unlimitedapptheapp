@@ -56,8 +56,25 @@ export function DealModels({
      goes out is counted in packs and what sells is counted in capsules. Drawn
      on one scale beside machines it reads as a deal that sold twice what it
      had. They get their own section and say so. */
-  const machines = models.filter((m) => !m.isPod);
-  const pods = models.filter((m) => m.isPod);
+  /* **A model with nothing provided is not part of a provided-against-sold
+     chart.** Owner, 10 Sep 2026: *"it should exclude sold, no invoice for it
+     ones."* Right — the chart exists to show the gap between what went out and
+     what came back, and a model with no out side has no gap to show. On Coffee
+     Appliances five of them were padding the list with a bar that was always
+     empty on top.
+
+     **Excluded from the bars, not from the page.** That money is attributed to
+     this deal and is inside the Sold figure above, so dropping it silently
+     would make the chart quietly disagree with the number it sits under. It is
+     counted in a line underneath instead, the same as goods no model names
+     yet. */
+  const sent = models.filter((m) => m.provided > 0);
+  const soldOnly = models.filter((m) => m.provided === 0 && m.sold > 0);
+  const soldOnlyUnits = soldOnly.reduce((a, m) => a + m.sold, 0);
+  const soldOnlyGross = soldOnly.reduce((a, m) => a + m.soldGross, 0);
+
+  const machines = sent.filter((m) => !m.isPod);
+  const pods = sent.filter((m) => m.isPod);
 
   const order = (a: DealModel, b: DealModel) =>
     sort === "gap" ? b.out - a.out || b.provided - a.provided
@@ -65,13 +82,15 @@ export function DealModels({
     : sort === "sold" ? b.sold - a.sold
     : a.sku.localeCompare(b.sku);
 
-  if (models.length === 0) {
+  if (sent.length === 0) {
     return (
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <Head />
         <p className="text-sm text-slate-500">
-          Nothing on this deal is linked to a model yet.
+          Nothing has gone out on this deal under a model yet.
           {unlinkedProvided > 0 && ` ${count(unlinkedProvided)} units are waiting to be linked.`}
+          {soldOnly.length > 0 &&
+            ` ${count(soldOnlyUnits)} units have sold with no invoice behind them.`}
         </p>
       </section>
     );
@@ -110,6 +129,23 @@ export function DealModels({
         </div>
       )}
 
+      {soldOnly.length > 0 && (
+        /* Sold before the paperwork for the goods arrived, which
+           `Attribution.placementId` allows on purpose because that is the
+           ordinary order of events with a new supplier. */
+        <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+          {/* One string, not four text nodes with newlines between them: JSX
+              turns each of those breaks into a space and the sentence comes out
+              as "behind them , worth $893 , across 5 models ." */}
+          {[
+            `${count(soldOnlyUnits)} units sold on this deal have no invoice behind them`,
+            soldOnlyGross > 0.005 ? `, worth ${money(soldOnlyGross)}` : "",
+            `, across ${soldOnly.length === 1 ? "one model" : `${soldOnly.length} models`}.`,
+            " They are in the Sold figure above and in none of the bars.",
+          ].join("")}
+        </p>
+      )}
+
       {unlinkedProvided > 0 && (
         /* Stated rather than drawn. "We do not know what this is" is not a
            model, and giving it a bar would sort it beside the real ones. */
@@ -141,13 +177,14 @@ function Bars({ rows, dealId }: { rows: DealModel[]; dealId: number }) {
   return (
     <ul className="flex flex-col gap-3">
       {rows.map((m) => {
-        const cleared = m.provided > 0 && m.out === 0;
-        /* **Sold with nothing on an invoice behind it.** `Attribution.placementId`
-           is nullable on purpose: a settlement can arrive before the paperwork
-           for the goods, which is the ordinary order with a new supplier. Those
-           models were reading "0 still out", which is true and says the opposite
-           of what is going on. */
-        const noPaperwork = m.provided === 0 && m.sold > 0;
+        /* **More sold than sent is not "cleared", it is a question.** Five
+           models on the live book are in this state — KF7000BK has sold 41
+           against 3 provided — and it means either the invoice linking is
+           short or the sold linking is wrong. `out` floors at zero, so both
+           read as nothing outstanding, and calling them cleared hides exactly
+           the kind of thing this chart was built to show. */
+        const over = m.sold - m.provided;
+        const cleared = m.provided > 0 && m.out === 0 && over <= 0;
         return (
           <li key={m.skuId}>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -156,8 +193,8 @@ function Bars({ rows, dealId }: { rows: DealModel[]; dealId: number }) {
                 <span className="text-slate-500">{m.product}</span>
               </span>
               <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
-                {noPaperwork ? (
-                  <span className="text-amber-700">sold, no invoice for it</span>
+                {over > 0 ? (
+                  <span className="text-amber-700">{count(over)} more sold than sent</span>
                 ) : cleared ? (
                   <span className="font-semibold text-emerald-700">cleared</span>
                 ) : (
@@ -177,7 +214,7 @@ function Bars({ rows, dealId }: { rows: DealModel[]; dealId: number }) {
                 label="sold"
                 value={m.sold}
                 max={max}
-                className={cleared ? "bg-emerald-500" : "bg-sky-600"}
+                className={over > 0 ? "bg-amber-500" : cleared ? "bg-emerald-500" : "bg-sky-600"}
               />
             </div>
 

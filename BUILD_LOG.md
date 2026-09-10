@@ -10734,3 +10734,31 @@ models on Coffee Appliances have sold units and no invoice behind them, which
 `Attribution.placementId` allows on purpose because a settlement can arrive
 before the paperwork. They were reading "0 still out", which is true and says
 the opposite of what is happening. They now say **sold, no invoice for it**.
+
+### Follow-up: what belongs in a provided-against-sold chart
+
+*"It should exclude sold, no invoice for it ones."*
+
+Right. A model with nothing provided has no gap to show, and five of them were
+padding Coffee Appliances' list with a bar that was always empty on top.
+
+**Excluded from the bars, counted in a line underneath.** That money is
+attributed to the deal and sits inside the Sold figure above the chart, so
+dropping it silently would make the chart disagree with the number it hangs
+under — which is the fault this whole day has been spent removing. It reads:
+*23 units sold on this deal have no invoice behind them, worth $893, across 5
+models. They are in the Sold figure above and in none of the bars.*
+
+**And two things the rendered page showed that the code did not.**
+
+The footnote came out as *"behind them , worth $893 , across 5 models ."* JSX
+turns the newline between a text node and the next expression into a space, so a
+sentence split across four lines gains three of them. It is one string now.
+
+**Five models were claiming to be cleared while having sold more than was ever
+sent.** KF7000BK has sold 41 against 3 provided; FH50141FDI 18 against 8.
+`out` floors at zero, so both an exactly-cleared model and a wildly over-sold
+one came out as nothing outstanding, and the second is a real question: either
+the invoice linking is short or the sold linking is wrong. They read
+**"38 more sold than sent"** in amber now, which is the kind of thing this chart
+was built to surface rather than average away.
