@@ -9956,3 +9956,11 @@ One drawing bug, caught by looking at the render rather than the byte count: the
 word DATE printed through the middle of the date, because the y position was
 read again after writing and writing had already moved it. Positions are taken
 once now.
+
+**Reissued the same day without the piece count.** It carried a footnote reading
+"50 packs of 12 pieces, 600 pieces in total". Owner: *"Take out the 600 pieces,
+we count them by sampler pack."* A pallet is checked against one number per
+line, and a second number in different units is a second thing to disagree about
+while a truck waits. The packs stay 50, the contents still say what a pack holds,
+and the total no longer offers a way to arrive at a different answer. The first
+version is archived rather than deleted, the same as a reissued invoice.
