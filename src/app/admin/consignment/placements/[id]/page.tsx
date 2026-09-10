@@ -6,7 +6,7 @@ import { Card, backCls, inputCls, tdCls, thCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { assignInvoiceAction } from "../../actions";
 import { PlacedLines } from "../../PlacedLines";
-import { DOC_LABEL, consignmentSeller, dealByModel, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
+import { DOC_LABEL, consignmentSeller, filesFor, getPlacement, importedLotFor, placementLines } from "@/lib/consignment";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import { db } from "@/lib/db";
 import { dealBook } from "@/lib/consignment-owners";
@@ -77,7 +77,6 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
   /* How many of this deal's lines have been said to be a model on the master
      list. Confirmed only: a suggestion is not a decision. */
   const linked = (await docProgress("placed", placement.id)).confirmed;
-  const byModel = await dealByModel(placement.id);
   const usPct = ((100 - placement.seller_split_pct) * (100 - placement.provider_of_remainder_pct)) / 100;
   const themPct = ((100 - placement.seller_split_pct) * placement.provider_of_remainder_pct) / 100;
   /* **A waterfall deal must not print as a flat 50/50.**
@@ -236,43 +235,22 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             canEdit={canWrite(me)}
           />
         </Card>
-        {/* **Sold, by model, because that is the only grain the answer exists
-            at.** A deal can list "Box of loose pods" four times and a
-            settlement never says which of the four it came off.
-
-            This used to read the per-line `sold_qty`, which comes from
-            `consignment_report_lines.placement_line_id` — a field with 0 rows
-            in it out of 254, on every deal there has ever been. So this panel
-            said "None matched yet" forever, on deals whose every line was
-            properly linked to a model. */}
         <Card title="Sold">
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-200">
-                <th className={thCls}>Model</th>
-                <th className={`${thCls} text-right`}>Qty</th>
-                <th className={`${thCls} text-right`}>Avg</th>
+                <th className={thCls}>Item</th>
+                <th className={thCls}>Qty</th>
               </tr>
             </thead>
             <tbody>
-              {byModel.length === 0 && (
-                <tr><td colSpan={3} className={tdCls}>No line is linked to a model yet.</td></tr>
+              {lines.every((l) => Number(l.sold_qty) === 0) && (
+                <tr><td colSpan={2} className={tdCls}>None matched yet.</td></tr>
               )}
-              {byModel.map((m) => (
-                <tr key={m.sku} className="border-b border-slate-100">
-                  <td className={tdCls}>
-                    <span className="font-mono text-xs text-slate-500">{m.sku}</span>
-                  </td>
-                  <td className={`${tdCls} text-right font-semibold tabular-nums`}>
-                    {m.sold == null ? (
-                      <span className="text-xs font-normal text-slate-400">on other deals too</span>
-                    ) : (
-                      m.sold
-                    )}
-                  </td>
-                  <td className={`${tdCls} text-right tabular-nums`}>
-                    {m.sold == null || m.avgPrice <= 0 ? "—" : money2(m.avgPrice)}
-                  </td>
+              {lines.filter((l) => Number(l.sold_qty) > 0).map((l) => (
+                <tr key={l.id} className="border-b border-slate-100">
+                  <td className={tdCls}>{l.name}</td>
+                  <td className={`${tdCls} tabular-nums`}>{l.sold_qty}</td>
                 </tr>
               ))}
             </tbody>
@@ -282,21 +260,20 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-200">
-                <th className={thCls}>Model</th>
-                <th className={`${thCls} text-right`}>Qty</th>
+                <th className={thCls}>Item</th>
+                <th className={thCls}>Qty</th>
               </tr>
             </thead>
             <tbody>
-              {byModel.map((m) => (
-                <tr key={m.sku} className="border-b border-slate-100">
-                  <td className={tdCls}>
-                    <span className="font-mono text-xs text-slate-500">{m.sku}</span>
-                  </td>
-                  <td className={`${tdCls} text-right font-bold tabular-nums`}>
-                    {m.sold == null ? "—" : m.placed - m.sold}
-                  </td>
-                </tr>
-              ))}
+              {lines.map((l) => {
+                const left = Number(l.qty) - Number(l.sold_qty);
+                return (
+                  <tr key={l.id} className="border-b border-slate-100">
+                    <td className={tdCls}>{l.name}</td>
+                    <td className={`${tdCls} font-bold tabular-nums`}>{left}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </Card>
