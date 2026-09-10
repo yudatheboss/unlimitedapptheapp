@@ -10669,3 +10669,68 @@ header carries a fixed width or a `min-w`, the title truncates, the row wraps,
 and `globals.css` still clips the document under 767px so a mistake here would
 show as a hidden control rather than a sideways scroll. Worth a look on a real
 phone before trusting it.
+
+---
+
+## 10 Sep 2026 — the consignment page is the deals, and a deal is two bars per model
+
+> "When you click the consignment page, you only see the deals."
+
+`/admin/consignment` is the deals now. The four columns moved whole to
+`/admin/consignment/records`, which is where every upload still goes and where
+the proof of everything still lives. Nothing about them changed except that they
+stopped being the first thing anybody has to read to find out how a partnership
+is doing. `/admin/consignment/deals` redirects rather than 404s, because it is
+in the manual and in people's bookmarks.
+
+### The bar chart, and the thing it replaces
+
+> "I'm tired of the goofy progress bar that shows some items were sold
+> inaccurate, because we can have one SKU that sold zero and one SKU that sold
+> out and we wouldn't know — it would still say we're off by 100 for the total
+> deal."
+
+He is describing an average of things that have nothing to do with each other,
+and the live book proves the point better than the argument does. Coffee
+Appliances is 2,943 of 4,111 sold, which reads as a deal most of the way home.
+Per model:
+
+    ENV120C   Vertuo Next (Chrome)     provided 2,859   sold 2,177   682 out
+    ENV120B   Vertuo Next (Black)      provided   133   sold     3   130 out
+    ENV120GY  Vertuo Next (Grey)       provided   102   sold    40    62 out
+    GINIF     Gin Infuser Set          provided    50   sold     0    50 out
+    ENV155S   Vertuo Plus (Silver)     provided    50   sold     0    50 out
+
+Three models have sold three units between them out of 233, and one number
+across the deal cannot say so.
+
+**It is a lens, not a new figure.** Provided is the confirmed placed links under
+this deal, the same rule `dealBook` uses. Sold is `attribute()`, so a model's
+sold bar and the deal's Sold figure are the same arithmetic on the same rows.
+Checked against all four live deals: the model totals reconcile with `dealBook`
+on provided, sold and gross exactly, on every one.
+
+### Four things the design note left open, and what they became
+
+**Sorting is a control.** *"There should obviously be a filter as to which bar
+chart, sort by gap, quantity, sold, etc."* Still out, Provided, Sold, A–Z, and
+it opens on Still out. Arriving to find a problem and arriving to look up one
+model are different errands.
+
+**Units, with the money underneath.** The bar length is what is still sitting
+with them; the dollars are a small line under the pair.
+
+**Pods are their own section.** VIP PODS provided 6,378 capsules and sold
+13,510, and both are right: what goes out is counted in packs and what sells is
+counted in capsules. On one scale beside machines that reads as a deal that sold
+twice what it had, so they sit apart and say why.
+
+**Goods no model names yet are stated, not drawn.** Coffee Appliances has 170
+such units. A bar for "we do not know what this is" would sort beside the real
+ones; a line under the chart with a link to link them does not.
+
+And one the note did not raise, found by looking at the rendered page: five
+models on Coffee Appliances have sold units and no invoice behind them, which
+`Attribution.placementId` allows on purpose because a settlement can arrive
+before the paperwork. They were reading "0 still out", which is true and says
+the opposite of what is happening. They now say **sold, no invoice for it**.

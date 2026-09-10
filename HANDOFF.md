@@ -54,6 +54,32 @@ deployment's logs to pin down.
 
 ---
 
+## Consignment opens on the deals (10 Sep 2026)
+
+`/admin/consignment` **is the deals.** Cards with the money, the pie, who owns
+what, sent and sold. Nothing else competes for the top of the screen.
+
+The four columns — invoices, settlements, payments in, paid out — moved whole to
+**`/admin/consignment/records`**, linked under the deals. Nothing about them
+changed: every upload still goes through them and they are still the proof of
+everything. `/admin/consignment/deals` redirects to the front page.
+
+**Opening a deal shows provided against sold, model by model.** Two bars per
+model on one scale, sorted by what is still out, with Provided / Sold / A–Z as
+alternatives. It replaces a single percentage across the deal that could not be
+right: Coffee Appliances reads 2,943 of 4,111 sold, while three of its models
+have sold three units between them out of 233.
+
+Pods sit in their own section, because packs go out and capsules come back and
+the two bars are not comparable. Goods no model names yet are stated under the
+chart, not drawn. A model sold with no invoice behind it says so.
+
+Both sides come from where every other figure comes from — provided from the
+confirmed placed links, sold from `attribute()` — so a bar cannot disagree with
+the Sold figure above it. Verified against all four live deals.
+
+---
+
 ## The deal page's right side: two buttons (v93, 10 Sep 2026)
 
 `/admin/consignment/deals/[id]` is **one card with two buttons, and each button

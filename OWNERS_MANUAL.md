@@ -2062,6 +2062,37 @@ is the coffee deal's**, and the two add back to the document exactly.
 Nothing is copied to make this. It reads the settlements each time, because a
 second copy of a sale would be a second answer to what somebody is owed.
 
+### The consignment page
+
+It opens on **the deals**. That is the whole front page: one card per deal with
+what it handed out, who owns what percentage, and what has gone out and sold.
+
+Everything else is under them:
+
+- **Records and uploads** — the four columns. Invoices, settlements, payments
+  in, paid out. This is where new paperwork goes in and where you go to prove
+  something. Nothing about it changed; it just is not the first thing you read.
+- **People**, **By model**, **Model list**, **Settings** as before.
+
+### Provided against sold, on every deal
+
+Open a deal and under the money you get **two bars for every model**: what you
+sent, and what has sold. The gap on the right of the pair is what is still
+sitting with them.
+
+Sort it by **Still out** (the default, problems first), **Provided**, **Sold**,
+or **A–Z** when you are looking up one model.
+
+This replaced a single percentage for the whole deal, which could not tell you
+anything useful: a deal can read "most of the way sold" while three of its
+models have not moved at all. Per model there is no average left to hide behind.
+
+**Pods are in their own section** because you send packs and they sell capsules,
+so those two bars are counted in different units and are not meant to be
+compared. **Goods not yet linked to a model** are counted in a line under the
+chart rather than given a bar. **A model sold with no invoice behind it** says
+so, which happens when a settlement arrives before the paperwork.
+
 ### The right side of the deal page
 
 **Two buttons, and each one is a number.**

@@ -10,9 +10,10 @@ import { type ViewerFile } from "@/components/DocumentViewer";
 import { goodsCount, money } from "@/lib/format";
 import { db } from "@/lib/db";
 import { consignmentSeller, DOC_LABEL, dealDocs, filesFor, listProviders } from "@/lib/consignment";
-import { dealBook, dealSteps, ownersFor } from "@/lib/consignment-owners";
+import { dealBook, dealBySku, dealSteps, ownersFor } from "@/lib/consignment-owners";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
 import { DealPaperwork } from "./DealPaperwork";
+import { DealModels } from "./DealModels";
 import { assignInvoiceAction, updateDealAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,11 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
      see how the money divides, and a hundred editable rows underneath is both
      noise and a way to break the figures above them. The lines belong on the
      document they came from. */
+
+  /* **The chart the deal is read for.** Provided against sold, model by model,
+     from the same attribution every other figure here uses — so a bar and the
+     Sold figure above it cannot disagree. */
+  const byModel = await dealBySku(id, scope, seller?.id ?? null);
 
   const owners = await ownersFor(id);
   const providers = await listProviders();
@@ -366,6 +372,16 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               canEdit={writable}
             />
           </section>
+
+          {/* **Under the money and the pie, across the middle of the page.**
+              Owner, 10 Sep 2026: *"on the bottom middle or the left side you
+              could see a visualization of the items that are given, items that
+              were sold."* The papers stay on the right where they were. */}
+          <DealModels
+            models={byModel.models}
+            unlinkedProvided={byModel.unlinkedProvided}
+            dealId={deal.id}
+          />
         </div>
 
         {/* ---- the paperwork, and what is in the deal ---- */}

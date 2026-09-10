@@ -1118,9 +1118,23 @@ rediscovered as a surprise.
 
 ---
 
-## The consignment page is the deals, and a deal is two bars per model  `DESIGN`
+## The consignment page is the deals, and a deal is two bars per model  `SHIPPED 10 Sep 2026`
 
-Owner's vision, stated 10 Sep 2026. **Recorded to be built later, not built.**
+Owner's vision, stated 10 Sep 2026, and built the same day. What follows is the
+design as it was recorded; the differences between it and what shipped are noted
+inline. **The four columns did not change at all — they moved to
+`/admin/consignment/records` and every upload still goes through them.**
+
+**Settled while building:** the sort is a control rather than a chosen order
+(*"there should obviously be a filter as to which bar chart, sort by gap,
+quantity, sold"*); bars measure units with the money underneath; pods get their
+own section because packs and capsules are not the same unit; goods no model
+names yet are stated under the chart rather than drawn as a bar; and a model
+sold with no invoice behind it says so rather than reading "0 still out".
+
+**Not yet built from this note:** clicking a bar to filter down to the exact
+settlement or invoice lines behind it (the bars link to the settlements sheet
+for now), a page per person, and payments shown per deal.
 
 > "I had a vision for what the consignment page should look like. It's very
 > simple. The only real thing you need to see on that page is the deals."

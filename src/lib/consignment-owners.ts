@@ -16,7 +16,7 @@
  */
 
 import { db, type Conn } from "./db";
-import { droppedSql, podSql } from "./consignment-skus";
+import { droppedSql, isPodCategory, podSql } from "./consignment-skus";
 import {
   addSplit, apportionRefunds, distributableOf, distributePool, emptySplit, money,
   poolForPlacement, splitLine, type Owner, type Terms,
@@ -261,6 +261,10 @@ export type Attribution = {
   placementId: number | null;
   /** The deal this chunk belongs to, from the supplying line. */
   dealId: number | null;
+  /** **Which model these units are.** Carried so a deal can be broken down by
+   *  model without a second walk of the book: the chunk already knows, and
+   *  anything recomputing it could disagree with the figure beside it. */
+  skuId: number;
   qty: number;
   /** Money this chunk carries: the line's gross for these units. */
   gross: number;
@@ -393,6 +397,7 @@ export async function attribute(
         reportLineId: Number(line.lineId),
         placementId: s.placementId,
         dealId: s.dealId,
+        skuId: Number(line.skuId),
         qty: take,
         gross: money(take * perUnit),
         supplier: line.saidSupplier === null || line.saidSupplier === undefined
@@ -419,6 +424,7 @@ export async function attribute(
         reportLineId: Number(line.lineId),
         placementId: fallback?.placementId ?? firstPlacementOfDeal.get(Number(line.saidDeal)) ?? null,
         dealId: Number(line.saidDeal),
+        skuId: Number(line.skuId),
         qty: left,
         gross: money(left * perUnit),
         supplier: line.saidSupplier === null || line.saidSupplier === undefined
@@ -1404,4 +1410,139 @@ export async function dealSales(
       gross: money(unmatchedLines.reduce((a, l) => a + l.gross, 0)),
     },
   };
+}
+
+/* --------------------------------------------- one deal, model by model ---- */
+
+export type DealModel = {
+  skuId: number;
+  sku: string;
+  product: string;
+  /** Capsules and pods, which are counted in a unit machines do not share. */
+  isPod: boolean;
+  /** Units this deal put out, from its invoices. */
+  provided: number;
+  /** Units of it the settlements sold, from the same attribution as every
+   *  other sold figure on the deal. */
+  sold: number;
+  /** What those sales came to. */
+  soldGross: number;
+  /** provided − sold, floored at zero. What is still sitting with them. */
+  out: number;
+};
+
+/**
+ * A deal broken into models: what went out of each, and what came back as money.
+ *
+ * **This is the chart the owner asked for, and it is a lens rather than a new
+ * number.** Owner, 10 Sep 2026: *"A horizontal bar chart of every model
+ * provided and every model sold on that deal. I'm thinking pairs of two. DJI
+ * Mini 3 provided, DJI Mini 3 sold."*
+ *
+ * And the reason he wants it, which is the more important half:
+ *
+ * > "I'm tired of the goofy progress bar that shows some items were sold
+ * > inaccurate, because we can have one SKU that sold zero and one SKU that
+ * > sold out and we wouldn't know — it would still say we're off by 100 for the
+ * > total deal."
+ *
+ * A single percentage across a deal is an average of things that have nothing
+ * to do with each other. One model cleared and another untouched averages to
+ * "half done", which describes neither and hides both. Per model there is no
+ * average left to mislead anybody.
+ *
+ * **Both sides come from where they already come from.** Provided is the
+ * confirmed placed links under this deal, the same rule `dealBook` uses for its
+ * placed count: the line's own deal if it names one, otherwise the invoice's.
+ * Sold is `attribute()`, so a model's sold bar and the deal's Sold figure are
+ * the same arithmetic on the same rows and cannot drift apart.
+ *
+ * **A model appears if either side knows about it.** A model provided and never
+ * sold is the whole point of the chart; a model sold with no invoice behind it
+ * is the state the code deliberately allows, since a settlement can arrive
+ * before the paperwork does.
+ *
+ * scope-ok: both queries filter their parent document in the COALESCE form.
+ */
+export async function dealBySku(
+  dealId: number,
+  scope: number,
+  sellerId: number | null
+): Promise<{ models: DealModel[]; unlinkedProvided: number; unlinkedSold: number }> {
+  const conn = await db();
+
+  const placed = await conn.all<{ skuId: number; qty: number }>(
+    `SELECT ls.sku_id AS "skuId", COALESCE(SUM(ls.qty), 0) AS qty
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+       JOIN consignment_line_sku ls ON ls.side = 'placed' AND ls.line_id = l.id
+                                   AND ls.confirmed_at IS NOT NULL
+      WHERE COALESCE(l.deal_id, p.deal_id) = ?
+        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+        AND ${droppedSql("l", "placed")}
+      GROUP BY ls.sku_id`,
+    [dealId, scope]
+  );
+
+  /* **What this deal's invoices hold that no model names yet.** More than half
+     the book's placement lines have never been linked, so a chart drawn only
+     from what is linked would quietly leave goods out. It is stated under the
+     chart rather than drawn as a bar, because "we do not know what this is" is
+     not a model and giving it a bar would put it in the sort order beside real
+     ones. */
+  const loose = await conn.get<{ qty: number }>(
+    `SELECT COALESCE(SUM(l.qty), 0) AS qty
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE COALESCE(l.deal_id, p.deal_id) = ?
+        AND p.warehouse_id = COALESCE(NULLIF(?,0), p.warehouse_id)
+        AND ${droppedSql("l", "placed")}
+        AND NOT EXISTS (
+          SELECT 1 FROM consignment_line_sku ls
+           WHERE ls.side = 'placed' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+        )`,
+    [dealId, scope]
+  );
+
+  const soldBySku = new Map<number, { qty: number; gross: number }>();
+  if (sellerId) {
+    const { rows } = await attribute(scope, sellerId);
+    for (const r of rows) {
+      if (r.dealId !== dealId) continue;
+      const at = soldBySku.get(r.skuId) ?? { qty: 0, gross: 0 };
+      at.qty += r.qty;
+      at.gross += r.gross;
+      soldBySku.set(r.skuId, at);
+    }
+  }
+
+  const ids = [...new Set([...placed.map((p) => Number(p.skuId)), ...soldBySku.keys()])];
+  if (ids.length === 0) {
+    return { models: [], unlinkedProvided: Number(loose?.qty ?? 0), unlinkedSold: 0 };
+  }
+  const holes = ids.map(() => "?").join(",");
+  const named = await conn.all<{ id: number; sku: string; product: string; category: string | null }>(
+    `SELECT id, sku, product, category FROM consignment_skus WHERE id IN (${holes})`,
+    ids
+  );
+  const byId = new Map(named.map((n) => [Number(n.id), n]));
+  const providedBySku = new Map(placed.map((p) => [Number(p.skuId), Number(p.qty)]));
+
+  const models: DealModel[] = ids.map((id) => {
+    const n = byId.get(id);
+    const provided = providedBySku.get(id) ?? 0;
+    const s = soldBySku.get(id) ?? { qty: 0, gross: 0 };
+    return {
+      skuId: id,
+      sku: n?.sku ?? `#${id}`,
+      product: n?.product ?? "",
+      isPod: isPodCategory(n?.category ?? null),
+      provided: Math.round(provided),
+      sold: Math.round(s.qty),
+      soldGross: money(s.gross),
+      out: Math.max(0, Math.round(provided) - Math.round(s.qty)),
+    };
+  });
+
+  return { models, unlinkedProvided: Number(loose?.qty ?? 0), unlinkedSold: 0 };
 }
