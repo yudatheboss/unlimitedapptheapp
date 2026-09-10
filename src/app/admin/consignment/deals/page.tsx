@@ -68,18 +68,37 @@ export default async function DealsPage() {
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {deals.map((d) => {
-            /* The pie is the ownership, always — not what it earned. A deal
-               that has not sold yet still has owners, and drawing it by
-               earnings would leave it blank, which reads as "nobody owns this"
-               rather than "nothing has sold". */
-            const pie: Slice[] = d.slices
-              .filter((s) => s.pct > 0)
-              .map((s) => ({
-                key: `party-${s.providerId}`,
-                label: s.name,
-                value: s.pct,
-                href: "/admin/consignment/people",
-              }));
+            /* **The pie is the money once there is money.**
+
+               Owner, 10 Sep 2026: *"The percentage should be slightly in favour
+               of Unlimited, because it shows the percent of how much money each
+               gets."* Right, and it was not: it drew the ownership split, so a
+               deal where our base cost comes back before anything is divided
+               still read as a flat 50/50 when the money is 52.8 / 47.2.
+
+               Ownership is still the fallback, because a deal that has not sold
+               yet would otherwise draw blank, and an empty ring reads as
+               "nobody owns this" rather than "nothing has sold". The caption
+               says which of the two you are looking at. */
+            const earnedTotal = d.earned.reduce((a, e) => a + e.amount, 0);
+            const showsMoney = earnedTotal > 0.005;
+            const pie: Slice[] = showsMoney
+              ? d.earned
+                  .filter((e) => e.amount > 0.005)
+                  .map((e) => ({
+                    key: `earn-${e.providerId}`,
+                    label: e.name,
+                    value: e.amount,
+                    href: "/admin/consignment/people",
+                  }))
+              : d.slices
+                  .filter((s) => s.pct > 0)
+                  .map((s) => ({
+                    key: `party-${s.providerId}`,
+                    label: s.name,
+                    value: s.pct,
+                    href: "/admin/consignment/people",
+                  }));
             return (
               <section key={d.placementId} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -111,7 +130,13 @@ export default async function DealsPage() {
                 </div>
 
                 <div className="mt-3 border-t border-slate-100 pt-3">
-                  <Donut slices={pie} size={104} thickness={20} caption="who owns it" empty="No parties yet" />
+                  <Donut
+                    slices={pie}
+                    size={104}
+                    thickness={20}
+                    caption={showsMoney ? "who gets the money" : "who owns it"}
+                    empty="No parties yet"
+                  />
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-2 text-[11px] tabular-nums text-slate-500">
