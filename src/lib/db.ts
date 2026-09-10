@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 86;
+const SCHEMA_VERSION = 87;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -545,6 +545,28 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       /* What was agreed, in the seller's words. Written when the sale is made,
          never after — a note added later is a note nobody can date to the deal. */
       sale_note TEXT,
+      /* **A line that is on the invoice and not in the building.**
+
+         Owner, 10 Sep 2026: *"I want to be able to add a product that I did not
+         add to my inventory yet, so if I get a shipment and I want to send it
+         right back out, inventory doesn't have it. Essentially a line item."*
+
+         A pallet that arrives and leaves the same day never becomes stock, so
+         there are no serials to drain and no model to name, but it is still
+         something sold and still money the client owes. So it is an ordinary
+         bulk_moves row: one table, one set of totals, and Finance counts it
+         without being taught anything.
+
+         NO BACKTICKS IN THIS COMMENT. It sits inside a SQL template literal and
+         one backtick ends the string, which has broken the build four times.
+
+         **A description makes the line free text**, and it is the only thing
+         that does. Such a row moves no unit and never reaches bulkMoveToBuyer,
+         so the stock count cannot drift from it. Its model_number is the
+         reserved word CUSTOM rather than an invented code, so nothing joins it
+         to the catalog by accident and a real model number can never be
+         shadowed by a typed one. */
+      description TEXT,
       performed_by INTEGER NOT NULL REFERENCES employees(id),
       performed_at TEXT NOT NULL`),
     t("expenses", `
@@ -2577,6 +2599,17 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v87 — **an invoice line that never became stock.** A pallet that arrives
+     and leaves the same day has no serials to drain and no model to name, so
+     the row carries `description` and the reserved word CUSTOM instead. Every
+     existing row is a real move and keeps a NULL description, so nothing about
+     what is already recorded changes. */
+  try {
+    await c.run("ALTER TABLE bulk_moves ADD COLUMN description TEXT");
+  } catch {
+    // the column is already there
   }
 
   /* v85 — **a settlement can take goods back off an invoice.**

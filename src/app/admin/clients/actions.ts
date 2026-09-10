@@ -100,7 +100,31 @@ export async function bulkMoveAction(formData: FormData) {
     lines.push({ model, kind, qty, price: Number.isFinite(price) && price > 0 ? price : 0 });
   }
 
-  if (!clientId || lines.length === 0) {
+  /* **Free-text lines: on the invoice, not in the building.**
+
+     Keyed `custom__<n>` for the words, with `customqty__<n>` and
+     `customprice__<n>` beside them. A shipment that arrives and goes straight
+     back out never became stock, so there is no model to name and nothing to
+     drain, but the client still owes for it.
+
+     These never reach `bulkMoveToBuyer`. That is the whole safety property:
+     the stock count cannot move because of a line somebody typed. */
+  const customs: { text: string; qty: number; price: number }[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("custom__")) continue;
+    const n = key.slice("custom__".length);
+    const text = String(value).trim().slice(0, 200);
+    if (!text) continue;
+    const qty = Math.floor(Number(formData.get(`customqty__${n}`)));
+    const price = Number(formData.get(`customprice__${n}`));
+    customs.push({
+      text,
+      qty: Number.isFinite(qty) && qty > 0 ? qty : 1,
+      price: Number.isFinite(price) && price > 0 ? price : 0,
+    });
+  }
+
+  if (!clientId || (lines.length === 0 && customs.length === 0)) {
     redirect("/admin/clients?error=move");
   }
 
@@ -132,6 +156,27 @@ export async function bulkMoveAction(formData: FormData) {
     requested += line.qty;
     heldByAuction += res.heldByAuction;
   }
+
+  /* The free-text lines, written straight in. They share `movedAt` with the
+     rest, which is what makes them the same invoice, and they carry CUSTOM as
+     their model so nothing joins them to the catalog and no real model number
+     can be shadowed by something typed into a box.
+
+     Deliberately no call to `bulkMoveToBuyer` and no unit touched anywhere in
+     this block. A line on a piece of paper cannot change what is on the shelf. */
+  if (customs.length) {
+    const conn = await db();
+    for (const c of customs) {
+      await conn.run(
+        `INSERT INTO bulk_moves
+           (buyer_id, model_number, quantity, sale_price, description,
+            performed_by, performed_at, warehouse_id)
+         VALUES (?, 'CUSTOM', ?, ?, ?, ?, ?, ?)`,
+        [clientId, c.qty, c.price, c.text, admin.id, movedAt, here.id]
+      );
+    }
+  }
+  const anyLine = moved > 0 || customs.length > 0;
   // Freight, and whose money it was. A sale is several `bulk_moves` sharing a
   // moment; the freight belongs to the sale, so it hangs off the earliest line
   // of that moment — the same anchor the invoice uses.
@@ -156,7 +201,7 @@ export async function bulkMoveAction(formData: FormData) {
   /* The note is written here, with the deal, and nowhere else. A note added
      afterwards is a note nobody can date to what was agreed. */
   const saleNote = String(formData.get("sale_note") ?? "").trim() || null;
-  if (moved > 0) {
+  if (anyLine) {
     const conn = await db();
     await conn.run(
       `UPDATE bulk_moves SET deal_kind = ?, order_number = ?, document_date = ?,
@@ -181,7 +226,7 @@ export async function bulkMoveAction(formData: FormData) {
   const freight = Number(formData.get("freight"));
   const freightPayer = String(formData.get("freight_paid_by") ?? "us") === "client" ? "client" : "us";
 
-  if (moved > 0 && Number.isFinite(freight) && freight > 0) {
+  if (anyLine && Number.isFinite(freight) && freight > 0) {
     try {
       const lineId = await saleLineId();
       if (lineId) {
@@ -205,7 +250,7 @@ export async function bulkMoveAction(formData: FormData) {
   /* Written the moment the sale is made, because that is the moment it is set in
      stone. Failing to produce it must not fail the sale — the machines have
      already moved, and a missing document is a click to fix. */
-  if (moved > 0) {
+  if (anyLine) {
     try {
       const anchorId = await saleLineId();
       if (anchorId) {
@@ -230,7 +275,7 @@ export async function bulkMoveAction(formData: FormData) {
   // moved, and losing that because a PDF would not upload would be much worse
   // than a missing document somebody can re-attach.
   const invoice = formData.get("invoice");
-  if (moved > 0 && invoice instanceof File && invoice.size > 0) {
+  if (anyLine && invoice instanceof File && invoice.size > 0) {
     try {
       if (invoice.size <= 25 * 1024 * 1024) {
         const conn = await db();

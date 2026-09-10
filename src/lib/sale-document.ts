@@ -33,6 +33,7 @@ async function saleLines(anchorId: number) {
   if (!anchor) return null;
   const lines = await conn.all<{
     id: number; model_number: string; item_name: string | null; quantity: number;
+    description: string | null;
     sale_price: number; deal_kind: DealKind | null; order_number: string | null;
     document_date: string | null; split_pct: number | null; sale_note: string | null;
     /** The dock the pallet left. Decides whose address prints as the supplier. */
@@ -40,7 +41,7 @@ async function saleLines(anchorId: number) {
     /** Freight the client is paying. Summed across the sale, billed on it. */
     client_freight: number | null;
   }>(
-    `SELECT m.id, m.model_number, c.item_name, m.quantity, m.sale_price, m.deal_kind,
+    `SELECT m.id, m.model_number, c.item_name, m.description, m.quantity, m.sale_price, m.deal_kind,
             m.order_number, m.document_date, m.split_pct, m.sale_note, m.warehouse_id, m.client_freight
        FROM bulk_moves m LEFT JOIN catalog c ON c.model_number = m.model_number
       WHERE m.buyer_id = ? AND m.performed_at = ? ORDER BY m.id`,
@@ -83,8 +84,10 @@ export async function generateDocument(
   const consignment = (first.deal_kind ?? "sale") === "consignment";
 
   const docLines: DocLine[] = sale.lines.map((l) => ({
-    item: l.item_name ?? l.model_number,
-    model: l.model_number,
+    /* A free-text line prints what was typed and no model at all, because
+       there is no model: it never entered inventory. */
+    item: l.description ?? l.item_name ?? l.model_number,
+    model: l.description ? "" : l.model_number,
     qty: l.quantity,
     unitPrice: consignment ? null : Number(l.sale_price),
   }));

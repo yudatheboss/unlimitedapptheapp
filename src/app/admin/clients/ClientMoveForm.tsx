@@ -69,6 +69,9 @@ export default function ClientMoveForm({
      consignment rather than hidden, so switching back does not lose what was
      typed. */
   const [dealKind, setDealKind] = useState<"sale" | "consignment">("sale");
+  /* Lines that are on the invoice and not in the building. Held here rather
+     than derived from stock, because there is no stock behind them. */
+  const [extras, setExtras] = useState<{ text: string; qty: string; price: string }[]>([]);
   const [orderNumber, setOrderNumber] = useState("");
   const [docDate, setDocDate] = useState("");
   const [splitPct, setSplitPct] = useState("50");
@@ -376,6 +379,82 @@ export default function ClientMoveForm({
           One line asks for more than is on the shelf — only what&apos;s there will move.
         </div>
       )}
+
+      {/* Lines that are on the invoice and not in the building.
+
+          Owner, 10 Sep 2026: a shipment that arrives and goes straight back out
+          never became stock, so there is no model to pick and nothing to drain.
+          Typed here, priced here, and printed on the document like any other
+          line. Nothing on this shelf moves because of one. */}
+      <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-semibold text-slate-900">Anything not in inventory</h3>
+          <button
+            type="button"
+            onClick={() => setExtras((x) => [...x, { text: "", qty: "1", price: "" }])}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            + Add a line
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          For goods that never went on the shelf. Type what it is, how many, and the price. No stock
+          moves.
+        </p>
+        {extras.length > 0 && (
+          <ul className="mt-3 flex flex-col gap-2">
+            {extras.map((e, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2">
+                <input
+                  name={`custom__${i}`}
+                  value={e.text}
+                  maxLength={200}
+                  onChange={(ev) =>
+                    setExtras((x) => x.map((v, n) => (n === i ? { ...v, text: ev.target.value } : v)))
+                  }
+                  placeholder="What it is"
+                  className={`${inputCls} min-w-0 flex-1`}
+                />
+                <input
+                  name={`customqty__${i}`}
+                  value={e.qty}
+                  inputMode="numeric"
+                  onChange={(ev) =>
+                    setExtras((x) => x.map((v, n) => (n === i ? { ...v, qty: ev.target.value } : v)))
+                  }
+                  placeholder="Qty"
+                  className={`${inputCls} w-20 text-right`}
+                />
+                <input
+                  name={`customprice__${i}`}
+                  value={e.price}
+                  inputMode="decimal"
+                  onChange={(ev) =>
+                    setExtras((x) => x.map((v, n) => (n === i ? { ...v, price: ev.target.value } : v)))
+                  }
+                  placeholder="0.00"
+                  className={`${inputCls} w-24 text-right`}
+                />
+                <span className="w-24 text-right text-sm font-semibold tabular-nums text-slate-700">
+                  {Number(e.qty) > 0 && Number(e.price) > 0
+                    ? money2(Number(e.qty) * Number(e.price))
+                    : "—"}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remove this line"
+                  onClick={() => setExtras((x) => x.filter((_, n) => n !== i))}
+                  className="rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <svg viewBox="0 0 14 14" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M3 3l8 8M11 3l-8 8" />
+                  </svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {/* The paperwork. Filled in with the deal, because every one of these is a
           fact about what was agreed — and a fact recorded afterwards is one

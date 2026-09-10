@@ -9854,3 +9854,41 @@ alone, and the table read 142MB with 67 rows in it until it ran. 142MB to 352kB.
 before committing (about 14x on these dumps, so a 115MB file becomes 8.6MB),
 refuses to run at all if something is still over 99MB, and prints a loud line
 when the push fails instead of exiting on `set -e` with no explanation.
+
+## 10 Sep 2026 — an invoice line that is not a machine
+
+*"I want to be able to add a line item that's not related to any products. I get
+a shipment and I want to send it right back out, inventory doesn't have it."*
+
+Goods that arrive and leave the same day never become stock. There are no
+serials to drain, no model to pick off a shelf that does not hold them, and
+nothing for the scanner to do. But the client still owes for it, and it still
+belongs on the invoice.
+
+**Built as an ordinary `bulk_moves` row, not a second table.** An invoice here is
+already "several `bulk_moves` sharing a moment", and money read off it feeds
+Finance, the client page, the sales chart and the printed document. A separate
+table would have meant teaching every one of those about a second source, and
+the first query anybody missed would quietly understate what a client owes. One
+nullable column keeps them all correct for free.
+
+**`description` set is the only thing that makes a line free text**, and such a
+row never reaches `bulkMoveToBuyer`. That is the safety property worth stating
+plainly: **nothing anybody types into that box can move the stock count.**
+Verified in the sandbox by making a sale that was nothing but a free-text line:
+54 units before, 54 after, no scan row written, no unit named CUSTOM.
+
+`model_number` is the reserved word CUSTOM rather than an invented code, so the
+catalog join misses it by design and a real model number can never be shadowed
+by something typed. Only two queries join `bulk_moves` to the catalog and both
+are display, which is why the sentinel is safe here and would not have been if
+anything grouped sales by model.
+
+On screen: an "Anything not in inventory" block under the stock table, with a
+line of description, quantity and price. The document prints the description and
+no model beside it, because there is no model. The client page badges it "not
+from stock" so nobody reads it as a machine that left the building.
+
+Also: the schema comment broke the build on the first attempt, for the fourth
+time, because it contained backticks and it lives inside a SQL template literal.
+The comment now says so in capitals.

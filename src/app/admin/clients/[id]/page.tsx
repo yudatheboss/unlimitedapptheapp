@@ -36,9 +36,9 @@ export default async function ClientPage({
 
   const moves = await conn.all<{
     id: number; model_number: string; item_name: string | null; quantity: number;
-    sale_price: number; pool: string | null; performed_at: string;
+    sale_price: number; pool: string | null; performed_at: string; description: string | null;
   }>(
-    `SELECT m.id, m.model_number, c.item_name, m.quantity, m.sale_price, m.pool, m.performed_at
+    `SELECT m.id, m.model_number, c.item_name, m.description, m.quantity, m.sale_price, m.pool, m.performed_at
        FROM bulk_moves m LEFT JOIN catalog c ON c.model_number = m.model_number
       WHERE m.buyer_id = ? ORDER BY m.performed_at DESC`,
     [client!.id]
@@ -127,8 +127,14 @@ export default async function ClientPage({
               <tr key={m.id} className="border-b border-slate-100">
                 <td className={`${tdCls} text-xs`}>{fmtDateTime(m.performed_at)}</td>
                 <td className={tdCls}>
-                  {m.item_name ?? m.model_number}{" "}
-                  <span className="font-mono text-xs text-slate-400">{m.model_number}</span>
+                  {m.description ?? m.item_name ?? m.model_number}{" "}
+                  {m.description ? (
+                    <span className="rounded bg-slate-100 px-1.5 py-px text-[10px] font-semibold text-slate-500">
+                      not from stock
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs text-slate-400">{m.model_number}</span>
+                  )}
                 </td>
                 <td className={`${tdCls} font-bold`}>{m.quantity}</td>
                 <td className={tdCls}>{Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}</td>
