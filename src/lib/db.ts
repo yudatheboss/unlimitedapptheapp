@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 85;
+const SCHEMA_VERSION = 86;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1147,6 +1147,30 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       delivered_at TEXT,
       result TEXT,
       done_at TEXT`),
+    /* **One row per terminal, overwritten forever.**
+
+       The reader asks "anything for me?" every few seconds and never stops.
+       `device_pushes` recorded every one of those asks, headers and all, and by
+       10 Sep 2026 that was 36,141 empty rows and 142MB, the largest table in
+       the database — bigger than orders, scans and units together, to hold 65
+       rows of actual content. It pushed the nightly dump past GitHub's 100MB
+       per-file limit and the off-site backup silently stopped working.
+
+       All those rows ever answered was one question: when did we last hear from
+       the box. That is a single timestamp per serial, so it is stored as one,
+       and this table cannot grow beyond the number of readers on the wall.
+
+       `last_body_at` is kept apart from `last_seen_at` because they mean
+       different things on the Team page: a device can be perfectly alive and
+       sending nothing, which is somebody not punching rather than a box that is
+       off, and telling those two apart is the whole point of the health line. */
+    t("device_seen", `
+      __ID__,
+      sn TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      /* The last time it sent something with content in it. */
+      last_body_at TEXT,
+      polls INTEGER NOT NULL DEFAULT 0`),
     t("device_pushes", `
       __ID__,
       received_at TEXT NOT NULL,
@@ -1276,6 +1300,7 @@ const INDEXES = [
   "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_dropped_one ON consignment_line_dropped (side, line_id)",
   "CREATE INDEX IF NOT EXISTS device_pushes_seen ON device_pushes (received_at)",
   "CREATE INDEX IF NOT EXISTS device_pushes_sn ON device_pushes (sn, received_at)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS device_seen_sn ON device_seen (sn)",
 ];
 
 async function migrate(c: Conn) {
@@ -2505,6 +2530,7 @@ async function migrate(c: Conn) {
     "CREATE UNIQUE INDEX IF NOT EXISTS consignment_line_dropped_one ON consignment_line_dropped (side, line_id)",
   "CREATE INDEX IF NOT EXISTS device_pushes_seen ON device_pushes (received_at)",
   "CREATE INDEX IF NOT EXISTS device_pushes_sn ON device_pushes (sn, received_at)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS device_seen_sn ON device_seen (sn)",
     /* v75 — one deposit account per entity+bank+last four. Two rows for one
        account are two answers to "where did the money land". */
     "CREATE UNIQUE INDEX IF NOT EXISTS consignment_deposit_accounts_one ON consignment_deposit_accounts (LOWER(TRIM(entity_name)), LOWER(TRIM(COALESCE(bank_name,''))), LOWER(TRIM(COALESCE(account_hint,''))))",

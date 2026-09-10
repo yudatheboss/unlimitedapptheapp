@@ -76,9 +76,12 @@ export default async function DevicesPage({
       WHERE ${showPolls ? "1 = 1" : "body_bytes > 0"}
       ORDER BY id DESC LIMIT 150`
   );
+  /* Counted from `device_seen`, not from the rows on file. Empty polls are no
+     longer stored, so counting stored rows would report a reader that has
+     spoken to us ten thousand times as having sent eleven things. */
   const devices = await conn.all<{ sn: string | null; n: number; last: string }>(
-    `SELECT sn, COUNT(*) AS n, MAX(received_at) AS last
-       FROM device_pushes GROUP BY sn ORDER BY MAX(received_at) DESC`
+    `SELECT sn, polls AS n, last_seen_at AS last
+       FROM device_seen ORDER BY last_seen_at DESC`
   );
 
   const byDay = new Map<string, AuditDay[]>();

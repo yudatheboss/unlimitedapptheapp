@@ -614,13 +614,22 @@ export async function readerHealth(): Promise<ReaderHealth> {
      A serial earns its place by having POSTed a named table — ATTLOG, OPERLOG,
      USERINFO — which a passer-by does not do. Contact is then the last time one
      of those serials said anything, heartbeat included. */
-  const row = await conn.get<{ last_contact: string | null; last_punch: string | null }>(
-    `SELECT MAX(received_at) AS last_contact,
-            MAX(CASE WHEN table_name = 'ATTLOG' THEN received_at END) AS last_punch
-       FROM device_pushes
-      WHERE sn IN (SELECT sn FROM device_pushes
-                    WHERE sn IS NOT NULL AND table_name IS NOT NULL)`
+  /* Contact comes from `device_seen`, which holds one overwritten row per
+     reader, because the empty polls it used to be counted from are no longer
+     filed. The proof-of-life test is unchanged in meaning: a serial earns its
+     place by having sent something with content in it, which is what
+     `last_body_at` records and what a passer-by never does.
+
+     The punch figure still reads `device_pushes`, because that is the only
+     place that knows an ATTLOG from an OPERLOG, and every row carrying content
+     is still kept there in full. */
+  const seen = await conn.get<{ last_contact: string | null }>(
+    `SELECT MAX(last_seen_at) AS last_contact FROM device_seen WHERE last_body_at IS NOT NULL`
   );
+  const punched = await conn.get<{ last_punch: string | null }>(
+    `SELECT MAX(received_at) AS last_punch FROM device_pushes WHERE table_name = 'ATTLOG'`
+  );
+  const row = { last_contact: seen?.last_contact ?? null, last_punch: punched?.last_punch ?? null };
   const lastPunchUpload = row?.last_punch ?? null;
   const lastContact = row?.last_contact ?? null;
   const quiet = lastPunchUpload

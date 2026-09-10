@@ -60,6 +60,22 @@ async function nextCommand(sn: string): Promise<string | null> {
   }
 }
 
+/**
+ * Record what arrived, and **do not keep the silence.**
+ *
+ * A terminal polls every few seconds forever. Storing each poll as a row cost
+ * 36,141 rows and 142MB by 10 Sep 2026 to hold 65 rows of real content, made
+ * `device_pushes` the largest table in the database, and pushed the nightly
+ * backup past GitHub's 100MB file limit so the off-site copy stopped working
+ * without anybody noticing.
+ *
+ * **Anything carrying content is still written in full, exactly as before.**
+ * That is the punch log, the roster, the raw evidence behind a payroll figure,
+ * and none of it is summarised or thinned. What is no longer kept is the empty
+ * ask, because every one of those rows said the same thing: the box is on. That
+ * is one timestamp per reader, and it now lives in `device_seen` as one row
+ * that is overwritten rather than a row that is added.
+ */
 async function record(
   req: NextRequest,
   path: string,
@@ -68,6 +84,36 @@ async function record(
 ): Promise<void> {
   const url = new URL(req.url);
   const sn = url.searchParams.get("SN");
+  const table = url.searchParams.get("table");
+  const hasContent = body.length > 0 || table != null;
+
+  /* The heartbeat, for every request including the empty ones. Bounded by the
+     number of readers on the wall, so it cannot run away. */
+  if (sn) {
+    try {
+      const conn = await db();
+      const hit = await conn.run(
+        `UPDATE device_seen
+            SET last_seen_at = ?, polls = polls + 1
+                ${hasContent ? ", last_body_at = ?" : ""}
+          WHERE sn = ?`,
+        hasContent ? [nowIso(), nowIso(), sn] : [nowIso(), sn]
+      );
+      if (!hit.changes) {
+        await conn.run(
+          `INSERT INTO device_seen (sn, last_seen_at, last_body_at, polls) VALUES (?, ?, ?, 1)`,
+          [sn, nowIso(), hasContent ? nowIso() : null]
+        );
+      }
+    } catch {
+      /* Never fail the device over our own bookkeeping — see below. */
+    }
+  }
+
+  /* **An empty poll is not filed.** It carried no body and named no table, so
+     there is nothing in it a person could ever want to read. */
+  if (!hasContent) return;
+
   try {
     const conn = await db();
     await conn.run(
@@ -80,7 +126,7 @@ async function record(
         req.method,
         path,
         url.search || null,
-        url.searchParams.get("table"),
+        table,
         JSON.stringify(Object.fromEntries(req.headers)),
         body || null,
         body.length,

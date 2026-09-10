@@ -9812,3 +9812,45 @@ Fixed in three places, all copy and one condition:
 `GUARDRAILS.md` carries the rule this bought: **a permission with no way in is
 not a feature.** When a role gains a write, give that role the door and check
 the words it reads on the way in.
+
+## 10 Sep 2026 — the reader's silence was filling the database
+
+*"Make sure that you don't delete any punch clock data and optimize it in the
+future so it doesn't happen again. Is this an issue? When we hit that space
+limit then we have issues like this?"*
+
+Yes, it is an issue, and it had already caused one. **The off-site backup had
+not worked since 9 September** and nothing said so.
+
+`device_pushes` was 36,271 rows and 142MB, the largest table in the database,
+larger than orders, scans and units together. **66 of those rows carried
+content.** The rest were the terminal asking "anything for me?" every few
+seconds, each stored with its full HTTP headers. That came from the step-one
+recorder built on 4 Sep, which was deliberately a tape recorder and was never
+given a point at which to stop.
+
+The knock-on is the part worth remembering. The nightly dump grew 9MB to 115MB,
+GitHub refuses any file over 100MB, and `push-backups.sh` failed on the same two
+files every night while the local copy carried on looking healthy. Four commits
+sat on one laptop, including the C920n fulfilment reversal and the September
+settlements.
+
+**Nothing that is or could become a punch was touched.** The delete named three
+conditions and kept a row failing any of them: a body, a named table, or a
+parsed punch. `time_punches` stayed at 41 rows and `device_users` at 7, asserted
+before and after. `device_pushes` is 67 rows, 32 of them ATTLOG.
+
+**The fix is a table that cannot grow.** `device_seen` holds one row per
+terminal and overwrites it, so the empty poll updates a timestamp instead of
+adding a row. Ten requests in the sandbox produced one stored row and one
+heartbeat. `last_body_at` is kept apart from `last_seen_at` because a reader can
+be alive and sending nothing, which is nobody punching rather than a box that is
+off, and the Team page has to tell those apart.
+
+`VACUUM FULL` after the delete: Postgres does not return the pages on a DELETE
+alone, and the table read 142MB with 67 rows in it until it ran. 142MB to 352kB.
+
+**And the backup script no longer fails quietly.** It gzips anything over 90MB
+before committing (about 14x on these dumps, so a 115MB file becomes 8.6MB),
+refuses to run at all if something is still over 99MB, and prints a loud line
+when the push fails instead of exiting on `set -e` with no explanation.
