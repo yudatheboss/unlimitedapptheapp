@@ -236,22 +236,43 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             canEdit={canWrite(me)}
           />
         </Card>
+        {/* **Sold, by model, because that is the only grain the answer exists
+            at.** A deal can list "Box of loose pods" four times and a
+            settlement never says which of the four it came off.
+
+            This used to read the per-line `sold_qty`, which comes from
+            `consignment_report_lines.placement_line_id` — a field with 0 rows
+            in it out of 254, on every deal there has ever been. So this panel
+            said "None matched yet" forever, on deals whose every line was
+            properly linked to a model. */}
         <Card title="Sold">
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-200">
-                <th className={thCls}>Item</th>
-                <th className={thCls}>Qty</th>
+                <th className={thCls}>Model</th>
+                <th className={`${thCls} text-right`}>Qty</th>
+                <th className={`${thCls} text-right`}>Avg</th>
               </tr>
             </thead>
             <tbody>
-              {lines.every((l) => Number(l.sold_qty) === 0) && (
-                <tr><td colSpan={2} className={tdCls}>None matched yet.</td></tr>
+              {byModel.length === 0 && (
+                <tr><td colSpan={3} className={tdCls}>No line is linked to a model yet.</td></tr>
               )}
-              {lines.filter((l) => Number(l.sold_qty) > 0).map((l) => (
-                <tr key={l.id} className="border-b border-slate-100">
-                  <td className={tdCls}>{l.name}</td>
-                  <td className={`${tdCls} tabular-nums`}>{l.sold_qty}</td>
+              {byModel.map((m) => (
+                <tr key={m.sku} className="border-b border-slate-100">
+                  <td className={tdCls}>
+                    <span className="font-mono text-xs text-slate-500">{m.sku}</span>
+                  </td>
+                  <td className={`${tdCls} text-right font-semibold tabular-nums`}>
+                    {m.sold == null ? (
+                      <span className="text-xs font-normal text-slate-400">on other deals too</span>
+                    ) : (
+                      m.sold
+                    )}
+                  </td>
+                  <td className={`${tdCls} text-right tabular-nums`}>
+                    {m.sold == null || m.avgPrice <= 0 ? "—" : money2(m.avgPrice)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -261,62 +282,17 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-200">
-                <th className={thCls}>Item</th>
-                <th className={thCls}>Qty</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l) => {
-                const left = Number(l.qty) - Number(l.sold_qty);
-                return (
-                  <tr key={l.id} className="border-b border-slate-100">
-                    <td className={tdCls}>{l.name}</td>
-                    <td className={`${tdCls} font-bold tabular-nums`}>{left}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
-      </div>
-
-      {/* What this deal put out and what came back, per model.
-
-          Sold belongs to a model, never to a line: a settlement says a model
-          sold and never which of four identical lines it came off. Where a
-          model sits on more than one deal the figure is about all of them, so
-          it is not shown rather than shown wrong. */}
-      {byModel.length > 0 && (
-        <Card title="By model">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left">
                 <th className={thCls}>Model</th>
-                <th className={`${thCls} text-right`}>Placed</th>
-                <th className={`${thCls} text-right`}>Sold</th>
-                <th className={`${thCls} text-right`}>Avg price</th>
-                <th className={`${thCls} text-right`}>Still out</th>
+                <th className={`${thCls} text-right`}>Qty</th>
               </tr>
             </thead>
             <tbody>
               {byModel.map((m) => (
                 <tr key={m.sku} className="border-b border-slate-100">
                   <td className={tdCls}>
-                    <span className="font-mono text-xs text-slate-500">{m.sku}</span>{" "}
-                    <span className="text-slate-800">{m.product}</span>
+                    <span className="font-mono text-xs text-slate-500">{m.sku}</span>
                   </td>
-                  <td className={`${tdCls} text-right tabular-nums`}>{m.placed}</td>
-                  <td className={`${tdCls} text-right tabular-nums`}>
-                    {m.sold == null ? (
-                      <span className="text-xs text-slate-400">also on other deals</span>
-                    ) : (
-                      m.sold
-                    )}
-                  </td>
-                  <td className={`${tdCls} text-right tabular-nums`}>
-                    {m.sold == null || m.avgPrice <= 0 ? "—" : money2(m.avgPrice)}
-                  </td>
-                  <td className={`${tdCls} text-right font-semibold tabular-nums`}>
+                  <td className={`${tdCls} text-right font-bold tabular-nums`}>
                     {m.sold == null ? "—" : m.placed - m.sold}
                   </td>
                 </tr>
@@ -324,7 +300,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             </tbody>
           </table>
         </Card>
-      )}
+      </div>
 
       <Card title="The document">
         <DocumentViewer
