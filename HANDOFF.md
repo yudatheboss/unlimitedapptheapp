@@ -558,6 +558,20 @@ it.
   Terms stay on the invoice — VIP's split is agreed per shipment — so a chunk is
   split under its own invoice's terms and the deal only divides the result.
 
+- **A deal holds its own paperwork (10 Sep 2026).** Under **Documents and costs**
+  on the deal page, closed by default: what we paid for the goods and what we
+  paid to move them. Admin only, and there is no delete button by request —
+  *"Delete it from the back end if necessary."*
+
+  **These figures do not touch the split.** *"No base cost, the percentages are
+  already set."* They are a record filed where somebody looking at the deal will
+  find it.
+
+  FANATICS now carries ReallyTech invoice 04538: 254,831 pieces at $0.50,
+  $127,415.50, with the PDF attached, plus $4,800 of freight recorded with no
+  invoice yet. A figure can be entered before its paper arrives; attaching the
+  paper later fills the column in.
+
 - **An order is not a deal (10 Sep 2026).** Creating an invoice used to create a
   deal alongside it, named after the order number and owned by us outright, if
   no deal was picked. "VIP ORDER #12" duly appeared on the deals page next to

@@ -10086,3 +10086,48 @@ The smoke test asserted the old rule in four places and had to be taught the new
 one: deals are made by hand in the fixture, the pod invoice and the broker
 invoice each join one, and there are two new assertions — an invoice with no
 deal chosen stays unassigned, and its lines are written down all the same.
+
+## 10 Sep 2026 — a deal can hold its own paperwork
+
+*"There's no way to update the deal right now with an invoice. Can you upload
+this to the FANATICS deal and parse the data correctly? Include that we paid
+about $4,800 for shipping. I will attach those invoices as well later. There
+should be a way to add these documents to the deal after, but hide the menu or
+something. It shouldn't be easy to delete or add. Only the admin can edit them."*
+
+He was right that there was no way. `consignment_files` had three parents — a
+placement, a settlement, a wire — and a CHECK insisting on exactly one of them.
+A deal was not a thing a document could hang off, so a purchase invoice for the
+goods had nowhere to go.
+
+The document he sent is not consignment paperwork. ReallyTech Corporation
+invoice 04538, 1 September, 254,831 pieces of assorted Fanatics clothing at
+fifty cents, $127,415.50, terms wire transfer. That is what we **paid for** the
+goods, where every consignment document so far has been about goods we **sent
+out**. The FANATICS deal shows 7,645 shirts placed with VIP; the invoice covers
+the whole lot those came off. Both figures are true and they are answers to
+different questions, which is the reason this is a document filed beside the
+deal rather than a line item on it.
+
+**None of it touches the money.** He said so before I asked: *"No base cost, the
+percentages are already set."* So there is no cost recovery, no `deals.size`, no
+change to Isaac 38 / Yehuda 12 / VIPLiquidations 50. The verification asserts
+exactly that — the deal row, the owner rows and the placed lines came back
+byte-identical against the backup, and the files table went from 66 rows to 67.
+
+The freight went in as its own row with no file, because he stated $4,800 and
+said the invoices are coming. `file_id` is nullable for precisely this: a figure
+whose paper has not arrived is an ordinary state, and refusing to record it
+until the PDF shows up would lose the fact.
+
+**No delete button.** I built one first, behind a type-the-invoice-number
+confirmation, on the theory that "shouldn't be easy to delete" meant hard rather
+than absent. He corrected it: *"There should not be a delete option, to be
+honest. You can delete it from the back end if necessary."* The action is gone,
+not hidden — a server action that exists is reachable whether or not a button
+points at it, and the whole value of these rows is that they are proof.
+
+One trap found on the way, worth writing down because it will catch the next
+schema change: `INDEXES` runs before `migrate()` on both drivers, so a new index
+on a new column fails on every database that already exists. It has to be
+created inside the migration block, after its column.

@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 89;
+const SCHEMA_VERSION = 90;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1266,17 +1266,24 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
        that one is not widened. A file belongs to exactly one parent. */
     t("consignment_files", `
       __ID__,
-      kind TEXT NOT NULL CHECK (kind IN ('placement','report','wire')),
+      kind TEXT NOT NULL CHECK (kind IN ('placement','report','wire','deal')),
       /* v69 — what the document IS, where kind says what it hangs off.
          A placement can carry the goods manifest and, on a brokered pickup,
          the shipping invoice. Both are proof; only the manifest describes
          what was placed. Shipping is deliberately NOT a fourth thing to
-         reconcile: it never touches placed, sold or remaining. */
+         reconcile: it never touches placed, sold or remaining.
+
+         v90 adds the two that hang off a deal. A purchase invoice is what we
+         paid a supplier for the goods; a freight invoice is what we paid to
+         move them. Neither is consignment paperwork and neither touches the
+         split. NO BACKTICKS IN THIS COMMENT. */
       doc_type TEXT NOT NULL DEFAULT 'other'
-        CHECK (doc_type IN ('manifest','shipping_invoice','report','wire','other')),
+        CHECK (doc_type IN ('manifest','shipping_invoice','report','wire',
+                            'purchase_invoice','freight_invoice','other')),
       placement_id INTEGER REFERENCES consignment_placements(id),
       report_id INTEGER REFERENCES consignment_reports(id),
       wire_id INTEGER REFERENCES consignment_wires(id),
+      deal_id INTEGER REFERENCES consignment_deals(id),
       storage_path TEXT NOT NULL,
       filename TEXT NOT NULL,
       content_type TEXT,
@@ -1286,8 +1293,44 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       CHECK (
         (CASE WHEN placement_id IS NOT NULL THEN 1 ELSE 0 END +
          CASE WHEN report_id IS NOT NULL THEN 1 ELSE 0 END +
-         CASE WHEN wire_id IS NOT NULL THEN 1 ELSE 0 END) = 1
+         CASE WHEN wire_id IS NOT NULL THEN 1 ELSE 0 END +
+         CASE WHEN deal_id IS NOT NULL THEN 1 ELSE 0 END) = 1
       )`),
+    /* v90 — **what a deal's document says, beside the document itself.**
+       Owner, 10 Sep 2026: *"Upload this to the FANATICS deal and parse the data
+       correctly, and include that we paid about $4,800 for shipping. I will
+       attach those invoices as well later."*
+
+       So a row here is the paper read into figures: who billed us, the number
+       on it, the date, how many pieces at what each, and the total. It exists
+       because a PDF filed against a deal answers nothing until somebody opens
+       it, and the figure people want is the one on the front page.
+
+       **file_id is nullable on purpose.** He stated the freight before its
+       invoices arrived, and a stated amount waiting for its paper is an
+       ordinary state here rather than a reason to refuse the fact. Attaching
+       the paper later fills the column in and nothing else changes.
+
+       **Nothing in this table reaches the split.** Owner, same day: *"No base
+       cost, the percentages are already set."* These are records of what we
+       paid, kept beside the deal as proof, and no query that divides money
+       reads them. NO BACKTICKS IN THIS COMMENT. */
+    t("consignment_deal_docs", `
+      __ID__,
+      deal_id INTEGER NOT NULL REFERENCES consignment_deals(id),
+      file_id INTEGER REFERENCES consignment_files(id),
+      doc_type TEXT NOT NULL DEFAULT 'purchase_invoice'
+        CHECK (doc_type IN ('purchase_invoice','freight_invoice','other')),
+      supplier TEXT,
+      doc_number TEXT,
+      doc_date TEXT,
+      qty DOUBLE PRECISION,
+      unit_price DOUBLE PRECISION,
+      amount DOUBLE PRECISION,
+      description TEXT,
+      note TEXT,
+      entered_by INTEGER NOT NULL REFERENCES employees(id),
+      entered_at TEXT NOT NULL`),
   ];
 })();
 
@@ -1314,6 +1357,10 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS consignment_files_placement ON consignment_files (placement_id)",
   "CREATE INDEX IF NOT EXISTS consignment_files_report ON consignment_files (report_id)",
   "CREATE INDEX IF NOT EXISTS consignment_files_wire ON consignment_files (wire_id)",
+  /* consignment_files_deal is NOT here. INDEXES runs before migrate() on both
+     drivers, so an index on a column the migration has yet to add fails on
+     every database that already exists — which is all of them. It is created
+     in the v90 block instead, right after the column. NO BACKTICKS. */
   "CREATE INDEX IF NOT EXISTS consignment_buckets_seller ON consignment_buckets (seller_id)",
   /* Two buckets called the same thing are two counts of the same goods that
      will disagree. One name, one bucket. */
@@ -2623,6 +2670,52 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v90 — **a deal can hold documents of its own.** Owner, 10 Sep 2026: *"There
+     is no way to update the deal right now with an invoice. There should be a
+     way to add these documents to the deal after."*
+
+     Additive in every direction: a nullable column, and three CHECK constraints
+     widened to admit a value they previously refused. No existing row changes
+     and no existing row could fail the new checks, because every one of them
+     already names exactly one parent and carries a doc_type that is still
+     legal. The CHECKs have to be dropped and re-added because CREATE TABLE IF
+     NOT EXISTS leaves an existing table's constraints exactly as they were,
+     which is how a widened definition in TABLES reaches a fresh database and
+     never reaches production. NO BACKTICKS IN THIS COMMENT. */
+  try {
+    await c.run("ALTER TABLE consignment_files ADD COLUMN deal_id INTEGER REFERENCES consignment_deals(id)");
+  } catch {
+    // already there
+  }
+  /* Postgres names the unnamed table-level CHECK consignment_files_check; the
+     column CHECKs are consignment_files_kind_check and _doc_type_check. SQLite
+     cannot alter a constraint at all, and does not need to: the sandbox builds
+     its tables from the definition above, which already has the wider form. */
+  for (const ddl of [
+    "ALTER TABLE consignment_files DROP CONSTRAINT IF EXISTS consignment_files_check",
+    `ALTER TABLE consignment_files ADD CONSTRAINT consignment_files_check CHECK (
+       (CASE WHEN placement_id IS NOT NULL THEN 1 ELSE 0 END +
+        CASE WHEN report_id IS NOT NULL THEN 1 ELSE 0 END +
+        CASE WHEN wire_id IS NOT NULL THEN 1 ELSE 0 END +
+        CASE WHEN deal_id IS NOT NULL THEN 1 ELSE 0 END) = 1)`,
+    "ALTER TABLE consignment_files DROP CONSTRAINT IF EXISTS consignment_files_kind_check",
+    `ALTER TABLE consignment_files ADD CONSTRAINT consignment_files_kind_check
+       CHECK (kind IN ('placement','report','wire','deal'))`,
+    "ALTER TABLE consignment_files DROP CONSTRAINT IF EXISTS consignment_files_doc_type_check",
+    `ALTER TABLE consignment_files ADD CONSTRAINT consignment_files_doc_type_check
+       CHECK (doc_type IN ('manifest','shipping_invoice','report','wire',
+                           'purchase_invoice','freight_invoice','other'))`,
+  ]) {
+    try { await c.run(ddl); } catch { /* sqlite, or the constraint is already this shape */ }
+  }
+  /* The indexes go here rather than in INDEXES, which runs before this pass. */
+  for (const ddl of [
+    "CREATE INDEX IF NOT EXISTS consignment_files_deal ON consignment_files (deal_id)",
+    "CREATE INDEX IF NOT EXISTS consignment_deal_docs_deal ON consignment_deal_docs (deal_id)",
+  ]) {
+    try { await c.run(ddl); } catch { /* already there */ }
   }
 
   /* v89 — a line may carry its own terms, so one deal can hold lines that

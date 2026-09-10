@@ -1322,3 +1322,126 @@ export async function deleteSettlementRefundAction(formData: FormData) {
   revalidatePath("/admin/consignment");
   revalidatePath("/admin/consignment/deals");
 }
+
+/* ------------------------------------------------------ a deal's own paper ---
+ * Owner, 10 Sep 2026: *"There is no way to update the deal right now with an
+ * invoice. There should be a way to add these documents to the deal after, but
+ * hide the menu or something. It shouldn't be easy to delete or add. I don't
+ * want to mess with it, and only the admin can edit them."*
+ *
+ * So three properties, all of them deliberate:
+ *
+ * 1. **Admin only.** `requireAdmin` on both, and the controls are not rendered
+ *    for anybody else. Hiding a form is not a guard, so the actions refuse on
+ *    their own — a stale tab or a back button reaches them with no page
+ *    involved.
+ * 2. **Not easy to add.** The whole thing sits behind a closed disclosure that
+ *    has to be opened on purpose, and the figures are typed rather than
+ *    inferred from the file.
+ * 3. **Not easy to delete.** Removing one means typing its invoice number back,
+ *    exactly. A misclick cannot do it and neither can a double-submit.
+ *
+ * **None of these figures reach the split.** Owner, same day: *"No base cost,
+ * the percentages are already set."*
+ */
+
+function num(v: FormDataEntryValue | null): number | null {
+  if (v == null) return null;
+  const s = String(v).replace(/[$,\s]/g, "");
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function text(v: FormDataEntryValue | null, max = 200): string | null {
+  const s = String(v ?? "").trim();
+  return s ? s.slice(0, max) : null;
+}
+
+export async function addDealDocAction(formData: FormData) {
+  const me = await requireAdmin();
+  const dealId = Number(formData.get("deal_id"));
+  if (!Number.isFinite(dealId) || dealId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+  /* The deal has to be one this building can see, for the same reason an
+     invoice cannot join another warehouse's agreement. */
+  const deal = await conn.get<{ id: number }>(
+    `SELECT id FROM consignment_deals
+      WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
+    [dealId, scope]
+  );
+  if (!deal) return;
+
+  const docType = String(formData.get("doc_type") ?? "purchase_invoice");
+  const kind =
+    docType === "freight_invoice" ? "freight_invoice"
+    : docType === "other" ? "other"
+    : "purchase_invoice";
+
+  /* The file is optional. He stated the freight before its invoices arrived,
+     and a figure waiting for its paper is an ordinary state here. */
+  const path = text(formData.get("file_path"), 500);
+  const name = text(formData.get("file_name"), 120);
+  const type = text(formData.get("file_type"), 120);
+  const size = num(formData.get("file_size"));
+
+  const qty = num(formData.get("qty"));
+  const unitPrice = num(formData.get("unit_price"));
+  let amount = num(formData.get("amount"));
+  /* Stated beats computed, but a total nobody typed is worth working out from
+     the two numbers that are on the same piece of paper. */
+  if (amount == null && qty != null && unitPrice != null) amount = qty * unitPrice;
+
+  try {
+    await conn.tx(async (c) => {
+      let fileId: number | null = null;
+      if (path && name) {
+        fileId = await insertFile(
+          c, "deal", dealId,
+          { path, name, type: type ?? "", size: size ?? 0 },
+          me.id, nowIso(), kind
+        );
+      }
+      await c.run(
+        `INSERT INTO consignment_deal_docs
+           (deal_id, file_id, doc_type, supplier, doc_number, doc_date,
+            qty, unit_price, amount, description, note, entered_by, entered_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          dealId,
+          fileId,
+          kind,
+          text(formData.get("supplier")),
+          text(formData.get("doc_number"), 60),
+          text(formData.get("doc_date"), 20),
+          qty,
+          unitPrice,
+          amount,
+          text(formData.get("description"), 500),
+          text(formData.get("note"), 500),
+          me.id,
+          nowIso(),
+        ]
+      );
+    });
+  } catch {
+    if (path) await deleteOrphan(path);
+    return;
+  }
+  revalidateAll();
+  revalidatePath(`/admin/consignment/deals/${dealId}`);
+}
+
+/* **There is no delete action, deliberately.** Owner, 10 Sep 2026: *"There
+   should not be a delete option, to be honest. Delete it from the back end if
+   necessary. I don't think there's a point of a delete button."*
+
+   An earlier version of this file had one behind a type-the-invoice-number
+   confirmation. It is gone rather than hidden, because a server action that
+   exists is reachable whether or not a button points at it, and the whole
+   value of these rows is that they are proof. Removing one is a database job
+   done on purpose by somebody who has decided to do it. */

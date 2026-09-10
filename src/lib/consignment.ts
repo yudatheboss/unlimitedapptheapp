@@ -92,13 +92,24 @@ export type ReportLine = {
 };
 
 /** What a document is. `kind` says what it hangs off; this says what it is. */
-export type DocType = "manifest" | "shipping_invoice" | "report" | "wire" | "other";
+export type DocType =
+  | "manifest"
+  | "shipping_invoice"
+  | "report"
+  | "wire"
+  /* v90 — the two that hang off a deal rather than off one shipment: what we
+     paid a supplier for the goods, and what we paid to move them. */
+  | "purchase_invoice"
+  | "freight_invoice"
+  | "other";
 
 export const DOC_LABEL: Record<DocType, string> = {
   manifest: "Manifest",
   shipping_invoice: "Shipping invoice",
   report: "Sales breakdown",
   wire: "Wire proof",
+  purchase_invoice: "Purchase invoice",
+  freight_invoice: "Freight invoice",
   other: "Document",
 };
 
@@ -708,11 +719,15 @@ export async function placementLines(placementId: number): Promise<PlacementLine
 }
 
 export async function filesFor(
-  kind: "placement" | "report" | "wire",
+  kind: "placement" | "report" | "wire" | "deal",
   id: number
 ): Promise<ConsignmentFile[]> {
   const conn = await db();
-  const col = kind === "placement" ? "placement_id" : kind === "report" ? "report_id" : "wire_id";
+  const col =
+    kind === "placement" ? "placement_id"
+    : kind === "report" ? "report_id"
+    : kind === "wire" ? "wire_id"
+    : "deal_id";
   return conn.all<ConsignmentFile>(
     `SELECT id, kind, doc_type, filename, storage_path, uploaded_at
        FROM consignment_files WHERE ${col} = ? ORDER BY id`,
@@ -1018,26 +1033,30 @@ export async function insertPlacement(
 
 export async function insertFile(
   c: Conn,
-  kind: "placement" | "report" | "wire",
+  kind: "placement" | "report" | "wire" | "deal",
   parentId: number,
   file: { path: string; name: string; type: string; size: number },
   uploadedBy: number,
   uploadedAt: string,
   docType: DocType = "other"
-): Promise<void> {
+): Promise<number> {
   const placementId = kind === "placement" ? parentId : null;
   const reportId = kind === "report" ? parentId : null;
   const wireId = kind === "wire" ? parentId : null;
-  await c.run(
+  const dealId = kind === "deal" ? parentId : null;
+  /* The id comes back because a deal document has a row of parsed figures
+     beside it, and that row has to name the file it was read off. */
+  const made = await c.get<{ id: number }>(
     `INSERT INTO consignment_files
-       (kind, doc_type, placement_id, report_id, wire_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (kind, doc_type, placement_id, report_id, wire_id, deal_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       kind,
       docType,
       placementId,
       reportId,
       wireId,
+      dealId,
       file.path,
       file.name.slice(-120),
       file.type || null,
@@ -1045,6 +1064,48 @@ export async function insertFile(
       uploadedBy,
       uploadedAt,
     ]
+  );
+  if (!made?.id) throw new Error("file id missing");
+  return made.id;
+}
+
+export type DealDoc = {
+  id: number;
+  deal_id: number;
+  file_id: number | null;
+  doc_type: DocType;
+  supplier: string | null;
+  doc_number: string | null;
+  doc_date: string | null;
+  qty: number | null;
+  unit_price: number | null;
+  amount: number | null;
+  description: string | null;
+  note: string | null;
+  entered_at: string;
+  filename: string | null;
+};
+
+/**
+ * What a deal's own documents say.
+ *
+ * **These figures never reach the split.** Owner, 10 Sep 2026: *"No base cost,
+ * the percentages are already set."* A purchase invoice records what we paid a
+ * supplier and a freight invoice what we paid to move it; both are proof filed
+ * beside the deal, and no query that divides money reads this table.
+ */
+export async function dealDocs(dealId: number): Promise<DealDoc[]> {
+  const conn = await db();
+  /* scope-ok: one deal by id, on a page the finance guard already covers. */
+  return conn.all<DealDoc>(
+    `SELECT d.id, d.deal_id, d.file_id, d.doc_type, d.supplier, d.doc_number,
+            d.doc_date, d.qty, d.unit_price, d.amount, d.description, d.note,
+            d.entered_at, f.filename
+       FROM consignment_deal_docs d
+       LEFT JOIN consignment_files f ON f.id = d.file_id
+      WHERE d.deal_id = ?
+      ORDER BY (d.doc_date IS NULL), d.doc_date, d.id`,
+    [dealId]
   );
 }
 

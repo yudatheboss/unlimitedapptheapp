@@ -8,9 +8,10 @@ import { Donut, type Slice } from "@/components/Donut";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
 import { money } from "@/lib/format";
 import { db } from "@/lib/db";
-import { consignmentSeller, DOC_LABEL, filesFor, listProviders } from "@/lib/consignment";
+import { consignmentSeller, DOC_LABEL, dealDocs, filesFor, listProviders } from "@/lib/consignment";
 import { dealBook, ownersFor } from "@/lib/consignment-owners";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
+import { DealDocs } from "./DealDocs";
 import { assignInvoiceAction, setFreightAction, updateDealAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +82,17 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
       });
     }
   }
+  /* v90 — and the deal's own paper, which hangs off no invoice: what we paid
+     for the goods and what we paid to move them. It reads in the same viewer
+     because somebody opening a deal for the paperwork wants all of it. */
+  for (const f of await filesFor("deal", id)) {
+    docs.push({
+      id: f.id,
+      label: `${deal.name} · ${DOC_LABEL[f.doc_type as keyof typeof DOC_LABEL] ?? f.doc_type}`,
+      href: `/api/consignment-files/${f.id}`,
+    });
+  }
+  const paperwork = await dealDocs(id);
 
   /* **Only invoices that belong to no deal.** It used to offer every invoice in
      the book, so the PSUDO deal proposed adding VIP ORDER #11 — which is part of
@@ -268,6 +280,11 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               empty="No manifest or shipping invoice on this deal's invoices."
             />
           </section>
+
+          {/* The deal's own costs, closed by default. Owner, 10 Sep 2026:
+              "Hide the menu or something. It shouldn't be easy to delete or
+              add. Only the admin can edit them." */}
+          <DealDocs dealId={deal.id} docs={paperwork} isAdmin={writable} />
 
 
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
