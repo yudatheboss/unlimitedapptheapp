@@ -9922,3 +9922,37 @@ That last one hid a second bug worth remembering. `addExtra` called
 impure, and React dropped the append on every call after the first. Clicking the
 button worked and Enter did not, from one line of code. An updater returns the
 next state and does nothing else.
+
+## 10 Sep 2026 — the pallet manifest becomes a document
+
+*"Can you turn this into a manifest and then match it to order number 12."*
+
+Twelve pallets typed into a phone note. `buildManifestPdf` in `src/lib/pdf.ts`
+turns that shape into the same letterhead and the same table the invoice uses,
+because it travels with the invoice to the same counterparty and paperwork that
+looks like it came from somewhere else is paperwork somebody queries.
+
+**No money on it anywhere.** A manifest is checked by whoever is unloading, and
+a price is both none of their business and a number nobody wants read aloud on a
+dock. It carries pallet, contents and counts.
+
+A mixed pallet lists each thing on its own line inside one row, so the pallet
+stays one thing to find and its contents stay countable. Pallet 9 reads 18
+Specialista, 2 Deluxe, 2 Linea Classic and 50 pod packs, totalling 72.
+
+**It reconciled with the order on the first try, which is the real check.**
+8,116 units on the note, 8,116 on VIP ORDER #12, and the script refuses to
+upload if those two ever disagree. It also answered a question left open
+earlier: the 349 chromes he was counting on the floor were the pallet total, and
+the order carries them as 339 from stock plus 10 as a free-text line, which is
+the feature built an hour before being used for exactly the case it was built
+for.
+
+Filed as `invoice_files` with `doc_type = 'manifest'` against the order's anchor
+line, beside the invoice already there. The existing file was backed up first
+and is untouched.
+
+One drawing bug, caught by looking at the render rather than the byte count: the
+word DATE printed through the middle of the date, because the y position was
+read again after writing and writing had already moved it. Positions are taken
+once now.

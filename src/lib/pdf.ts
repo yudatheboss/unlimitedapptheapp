@@ -178,6 +178,143 @@ export function buildPdf(d: DocInput): Promise<Buffer> {
   return done;
 }
 
+export type ManifestPallet = {
+  /** What is written on the pallet: "1", "10", "3 of 12". */
+  label: string;
+  /** One entry per kind of thing on it. */
+  items: { what: string; qty: number }[];
+};
+
+export type ManifestInput = {
+  orderNumber: string;
+  date: string;
+  company: DocInput["company"];
+  client: DocInput["client"];
+  pallets: ManifestPallet[];
+  note?: string | null;
+};
+
+/**
+ * The pallet manifest.
+ *
+ * **The invoice says what was sold. This says which pallet it is on**, which is
+ * the question asked at a loading dock and nowhere else. Same letterhead and
+ * same table as the invoice on purpose: it travels with it, to the same
+ * counterparty, and paperwork that looked like it came from somewhere else is
+ * paperwork somebody queries.
+ *
+ * **No money anywhere.** A manifest is checked by whoever is unloading, and a
+ * price on it is both none of their business and a number nobody wants read
+ * aloud in a warehouse. It carries counts and nothing else.
+ */
+export function buildManifestPdf(m: ManifestInput): Promise<Buffer> {
+  const doc = new PDFDocument({ size: "LETTER", margin: 54 });
+  const chunks: Buffer[] = [];
+  doc.on("data", (c: Buffer) => chunks.push(c));
+  const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
+
+  const L = doc.page.margins.left;
+  const R = doc.page.width - doc.page.margins.right;
+  const W = R - L;
+
+  doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(26).text(m.company.name, L, 54);
+  doc.fillColor("#7b8794").font("Helvetica").fontSize(12).text("Pallet Manifest");
+  doc.moveDown(1.2);
+
+  const partyTop = doc.y;
+  const colW = W / 2 - 10;
+  const party = (x: number, label: string, name: string, lines: string[]) => {
+    doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(8).text(label, x, partyTop, { width: colW });
+    doc.fillColor(INK).font("Helvetica-Bold").fontSize(11).text(name, x, doc.y + 1, { width: colW });
+    doc.fillColor(MUTED).font("Helvetica").fontSize(9.5);
+    for (const l of lines) doc.text(l, x, doc.y, { width: colW });
+    return doc.y;
+  };
+  const yA = party(L, "SHIPPED BY", m.company.name, addressLines({
+    address_line1: m.company.address1, address_line2: m.company.address2,
+    city: m.company.city, region: m.company.region, postal_code: m.company.postal,
+  }));
+  const yB = party(L + colW + 20, "SHIPPED TO", m.client.name, addressLines(m.client));
+  doc.y = Math.max(yA, yB) + 14;
+
+  /* Both captions on one baseline and both values on the next. Positions are
+     taken once and reused: reading `doc.y` again after writing moves it, which
+     is what printed the word DATE through the middle of the date. */
+  const capY = doc.y;
+  const valY = capY + 11;
+  doc.fillColor(MUTED).font("Helvetica-Bold").fontSize(8).text("ORDER", L, capY);
+  doc.fillColor(MUTED).font("Helvetica-Bold").fontSize(8).text("DATE", L + colW + 20, capY);
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(11).text(m.orderNumber, L, valY);
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(11).text(fmtYmd(m.date), L + colW + 20, valY);
+  doc.y = valY + 22;
+
+  const totalUnits = m.pallets.reduce((a, p) => a + p.items.reduce((b, i) => b + i.qty, 0), 0);
+  doc.rect(L, doc.y, W, 22).fill(NAVY);
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(10.5)
+     .text(`${m.pallets.length} pallets · ${totalUnits.toLocaleString("en-US")} units`,
+           L + 9, doc.y + 6.5, { width: W - 18 });
+  doc.y += 22;
+
+  const cols = [
+    { t: "PALLET", w: 70, a: "left" as const },
+    { t: "CONTENTS", w: W - 70 - 80, a: "left" as const },
+    { t: "UNITS", w: 80, a: "right" as const },
+  ];
+  const header = doc.y;
+  doc.rect(L, header, W, 19).fill(NAVY);
+  let cx = L;
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(8.5);
+  for (const c of cols) {
+    doc.text(c.t, cx + 8, header + 5.5, { width: c.w - 16, align: c.a });
+    cx += c.w;
+  }
+  doc.y = header + 19;
+
+  const row = (cells: string[], i: number, bold = false, bg?: string) => {
+    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9.5);
+    let h = 0;
+    cols.forEach((c, k) => {
+      h = Math.max(h, doc.heightOfString(cells[k] ?? "", { width: c.w - 16 }));
+    });
+    h = Math.max(h + 10, 22);
+    if (doc.y + h > doc.page.height - doc.page.margins.bottom) { doc.addPage(); doc.y = 54; }
+    const top = doc.y;
+    if (bg) doc.rect(L, top, W, h).fill(bg);
+    else if (i % 2 === 1) doc.rect(L, top, W, h).fill(BAND);
+    cx = L;
+    doc.fillColor(INK);
+    cols.forEach((c, k) => {
+      doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9.5)
+         .text(cells[k] ?? "", cx + 8, top + 5, { width: c.w - 16, align: c.a });
+      cx += c.w;
+    });
+    doc.y = top + h;
+    doc.moveTo(L, doc.y).lineTo(R, doc.y).lineWidth(0.5).strokeColor(RULE).stroke();
+  };
+
+  m.pallets.forEach((p, i) => {
+    /* A mixed pallet lists each thing on its own line inside the one row, so
+       the pallet stays one thing to find and its contents stay countable. */
+    const contents = p.items.map((it) => `${it.qty.toLocaleString("en-US")} × ${it.what}`).join("\n");
+    const units = p.items.reduce((a, it) => a + it.qty, 0);
+    row([p.label, contents, units.toLocaleString("en-US")], i);
+  });
+  row(["", "TOTAL", totalUnits.toLocaleString("en-US")], 0, true, TOTAL_BG);
+
+  if (m.note) {
+    doc.moveDown(1.2);
+    doc.fillColor("#3a4552").font("Helvetica").fontSize(9.5).text(m.note, L, doc.y, { width: W });
+  }
+
+  doc.moveDown(1.4);
+  doc.fillColor(MUTED).font("Helvetica").fontSize(8.5)
+     .text("Counts are as loaded. Check against this sheet on arrival and report any difference before the pallets are broken down.",
+           L, doc.y, { width: W });
+
+  doc.end();
+  return done;
+}
+
 /**
  * The receipt for money that arrived.
  *
