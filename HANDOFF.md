@@ -15,6 +15,45 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## A deal's headline was short by the seller's stated cut (10 Sep 2026)
+
+*"PSUDO says $20,269 when it should be more."* It should have said **$24,753**,
+and the card was arguing with itself: the party rows added to $24,753.31 under a
+headline of $20,269.16, and the money column made it a third figure, $11,911.66.
+
+**Two causes, both now fixed and both guarded.**
+
+`dealBook` pays a seller three things — their share of the pool, their share of
+what the settlements stated, and `statedSellerCut`, the part of a stated line the
+counterparty kept before the money reached us. The reported `pool` counted the
+first two. So **every deal with a supplier figure on any settlement** handed out
+more than it claimed:
+
+| deal | was | is |
+|---|---|---|
+| Coffee Appliances | 136,724.12 | 142,215.01 |
+| PSUDO | 20,269.16 | 24,753.31 |
+| VIP PODS | 12,874.72 | 13,361.72 |
+
+**No payout moved.** The fix touches the reported field only; shares are still
+distributed from the pool alone.
+
+The money column was subtracting `VIPLiquidations kept` and then listing
+VIPLiquidations in the pie getting the same money, and adding `Cost back`, which
+is already inside the sale. It is now **what sold, less refunds, less the
+platform's fee** — equal to the headline and the rows on every live deal.
+
+**`npm run check:consignment` now asserts both invariants over every deal in the
+book**, not a fixture. This bug hid on the deals nobody happened to open.
+
+**Open, not fixed:** production reports `schema_version = 86` while its columns
+are at 93. The migrations ran; the marker did not advance, so the whole pass
+re-runs on every cold start. Everything in it is idempotent, so nothing is wrong
+today, but the guard cannot tell a finished pass from a failed one. Needs the
+deployment's logs to pin down.
+
+---
+
 ## The deal page's right side: two buttons (v93, 10 Sep 2026)
 
 `/admin/consignment/deals/[id]` is **one card with two buttons, and each button

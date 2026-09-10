@@ -10408,3 +10408,78 @@ a ByteString because the character at index 29 has a value of 8212`. A manifest
 here is called `2026-08-27 — Consignment Order #10.pdf`, that dash is U+2014, and
 a header value is a ByteString. RFC 5987 is why `filename*` exists: an ASCII
 fallback in `filename`, the real name percent-encoded in `filename*=UTF-8''`.
+
+---
+
+## 10 Sep 2026, night — three figures on one card, no two agreeing
+
+*"PSUDO says $20,269 when it should be more."*
+
+It should have said $24,753, and the card was already arguing with itself: the
+party rows underneath added to $24,753.31 under a headline of $20,269.16. A
+third figure, the money column, made it $11,911.66. One deal, three numbers, no
+two of which agreed.
+
+### The headline was short by the seller's stated cut
+
+`dealBook` builds a seller's `earned` from three parts — their share of the
+pool, their share of what the settlements stated, and `statedSellerCut`, the
+portion of a stated line the counterparty had already taken before the money
+reached us. The reported `pool` added `statedPool` and stopped.
+
+So **every deal with a supplier figure printed on any settlement** paid out more
+than it claimed to. Measured against a faithful copy of the live book:
+
+    Coffee Appliances   headline 136,724.12   rows 142,215.01   short 5,490.89
+    PSUDO               headline  20,269.16   rows  24,753.31   short 4,484.15
+    VIP PODS            headline  12,874.72   rows  13,361.72   short   487.00
+    FANATICS                 0.00                   0.00        agrees
+
+PSUDO's $4,484.15 is exactly $8,038.31 less $3,554.16 — the one line VIP printed
+a supplier figure against.
+
+The fix is `pool: money(pool + statedPool + statedSellerCut)` and it touches the
+reported field only. `shares` is still distributed from the pool alone, so not a
+cent of anybody's payout moves; what changes is that the deal now says what it
+is already doing.
+
+### The money column was subtracting a party's dividend
+
+The deal page had a `VIPLiquidations kept` step, and then listed VIPLiquidations
+in the pie below getting the same money. `dealBook`'s own comment has said all
+along that *"the shop's take is its party's share, not a separate step"* — the
+page was contradicting the model it renders.
+
+`Cost back` was wrong in the mirror image: it is money already inside the sale,
+handed to whoever paid for the goods before the rest is divided, not something
+arriving on top. Adding it overshot Coffee Appliances by $34,214.76.
+
+The column is now: what sold, less what came back, less what the platform took.
+That is the figure the parties divide, and on all four live deals it equals the
+headline and the rows to the cent.
+
+### Found the way it should have been found
+
+A dump of the production consignment tables into a local SQLite at v93, then the
+real `dealBook` run against it. Guessing at this from the SQL would have found
+the headline and missed the column, because the column is assembled on the page
+rather than in the library.
+
+### And it is guarded over the whole book, not a fixture
+
+`check:consignment` now asserts, for **every deal in the book**, that the party
+rows add to what the deal handed out and that the money column adds to the same
+figure. A fixture would have caught PSUDO and let Coffee Appliances through:
+the shape of this bug is that it hides on the deals nobody happens to open.
+
+### Separately, and not fixed
+
+Production reports `schema_version = 86` while its columns are at 93 — the v92
+and v93 columns are both present and backfilled, so the migrations ran and the
+marker did not advance. The gate is therefore re-running the whole migration
+pass on every cold start. Everything in it is idempotent so nothing is wrong
+today, but a guard that never records success is a guard that cannot tell a
+completed pass from a failed one. Pinning down why needs the deployment's own
+logs rather than a guess at the control flow, so it is written down rather than
+patched. The SQLite driver never writes the marker at all, which is the same
+gap in the other direction: a sandbox re-runs every migration on every boot.

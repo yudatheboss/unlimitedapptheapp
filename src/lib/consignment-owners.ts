@@ -981,7 +981,25 @@ export async function dealBook(scope: number, sellerId: number): Promise<DealRow
       platformFee: money(platformFee),
       freight: 0,
       sellerCut: money(sellerCut),
-      pool: money(pool + statedPool),
+      /* **The seller's stated cut is part of what the deal handed out.**
+         Owner, 10 Sep 2026: *"PSUDO says $20,269 when it should be more."*
+         It was, by exactly $4,484.15, and the deal's own party rows said so:
+         they added to $24,753.31 against a headline of $20,269.16.
+
+         `earned` gives the seller their share of the pool, their share of what
+         the settlements stated, AND `statedSellerCut` — the part of a stated
+         line the counterparty had already kept before the money reached us.
+         This field added `statedPool` and stopped, so every deal with a
+         supplier figure printed on any settlement had a headline short by the
+         seller's half of that line.
+
+         Coffee Appliances was $5,490.89 short, VIP PODS $487.00, PSUDO
+         $4,484.15. The rule the deals page already learned the hard way is that
+         a headline its own rows exceed reads as an error in the data when it is
+         an error in the screen. The invariant is now asserted in
+         `check:consignment`: what the parties are shown adds to what the deal
+         says it handed out, on every deal in the book. */
+      pool: money(pool + statedPool + statedSellerCut),
       slices,
       recoveredCost: money(recoveredCost),
       earned: shares.map((sh) => {

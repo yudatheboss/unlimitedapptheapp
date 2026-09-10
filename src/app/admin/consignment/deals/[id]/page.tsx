@@ -152,15 +152,29 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     { label: "Sold", value: row?.gross ?? 0, sign: 1 },
     (row?.refunds ?? 0) > 0.005 && { label: "Refunds", value: -(row?.refunds ?? 0), sign: -1 },
     (row?.platformFee ?? 0) > 0.005 && { label: "Platform fee", value: -(row?.platformFee ?? 0), sign: -1 },
-    (row?.freight ?? 0) > 0.005 && { label: "Freight", value: -(row?.freight ?? 0), sign: -1 },
-    (row?.sellerCut ?? 0) > 0.005 && {
-      label: `${seller?.name ?? "The seller"} kept`,
-      value: -(row?.sellerCut ?? 0),
-      sign: -1,
-    },
-    (row?.recoveredCost ?? 0) > 0.005 && {
-      label: "Cost back", value: row?.recoveredCost ?? 0, sign: 1,
-    },
+    /* No freight row: v93 stopped taking shipping off the sales, because it is
+       part of what the deal cost rather than a claim on what it earned. */
+    /* **The seller's take is not a deduction, and it never was.**
+       `dealBook` says so in its own comment — *"the shop's take is its party's
+       share, not a separate step"* — and this row was contradicting it. The
+       seller holds a stake like anybody else and is paid out of the same pool,
+       so subtracting their share here and then listing them in the pie below
+       showed the same money leaving and arriving.
+
+       On PSUDO it made the column read $24,753 less $12,842 = $11,912 against a
+       headline of $20,269: three figures on one card, no two of which agreed.
+       What comes off a sale is refunds and the platform's fee. Who gets what is
+       left is the pie. */
+    /* **Nor is cost back an addition.** It is money already inside the sale,
+       handed to whoever paid for the goods before the rest is divided, so it is
+       part of the figure at the foot rather than something arriving on top of
+       it. Adding it here made Coffee Appliances' column overshoot its own
+       headline by $34,214.76.
+
+       What is left is a column that adds up: what sold, less what came back,
+       less what the platform took, and that is what the parties divide. Every
+       deal in the book reconciles to the cent, and `check:consignment` now
+       refuses a build where one does not. */
   ].filter((x): x is { label: string; value: number; sign: number } => Boolean(x));
 
   return (

@@ -299,7 +299,6 @@ export default async function DealSheetPage({
             <div className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
               {row.refunds > 0.005 && <span>less {money(row.refunds)} refunds</span>}
               {row.platformFee > 0.005 && <span>less {money(row.platformFee)} platform fee</span>}
-              {row.freight > 0.005 && <span>less {money(row.freight)} freight</span>}
               <span className="font-semibold text-slate-900">
                 {money(row.pool + row.recoveredCost)} to divide
               </span>

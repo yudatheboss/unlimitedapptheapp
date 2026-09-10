@@ -1206,6 +1206,39 @@ const unpriced = (await dealBook(0, seller.id)).find((d) => d.placementId === pr
 check("pricing a line takes it out of the refund spread",
   beforeRefund <= unpriced.refunds + 0.005, true);
 
+/* --- what the parties are shown must add to what the deal handed out -------
+   Owner, 10 Sep 2026: *"PSUDO says $20,269 when it should be more."* It was
+   short by $4,484.15, and the deal's own party rows said so: they added to
+   $24,753.31 under a headline of $20,269.16. Coffee Appliances was $5,490.89
+   short and VIP PODS $487.00, all of it the seller's stated cut, which `earned`
+   paid out and the headline never counted.
+
+   A headline its own rows exceed reads as an error in the data when it is an
+   error in the screen, and this book had three of them at once. So it is an
+   assertion over EVERY deal rather than a fixture: the shape of this bug is
+   that it hides on the deals nobody is looking at.
+
+   Two invariants, and they are the whole contract of the deal card:
+     what the parties get   ==  what the deal says it handed out
+     what the column adds to ==  the same figure                          */
+{
+  const everyDeal = await dealBook(0, seller.id);
+  let rowsOff = 0;
+  let columnOff = 0;
+  for (const d of everyDeal) {
+    const handedOut = d.pool + d.recoveredCost;
+    const toParties = d.earned.reduce((a, e) => a + e.amount, 0);
+    /* The money column as the deal page draws it: what sold, less what came
+       back, less what the platform took. The seller's share is not a deduction
+       and cost back is not an addition; both are inside the figure already. */
+    const column = d.gross - d.refunds - d.platformFee;
+    if (Math.abs(toParties - handedOut) > 0.05) rowsOff++;
+    if (Math.abs(column - handedOut) > 0.05) columnOff++;
+  }
+  check("every deal's party rows add to what it handed out", rowsOff, 0);
+  check("every deal's money column adds to the same figure", columnOff, 0);
+}
+
 /* --- every deduction is reported, not just felt -------------------------
    *"It says $403 on the shoes. I don't know where that is coming from."* It was
    $7,000 of freight on an $8,038 sale, taken before anybody's share and named
