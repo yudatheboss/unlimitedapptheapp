@@ -30,7 +30,12 @@ export const dynamic = "force-dynamic";
  * **It reads the deal page's own book.** `dealSales` used to filter the
  * hand-written `deal_id` on settlement lines, so this sheet stopped wherever
  * somebody's annotating had stopped while the deal page counted everything.
- * It now runs off the same attribution, and the two cannot disagree.
+ * It now runs off the same attribution, so the totals here and the deal page's
+ * Sold figure are the same arithmetic on the same rows.
+ *
+ * A line stated by hand whose model was never linked is in neither, so it
+ * prints under **Not counted above** rather than being folded into a total the
+ * ledger would not back.
  *
  * scope-ok: the deal is fetched under the building filter in the COALESCE form,
  * and `dealSales` filters its settlements the same way.
@@ -164,6 +169,43 @@ export default async function DealSheetPage({
                 {sales.qty.toLocaleString("en-US")} units · {money(sales.gross)}
               </span>
             </div>
+          </div>
+        )}
+
+        {/* **Stated on this deal, traced to nothing.** Somebody put these lines
+            on the deal by hand and their model was never linked, so the
+            attribution that produces every figure above never walked them. They
+            are printed because a person said they belong here, and they are
+            kept out of the total because the deal page does not carry them
+            either. A supplier reading this sheet sees both facts. */}
+        {sales.unmatched.lines.length > 0 && (
+          <div className="mt-6 border-t border-slate-200 pt-3">
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-[11px] font-bold text-slate-700">
+                Not counted above
+              </span>
+              <span className="text-[11px] tabular-nums text-slate-500">
+                {sales.unmatched.qty.toLocaleString("en-US")} units · {money(sales.unmatched.gross)}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[10px] text-slate-500">
+              Put on this deal by hand, with no model matched yet. Link the model
+              on the settlement and these join the figures above.
+            </p>
+            <ul className="mt-1">
+              {sales.unmatched.lines.map((l, i) => (
+                <li
+                  key={`un-${l.reportId}-${i}`}
+                  className="flex items-baseline gap-3 border-b border-slate-100 py-1 text-[11px]"
+                >
+                  <span className="w-20 shrink-0 tabular-nums text-slate-500">{l.reportedOn}</span>
+                  <span className="min-w-0 flex-1 text-slate-700">{l.name}</span>
+                  <span className="w-12 text-right tabular-nums text-slate-600">{l.qty}</span>
+                  <span className="w-16 text-right tabular-nums text-slate-500">{money2(l.price)}</span>
+                  <span className="w-20 text-right tabular-nums text-slate-700">{money(l.gross)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

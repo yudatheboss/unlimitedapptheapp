@@ -1387,10 +1387,12 @@ function fileDocType(raw: string, rowType: DocType): DocType {
  * later, one at a time, however many there turn out to be. Admin only, like
  * everything else in this section.
  */
-export async function attachDealDocFileAction(formData: FormData) {
+export async function attachDealDocFileAction(
+  formData: FormData
+): Promise<{ error: string } | undefined> {
   const me = await requireAdmin();
   const docId = Number(formData.get("doc_id"));
-  if (!Number.isFinite(docId) || docId <= 0) return;
+  if (!Number.isFinite(docId) || docId <= 0) return { error: "That is not a filed cost." };
 
   const here = await currentWarehouse(me);
   const view = await currentView(me);
@@ -1403,11 +1405,11 @@ export async function attachDealDocFileAction(formData: FormData) {
       WHERE d.id = ? AND dl.warehouse_id = COALESCE(NULLIF(?,0), dl.warehouse_id)`,
     [docId, scope]
   );
-  if (!doc) return;
+  if (!doc) return { error: "That cost is not in this building's book." };
 
   const path = text(formData.get("file_path"), 500);
   const name = text(formData.get("file_name"), 120);
-  if (!path || !name) return;
+  if (!path || !name) return { error: "No file arrived." };
 
   try {
     await conn.tx((c) =>
@@ -1425,16 +1427,27 @@ export async function attachDealDocFileAction(formData: FormData) {
     );
   } catch {
     await deleteOrphan(path);
-    return;
+    return { error: "The file was not attached." };
   }
   revalidateAll();
   revalidatePath(`/admin/consignment/deals/${doc.deal_id}`);
 }
 
-export async function addDealDocAction(formData: FormData) {
+/**
+ * File a cost against a deal, with however many papers it came with.
+ *
+ * **It says why it refused.** Every branch here used to `return` bare, so a post
+ * naming another building's deal, or one that threw on the way in, closed the
+ * form and refreshed as though it had worked. "I filed it and nothing happened"
+ * is the worst shape a failure can take, because nobody goes looking for a bug
+ * they were told they did not have.
+ */
+export async function addDealDocAction(
+  formData: FormData
+): Promise<{ error: string } | undefined> {
   const me = await requireAdmin();
   const dealId = Number(formData.get("deal_id"));
-  if (!Number.isFinite(dealId) || dealId <= 0) return;
+  if (!Number.isFinite(dealId) || dealId <= 0) return { error: "That is not a deal." };
 
   const here = await currentWarehouse(me);
   const view = await currentView(me);
@@ -1447,7 +1460,7 @@ export async function addDealDocAction(formData: FormData) {
       WHERE id = ? AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)`,
     [dealId, scope]
   );
-  if (!deal) return;
+  if (!deal) return { error: "That deal is not in this building's book." };
 
   const docType = String(formData.get("doc_type") ?? "purchase_invoice");
   const kind =
@@ -1461,10 +1474,15 @@ export async function addDealDocAction(formData: FormData) {
      caller uploaded. Zero is fine: he stated the freight before its invoices
      arrived, and a figure waiting for its paper is an ordinary state here. */
   const attached: { path: string; name: string; type: string; size: number; docType: DocType }[] = [];
-  for (let i = 0; i < 12; i++) {
+  /* **However many arrived, not twelve.** The bound used to be a literal 12
+     while the form let somebody pick any number, so files thirteen and up were
+     uploaded to storage, dropped here without a word, and never cleaned up:
+     paid for, orphaned, and reported as saved. It reads until the numbering
+     stops. */
+  for (let i = 0; ; i++) {
     const path = text(formData.get(`file${i}_path`), 500);
     const name = text(formData.get(`file${i}_name`), 120);
-    if (!path || !name) continue;
+    if (!path || !name) break;
     attached.push({
       path,
       name,
@@ -1531,7 +1549,7 @@ export async function addDealDocAction(formData: FormData) {
     });
   } catch {
     for (const f of attached) await deleteOrphan(f.path);
-    return;
+    return { error: "The cost was not saved." };
   }
   revalidateAll();
   revalidatePath(`/admin/consignment/deals/${dealId}`);

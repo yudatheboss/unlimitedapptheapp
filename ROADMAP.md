@@ -51,12 +51,14 @@ wherever somebody's annotating had stopped — *"on the coffee appliances tab I
 only see through invoice number 10"*. Both read attribution now. And the sheet's
 price column has a heading at last, to the cent.
 
-Still open from the same pass: **SQLite's `consignment_files.doc_type` CHECK is
-still the narrow v90 list**, so `purchase_invoice`, `freight_invoice` and `bol`
-are all refused on the local sandbox while Postgres accepts them. v91 rebuilt the
-table only when the old `kind` CHECK was found, and a database whose `kind` was
-already widened keeps the old `doc_type` list. Production is unaffected; the
-sandbox cannot file a deal's paperwork until it is fixed.
+Fixed in the same pass: **SQLite was refusing every deal-paperwork type.** v91
+rebuilt the table only when the old `kind` CHECK was found, so a database whose
+`kind` had already been widened kept a stale narrow `doc_type` CHECK beside the
+new wide one, and SQLite requires all of them to pass. The guard now reads every
+CHECK list the stored definition carries and rebuilds if any one of them refuses
+a value the current definition allows. The rebuild is a real transaction now
+too: it claimed to be one and was not, so a failure between `DROP TABLE` and the
+`RENAME` would have left no `consignment_files` at all.
 
 ## Shipped 2 Sep 2026 — consignment SKU linking
 

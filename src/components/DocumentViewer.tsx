@@ -58,8 +58,13 @@ export function DocumentViewer({
   const [idx, setIdx] = useState(0);
   /* A file list can shrink between renders — a document deleted in another tab,
      a receipt that stopped issuing — and an index past the end would render a
-     blank frame with no way back. Clamped rather than trusted. */
-  const file = files[Math.min(idx, Math.max(0, files.length - 1))];
+     blank frame with no way back. Clamped rather than trusted, and **the menu
+     is clamped with it**: clamping only the frame left the select with no
+     matching option, so the browser fell back to showing the first one while
+     the frame showed the last, and the picker was then lying about what was on
+     screen. */
+  const at = Math.min(idx, Math.max(0, files.length - 1));
+  const file = files[at];
 
   if (files.length === 0) {
     return (
@@ -89,7 +94,7 @@ export function DocumentViewer({
         {/* One document needs no menu to choose it, so it gets none. */}
         {files.length > 1 && (
           <select
-            value={idx}
+            value={at}
             onChange={(e) => setIdx(Number(e.target.value))}
             aria-label="Which document"
             /* Full width on a phone, where sharing a line with two buttons

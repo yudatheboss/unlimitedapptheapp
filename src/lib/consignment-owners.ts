@@ -1108,11 +1108,13 @@ export type DealSalesDay = {
  * Two answers to "what sold on this deal" is one too many. There is now one,
  * and it is the page's.
  *
- * **The stated-but-unlinked lines are added back.** `attribute()` only walks
- * lines with a confirmed model link, so a line somebody put on this deal before
- * its SKU was matched would drop out of a sheet built on attribution alone.
- * Those come in at their full quantity, which is what the settlement says and
- * the only figure anybody has for them.
+ * **The stated-but-unlinked lines are shown, not counted.** `attribute()` only
+ * walks lines with a confirmed model link, so a line somebody put on this deal
+ * before its SKU was matched would vanish from a sheet built on attribution
+ * alone. It comes back under its own heading at the foot, at the quantity the
+ * settlement states, and stays out of the total — because `dealBook` does not
+ * carry it either, and a sheet that totals more than the ledger is a sheet that
+ * promises a supplier money nobody has.
  *
  * scope-ok: attribution filters `consignment_reports.warehouse_id` in the
  * COALESCE form, and both queries here do the same.
@@ -1128,6 +1130,12 @@ export async function dealSales(
   documents: number;
   /** Gross over units. The price column has a name at last. */
   avgPrice: number;
+  /** **Stated on this deal and traced to nothing.** Somebody put these lines on
+   *  the deal by hand, but their model was never linked, so attribution never
+   *  walked them and the deal page's Sold figure does not carry them either.
+   *  They are shown and **not added in**, the same way `attribute()` reports
+   *  what it could not trace rather than forcing it onto a deal. */
+  unmatched: { lines: DealSaleLine[]; qty: number; gross: number };
 }> {
   const conn = await db();
 
@@ -1163,84 +1171,152 @@ export async function dealSales(
 
   const ids = [...new Set([...chunks.keys(), ...stated.map((s) => Number(s.id))])];
   if (ids.length === 0) {
-    return { days: [], qty: 0, gross: 0, documents: 0, avgPrice: 0 };
+    return {
+      days: [], qty: 0, gross: 0, documents: 0, avgPrice: 0,
+      unmatched: { lines: [], qty: 0, gross: 0 },
+    };
   }
 
-  const holes = ids.map(() => "?").join(",");
-  const detail = await conn.all<{
+  type DetailRow = {
     id: number; reportId: number; reportedOn: string; name: string;
     sku: string | null; product: string | null;
     fullQty: number; price: number; fullGross: number; supplier: number | null;
-  }>(
-    `SELECT l.id, r.id AS "reportId", r.reported_on AS "reportedOn",
-            l.name, sk.sku, sk.product,
-            COALESCE(l.qty_sold, 0) AS "fullQty",
-            COALESCE(l.avg_price, 0) AS price,
-            COALESCE(l.qty_sold * l.avg_price, 0) AS "fullGross",
-            l.supplier_amount AS supplier
-       FROM consignment_report_lines l
-       JOIN consignment_reports r ON r.id = l.report_id
-       LEFT JOIN consignment_line_sku ls
-         ON ls.side = 'sold' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
-       LEFT JOIN consignment_skus sk ON sk.id = ls.sku_id
-      WHERE l.id IN (${holes})
-        AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
-      ORDER BY r.reported_on DESC, r.id DESC, l.sort_order, l.id`,
-    [...ids, scope]
+    sortOrder: number | null;
+  };
+
+  /* **Asked in batches, because a deal has no ceiling and a query does.** Every
+     id is a bound parameter, and both drivers cap how many one statement may
+     carry: 32,766 on current SQLite and 999 on older builds, 65,535 on
+     Postgres. A deal accumulating settlement lines for a year would reach that,
+     and the whole point of this rewrite is that the sheet stops running out
+     partway through. Five hundred at a time is well under every limit.
+
+     The batching costs the SQL its ORDER BY, since each batch only sorts
+     itself, so the rows are put back in order here. Sorting the settlement by
+     date and then the line by its position on the document is what makes the
+     sheet read like the paper it came from. */
+  const detail: DetailRow[] = [];
+  for (let from = 0; from < ids.length; from += 500) {
+    const batch = ids.slice(from, from + 500);
+    const holes = batch.map(() => "?").join(",");
+    detail.push(...await conn.all<DetailRow>(
+      `SELECT l.id, r.id AS "reportId", r.reported_on AS "reportedOn",
+              l.name, sk.sku, sk.product,
+              COALESCE(l.qty_sold, 0) AS "fullQty",
+              COALESCE(l.avg_price, 0) AS price,
+              COALESCE(l.qty_sold * l.avg_price, 0) AS "fullGross",
+              l.supplier_amount AS supplier, l.sort_order AS "sortOrder"
+         FROM consignment_report_lines l
+         JOIN consignment_reports r ON r.id = l.report_id
+         LEFT JOIN consignment_line_sku ls
+           ON ls.side = 'sold' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+         LEFT JOIN consignment_skus sk ON sk.id = ls.sku_id
+        WHERE l.id IN (${holes})
+          AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)`,
+      [...batch, scope]
+    ));
+  }
+
+  const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+  detail.sort((a, b) =>
+    String(b.reportedOn).localeCompare(String(a.reportedOn)) ||
+    num(b.reportId) - num(a.reportId) ||
+    num(a.sortOrder) - num(b.sortOrder) ||
+    num(a.id) - num(b.id)
   );
 
-  /* **One row per settlement line, whatever the links say.** A line matched to
-     two models comes back from that join twice, and the old query printed it
-     twice with the whole line's money against each. When the models disagree
-     the line keeps its own name rather than borrowing one of them. */
-  const byLine = new Map<number, (typeof detail)[number] & { manySkus?: boolean }>();
+  /* Keyed by settlement line. `consignment_line_sku_one` is UNIQUE on
+     `(side, line_id)`, so the model join cannot fan a line out into two rows;
+     this is addressing, not de-duplication. The second branch is a belt on top
+     of that index rather than a fix for anything seen in the wild. */
+  const byLine = new Map<number, DetailRow>();
   for (const d of detail) {
     const seen = byLine.get(Number(d.id));
     if (!seen) { byLine.set(Number(d.id), { ...d }); continue; }
-    if (seen.sku !== d.sku) { seen.sku = null; seen.product = null; seen.manySkus = true; }
+    if (seen.sku !== d.sku) { seen.sku = null; seen.product = null; }
   }
 
+  /* **The total is attribution's, and only attribution's.**
+
+     The first version of this rewrite added the stated-but-unlinked lines into
+     the same total, and that put the sheet *above* the deal page rather than
+     level with it: `dealBook` builds Sold and Gross from `attribute()` alone,
+     so anything attribution never walked is not in the page's figure and is not
+     in what anybody is owed. A sheet is what gets sent to a supplier. It must
+     not state a gross the ledger will not back.
+
+     So they are still shown, under their own heading, and they are not added
+     in. That is the same answer `attribute()` already gives for a line it
+     cannot trace: report it, never force it. */
   const byDay = new Map<string, DealSalesDay>();
+  const unmatchedLines: DealSaleLine[] = [];
+
   for (const d of byLine.values()) {
     const chunk = chunks.get(Number(d.id));
     const qty = chunk ? chunk.qty : Number(d.fullQty);
     const gross = chunk ? chunk.gross : Number(d.fullGross);
     if (qty <= 0 && Math.abs(gross) < 0.005) continue;
 
-    const key = `${String(d.reportedOn).slice(0, 10)}|${d.reportId}`;
+    /* **The three printed columns have to multiply out.** `price` used to be
+       the settlement line's own `avg_price` while `qty` and `gross` were the
+       chunk attributed to this deal, so on a line split across deals the sheet
+       showed a quantity, a price and a total that did not agree. It is a page
+       an admin checks by hand with the settlement beside it, and three numbers
+       that fail that check cost the whole sheet its credibility. Derived from
+       the two figures actually being printed. */
+    const line: DealSaleLine = {
+      reportId: Number(d.reportId),
+      reportedOn: String(d.reportedOn).slice(0, 10),
+      name: d.name,
+      sku: d.sku,
+      product: d.product,
+      qty,
+      price: qty > 0 ? money(money(gross) / qty) : Number(d.price),
+      gross: money(gross),
+      supplier: chunk
+        ? chunk.supplier
+        : d.supplier === null || d.supplier === undefined ? null : Number(d.supplier),
+    };
+
+    if (!chunk) { unmatchedLines.push(line); continue; }
+
+    const key = `${line.reportedOn}|${d.reportId}`;
     const day = byDay.get(key) ?? {
-      day: String(d.reportedOn).slice(0, 10),
+      day: line.reportedOn,
       reportId: Number(d.reportId),
       lines: [],
       qty: 0,
       gross: 0,
     };
-    day.lines.push({
-      reportId: Number(d.reportId),
-      reportedOn: String(d.reportedOn),
-      name: d.name,
-      sku: d.sku,
-      product: d.product,
-      qty,
-      price: Number(d.price),
-      gross: money(gross),
-      supplier: chunk
-        ? chunk.supplier
-        : d.supplier === null || d.supplier === undefined ? null : Number(d.supplier),
-    });
-    day.qty += qty;
-    day.gross += money(gross);
+    day.lines.push(line);
+    day.qty += line.qty;
+    day.gross += line.gross;
     byDay.set(key, day);
   }
 
   const days = [...byDay.values()];
   const qty = days.reduce((a, d) => a + d.qty, 0);
   const gross = money(days.reduce((a, d) => a + d.gross, 0));
+
+  /* **The average is taken over what sold, not over what sold minus what came
+     back.** Refunds ride in as negative rows, so a deal whose returns nearly
+     cancel its sales has a net quantity close to zero, and gross over that is
+     an average price in the thousands. The headline figure stays honest by
+     dividing the money that went out by the units that went out. */
+  const sold = days.flatMap((d) => d.lines).filter((l) => l.qty > 0);
+  const soldQty = sold.reduce((a, l) => a + l.qty, 0);
+  const soldGross = money(sold.reduce((a, l) => a + l.gross, 0));
+
   return {
     days,
     qty,
     gross,
     documents: days.length,
-    avgPrice: qty > 0 ? money(gross / qty) : 0,
+    avgPrice: soldQty > 0 ? money(soldGross / soldQty) : 0,
+    unmatched: {
+      lines: unmatchedLines,
+      qty: unmatchedLines.reduce((a, l) => a + l.qty, 0),
+      gross: money(unmatchedLines.reduce((a, l) => a + l.gross, 0)),
+    },
   };
 }

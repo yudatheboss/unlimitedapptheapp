@@ -2753,27 +2753,82 @@ async function migrate(c: Conn) {
 
      So the table is rebuilt from the definition at the top of this file,
      copying whatever columns it currently has. Only SQLite ever gets here, the
-     whole thing is one transaction, and it is skipped entirely once the stored
-     definition already knows the word deal. NO BACKTICKS IN THIS COMMENT. */
+     rebuild really is one transaction, and it is skipped entirely once every
+     CHECK the stored definition carries already admits every value the current
+     definition allows. NO BACKTICKS IN THIS COMMENT. */
   try {
     const t = await c.get<{ sql: string }>(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'consignment_files'"
     );
-    /* **Test for the old rule, not for the new one.** Looking for the word
-       deal matched a second, wider CHECK that had been appended beside the
-       original narrow one, so the guard concluded the work was done while
-       every insert still failed against the first. The only thing that settles
-       it is whether the refusing text is still in the stored definition. */
-    if (t?.sql && t.sql.includes("kind IN ('placement','report','wire')")) {
+
+    /* **Ask every CHECK, not the first one, and ask the one that is refusing.**
+       v91 tested whether the stored definition still carried the narrow KIND
+       list. That is the wrong constraint twice over. The thing that refuses a
+       bill of lading is the DOC_TYPE list, and a table can carry more than one
+       CHECK over the same column: SQLite keeps an inline CHECK and a named
+       CONSTRAINT side by side, and ALL of them have to pass.
+
+       On a sandbox that had already been through v90, the stored definition
+       held an inline doc_type list WITH bol and a stale named
+       consignment_files_doc_type_check WITHOUT it. Looking for the word bol
+       found the good one, the guard concluded there was nothing to do, and
+       every attempt to file a freight invoice or a bill of lading went on
+       failing. The old guard looked at kind, which had already been widened,
+       and reached the same wrong answer by a different route.
+
+       So: pull out every list the stored definition states for a column, and
+       rebuild if ANY of them is missing a value the current definition allows.
+       One narrow list anywhere is a table that refuses.
+       NO BACKTICKS IN THIS COMMENT. */
+    const refuses = (sql: string, column: string, needed: string[]): boolean => {
+      const lists = [...sql.matchAll(new RegExp(`${column}\\s+IN\\s*\\(([^)]*)\\)`, "gi"))];
+      if (lists.length === 0) return false;
+      return lists.some((m) => needed.some((v) => !m[1].includes(`'${v}'`)));
+    };
+
+    const stale =
+      !!t?.sql &&
+      (refuses(t.sql, "kind", ["placement", "report", "wire", "deal"]) ||
+        refuses(t.sql, "doc_type", [
+          "manifest", "shipping_invoice", "report", "wire",
+          "purchase_invoice", "freight_invoice", "bol", "other",
+        ]));
+
+    if (stale) {
       const want = TABLES.find((x) => x.name === "consignment_files")!.sqlite;
       const cols = (await c.all<{ name: string }>("PRAGMA table_info(consignment_files)"))
         .map((r) => r.name)
         .join(", ");
+
+      /* **The rebuild is one transaction now.** The comment above claimed it
+         already was, and it was not: migrate() runs bare, every statement
+         committed itself, and a failure in the gap between DROP TABLE and the
+         RENAME left the database with no consignment_files at all and an outer
+         catch that said nothing about it. On a file table holding every
+         manifest, invoice and bill of lading, that is the one outcome worth
+         spending five lines to make impossible.
+
+         PRAGMA foreign_keys is set outside the transaction because SQLite
+         ignores it inside one, and the scratch table is dropped first in case
+         an earlier run died between creating it and renaming it: CREATE TABLE
+         IF NOT EXISTS would otherwise quietly reuse the old one and the INSERT
+         would double every row. NO BACKTICKS IN THIS COMMENT. */
       await c.run("PRAGMA foreign_keys = OFF");
-      await c.run(want.replace("consignment_files", "consignment_files_v91"));
-      await c.run(`INSERT INTO consignment_files_v91 (${cols}) SELECT ${cols} FROM consignment_files`);
-      await c.run("DROP TABLE consignment_files");
-      await c.run("ALTER TABLE consignment_files_v91 RENAME TO consignment_files");
+      try {
+        await c.run("BEGIN");
+        await c.run("DROP TABLE IF EXISTS consignment_files_v91");
+        await c.run(want.replace("consignment_files", "consignment_files_v91"));
+        await c.run(`INSERT INTO consignment_files_v91 (${cols}) SELECT ${cols} FROM consignment_files`);
+        await c.run("DROP TABLE consignment_files");
+        await c.run("ALTER TABLE consignment_files_v91 RENAME TO consignment_files");
+        await c.run("COMMIT");
+      } catch (e) {
+        try { await c.run("ROLLBACK"); } catch { /* nothing was open */ }
+        throw e;
+      } finally {
+        await c.run("PRAGMA foreign_keys = ON");
+      }
+
       for (const i of INDEXES) {
         if (i.includes("consignment_files")) {
           try { await c.run(i); } catch { /* index already there */ }
@@ -2781,10 +2836,15 @@ async function migrate(c: Conn) {
       }
       await c.run("CREATE INDEX IF NOT EXISTS consignment_files_deal ON consignment_files (deal_id)");
       await c.run("CREATE INDEX IF NOT EXISTS consignment_files_deal_doc ON consignment_files (deal_doc_id)");
-      await c.run("PRAGMA foreign_keys = ON");
     }
-  } catch {
-    // postgres, where sqlite_master does not exist and the ALTERs above did the job
+  } catch (e) {
+    /* Postgres has no sqlite_master, so the first query throws here every time
+       and the ALTERs above have already done the job. Anything else is a real
+       failure on a real SQLite file and used to disappear without a word. */
+    const why = e instanceof Error ? e.message : String(e);
+    if (!/sqlite_master|no such table|does not exist|relation .* does not exist/i.test(why)) {
+      console.error("v91: rebuilding consignment_files failed", why);
+    }
   }
 
   /* v90 — **a deal can hold documents of its own.** Owner, 10 Sep 2026: *"There

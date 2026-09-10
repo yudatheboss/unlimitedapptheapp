@@ -86,10 +86,17 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   /* v90 — and the deal's own paper, which hangs off no invoice: what we paid
      for the goods and what we paid to move them. It reads in the same viewer
      because somebody opening a deal for the paperwork wants all of it. */
+  /* **Named so two of them can be told apart.** A deal with two shipments filed
+     four papers into this group and every one read "Freight invoice" or "Bill
+     of lading" with nothing saying which shipment it belonged to, which is
+     exactly the case the several-papers-per-cost work exists to serve. The
+     filename is what the person who uploaded it chose, so it is the thing they
+     will recognise. */
   for (const f of await filesFor("deal", id)) {
+    const kind = DOC_LABEL[f.doc_type as keyof typeof DOC_LABEL] ?? f.doc_type;
     docs.push({
       id: f.id,
-      label: DOC_LABEL[f.doc_type as keyof typeof DOC_LABEL] ?? f.doc_type,
+      label: f.filename ? `${kind} · ${f.filename}` : kind,
       href: `/api/consignment-files/${f.id}`,
       group: "What the deal cost",
     });
@@ -304,7 +311,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             },
             ...docs,
           ]}
-          empty="No manifest or shipping invoice on this deal's invoices."
           costs={paperwork}
           invoices={(row?.invoices ?? []).map((i) => ({
             id: i.id,

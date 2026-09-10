@@ -40,6 +40,14 @@ export type DealInvoice = {
 
 export type Party = { id: number; name: string };
 
+type Uploaded = { path: string; name: string; type: string; size: number };
+type Picked = { id: string; file: File; kind: string; put?: Uploaded };
+
+/* crypto.randomUUID is not on every browser the floor runs, and the id only has
+   to be unique inside one list. */
+let picks = 0;
+const pickId = () => `pick-${++picks}-${Date.now()}`;
+
 async function upload(file: File) {
   const signed = await signConsignmentUploadAction(file.name);
   if ("error" in signed) throw new Error(signed.error);
@@ -91,7 +99,6 @@ function whoPays(doc: DealDoc): string | null {
 export function DealPaperwork({
   dealId,
   files,
-  empty,
   costs,
   invoices,
   free,
@@ -100,7 +107,6 @@ export function DealPaperwork({
 }: {
   dealId: number;
   files: ViewerFile[];
-  empty: string;
   costs: DealDoc[];
   invoices: DealInvoice[];
   /** Invoices in this book that belong to no deal yet. */
@@ -114,9 +120,10 @@ export function DealPaperwork({
 
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+      {/* No `empty` here. The list always carries the sales sheet, so the
+          viewer's empty state was unreachable copy. */}
       <DocumentViewer
         files={files}
-        empty={empty}
         actions={
           isAdmin ? (
             <>
@@ -189,7 +196,8 @@ function AttachPaper({ docId, defaultKind }: { docId: number; defaultKind: strin
       form.set("file_name", put.name);
       form.set("file_type", put.type);
       form.set("file_size", String(put.size));
-      await attachDealDocFileAction(form);
+      const said = await attachDealDocFileAction(form);
+      if (said?.error) { setProblem(said.error); return; }
       setFile(null);
       setOpen(false);
       router.refresh();
@@ -224,7 +232,7 @@ function AttachPaper({ docId, defaultKind }: { docId: number; defaultKind: strin
         type="file"
         accept="application/pdf,image/*"
         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        className="text-[11px]"
+        className="w-full min-w-0 text-[11px]"
       />
       <button
         type="submit"
@@ -266,22 +274,36 @@ function CostsPane({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  /* However many papers this cost came with. A shipment brings two. */
-  const [picked, setPicked] = useState<{ file: File; kind: string }[]>([]);
+  /* However many papers this cost came with. A shipment brings two.
+
+     Each entry keeps its own id and remembers the upload once it has happened.
+     Without the memo, a failure on the third file re-uploaded the first two on
+     the retry and orphaned both copies, since the action was never reached to
+     clean them up. Without the id, the key was `name-index`, so removing the
+     first entry re-keyed every entry under it. */
+  const [picked, setPicked] = useState<Picked[]>([]);
 
   async function add(form: FormData) {
     setBusy(true);
     setProblem(null);
     try {
+      const done: Picked[] = [];
       for (const [i, p] of picked.entries()) {
-        const put = await upload(p.file);
+        const put = p.put ?? (await upload(p.file));
+        done.push({ ...p, put });
         form.set(`file${i}_path`, put.path);
         form.set(`file${i}_name`, put.name);
         form.set(`file${i}_type`, put.type);
         form.set(`file${i}_size`, String(put.size));
         form.set(`file${i}_doc_type`, p.kind);
       }
-      await addDealDocAction(form);
+      /* Written back before the action runs, so a refusal there does not cost
+         the uploads a second time either. */
+      setPicked(done);
+      const said = await addDealDocAction(form);
+      /* The action says why it refused. Closing the form on a refusal is how
+         "I filed it and nothing happened" happens. */
+      if (said?.error) { setProblem(said.error); return; }
       setPicked([]);
       setAdding(false);
       router.refresh();
@@ -294,6 +316,14 @@ function CostsPane({
 
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+      {/* Said where somebody reading these figures will see it. It was a line
+          of copy in the old panel and it went missing in the tidying, which
+          left the owner's one hard rule about this table stated only in a code
+          comment. */}
+      <p className="mb-2 text-[11px] text-slate-500">
+        What we paid for the goods and to move them. A record only. These figures
+        do not change the split.
+      </p>
       {costs.length === 0 ? (
         <p className="text-xs text-slate-500">Nothing filed against this deal yet.</p>
       ) : (
@@ -310,9 +340,11 @@ function CostsPane({
                   {d.doc_number ? ` · ${d.doc_number}` : ""}
                 </span>
                 <span className="text-[11px] text-slate-400">
-                  {TYPE_LABEL[d.doc_type]}
+                  {d.description ?? TYPE_LABEL[d.doc_type]}
+                  {d.qty != null && ` · ${d.qty.toLocaleString("en-US")}`}
                   {d.doc_date ? ` · ${d.doc_date}` : ""}
                   {who ? ` · ${who}` : ""}
+                  {d.note ? ` · ${d.note}` : ""}
                 </span>
                 {d.files.map((f) => (
                   <a
@@ -323,6 +355,10 @@ function CostsPane({
                     className="text-[11px] text-sky-700 underline"
                   >
                     {TYPE_LABEL[f.doc_type] ?? "Document"}
+                    {/* Two freight invoices on one cost rendered as two
+                        identical links. The filename is what tells them
+                        apart. */}
+                    <span className="ml-1 font-normal text-slate-400">{f.filename}</span>
                   </a>
                 ))}
                 {d.files.length === 0 && (
@@ -384,12 +420,29 @@ function CostsPane({
             <span className="text-[11px] font-medium text-slate-500">Date</span>
             <input name="doc_date" type="date" className={inputCls} />
           </label>
+          {/* **Quantity earns its place, whatever the tidying said.** The deal
+              page's "N in the deal" is summed from the `qty` on this deal's
+              purchase invoices, so dropping this field in the redesign made
+              that figure permanently blank. Price each stays with it because
+              the two together work out a total nobody typed. */}
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-slate-500">Quantity</span>
+            <input name="qty" inputMode="decimal" className={`${inputCls} tabular-nums`} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-slate-500">Price each</span>
+            <input name="unit_price" inputMode="decimal" className={`${inputCls} tabular-nums`} />
+          </label>
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-medium text-slate-500">Total</span>
             <input
-              name="amount" inputMode="decimal"
+              name="amount" inputMode="decimal" placeholder="worked out if left blank"
               className={`${inputCls} tabular-nums`}
             />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-slate-500">Note</span>
+            <input name="note" className={inputCls} />
           </label>
           <label className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-[11px] font-medium text-slate-500">What was on it</span>
@@ -401,21 +454,27 @@ function CostsPane({
               type="file"
               multiple
               accept="application/pdf,image/*"
-              onChange={(e) => setPicked([
-                ...picked,
-                ...[...(e.target.files ?? [])].map((f) => ({ file: f, kind: "freight_invoice" })),
-              ])}
-              className="text-xs"
+              onChange={(e) => {
+                const chosen = [...(e.target.files ?? [])].map((f) => ({
+                  id: pickId(), file: f, kind: "freight_invoice",
+                }));
+                setPicked((prev) => [...prev, ...chosen]);
+                /* Cleared so the same file can be picked again on purpose, and
+                   so the control does not go on displaying a name that is
+                   already in the list below it. */
+                e.target.value = "";
+              }}
+              className="w-full min-w-0 text-xs"
             />
-            {picked.map((p, i) => (
-              <div key={`${p.file.name}-${i}`} className="flex items-center gap-2 text-[11px]">
+            {picked.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center gap-2 text-[11px]">
                 <span className="min-w-0 truncate text-slate-600">{p.file.name}</span>
                 <select
                   value={p.kind}
-                  onChange={(e) => setPicked(picked.map((x, j) =>
-                    j === i ? { ...x, kind: e.target.value } : x
+                  onChange={(e) => setPicked((prev) => prev.map((x) =>
+                    x.id === p.id ? { ...x, kind: e.target.value } : x
                   ))}
-                  className={`${inputCls} py-0.5 text-[11px]`}
+                  className={`${inputCls} min-w-0 py-0.5 text-[11px]`}
                 >
                   {FILE_KINDS.map((k) => (
                     <option key={k.value} value={k.value}>{k.label}</option>
@@ -423,7 +482,7 @@ function CostsPane({
                 </select>
                 <button
                   type="button"
-                  onClick={() => setPicked(picked.filter((_, j) => j !== i))}
+                  onClick={() => setPicked((prev) => prev.filter((x) => x.id !== p.id))}
                   className="text-slate-400 hover:text-slate-700"
                 >
                   remove
@@ -495,7 +554,16 @@ function InvoicesPane({
               {/* Wraps rather than pushing the row wide. The floor reads this
                   on a phone, and four controls in a line is more than 375px
                   holds. */}
-              <form action={setFreightAction} className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+              {/* **Keyed on what the server says, so a rejected number does not
+                  sit on screen looking saved.** These inputs are uncontrolled,
+                  and `defaultValue` is ignored once a node is mounted, so a
+                  revalidate that changed nothing left the typed value in place
+                  beside a Save button that appeared to have worked. */}
+              <form
+                key={`${i.id}-${i.freight ?? ""}-${i.freightFromPool ? 1 : 0}`}
+                action={setFreightAction}
+                className="flex flex-wrap items-center gap-1.5 sm:ml-auto"
+              >
                 <input type="hidden" name="placement_id" value={i.id} />
                 <span className="text-[11px] text-slate-400">freight</span>
                 <input

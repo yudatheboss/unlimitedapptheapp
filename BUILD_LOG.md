@@ -10247,3 +10247,65 @@ table, and that has not changed.
 The per-cost **+ paper** control. It nearly went in the tidying, and it is the
 ordinary course of events here: the freight is stated the day it is billed and
 the bill of lading turns up a week later.
+
+---
+
+## 10 Sep 2026, later — what the review found
+
+Three reviews ran against the commit above. Four things they turned up were
+real, and this is what came of them.
+
+**The sheet had started overshooting the page.** The rewrite added the
+stated-but-unlinked lines into the sheet's total, and `dealBook` has no such
+set: its Sold and Gross come from `attribute()` alone. So the sheet now stood
+*above* the deal page rather than level with it, which is the same disease as
+before with the sign flipped, and worse — the sheet is what goes to a supplier,
+and it would have stated a gross the ledger does not back. Those lines are still
+printed, under **Not counted above**, and stay out of the total. It is the
+answer `attribute()` already gives for anything it cannot trace: report it,
+never force it.
+
+**The cost form had lost its quantity box, and the same commit added a headline
+that reads it.** "N in the deal" on the deal page sums `qty` off the deal's
+purchase invoices. Dropping the input in the tidying made that figure
+permanently blank for anything filed afterwards. Quantity, price each and note
+are back, and the row shows the description and quantity it collects.
+
+**Every refusal was silent.** `addDealDocAction` and `attachDealDocFileAction`
+returned bare on every guard, so a post naming another building's deal closed
+the form and refreshed as though it had worked. Both say why now, and the panel
+prints it.
+
+**SQLite was refusing every one of the new document types**, which made the
+feature unusable on a sandbox while production accepted it. v91 gated its table
+rebuild on the `kind` CHECK, but the constraint doing the refusing is
+`doc_type`, and a table can carry two CHECKs over one column — an inline one
+with `bol` and a stale named one without. Both have to pass. The guard now reads
+every list the stored definition states and rebuilds if any of them is narrower
+than the current definition. Proved on a copy of `data/app.db`: two doc_type
+lists became one, both seeded rows survived, and `bol`, `freight_invoice` and
+`purchase_invoice` all insert where all three failed before.
+
+The rebuild is also a transaction now. The comment said it was one; `migrate()`
+runs bare and every statement was committing itself, so a failure in the gap
+between `DROP TABLE consignment_files` and the `RENAME` would have left the
+database with no file table and an outer `catch` that said nothing. The scratch
+table is dropped before it is created, too, in case an earlier run died in the
+middle and left one behind for the `INSERT` to double up on.
+
+**One claim was wrong and has been corrected rather than defended.**
+`consignment_line_sku_one` is UNIQUE on `(side, line_id)`, so a sold line has at
+most one model link and the join cannot fan it out. The de-dupe comment said it
+was fixing a doubling the index forbids. The Map stays as addressing; the
+comment now says what it actually is.
+
+**Left alone deliberately:** `attribute()` still runs twice per sheet render,
+once inside `dealBook` and once inside `dealSales`. Threading the rows through
+means changing what `dealBook` returns, which is the function every payout is
+computed from. Measured at 33ms on the sandbox book, so it waits for a reason
+better than tidiness.
+
+**Raised, not actioned:** `npm audit` reports a CRITICAL against `next@16.2.10`,
+including an unauthenticated RCE in the image optimizer and an App Router
+middleware bypass. Upgrading a live app is the owner's call, not a reviewer's
+tidy-up.
