@@ -1169,7 +1169,13 @@ None of these are blockers; all of them change what gets drawn.
 - **Sort order of the pairs.** Biggest gap first would put the problems at the
   top, which is probably the useful answer, but alphabetical is what a person
   scanning for one model wants.
-- **A deal with no invoice** (the PSUDO shoes case) has sold bars and no
-  provided bars. That should read as a known state, not an empty chart.
+- **A deal with no invoice** has sold bars and no provided bars, and should read
+  as a known state rather than an empty chart. **No deal is in that state
+  today** — PSUDO has invoice #13 (9,000 shoes at $1.50, 24 Aug), FANATICS and
+  VIP PODS both hold lines that name them directly, and Coffee Appliances has
+  twelve invoices. It is worth designing for because the code deliberately
+  allows it: `Attribution.placementId` is nullable so a settlement can arrive
+  before the paperwork for the goods, which is the ordinary order of events with
+  a new supplier.
 - **Returns.** A settlement return is a negative on the sold side. Whether that
   shortens the sold bar or draws its own mark is a design question.
