@@ -4,7 +4,7 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { money, money2 } from "@/lib/format";
 import { db } from "@/lib/db";
 import { consignmentSeller } from "@/lib/consignment";
-import { dealBook, dealSales } from "@/lib/consignment-owners";
+import { dealBook, dealSales, dealSteps } from "@/lib/consignment-owners";
 
 export const dynamic = "force-dynamic";
 
@@ -297,10 +297,13 @@ export default async function DealSheetPage({
         {row && sales.days.length > 0 && (
           <div className="mt-6 border-t border-slate-200 pt-3 text-[11px] text-slate-600">
             <div className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
-              {row.refunds > 0.005 && <span>less {money(row.refunds)} refunds</span>}
-              {row.platformFee > 0.005 && <span>less {money(row.platformFee)} platform fee</span>}
+              {/* Same function as both admin screens, so the paper a supplier
+                  reads and the screen we read cannot disagree. */}
+              {dealSteps(row).steps.slice(1).map((st) => (
+                <span key={st.label}>less {money(Math.abs(st.value))} {st.label.toLowerCase()}</span>
+              ))}
               <span className="font-semibold text-slate-900">
-                {money(row.pool + row.recoveredCost)} to divide
+                {money(dealSteps(row).total)} to divide
               </span>
             </div>
             {row.slices.filter((s) => s.pct > 0).length > 0 && (

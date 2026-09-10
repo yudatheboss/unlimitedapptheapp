@@ -9,7 +9,7 @@ import { type ViewerFile } from "@/components/DocumentViewer";
 import { goodsCount, money } from "@/lib/format";
 import { db } from "@/lib/db";
 import { consignmentSeller, DOC_LABEL, dealDocs, filesFor, listProviders } from "@/lib/consignment";
-import { dealBook, ownersFor } from "@/lib/consignment-owners";
+import { dealBook, dealSteps, ownersFor } from "@/lib/consignment-owners";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
 import { DealPaperwork } from "./DealPaperwork";
 import { assignInvoiceAction, updateDealAction } from "../../actions";
@@ -125,7 +125,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     value: s.pct,
     href: "/admin/consignment/people",
   }));
-  const sharedOut = (row?.pool ?? 0) + (row?.recoveredCost ?? 0);
 
   /* **How big the deal is, from its own purchase invoices.**
      Owner, 10 Sep 2026: *"How can we display the unit total of the deal?"*
@@ -148,34 +147,18 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
 
   /* Each step from what sold down to what was shared out, and only the steps
      that actually happened. A zero row is a question nobody asked. */
-  const steps = [
-    { label: "Sold", value: row?.gross ?? 0, sign: 1 },
-    (row?.refunds ?? 0) > 0.005 && { label: "Refunds", value: -(row?.refunds ?? 0), sign: -1 },
-    (row?.platformFee ?? 0) > 0.005 && { label: "Platform fee", value: -(row?.platformFee ?? 0), sign: -1 },
-    /* No freight row: v93 stopped taking shipping off the sales, because it is
-       part of what the deal cost rather than a claim on what it earned. */
-    /* **The seller's take is not a deduction, and it never was.**
-       `dealBook` says so in its own comment — *"the shop's take is its party's
-       share, not a separate step"* — and this row was contradicting it. The
-       seller holds a stake like anybody else and is paid out of the same pool,
-       so subtracting their share here and then listing them in the pie below
-       showed the same money leaving and arriving.
-
-       On PSUDO it made the column read $24,753 less $12,842 = $11,912 against a
-       headline of $20,269: three figures on one card, no two of which agreed.
-       What comes off a sale is refunds and the platform's fee. Who gets what is
-       left is the pie. */
-    /* **Nor is cost back an addition.** It is money already inside the sale,
-       handed to whoever paid for the goods before the rest is divided, so it is
-       part of the figure at the foot rather than something arriving on top of
-       it. Adding it here made Coffee Appliances' column overshoot its own
-       headline by $34,214.76.
-
-       What is left is a column that adds up: what sold, less what came back,
-       less what the platform took, and that is what the parties divide. Every
-       deal in the book reconciles to the cent, and `check:consignment` now
-       refuses a build where one does not. */
-  ].filter((x): x is { label: string; value: number; sign: number } => Boolean(x));
+  /* **The column is not assembled here any more.** Three screens were each
+     doing this arithmetic and each drifting from it in its own way; `dealSteps`
+     is the one place that says what comes off a sale, and the smoke check
+     asserts its total against what the parties are shown. */
+  const { steps, total: sharedOutTotal } = dealSteps({
+    gross: row?.gross ?? 0,
+    refunds: row?.refunds ?? 0,
+    platformFee: row?.platformFee ?? 0,
+    pool: row?.pool ?? 0,
+    recoveredCost: row?.recoveredCost ?? 0,
+  });
+  const sharedOut = sharedOutTotal;
 
   return (
     <div className="flex flex-col gap-4">

@@ -7,7 +7,7 @@ import { Donut, type Slice } from "@/components/Donut";
 import { createDealAction } from "../actions";
 import { money, goodsCount } from "@/lib/format";
 import { consignmentSeller } from "@/lib/consignment";
-import { dealBook } from "@/lib/consignment-owners";
+import { dealBook, dealSteps } from "@/lib/consignment-owners";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +40,7 @@ export default async function DealsPage() {
      the headline made the card's own party rows add to more than its headline —
      $80,090 over rows totalling $113,712 — which reads as an error and prompted
      exactly that question. */
-  const totalPool = deals.reduce((a, d) => a + d.pool + d.recoveredCost, 0);
+  const totalPool = deals.reduce((a, d) => a + dealSteps(d).total, 0);
   const totalBase = deals.reduce((a, d) => a + (d.cost ?? 0), 0);
 
   return (
@@ -114,19 +114,22 @@ export default async function DealsPage() {
                 </div>
 
                 <div className="mt-1 text-[1.9rem] font-bold leading-none tabular-nums text-slate-900">
-                  {money(d.pool + d.recoveredCost)}
+                  {money(dealSteps(d).total)}
                 </div>
                 {/* Every deduction named, in the order it is taken. A card
                     that shows a big gross and a small share without saying what
                     came out between them is the thing that prompted "I don't
                     know where these numbers are coming from". */}
+                {/* **The same equation as the deal page, from the same
+                    function.** This line used to name a freight deduction that
+                    no longer exists and add the base price back on top, which
+                    made it imply a total that was not the figure above it. */}
                 <div className="mt-1 text-[11px] text-slate-400">
                   to the parties
                   {d.gross > 0 && ` · ${money(d.gross)} sold`}
-                  {d.refunds > 0.005 && ` · less ${money(d.refunds)} refunds`}
-                  {d.platformFee > 0.005 && ` · less ${money(d.platformFee)} fee`}
-                  {d.freight > 0.005 && ` · less ${money(d.freight)} freight`}
-                  {d.recoveredCost > 0.005 && ` · plus ${money(d.recoveredCost)} base price back`}
+                  {dealSteps(d).steps.slice(1).map((st) =>
+                    ` · less ${money(Math.abs(st.value))} ${st.label.toLowerCase()}`
+                  ).join("")}
                 </div>
 
                 <div className="mt-3 border-t border-slate-100 pt-3">

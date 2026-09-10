@@ -39,7 +39,7 @@ import {
   settlementBySku,
 } from "../src/lib/consignment-skus.ts";
 import {
-  attribute, dealBook, dealCosts, dealSlices, ledger, ownersFor, providerBook, replaceOwners,
+  attribute, dealBook, dealCosts, dealSlices, dealSteps, ledger, ownersFor, providerBook, replaceOwners,
 } from "../src/lib/consignment-owners.ts";
 import {
   apportionRefunds, distributePool, poolForPlacement, poolOf, splitLine,
@@ -1213,30 +1213,109 @@ check("pricing a line takes it out of the refund spread",
    short and VIP PODS $487.00, all of it the seller's stated cut, which `earned`
    paid out and the headline never counted.
 
-   A headline its own rows exceed reads as an error in the data when it is an
-   error in the screen, and this book had three of them at once. So it is an
-   assertion over EVERY deal rather than a fixture: the shape of this bug is
-   that it hides on the deals nobody is looking at.
+   **The first version of this guard was decorative and it is worth saying why.**
+   It asserted the invariant over every deal and passed with the bug reinstated,
+   because by the time it ran the fixture had already set `supplier_amount` back
+   to NULL. With no stated line anywhere in the book, `statedSellerCut` is zero
+   on every deal and the invariant cannot fail however wrong the code is.
 
-   Two invariants, and they are the whole contract of the deal card:
-     what the parties get   ==  what the deal says it handed out
-     what the column adds to ==  the same figure                          */
+   So the condition is now built on purpose before the assertion: a settlement
+   line carrying the figure the counterparty printed, on a deal whose seller
+   holds a stake. That is the whole shape of the bug, and reverting the fix in
+   `dealBook` now turns these two checks red.                                */
 {
-  const everyDeal = await dealBook(0, seller.id);
+  const sellerParty = (await conn.get<{ id: number }>(
+    "SELECT id FROM consignment_providers WHERE is_seller = 1 ORDER BY id LIMIT 1"
+  ))!;
+
+  /* **The condition is built, not hoped for.** Whether the fixture happens to
+     leave a deal with both a selling party and a stated line is not something
+     to depend on: it did not, which is how the first version of this guard came
+     to pass with the bug reinstated. So the deal is given the seller a stake
+     and a line is given a supplier figure, both restored afterwards. */
+  const target = (await dealBook(0, seller.id)).find((d) => d.gross > 0.05)!;
+  check("there is a deal with sales to test the invariant against",
+    Boolean(target), true);
+
+  const owners0 = await ownersFor(target.placementId);
+  await conn.tx((c) =>
+    replaceOwners(c, target.placementId, [
+      { providerId: sellerParty.id, pct: 50, invested: null, note: null },
+      { providerId: usProvider.id, pct: 50, invested: null, note: null },
+    ], 1, nowIso())
+  );
+
+  const onTarget = (await attribute(0, seller.id)).rows
+    .filter((r) => r.dealId === target.placementId && r.gross > 0.05);
+  check("and a settlement line on it to state a supplier figure against",
+    onTarget.length > 0, true);
+
+  const line = onTarget[0];
+  const stated = Math.round(line.gross * 0.44 * 100) / 100;
+  await conn.run("UPDATE consignment_report_lines SET supplier_amount = ? WHERE id = ?",
+    [stated, line.reportLineId]);
+
+  const withStated = await dealBook(0, seller.id);
+  const hit = withStated.find((d) => d.placementId === target.placementId)!;
+  /* The seller's stated cut is real and non-zero, or the rest proves nothing. */
+  check("the stated line gives the seller a cut off the top",
+    hit.gross - stated > 0.05, true);
+
   let rowsOff = 0;
   let columnOff = 0;
-  for (const d of everyDeal) {
-    const handedOut = d.pool + d.recoveredCost;
+  const offenders: string[] = [];
+  for (const d of withStated) {
+    /* **The screens' own function, not a copy of it.** Asserting a formula
+       retyped here would pass while the page drifted, which is exactly how the
+       column came to disagree with the headline in the first place. All three
+       screens and this check now read `dealSteps`. */
+    const { steps, total: handedOut } = dealSteps(d);
     const toParties = d.earned.reduce((a, e) => a + e.amount, 0);
-    /* The money column as the deal page draws it: what sold, less what came
-       back, less what the platform took. The seller's share is not a deduction
-       and cost back is not an addition; both are inside the figure already. */
-    const column = d.gross - d.refunds - d.platformFee;
-    if (Math.abs(toParties - handedOut) > 0.05) rowsOff++;
-    if (Math.abs(column - handedOut) > 0.05) columnOff++;
+    const column = steps.reduce((a, st) => a + st.value, 0);
+    if (Math.abs(toParties - handedOut) > 0.05) { rowsOff++; offenders.push(`${d.label} rows`); }
+    if (Math.abs(column - handedOut) > 0.05) { columnOff++; offenders.push(`${d.label} column`); }
   }
   check("every deal's party rows add to what it handed out", rowsOff, 0);
   check("every deal's money column adds to the same figure", columnOff, 0);
+  if (offenders.length) console.log("        offenders:", offenders.join(", "));
+
+  /* And the same two, narrowed to the one deal now carrying a stated line, so a
+     future book with no such deal cannot make this pass by being empty. */
+  const hitSteps = dealSteps(hit);
+  check("the stated deal's rows add to its headline",
+    Math.abs(hit.earned.reduce((a, e) => a + e.amount, 0) - hitSteps.total) < 0.05, true);
+  check("and its column adds to the same figure",
+    Math.abs(hitSteps.steps.reduce((a, st) => a + st.value, 0) - hitSteps.total) < 0.05, true);
+  /* **The arithmetic alone is not enough, and finding that out was the point.**
+     Re-adding a "Seller kept" deduction and a "Cost back" addition to
+     `dealSteps` left both totals equal on this fixture, because its target deal
+     has no refunds, no fee and no recovered cost, so both spurious rows come
+     out as zero. A guard that only adds numbers up passes a broken column
+     whenever the numbers happen to be degenerate.
+
+     So the column is also checked for its SHAPE. Only three things may appear
+     in it, because only three things are true of it: what sold, and the two
+     kinds of money that actually leave the deal. Anything else is either a
+     party's dividend or a reallocation inside the sale, and both have been put
+     here before. */
+  const allowed = new Set(["Sold", "Refunds", "Platform fee"]);
+  const strange = hitSteps.steps.map((st) => st.label).filter((l) => !allowed.has(l));
+  check("the column names only what actually leaves the deal", strange, []);
+  /* Said twice on purpose: a step carrying a party's name is the specific
+     mistake that made one deal show the same money leaving and arriving. */
+  check("no step is named after a party",
+    hitSteps.steps.some((st) => hit.earned.some((e) => e.name && st.label.includes(e.name))), false);
+
+  await conn.run("UPDATE consignment_report_lines SET supplier_amount = NULL WHERE id = ?",
+    [line.reportLineId]);
+  await conn.tx((c) =>
+    replaceOwners(c, target.placementId, owners0.map((o) => ({
+      providerId: o.provider_id,
+      pct: Number(o.pct),
+      invested: o.invested === null ? null : Number(o.invested),
+      note: o.note,
+    })), 1, nowIso())
+  );
 }
 
 /* --- every deduction is reported, not just felt -------------------------

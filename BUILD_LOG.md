@@ -10483,3 +10483,54 @@ completed pass from a failed one. Pinning down why needs the deployment's own
 logs rather than a guess at the control flow, so it is written down rather than
 patched. The SQLite driver never writes the marker at all, which is the same
 gap in the other direction: a sandbox re-runs every migration on every boot.
+
+---
+
+## 10 Sep 2026, later still — the guard was decorative, and proving it mattered
+
+Asked whether the fix covered every scenario, the honest way to answer was to
+put each bug back and see whether the check went red. It did not.
+
+**The first guard passed with the bug reinstated.** It asserted the invariant
+over every deal in the book, which sounds thorough and was worthless: by the
+time it ran, the fixture had already set `supplier_amount` back to NULL. With no
+stated line anywhere, `statedSellerCut` is zero on every deal and the invariant
+cannot fail however wrong `dealBook` is. A check that cannot go red is a comment
+with a runtime cost.
+
+So the condition is now **built on purpose** before the assertion — a deal is
+given the seller a stake, one of its lines is given the supplier figure the
+counterparty printed, and both are restored afterwards. Reverting the fix now
+turns four checks red.
+
+**Then two of three scenarios still slipped through.** Re-adding a "Seller kept"
+deduction and a "Cost back" addition left both totals equal, because the
+fixture's target deal has no refunds, no fee and no recovered cost, so both
+spurious rows come out as zero. **Arithmetic alone passes a broken column
+whenever the numbers happen to be degenerate.** The column is now checked for
+its shape as well: only `Sold`, `Refunds` and `Platform fee` may appear in it,
+because only those three are true of it. Everything else people have put there
+is either a party's dividend or a reallocation inside the sale, and both have
+been tried.
+
+All three scenarios now fail the check:
+
+    headline drops the stated seller cut  ->  4 checks red
+    seller's cut re-added as a deduction  ->  shape check red
+    cost back re-added as an addition     ->  shape check red
+
+**And the arithmetic now lives in one place.** Three screens were each
+assembling this equation and each drifting from it: the deal page subtracted the
+seller and added cost back, the deals list did the same in a grey line, the
+sheet still named a freight deduction v93 had removed. `dealSteps()` is the one
+function that says what comes off a sale, all three render it, and the smoke
+check asserts **its** output rather than a formula retyped in the test — which
+is how the column came to disagree with the headline in the first place.
+
+Verified on a copy of the live book. Every card states an equation that
+resolves:
+
+    Coffee Appliances   $145,749 sold, less $3,534 refunds  =  $142,215
+    PSUDO               $24,753 sold                        =  $24,753
+    VIP PODS            $13,626 sold, less $264 refunds     =  $13,362
+    FANATICS            nothing sold                        =  $0

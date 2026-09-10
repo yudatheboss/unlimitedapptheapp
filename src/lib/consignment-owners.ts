@@ -636,6 +636,43 @@ export type DealRow = {
   earned: { providerId: number; name: string; isUs: number; amount: number }[];
 };
 
+/** One line of the deal's money column. */
+export type DealStep = { label: string; value: number; sign: 1 | -1 };
+
+/**
+ * What comes off a sale before the parties divide it, and what is left.
+ *
+ * **One function because three screens were each doing this arithmetic and each
+ * getting it wrong in its own way.** The deal page subtracted the seller's cut
+ * and added cost back; the deals list did the same in a grey line; the sales
+ * sheet listed a freight deduction that no longer exists. Three renderings of
+ * one equation is three chances to drift from it, and all three had.
+ *
+ * **What is a deduction and what is not.** Refunds and the platform's fee leave
+ * the deal: nobody in it receives them. Everything else people wanted to put in
+ * this column is money that stays and merely changes hands.
+ *
+ * - **The seller's cut is not a deduction.** The seller holds a stake and is
+ *   paid out of the same pool as everybody else, so subtracting it here and
+ *   listing them in the pie below shows the same money leaving and arriving.
+ * - **Cost back is not an addition.** It is inside the sale already, handed to
+ *   whoever paid for the goods before the rest is divided.
+ * - **Shipping is neither**, since v93: it is part of what the deal cost to
+ *   acquire, not a claim on what it earned.
+ *
+ * The contract is `total` equals what the parties are shown, and
+ * `check:consignment` asserts it over every deal in the book.
+ */
+export function dealSteps(row: {
+  gross: number; refunds: number; platformFee: number;
+  pool: number; recoveredCost: number;
+}): { steps: DealStep[]; total: number } {
+  const steps: DealStep[] = [{ label: "Sold", value: row.gross, sign: 1 }];
+  if (row.refunds > 0.005) steps.push({ label: "Refunds", value: -row.refunds, sign: -1 });
+  if (row.platformFee > 0.005) steps.push({ label: "Platform fee", value: -row.platformFee, sign: -1 });
+  return { steps, total: money(row.pool + row.recoveredCost) };
+}
+
 /** Every deal in the book with its own figures and its own pie. */
 export async function dealBook(scope: number, sellerId: number): Promise<DealRow[]> {
   const conn = await db();
