@@ -72,6 +72,27 @@ export default function ClientMoveForm({
   /* Lines that are on the invoice and not in the building. Held here rather
      than derived from stock, because there is no stock behind them. */
   const [extras, setExtras] = useState<{ text: string; qty: string; price: string }[]>([]);
+  /* Which free-text row to put the cursor in once React has drawn it. */
+  const [focusExtra, setFocusExtra] = useState<number | null>(null);
+
+  /* **Enter adds the next line, and must not submit.** Enter inside a text
+     input submits the form it sits in, so pressing it after typing a line was
+     either sending the whole invoice or, while the Ship button was disabled,
+     appearing to do nothing at all. Owner, 10 Sep 2026: *"I click enter to add
+     this line and right now I just floated through, I don't know if it actually
+     enters."* */
+  const addExtra = () => {
+    /* The updater stays pure. Setting focus from inside it made React drop the
+       append on every call after the first, so Enter looked like it did
+       nothing at all. */
+    setFocusExtra(extras.length);
+    setExtras((x) => [...x, { text: "", qty: "1", price: "" }]);
+  };
+  const extraKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    addExtra();
+  };
   const [orderNumber, setOrderNumber] = useState("");
   const [docDate, setDocDate] = useState("");
   const [splitPct, setSplitPct] = useState("50");
@@ -144,9 +165,23 @@ export default function ClientMoveForm({
   };
 
   const lines = rows.map(lineOf);
-  const totalUnits = lines.reduce((a, l) => a + l.units, 0);
-  const totalMoney = lines.reduce((a, l) => a + l.total, 0);
-  const lineCount = lines.filter((l) => l.units > 0).length;
+
+  /* **A free-text quantity is a real quantity.** Owner, 10 Sep 2026: *"The
+     quantity number is not a note, it is an actual number. The line items might
+     not match, but the quantities are included."*
+
+     So the extras are added into the same totals as the stock lines. This was
+     also the reason the Ship button would not press: it disables on
+     `totalUnits === 0`, and an invoice made only of free-text lines counted
+     zero units however much was typed into it. */
+  const extraUnits = extras.reduce((a, e) => a + (Number(e.qty) > 0 ? Math.floor(Number(e.qty)) : 0), 0);
+  const extraMoney = extras.reduce(
+    (a, e) => a + (Number(e.qty) > 0 && Number(e.price) > 0 ? Number(e.qty) * Number(e.price) : 0), 0);
+  const extraLines = extras.filter((e) => e.text.trim().length > 0).length;
+
+  const totalUnits = lines.reduce((a, l) => a + l.units, 0) + extraUnits;
+  const totalMoney = lines.reduce((a, l) => a + l.total, 0) + extraMoney;
+  const lineCount = lines.filter((l) => l.units > 0).length + extraLines;
   const anyOver = lines.some((l) => l.over);
 
   const poolTotal = (p: StockPool) =>
@@ -391,7 +426,7 @@ export default function ClientMoveForm({
           <h3 className="font-semibold text-slate-900">Anything not in inventory</h3>
           <button
             type="button"
-            onClick={() => setExtras((x) => [...x, { text: "", qty: "1", price: "" }])}
+            onClick={addExtra}
             className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             + Add a line
@@ -409,6 +444,11 @@ export default function ClientMoveForm({
                   name={`custom__${i}`}
                   value={e.text}
                   maxLength={200}
+                  autoComplete="off"
+                  onKeyDown={extraKeyDown}
+                  ref={(el) => {
+                    if (el && focusExtra === i) { el.focus(); setFocusExtra(null); }
+                  }}
                   onChange={(ev) =>
                     setExtras((x) => x.map((v, n) => (n === i ? { ...v, text: ev.target.value } : v)))
                   }
@@ -419,6 +459,7 @@ export default function ClientMoveForm({
                   name={`customqty__${i}`}
                   value={e.qty}
                   inputMode="numeric"
+                  onKeyDown={extraKeyDown}
                   onChange={(ev) =>
                     setExtras((x) => x.map((v, n) => (n === i ? { ...v, qty: ev.target.value } : v)))
                   }
@@ -429,6 +470,7 @@ export default function ClientMoveForm({
                   name={`customprice__${i}`}
                   value={e.price}
                   inputMode="decimal"
+                  onKeyDown={extraKeyDown}
                   onChange={(ev) =>
                     setExtras((x) => x.map((v, n) => (n === i ? { ...v, price: ev.target.value } : v)))
                   }

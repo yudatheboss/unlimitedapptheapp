@@ -9892,3 +9892,33 @@ from stock" so nobody reads it as a machine that left the building.
 Also: the schema comment broke the build on the first attempt, for the fourth
 time, because it contained backticks and it lives inside a SQL template literal.
 The comment now says so in capitals.
+
+## 10 Sep 2026 — the free-text line, made usable
+
+Three things wrong with it, reported within the hour.
+
+**The Ship button was dead.** It disables on `totalUnits === 0`, and free-text
+quantities were not in that sum, so an invoice made only of typed lines could
+never be sent however much was in it. My own test had bypassed the button by
+submitting the form directly, which is exactly how a broken button survives a
+test. Pressing it in a browser is the only check that counts.
+
+**A quantity is a quantity.** Owner: *"The quantity number is not a note, it is
+an actual number. The line items might not match, but the quantities are
+included."* Right, and the totals now say so: the running header reads
+**Ship 42 units · 2 lines** for 12 + 30 typed with no stock at all, and the
+confirmation after saving reads "Shipped 42 unit(s)". The stored figures were
+already correct, because the document and the client page both sum `bulk_moves`
+and always saw these rows. It was the two counts a person actually looks at,
+before and after pressing the button, that left them out.
+
+**Enter now adds the next line.** It used to do nothing visible: Enter inside a
+text input submits the form it sits in, so it was either sending the whole
+invoice or, with the button disabled, appearing to swallow the keystroke. It is
+prevented, a fresh row is appended and the cursor moves into it.
+
+That last one hid a second bug worth remembering. `addExtra` called
+`setFocusExtra` from **inside** the `setExtras` updater, which makes the updater
+impure, and React dropped the append on every call after the first. Clicking the
+button worked and Enter did not, from one line of code. An updater returns the
+next state and does nothing else.

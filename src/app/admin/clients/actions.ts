@@ -305,8 +305,15 @@ export async function bulkMoveAction(formData: FormData) {
 
   revalidatePath("/admin/clients");
   revalidatePath("/admin/inventory");
+  /* Free-text quantities are counted in what was shipped. They are real units
+     on the invoice even though no serial moved, and a confirmation that left
+     them out would report a 62-unit shipment as 50. Added to both sides, so a
+     line that cannot fall short never triggers the "fewer than asked for"
+     warning. */
+  const extraUnits = customs.reduce((a, c) => a + c.qty, 0);
   redirect(
-    `/admin/clients?moved=${moved}&requested=${requested}&pool=${pool}&models=${lines.length}` +
+    `/admin/clients?moved=${moved + extraUnits}&requested=${requested + extraUnits}` +
+      `&pool=${pool}&models=${lines.length + customs.length}` +
       (heldByAuction > 0 ? `&onauction=${heldByAuction}` : "")
   );
 }
