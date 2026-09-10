@@ -59,6 +59,43 @@ export function money2(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/**
+ * How much of a deal went out or came back, said without leading on a zero.
+ *
+ * **Machines and capsules are counted separately and must never be added.** Six
+ * thousand capsules and no machines is not six thousand of anything one word
+ * covers, so the pair is kept apart everywhere it is counted.
+ *
+ * What the screens were doing with that pair was printing the machine count
+ * first and hanging the pods off it, which on a pods-only deal reads:
+ *
+ *     0 sent · 6,498 pods
+ *
+ * Owner, 10 Sep 2026: *"Why does it still say this? Every other deal works
+ * perfectly logic-wise. This one is broken?"* The figures were right and
+ * derived; the sentence led with the half that was zero, so a deal holding
+ * 6,498 capsules announced that nothing had been sent.
+ *
+ * So the count that exists leads. A deal with only pods reads "6,498 pods
+ * sent", one with only machines reads "4,111 sent", one with both reads
+ * "4,111 sent · 450 pods", and one with neither still reads "0 sent" because
+ * that is then the true answer.
+ *
+ * Returned in parts because the callers bold the number.
+ */
+export function goodsCount(
+  units: number,
+  pods: number,
+  verb: string
+): { n: number; noun: string; extra: string | null } {
+  if (units === 0 && pods > 0) return { n: pods, noun: `pods ${verb}`, extra: null };
+  return {
+    n: units,
+    noun: verb,
+    extra: pods > 0 ? `${pods.toLocaleString("en-US")} pods` : null,
+  };
+}
+
 /** millis -> "2h 14m" / "38m" / "45s" */
 export function duration(ms: number): string {
   if (!isFinite(ms) || ms <= 0) return "—";

@@ -5,7 +5,7 @@ import { backCls, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Donut, type Slice } from "@/components/Donut";
 import { createDealAction } from "../actions";
-import { money } from "@/lib/format";
+import { money, goodsCount } from "@/lib/format";
 import { consignmentSeller } from "@/lib/consignment";
 import { dealBook } from "@/lib/consignment-owners";
 
@@ -140,14 +140,15 @@ export default async function DealsPage() {
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-2 text-[11px] tabular-nums text-slate-500">
-                  <span>
-                    <b className="text-slate-700">{count(d.placedUnits)}</b> sent
-                    {d.placedPods > 0 && ` · ${count(d.placedPods)} pods`}
-                  </span>
-                  <span>
-                    <b className="text-slate-700">{count(d.soldUnits)}</b> sold
-                    {d.soldPods > 0 && ` · ${count(d.soldPods)} pods`}
-                  </span>
+                  {/* The count that exists leads, so a pods-only deal does
+                      not announce that nothing was sent. */}
+                  {[goodsCount(d.placedUnits, d.placedPods, "sent"),
+                    goodsCount(d.soldUnits, d.soldPods, "sold")].map((g) => (
+                    <span key={g.noun}>
+                      <b className="text-slate-700">{count(g.n)}</b> {g.noun}
+                      {g.extra && ` · ${g.extra}`}
+                    </span>
+                  ))}
                   {d.cost != null && d.cost > 0 && (
                     <span><b className="text-slate-700">{money(d.cost)}</b> base price</span>
                   )}

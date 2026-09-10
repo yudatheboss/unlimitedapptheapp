@@ -6,7 +6,7 @@ import { backCls, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Donut, type Slice } from "@/components/Donut";
 import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
-import { money } from "@/lib/format";
+import { goodsCount, money } from "@/lib/format";
 import { db } from "@/lib/db";
 import { consignmentSeller, DOC_LABEL, dealDocs, filesFor, listProviders } from "@/lib/consignment";
 import { dealBook, ownersFor } from "@/lib/consignment-owners";
@@ -118,6 +118,9 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   }));
   const sharedOut = (row?.pool ?? 0) + (row?.recoveredCost ?? 0);
 
+  const sent = goodsCount(row?.placedUnits ?? 0, row?.placedPods ?? 0, "sent");
+  const sold = goodsCount(row?.soldUnits ?? 0, row?.soldPods ?? 0, "sold");
+
   /* Each step from what sold down to what was shared out, and only the steps
      that actually happened. A zero row is a question nobody asked. */
   const steps = [
@@ -184,13 +187,15 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 </div>
               </div>
               <div className="text-right text-xs tabular-nums text-slate-500">
+                {/* The count that exists leads. A pods-only deal used to open
+                    with "0 sent" beside 6,498 capsules. */}
                 <div>
-                  {count(row?.placedUnits ?? 0)} sent
-                  {(row?.placedPods ?? 0) > 0 && ` · ${count(row!.placedPods)} pods`}
+                  {count(sent.n)} {sent.noun}
+                  {sent.extra && ` · ${sent.extra}`}
                 </div>
                 <div>
-                  {count(row?.soldUnits ?? 0)} sold
-                  {(row?.soldPods ?? 0) > 0 && ` · ${count(row!.soldPods)} pods`}
+                  {count(sold.n)} {sold.noun}
+                  {sold.extra && ` · ${sold.extra}`}
                 </div>
                 {row?.cost != null && row.cost > 0 && <div>{money(row.cost)} base price</div>}
               </div>

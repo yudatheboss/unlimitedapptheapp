@@ -10131,3 +10131,39 @@ One trap found on the way, worth writing down because it will catch the next
 schema change: `INDEXES` runs before `migrate()` on both drivers, so a new index
 on a new column fails on every database that already exists. It has to be
 created inside the migration block, after its column.
+
+## 10 Sep 2026 — a pods deal that said nothing was sent
+
+*"0 sent · 6,498 pods. Why does it still say this? Every other deal works
+perfectly logic-wise. This one is broken? I'm not asking you to manually find
+the number and add it here. I'm asking you to make the logic work so if I ever
+change or alter the invoices, it will automatically affect these."*
+
+The figures were right and they were already derived. `dealBook` groups every
+confirmed model link by `COALESCE(line.deal_id, invoice.deal_id)` and sums it,
+so the 6,498 and the 14,424 come off the invoices and the settlements and move
+the moment either changes. Nothing about that was broken and nothing was typed
+in by hand.
+
+What was broken was the sentence. Machines and capsules are counted separately
+and must never be added, so every screen printed the machine count first and
+hung the pods off it as an aside. On a deal that holds only pods that reads
+"0 sent", which announces that nothing went out while 6,498 capsules sit beside
+it in the same line.
+
+`goodsCount(units, pods, verb)` now decides which half leads. Only pods reads
+"6,498 pods sent"; only machines reads "4,111 sent"; both reads "4,111 sent ·
+450 pods"; neither still reads "0 sent", because by then it is true. Used on the
+deal page and the deals list, which had the same shape in two places.
+
+Checked against the live book, all four deals:
+
+    Coffee Appliances   4,111 sent        2,943 sold
+    PSUDO               9,000 sent        1,520 sold
+    FANATICS            7,645 sent        0 sold
+    VIP PODS            6,498 pods sent   14,424 pods sold
+
+The $712 base price on the pods deal is a separate and real gap: only eight of
+its eleven lines carry a cost, because 52 of the book's 107 placement lines have
+never had one entered. That is missing data rather than broken arithmetic, and
+it is on the roadmap.
