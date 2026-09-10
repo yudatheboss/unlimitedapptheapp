@@ -201,6 +201,33 @@ export async function restoreLine(c: Conn, side: LinkSide, lineId: number): Prom
   await c.run("DELETE FROM consignment_line_dropped WHERE side = ? AND line_id = ?", [side, lineId]);
 }
 
+/**
+ * Lines that arrived on this order and now sit on another.
+ *
+ * **The document still lists them.** A pod line moved to the pods deal is gone
+ * from this order's lines but not from the paper somebody is holding next to
+ * the screen, and a screen that is quietly short of the PDF is the thing this
+ * whole linking exercise exists to avoid. So the order says what left it and
+ * where it went.
+ */
+export async function movedAwayLines(
+  side: LinkSide,
+  docId: number
+): Promise<{ n: number; qty: number; to: string | null }> {
+  if (side !== "placed") return { n: 0, qty: 0, to: null };
+  const conn = await db();
+  /* scope-ok: one document, already resolved and scope-checked by linkDoc. */
+  const row = await conn.get<{ n: number; qty: number; to: string | null }>(
+    `SELECT COUNT(l.id) AS n, COALESCE(SUM(l.qty), 0) AS qty,
+            MAX(p.order_number) AS "to"
+       FROM consignment_placement_lines l
+       JOIN consignment_placements p ON p.id = l.placement_id
+      WHERE l.moved_from_placement_id = ?`,
+    [docId]
+  );
+  return { n: Number(row?.n ?? 0), qty: Number(row?.qty ?? 0), to: row?.to ?? null };
+}
+
 /* ------------------------------------------------------------ the list ---- */
 
 export async function listSkus(includeRetired = true): Promise<Sku[]> {

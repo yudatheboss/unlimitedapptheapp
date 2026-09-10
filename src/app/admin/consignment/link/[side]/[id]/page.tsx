@@ -5,6 +5,7 @@ import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import {
   droppedLines,
+  movedAwayLines,
   linkDoc,
   linkRows,
   listSkus,
@@ -56,6 +57,7 @@ export default async function LinkPage({
   if (!doc) notFound();
   const rows = await linkRows(side, id, scope);
   const dropped = await droppedLines(side, id);
+  const movedAway = await movedAwayLines(side, id);
 
   /* **This is the page the Invoices column actually opens.** On the consignment
      home the row's link is `linkHref ?? recordHref`, and the invoice column
@@ -166,6 +168,16 @@ export default async function LinkPage({
           </Link>
         </p>
       </div>
+
+      {movedAway.n > 0 && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          {movedAway.n} {movedAway.n === 1 ? "line" : "lines"} from this document
+          {movedAway.qty > 0 ? `, ${movedAway.qty} units,` : ""}{" "}
+          {movedAway.n === 1 ? "now sits on" : "now sit on"}{" "}
+          <b className="text-slate-800">{movedAway.to ?? "another order"}</b>. The paperwork still
+          lists them here.
+        </div>
+      )}
 
       {skus.length === 0 ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

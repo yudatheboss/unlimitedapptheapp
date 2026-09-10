@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 87;
+const SCHEMA_VERSION = 88;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -702,7 +702,19 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          NULL means the deal's own provider, which is what every existing line
          means and why there is no backfill. */
       provider_id INTEGER REFERENCES consignment_providers(id),
-      sort_order INTEGER NOT NULL DEFAULT 0`),
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      /* **Which order this line arrived on, when it now sits on another.**
+
+         Owner, 10 Sep 2026: make a pods deal and reassign every pod ever
+         placed to it, so the pod business reads on its own. Good for
+         bookkeeping, and it moves a line off the document it was printed on.
+
+         That document still exists and still lists it, so the move records
+         where the line came from rather than erasing it: the pods deal reads
+         normally, the original order can still say what left it, and putting a
+         line back is setting one column. NULL means the line is where it has
+         always been, which is every line but eleven. */
+      moved_from_placement_id INTEGER REFERENCES consignment_placements(id)`),
     t("consignment_reports", `
       __ID__,
       seller_id INTEGER NOT NULL REFERENCES buyers(id),
@@ -2599,6 +2611,14 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v88 — a placement line remembers the order it arrived on when it is moved
+     to another. Only the pod consolidation uses it; every other line is NULL. */
+  try {
+    await c.run("ALTER TABLE consignment_placement_lines ADD COLUMN moved_from_placement_id INTEGER REFERENCES consignment_placements(id)");
+  } catch {
+    // already there
   }
 
   /* v87 — **an invoice line that never became stock.** A pallet that arrives

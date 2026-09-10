@@ -9964,3 +9964,35 @@ line, and a second number in different units is a second thing to disagree about
 while a truck waits. The packs stay 50, the contents still say what a pack holds,
 and the total no longer offers a way to arrive at a different answer. The first
 version is archived rather than deleted, the same as a reissued invoice.
+
+## 10 Sep 2026 — every pod ever placed, in one deal
+
+*"Make a new deal for pods, 50/50 us and VIP, and reassign every single pod
+we've ever placed to it so we can keep everything separate."*
+
+**VIP PODS**, straight terms, 50/50, no platform fee, dated to the day the first
+pods went out. It holds all eleven pod lines: **6,378 Vertuo capsules and 120
+OriginalLine**, pulled off seven different orders.
+
+Lines were chosen by `consignment_skus.category = 'PODS'`, never by name. "Box
+of loose pods" and "Nespresso Vertuo Capsules — Sampler Pack (12)" share nothing
+in their wording and everything in what they are, and a name match would have
+taken the Braun 12-cup drip with them.
+
+**The move records where each line came from rather than erasing it**, which is
+the part worth keeping. Five of those seven orders have a filed PDF that still
+lists the pod line, and this session has been almost entirely about screens that
+quietly disagree with the paper beside them. So `moved_from_placement_id` holds
+the original order, the link screen prints "1 line from this document now sits on
+VIP PODS", and putting a line back is setting one column.
+
+**It restates the June pods, and that was worth saying out loud before doing
+it.** Eight of the eleven sat on `waterfall` deals: a 20% platform fee off the
+top and $712 of base cost recovered before anything was split. A straight 50/50
+deal has neither. There is no single set of terms that leaves all eleven
+untouched, because they genuinely arrived under two different agreements, and one
+deal has to pick one.
+
+Every figure asserted either side of the transaction: 107 placement lines before
+and after, 87 placed links before and after, zero fields changed other than the
+placement and its origin, zero links left pointing at a line that moved.
