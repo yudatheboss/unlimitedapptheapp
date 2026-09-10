@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 /**
  * The filed paperwork, shown rather than linked to.
@@ -12,28 +12,48 @@ import { useState } from "react";
  * open a tab to find out what it was. Owner, 2 Sep 2026: *"I want the PDFs
  * displayed like they are on the linked page. I want to see it."*
  *
- * So it is one component used in four places rather than four iframes that
- * drift apart. It is a client component only because the tabs need state; the
- * pages that use it stay server components and pass a list.
+ * So it is one component used in five places rather than five iframes that
+ * drift apart. It is a client component only because the picker needs state;
+ * the pages that use it stay server components and pass a list.
+ *
+ * **The picker is a dropdown, not a row of buttons.** Owner, 10 Sep 2026, on a
+ * deal with eleven invoices: *"All the manifests should be within a menu. They
+ * should not be all displayed there, because there's no need to see them unless
+ * you need to. We can just look at the sales tab — that's the one that should
+ * be open."* One button per document meant twenty-three of them wrapping onto
+ * four lines above a frame, and the first document in the list is the one
+ * anybody wants, so it is selected and the rest are one click away.
+ *
+ * A `group` puts a document under a heading in that menu, and the first file in
+ * the list is what opens.
  *
  * **The height is the caller's business.** A viewer beside a table of lines
  * wants the whole window; one under a payment's details wants enough to read a
- * bank confirmation and no more. Everything else — the tabs, the new-tab
- * escape, the empty state — is the same wherever it appears.
+ * bank confirmation and no more.
  */
 export type ViewerFile = {
   id: number | string;
-  /** What the tab says. Keep it short; it truncates. */
+  /** What the menu says. Keep it short; it truncates. */
   label: string;
   href: string;
+  /** Optional heading to file it under. Ungrouped files come first. */
+  group?: string;
 };
 
 export function DocumentViewer({
   files,
   empty = "No document is filed here yet.",
+  actions,
+  panel,
 }: {
   files: ViewerFile[];
   empty?: string;
+  /** Controls that belong on the same row as the picker. */
+  actions?: ReactNode;
+  /** What one of those controls opened. It sits under the row that opened it
+      and above the frame, because a panel below a letter-shaped iframe is a
+      panel nobody knows is open. */
+  panel?: ReactNode;
 }) {
   const [idx, setIdx] = useState(0);
   /* A file list can shrink between renders — a document deleted in another tab,
@@ -43,31 +63,56 @@ export function DocumentViewer({
 
   if (files.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm text-slate-500">
-        {empty}
+      <div className="flex flex-col gap-2">
+        {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+        {panel}
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm text-slate-500">
+          {empty}
+        </div>
       </div>
     );
   }
 
+  /* Headings in the order they first appear, so the caller decides the order by
+     the order it passes the files. */
+  const groups: { name: string | null; items: { f: ViewerFile; i: number }[] }[] = [];
+  files.forEach((f, i) => {
+    const name = f.group ?? null;
+    const last = groups.find((g) => g.name === name);
+    if (last) last.items.push({ f, i });
+    else groups.push({ name, items: [{ f, i }] });
+  });
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        {/* One document needs no tab to choose it, so it gets none. */}
-        {files.length > 1 &&
-          files.map((f, i) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setIdx(i)}
-              className={`max-w-full truncate rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                i === idx
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        {/* One document needs no menu to choose it, so it gets none. */}
+        {files.length > 1 && (
+          <select
+            value={idx}
+            onChange={(e) => setIdx(Number(e.target.value))}
+            aria-label="Which document"
+            /* Full width on a phone, where sharing a line with two buttons
+               squeezed it down to its arrow. From `sm:` up it sits beside
+               them. */
+            className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 sm:w-auto sm:min-w-[11rem] sm:max-w-[16rem]"
+          >
+            {groups.map((g, gi) =>
+              g.name === null ? (
+                g.items.map(({ f, i }) => (
+                  <option key={f.id} value={i}>{f.label}</option>
+                ))
+              ) : (
+                <optgroup key={`${g.name}-${gi}`} label={g.name}>
+                  {g.items.map(({ f, i }) => (
+                    <option key={f.id} value={i}>{f.label}</option>
+                  ))}
+                </optgroup>
+              )
+            )}
+          </select>
+        )}
+        {actions}
         {/* **The escape hatch stays.** An iframe is a small window onto a
             letter-sized page, and some documents want the whole screen or a
             print dialog. */}
@@ -80,8 +125,9 @@ export function DocumentViewer({
           Open in a new tab
         </a>
       </div>
-      {/* Keyed on the href so switching tabs reloads the frame rather than
-          leaving the previous document on screen while the next one fetches. */}
+      {panel}
+      {/* Keyed on the href so switching documents reloads the frame rather than
+          leaving the previous one on screen while the next one fetches. */}
       <iframe
         key={file.href}
         /* **The frame is the shape of the paper.** Owner, 6 Sep 2026: *"There's

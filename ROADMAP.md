@@ -37,6 +37,27 @@ through Goflow, so nothing ships unmatched and sales break down by platform
 against real machines. It is blocked on Goflow listing mapping, which is also
 Phase 1 §4 — the same job unlocks both.
 
+## Shipped 10 Sep 2026 — the deal page's right side, bulldozed (v92)
+
+One card where there were four boxes and a scroll. The document picker is a
+dropdown with the sales sheet open; **Files and costs** and **Invoices** are
+buttons on the same row that open above the frame; filing a cost now asks **who
+pays for it**, and an invoice's freight asks the same question in one line
+instead of a checkbox and its own Save button.
+
+The bug underneath it: `dealSales()` read the hand-written `deal_id` on
+settlement lines while the deal page read attribution, so the sales sheet stopped
+wherever somebody's annotating had stopped — *"on the coffee appliances tab I
+only see through invoice number 10"*. Both read attribution now. And the sheet's
+price column has a heading at last, to the cent.
+
+Still open from the same pass: **SQLite's `consignment_files.doc_type` CHECK is
+still the narrow v90 list**, so `purchase_invoice`, `freight_invoice` and `bol`
+are all refused on the local sandbox while Postgres accepts them. v91 rebuilt the
+table only when the old `kind` CHECK was found, and a database whose `kind` was
+already widened keeps the old `doc_type` list. Production is unaffected; the
+sandbox cannot file a deal's paperwork until it is fixed.
+
 ## Shipped 2 Sep 2026 — consignment SKU linking
 
 The third attempt at reconciliation, and the first shaped so it can work: a

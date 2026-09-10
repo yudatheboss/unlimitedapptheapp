@@ -127,6 +127,44 @@ machine of the right model and gets a fresh sticker — the same as any intake.
 change some things."* When it does, this section is the thing to revisit first,
 because several deliberate omissions hang off it.
 
+# Never build for one row. Build the parameter.
+
+Owner, 10 Sep 2026, and it is the standing rule for everything after it:
+
+> "Whatever you add — if you ever add a feature, like I want to give you the
+> bill of lading and invoices for two shipments — I don't want you to add that
+> specific line into that deal. I want that to be a parameter for every single
+> deal in the future. I'm building software over here. I'm not building a
+> one-time-use bullshit."
+
+A request always arrives as one case. *This* deal needs freight documents;
+*this* invoice has a line that never became stock; *this* pallet needs a
+manifest. The case is the occasion for the feature, never its scope.
+
+So the test, before writing anything:
+
+- **Could the next deal, invoice, client or shipment use this without a code
+  change?** If the answer needs a new column, a new branch or a new row in a
+  lookup, the feature was built for one row.
+- **Does any identifier of the requesting case appear in the code?** A deal id,
+  an order number, a supplier name, a count of two shipments. If so it belongs
+  in the data, not the source.
+- **Is the shape of the thing being taught to the software, or the instance?**
+  "A cost can carry several documents" is a shape. "The FANATICS freight has an
+  invoice and a BOL" is an instance of it.
+
+What this rules out in practice: a column that only one deal will ever fill, a
+special case keyed on a name, a screen that reads correctly for the deal in
+front of you and wrongly for the next one, and any figure typed into the source
+because it was easier than deriving it.
+
+What it asks for instead: the general form, and the specific case entered as
+data through the same door everybody else will use.
+
+The one-off is also usually the slower path. Two shipments hardcoded is two
+shipments; a cost that carries documents is every shipment anybody files from
+now on, and it took the same afternoon.
+
 # A new feature is almost always a lens on an old one
 
 Before building anything that looks new, work out which existing thing it is a

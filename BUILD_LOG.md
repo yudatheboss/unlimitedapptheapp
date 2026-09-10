@@ -10167,3 +10167,83 @@ The $712 base price on the pods deal is a separate and real gap: only eight of
 its eleven lines carry a cost, because 52 of the book's 107 placement lines have
 never had one entered. That is missing data rather than broken arithmetic, and
 it is on the roadmap.
+
+---
+
+## 10 Sep 2026 — the deal page's right side, bulldozed and rebuilt (v92)
+
+Four complaints in one message, and the first one is the only bug.
+
+### "It does not pull. On the coffee deal I only see through invoice 10."
+
+`dealSales()` filtered `consignment_report_lines.deal_id`. That column is only
+ever written by a person: line by line on the linking screen, or in one go for a
+whole settlement. The deal page's own **Sold** figure has never read it directly
+— it reads `attribute()`, which takes a stated deal as final and works the rest
+out by walking each model's supply oldest invoice first.
+
+So the page counted every settlement and the sheet counted only the annotated
+ones, and the sheet stopped exactly where somebody's annotating had stopped.
+Two answers to "what sold on this deal" is one too many.
+
+`dealSales` moved to `consignment-owners.ts`, where attribution lives, and reads
+it. Added back on top: the lines a person put on this deal that attribution
+cannot see, because it only walks lines with a confirmed model link — those come
+in at the settlement's own quantity, which is the only figure anybody has for
+them. And it now returns one row per settlement line: a line matched to two
+models came back from that `LEFT JOIN` twice, with the whole line's money
+against each.
+
+Measured on the sandbox book before touching the page:
+
+    VIP ORDER #003    page $8,039.85    old sheet $0.00 (0 settlements)
+                                        new sheet $8,039.85 (1 settlement, 465 units)
+
+### "I see the average cost number but it doesn't say the average cost."
+
+Because the sheet printed a quantity, a price and a total with no headings, and
+the middle one is the figure he opens the sheet for. Every settlement group
+carries **Item / Qty / Avg price / Total**, the sheet's header states the average
+price beside the gross, and prices print to the cent — an average price rounded
+to the dollar is not an average.
+
+### "All the manifests should be in a menu. The sales tab is the one that should be open."
+
+`DocumentViewer` printed one button per file. A deal with eleven invoices and two
+papers each is twenty-three buttons wrapping over four lines above the document
+you came to read. It is a `<select>` now, with the files grouped — *Manifests and
+invoices*, *What the deal cost* — and the first file, the sales sheet, selected.
+The other four pages that use the viewer pass no groups and get a plain list.
+
+On a phone the picker takes its own line: sharing one with two buttons squeezed
+it down to its arrow.
+
+### "The documents and cost at the bottom makes no sense."
+
+Nor did the invoice box under it — a freight input, a shared checkbox, a Save and
+a Remove on every row, full width, below the fold. *"It's a disgusting format and
+it needs to be fully bulldozed."*
+
+The right column is one card. Its header row is the picker, **Files and costs**
+and **Invoices**; both open a panel **above the frame**, because a panel under a
+letter-shaped iframe is a panel nobody knows is open. Filing a cost asks what it
+is, **who pays for it**, and takes as many papers as the cost came with. An
+invoice is one line: freight, who pays it, Save, Take out.
+
+### Who pays for it
+
+v92 adds `paid_by` and `paid_shared` to `consignment_deal_docs`. Two columns
+because there are two different answers and one of them is not a party: a named
+party bore it, or the parties share it by stake. NULL and 0 together mean nobody
+has said, which is what every row filed before today honestly is. The id is
+verified against `consignment_deal_owners` for that deal — somebody who is not in
+the deal cannot be the one carrying its costs.
+
+**Neither column reaches the split.** Nothing that divides money reads this
+table, and that has not changed.
+
+### What was kept
+
+The per-cost **+ paper** control. It nearly went in the tidying, and it is the
+ordinary course of events here: the freight is stated the day it is billed and
+the bill of lading turns up a week later.

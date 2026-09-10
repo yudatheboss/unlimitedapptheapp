@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 90;
+const SCHEMA_VERSION = 92;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1279,11 +1279,18 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          split. NO BACKTICKS IN THIS COMMENT. */
       doc_type TEXT NOT NULL DEFAULT 'other'
         CHECK (doc_type IN ('manifest','shipping_invoice','report','wire',
-                            'purchase_invoice','freight_invoice','other')),
+                            'purchase_invoice','freight_invoice','bol','other')),
       placement_id INTEGER REFERENCES consignment_placements(id),
       report_id INTEGER REFERENCES consignment_reports(id),
       wire_id INTEGER REFERENCES consignment_wires(id),
       deal_id INTEGER REFERENCES consignment_deals(id),
+      /* v91 — which row of a deal's costs this file belongs to. A shipment has
+         a freight invoice AND a bill of lading, so one cost carries several
+         documents and the single file_id on the cost row could not say so.
+         deal_id stays set beside it: this is a finer address, not a fifth
+         parent, so the exactly-one-parent CHECK is untouched.
+         NO BACKTICKS IN THIS COMMENT. */
+      deal_doc_id INTEGER,
       storage_path TEXT NOT NULL,
       filename TEXT NOT NULL,
       content_type TEXT,
@@ -1318,6 +1325,12 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
     t("consignment_deal_docs", `
       __ID__,
       deal_id INTEGER NOT NULL REFERENCES consignment_deals(id),
+      /* v90 kept one file per cost here. v91 reversed the arrow, because a
+         shipment has an invoice and a bill of lading and one column cannot
+         hold two. Files now point at the cost row through
+         consignment_files.deal_doc_id, and this column is left in place as the
+         record of what the first version pointed at. Nothing reads it.
+         NO BACKTICKS IN THIS COMMENT. */
       file_id INTEGER REFERENCES consignment_files(id),
       doc_type TEXT NOT NULL DEFAULT 'purchase_invoice'
         CHECK (doc_type IN ('purchase_invoice','freight_invoice','other')),
@@ -1329,6 +1342,14 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       amount DOUBLE PRECISION,
       description TEXT,
       note TEXT,
+      /* v92 — who bears this cost. A shipment is billed to somebody, and the
+         person filing the paper is the only one who knows which of the deal's
+         parties that was. NULL means nobody has said, which is different from
+         nobody paying. paid_shared is the other honest answer: the parties
+         carry it between them, by stake. Neither reaches the split. Nothing
+         that divides money reads this table. NO BACKTICKS IN THIS COMMENT. */
+      paid_by INTEGER REFERENCES consignment_providers(id),
+      paid_shared INTEGER NOT NULL DEFAULT 0,
       entered_by INTEGER NOT NULL REFERENCES employees(id),
       entered_at TEXT NOT NULL`),
   ];
@@ -2672,6 +2693,100 @@ async function migrate(c: Conn) {
     // the table is not there yet on this driver, or the rows already exist
   }
 
+  /* v92 — **who pays for it.** Owner, 10 Sep 2026, on filing a shipment's
+     paperwork: *"You can add files like bills, a bill of lading and invoices
+     for the shipment, and they can select who pays for it."*
+
+     Two columns because there are two different answers and one of them is not
+     a party: a named party bore it, or the parties share it by stake. NULL and
+     0 together mean nobody has said yet, which is the state every row filed
+     before today is honestly in. Both are a record filed beside the paper, and
+     no query that divides money reads them. NO BACKTICKS IN THIS COMMENT. */
+  for (const ddl of [
+    "ALTER TABLE consignment_deal_docs ADD COLUMN paid_by INTEGER REFERENCES consignment_providers(id)",
+    "ALTER TABLE consignment_deal_docs ADD COLUMN paid_shared INTEGER NOT NULL DEFAULT 0",
+  ]) {
+    try { await c.run(ddl); } catch { /* column already exists */ }
+  }
+
+  /* v91 — **one cost, several documents.** Owner, 10 Sep 2026: *"There were 2
+     shipments, each $2,400. I want to be able to attach both invoices and
+     BOLs."*
+
+     A shipment bills once and ships on a bill of lading, so the money and the
+     paper are one-to-many and v90's single file_id on the cost row could not
+     say so. The arrow is reversed: a file names the cost it belongs to. The old
+     column stays where it is, unread, because it is the record of what the
+     first version pointed at.
+
+     The backfill walks the existing rows rather than assuming any: whatever
+     file_id said, deal_doc_id now says back. NO BACKTICKS IN THIS COMMENT. */
+  for (const ddl of [
+    "ALTER TABLE consignment_files ADD COLUMN deal_doc_id INTEGER",
+    "ALTER TABLE consignment_files DROP CONSTRAINT IF EXISTS consignment_files_doc_type_check",
+    `ALTER TABLE consignment_files ADD CONSTRAINT consignment_files_doc_type_check
+       CHECK (doc_type IN ('manifest','shipping_invoice','report','wire',
+                           'purchase_invoice','freight_invoice','bol','other'))`,
+    "CREATE INDEX IF NOT EXISTS consignment_files_deal_doc ON consignment_files (deal_doc_id)",
+  ]) {
+    try { await c.run(ddl); } catch { /* already there, or sqlite */ }
+  }
+  try {
+    await c.run(
+      `UPDATE consignment_files SET deal_doc_id = (
+         SELECT d.id FROM consignment_deal_docs d WHERE d.file_id = consignment_files.id
+       ) WHERE deal_doc_id IS NULL AND EXISTS (
+         SELECT 1 FROM consignment_deal_docs d WHERE d.file_id = consignment_files.id
+       )`
+    );
+  } catch {
+    // the tables are not there yet on this driver
+  }
+
+  /* **SQLite cannot alter a CHECK, so the sandbox has to be rebuilt.**
+     The DROP CONSTRAINT above is a Postgres statement and fails silently here,
+     and CREATE TABLE IF NOT EXISTS leaves an existing table exactly as it was.
+     The result was a sandbox whose consignment_files still refused kind='deal'
+     while production accepted it: the two databases disagreeing about what is
+     legal, which is the worst kind of drift because it only shows up when
+     somebody tries the feature locally.
+
+     So the table is rebuilt from the definition at the top of this file,
+     copying whatever columns it currently has. Only SQLite ever gets here, the
+     whole thing is one transaction, and it is skipped entirely once the stored
+     definition already knows the word deal. NO BACKTICKS IN THIS COMMENT. */
+  try {
+    const t = await c.get<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'consignment_files'"
+    );
+    /* **Test for the old rule, not for the new one.** Looking for the word
+       deal matched a second, wider CHECK that had been appended beside the
+       original narrow one, so the guard concluded the work was done while
+       every insert still failed against the first. The only thing that settles
+       it is whether the refusing text is still in the stored definition. */
+    if (t?.sql && t.sql.includes("kind IN ('placement','report','wire')")) {
+      const want = TABLES.find((x) => x.name === "consignment_files")!.sqlite;
+      const cols = (await c.all<{ name: string }>("PRAGMA table_info(consignment_files)"))
+        .map((r) => r.name)
+        .join(", ");
+      await c.run("PRAGMA foreign_keys = OFF");
+      await c.run(want.replace("consignment_files", "consignment_files_v91"));
+      await c.run(`INSERT INTO consignment_files_v91 (${cols}) SELECT ${cols} FROM consignment_files`);
+      await c.run("DROP TABLE consignment_files");
+      await c.run("ALTER TABLE consignment_files_v91 RENAME TO consignment_files");
+      for (const i of INDEXES) {
+        if (i.includes("consignment_files")) {
+          try { await c.run(i); } catch { /* index already there */ }
+        }
+      }
+      await c.run("CREATE INDEX IF NOT EXISTS consignment_files_deal ON consignment_files (deal_id)");
+      await c.run("CREATE INDEX IF NOT EXISTS consignment_files_deal_doc ON consignment_files (deal_doc_id)");
+      await c.run("PRAGMA foreign_keys = ON");
+    }
+  } catch {
+    // postgres, where sqlite_master does not exist and the ALTERs above did the job
+  }
+
   /* v90 — **a deal can hold documents of its own.** Owner, 10 Sep 2026: *"There
      is no way to update the deal right now with an invoice. There should be a
      way to add these documents to the deal after."*
@@ -2703,10 +2818,12 @@ async function migrate(c: Conn) {
     "ALTER TABLE consignment_files DROP CONSTRAINT IF EXISTS consignment_files_kind_check",
     `ALTER TABLE consignment_files ADD CONSTRAINT consignment_files_kind_check
        CHECK (kind IN ('placement','report','wire','deal'))`,
-    "ALTER TABLE consignment_files DROP CONSTRAINT IF EXISTS consignment_files_doc_type_check",
-    `ALTER TABLE consignment_files ADD CONSTRAINT consignment_files_doc_type_check
-       CHECK (doc_type IN ('manifest','shipping_invoice','report','wire',
-                           'purchase_invoice','freight_invoice','other'))`,
+    /* The doc_type CHECK is NOT re-added here. v91 widens the same constraint
+       and runs in the same pass, and a second place that names the legal list
+       is a second place to forget: this block re-adding the v90 list after v91
+       had already written the v91 one is exactly how "bol" became illegal on a
+       database that had just been migrated to allow it. One constraint, one
+       owner. NO BACKTICKS IN THIS COMMENT. */
   ]) {
     try { await c.run(ddl); } catch { /* sqlite, or the constraint is already this shape */ }
   }

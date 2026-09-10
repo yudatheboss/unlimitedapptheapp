@@ -910,7 +910,8 @@ device is talking to us at all.
 
 **Click the invoice in the Invoices column** — the list of what it covers is at
 the top of the page that opens, with the controls right there. The same list is
-also on the deal page under Invoices, and on the invoice's own page.
+also on the deal page behind **Invoices** in the viewer's header, and on the
+invoice's own page.
 
 - **Add a line** — pick the item from your model list, give the quantity, and
   optionally a cost each and a deal. Because you picked the model, the line is
@@ -2034,11 +2035,17 @@ VIP's 50% is one of those percentages.
 
 ### Each deal pulls its own sales out of a shared settlement
 
-On the deal page, the document viewer that holds the manifest and the shipping
-invoice now has a **Sales** tab first. It is a sheet of that deal's own sales —
-by date, by item, with a subtotal per settlement and what came off the top — read
-straight from the settlements. "Open in a new tab" gives you the full page, and
-it prints like any other document.
+On the deal page, the document viewer opens on **Sales**. It is a sheet of that
+deal's own sales — by date, by item, with a subtotal per settlement and what came
+off the top — read straight from the settlements. Every group names its columns:
+item, quantity, **average price**, total. "Open in a new tab" gives you the full
+page, and it prints like any other document.
+
+**It pulls every settlement, not only the ones somebody annotated.** Until
+10 Sep 2026 this sheet showed only the lines a person had explicitly put on the
+deal, so a deal with eleven invoices could show sales up to invoice ten and then
+stop, while the deal page's own Sold figure counted the lot. It reads the same
+book as the page now, and the two cannot disagree.
 
 A settlement is one document from the seller; a deal is **one supplier's share of
 it**.
@@ -2054,6 +2061,32 @@ is the coffee deal's**, and the two add back to the document exactly.
 
 Nothing is copied to make this. It reads the settlements each time, because a
 second copy of a sale would be a second answer to what somebody is owed.
+
+### The right side of the deal page
+
+One card, and one row of controls along its top.
+
+- **The dropdown** picks what is on screen. **Sales** is open when you arrive.
+  Under it, *Manifests and invoices* holds the paperwork of every invoice in the
+  deal, and *What the deal cost* holds the deal's own papers. They are in a menu
+  rather than a row of buttons because a deal with eleven invoices had
+  twenty-three buttons above the page you were trying to read.
+- **Files and costs** shows what the deal cost — one line per cost, with its
+  papers as links and the total on the right. **Add a file** asks what it is
+  (shipment, purchase, other), **who pays for it**, who billed us, the number,
+  the date, the total, and takes as many documents as the cost came with. A
+  shipment brings an invoice and a bill of lading; both go on the one cost.
+- **Invoices** is the invoices in the deal. Each is one line: the freight, who
+  pays it — *the parties share it* or *we absorb it* — Save, and Take out.
+  Adding one is the row underneath.
+
+**Who pays is a record, not a calculation.** On a cost it is filed beside the
+paper and changes no figure on the page. The one exception is an invoice's
+freight, which has always come off the pool when the parties share it, and that
+is the same switch it always was.
+
+**Nothing here deletes a document.** Taking an invoice out of a deal says it
+belongs somewhere else; it does not remove it. A filed cost stays filed.
 
 ### How a deal works
 

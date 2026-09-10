@@ -1063,3 +1063,184 @@ export function emptyLedger(): Ledger {
 }
 
 export { addSplit, apportionRefunds, emptySplit };
+
+/* ---------------------------------------------------- one deal's sales ---- */
+
+export type DealSaleLine = {
+  reportId: number;
+  reportedOn: string;
+  name: string;
+  sku: string | null;
+  product: string | null;
+  qty: number;
+  price: number;
+  gross: number;
+  /** What the settlement itself said comes back to us, where it said. */
+  supplier: number | null;
+};
+
+export type DealSalesDay = {
+  day: string;
+  reportId: number;
+  lines: DealSaleLine[];
+  qty: number;
+  gross: number;
+};
+
+/**
+ * Every sale on one deal, newest settlement first.
+ *
+ * **It lives here now because it has to read the same book the deal page
+ * reads.** Owner, 10 Sep 2026: *"When I click on the coffee appliances tab I
+ * only see through invoice number 10. It should pull all the invoices, all the
+ * items, from all the deals that involve the coffee deal. There's some sort of
+ * syncing issue."*
+ *
+ * There was, and this was it. The sheet filtered `consignment_report_lines.deal_id`,
+ * a column written only when a person states the deal by hand — per line on the
+ * linking screen, or per document. The deal page's own Sold figure never read
+ * that column directly: it reads `attribute()`, which takes a stated deal as
+ * final and works the rest out by walking each model's supply oldest invoice
+ * first. So a settlement nobody had annotated counted towards the deal on the
+ * page and was invisible on the sheet, and the sheet stopped wherever the
+ * hand-annotation had stopped.
+ *
+ * Two answers to "what sold on this deal" is one too many. There is now one,
+ * and it is the page's.
+ *
+ * **The stated-but-unlinked lines are added back.** `attribute()` only walks
+ * lines with a confirmed model link, so a line somebody put on this deal before
+ * its SKU was matched would drop out of a sheet built on attribution alone.
+ * Those come in at their full quantity, which is what the settlement says and
+ * the only figure anybody has for them.
+ *
+ * scope-ok: attribution filters `consignment_reports.warehouse_id` in the
+ * COALESCE form, and both queries here do the same.
+ */
+export async function dealSales(
+  dealId: number,
+  scope: number,
+  sellerId: number | null
+): Promise<{
+  days: DealSalesDay[];
+  qty: number;
+  gross: number;
+  documents: number;
+  /** Gross over units. The price column has a name at last. */
+  avgPrice: number;
+}> {
+  const conn = await db();
+
+  /* What attribution traced to this deal, gathered back up per settlement line:
+     one line can be drawn from two invoices of the same deal and that is two
+     chunks of one row, not two rows. */
+  const chunks = new Map<number, { qty: number; gross: number; supplier: number | null }>();
+  if (sellerId) {
+    const { rows } = await attribute(scope, sellerId);
+    for (const r of rows) {
+      if (r.dealId !== dealId) continue;
+      const cur = chunks.get(r.reportLineId) ?? { qty: 0, gross: 0, supplier: null };
+      cur.qty += r.qty;
+      cur.gross += r.gross;
+      if (r.supplier !== null) cur.supplier = (cur.supplier ?? 0) + r.supplier;
+      chunks.set(r.reportLineId, cur);
+    }
+  }
+
+  const stated = await conn.all<{ id: number }>(
+    `SELECT l.id
+       FROM consignment_report_lines l
+       JOIN consignment_reports r ON r.id = l.report_id
+      WHERE l.deal_id = ?
+        AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
+        AND ${droppedSql("l", "sold")}
+        AND NOT EXISTS (
+          SELECT 1 FROM consignment_line_sku ls
+           WHERE ls.side = 'sold' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+        )`,
+    [dealId, scope]
+  );
+
+  const ids = [...new Set([...chunks.keys(), ...stated.map((s) => Number(s.id))])];
+  if (ids.length === 0) {
+    return { days: [], qty: 0, gross: 0, documents: 0, avgPrice: 0 };
+  }
+
+  const holes = ids.map(() => "?").join(",");
+  const detail = await conn.all<{
+    id: number; reportId: number; reportedOn: string; name: string;
+    sku: string | null; product: string | null;
+    fullQty: number; price: number; fullGross: number; supplier: number | null;
+  }>(
+    `SELECT l.id, r.id AS "reportId", r.reported_on AS "reportedOn",
+            l.name, sk.sku, sk.product,
+            COALESCE(l.qty_sold, 0) AS "fullQty",
+            COALESCE(l.avg_price, 0) AS price,
+            COALESCE(l.qty_sold * l.avg_price, 0) AS "fullGross",
+            l.supplier_amount AS supplier
+       FROM consignment_report_lines l
+       JOIN consignment_reports r ON r.id = l.report_id
+       LEFT JOIN consignment_line_sku ls
+         ON ls.side = 'sold' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
+       LEFT JOIN consignment_skus sk ON sk.id = ls.sku_id
+      WHERE l.id IN (${holes})
+        AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
+      ORDER BY r.reported_on DESC, r.id DESC, l.sort_order, l.id`,
+    [...ids, scope]
+  );
+
+  /* **One row per settlement line, whatever the links say.** A line matched to
+     two models comes back from that join twice, and the old query printed it
+     twice with the whole line's money against each. When the models disagree
+     the line keeps its own name rather than borrowing one of them. */
+  const byLine = new Map<number, (typeof detail)[number] & { manySkus?: boolean }>();
+  for (const d of detail) {
+    const seen = byLine.get(Number(d.id));
+    if (!seen) { byLine.set(Number(d.id), { ...d }); continue; }
+    if (seen.sku !== d.sku) { seen.sku = null; seen.product = null; seen.manySkus = true; }
+  }
+
+  const byDay = new Map<string, DealSalesDay>();
+  for (const d of byLine.values()) {
+    const chunk = chunks.get(Number(d.id));
+    const qty = chunk ? chunk.qty : Number(d.fullQty);
+    const gross = chunk ? chunk.gross : Number(d.fullGross);
+    if (qty <= 0 && Math.abs(gross) < 0.005) continue;
+
+    const key = `${String(d.reportedOn).slice(0, 10)}|${d.reportId}`;
+    const day = byDay.get(key) ?? {
+      day: String(d.reportedOn).slice(0, 10),
+      reportId: Number(d.reportId),
+      lines: [],
+      qty: 0,
+      gross: 0,
+    };
+    day.lines.push({
+      reportId: Number(d.reportId),
+      reportedOn: String(d.reportedOn),
+      name: d.name,
+      sku: d.sku,
+      product: d.product,
+      qty,
+      price: Number(d.price),
+      gross: money(gross),
+      supplier: chunk
+        ? chunk.supplier
+        : d.supplier === null || d.supplier === undefined ? null : Number(d.supplier),
+    });
+    day.qty += qty;
+    day.gross += money(gross);
+    byDay.set(key, day);
+  }
+
+  const days = [...byDay.values()];
+  const qty = days.reduce((a, d) => a + d.qty, 0);
+  const gross = money(days.reduce((a, d) => a + d.gross, 0));
+  return {
+    days,
+    qty,
+    gross,
+    documents: days.length,
+    avgPrice: qty > 0 ? money(gross / qty) : 0,
+  };
+}

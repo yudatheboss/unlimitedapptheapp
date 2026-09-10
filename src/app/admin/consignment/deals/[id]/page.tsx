@@ -5,14 +5,14 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { backCls, inputCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Donut, type Slice } from "@/components/Donut";
-import { DocumentViewer, type ViewerFile } from "@/components/DocumentViewer";
+import { type ViewerFile } from "@/components/DocumentViewer";
 import { goodsCount, money } from "@/lib/format";
 import { db } from "@/lib/db";
 import { consignmentSeller, DOC_LABEL, dealDocs, filesFor, listProviders } from "@/lib/consignment";
 import { dealBook, ownersFor } from "@/lib/consignment-owners";
 import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
-import { DealDocs } from "./DealDocs";
-import { assignInvoiceAction, setFreightAction, updateDealAction } from "../../actions";
+import { DealPaperwork } from "./DealPaperwork";
+import { updateDealAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +79,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
         id: f.id,
         label: `${i.label} · ${DOC_LABEL[f.doc_type as keyof typeof DOC_LABEL] ?? f.doc_type}`,
         href: `/api/consignment-files/${f.id}`,
+        group: "Manifests and invoices",
       });
     }
   }
@@ -88,8 +89,9 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   for (const f of await filesFor("deal", id)) {
     docs.push({
       id: f.id,
-      label: `${deal.name} · ${DOC_LABEL[f.doc_type as keyof typeof DOC_LABEL] ?? f.doc_type}`,
+      label: DOC_LABEL[f.doc_type as keyof typeof DOC_LABEL] ?? f.doc_type,
       href: `/api/consignment-files/${f.id}`,
+      group: "What the deal cost",
     });
   }
   const paperwork = await dealDocs(id);
@@ -117,6 +119,22 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     href: "/admin/consignment/people",
   }));
   const sharedOut = (row?.pool ?? 0) + (row?.recoveredCost ?? 0);
+
+  /* **How big the deal is, from its own purchase invoices.**
+     Owner, 10 Sep 2026: *"How can we display the unit total of the deal?"*
+
+     It goes at the top of the sent-and-sold block, because that block already
+     answers "how much stuff" and this makes it read as a funnel: what the deal
+     covers, what has gone out, what has come back as money. Nothing new on the
+     page, one line above two that were already there.
+
+     Derived from the purchase invoices filed against the deal, so it follows
+     the paperwork the way every other figure here does. A deal with no purchase
+     invoice shows no line rather than a zero, because zero would be a claim and
+     the truth is that nobody has said yet. */
+  const dealUnits = paperwork
+    .filter((d) => d.doc_type === "purchase_invoice")
+    .reduce((a, d) => a + (d.qty ?? 0), 0);
 
   const sent = goodsCount(row?.placedUnits ?? 0, row?.placedPods ?? 0, "sent");
   const sold = goodsCount(row?.soldUnits ?? 0, row?.soldPods ?? 0, "sold");
@@ -187,6 +205,11 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 </div>
               </div>
               <div className="text-right text-xs tabular-nums text-slate-500">
+                {dealUnits > 0 && (
+                  <div className="font-semibold text-slate-700">
+                    {count(dealUnits)} in the deal
+                  </div>
+                )}
                 {/* The count that exists leads. A pods-only deal used to open
                     with "0 sent" beside 6,498 capsules. */}
                 <div>
@@ -264,103 +287,36 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
         </div>
 
         {/* ---- the paperwork, and what is in the deal ---- */}
-        <div className="flex flex-col gap-4">
-          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            {/* **The sales sheet sits with the paperwork, because it is
-                paperwork.** Owner, 8 Sep 2026: *"It should be an image sort of
-                format, the same way the manifest is viewed... it should be in
-                the same part of the page as the manifest."* It was a list
-                stapled to the side of this page; now it is a tab in the same
-                frame, and "Open in a new tab" prints it like any other
-                document. It is generated rather than filed, so it leads. */}
-            <DocumentViewer
-              files={[
-                {
-                  id: "sales-sheet",
-                  label: "Sales",
-                  href: `/consignment/sheet/${deal.id}`,
-                },
-                ...docs,
-              ]}
-              empty="No manifest or shipping invoice on this deal's invoices."
-            />
-          </section>
-
-          {/* The deal's own costs, closed by default. Owner, 10 Sep 2026:
-              "Hide the menu or something. It shouldn't be easy to delete or
-              add. Only the admin can edit them." */}
-          <DealDocs dealId={deal.id} docs={paperwork} isAdmin={writable} />
-
-
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Invoices
-            </h2>
-            {(row?.invoices.length ?? 0) === 0 ? (
-              <p className="text-sm text-slate-500">None yet.</p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {row!.invoices.map((i) => (
-                  <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-sm">
-                    <Link
-                      href={`/admin/consignment/placements/${i.id}`}
-                      className="font-medium text-sky-700 hover:underline"
-                    >
-                      {i.label}
-                    </Link>
-                    <span className="text-[11px] tabular-nums text-slate-400">{i.placedOn}</span>
-                    {writable && (
-                      <form action={setFreightAction} className="ml-auto flex items-center gap-1.5">
-                        <input type="hidden" name="placement_id" value={i.id} />
-                        <span className="text-[11px] text-slate-400">freight</span>
-                        <input
-                          name="freight" type="number" min="0" step="0.01" inputMode="decimal"
-                          defaultValue={i.freight ?? ""} placeholder="none"
-                          className={`${inputCls} w-24 py-1 text-xs tabular-nums`}
-                        />
-                        <label className="flex items-center gap-1 text-[11px] text-slate-500">
-                          <input
-                            type="checkbox" name="freight_from_pool"
-                            defaultChecked={i.freightFromPool} className="h-3 w-3"
-                          />
-                          shared
-                        </label>
-                        <SubmitButton pendingLabel="…">Save</SubmitButton>
-                      </form>
-                    )}
-                    {writable && (
-                      <form action={assignInvoiceAction}>
-                        <input type="hidden" name="placement_id" value={i.id} />
-                        <input type="hidden" name="deal_id" value="" />
-                        <button
-                          type="submit"
-                          className="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
-                        >
-                          Remove
-                        </button>
-                      </form>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {writable && free.length > 0 && (
-              <form
-                action={assignInvoiceAction}
-                className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3"
-              >
-                <input type="hidden" name="deal_id" value={deal.id} />
-                <select name="placement_id" className={`${inputCls} min-w-0 flex-1`}>
-                  {free.map((f) => (
-                    <option key={f.id} value={f.id}>{f.label} · {f.placedOn}</option>
-                  ))}
-                </select>
-                <SubmitButton pendingLabel="…">Add invoice</SubmitButton>
-              </form>
-            )}
-          </section>
-        </div>
+        {/* **One card.** It was four: a viewer with a button per document, a
+            Documents-and-costs disclosure over a five-column table, and an
+            Invoices panel with a freight box and a Save on every row. Owner,
+            10 Sep 2026: *"The whole right side of the page is incoherent. It
+            needs to be fully bulldozed."* The sales sheet opens, everything
+            else is in the menu beside it, and the two things an admin does
+            here are two buttons on that same row. */}
+        <DealPaperwork
+          dealId={deal.id}
+          files={[
+            {
+              id: "sales-sheet",
+              label: "Sales",
+              href: `/consignment/sheet/${deal.id}`,
+            },
+            ...docs,
+          ]}
+          empty="No manifest or shipping invoice on this deal's invoices."
+          costs={paperwork}
+          invoices={(row?.invoices ?? []).map((i) => ({
+            id: i.id,
+            label: i.label,
+            placedOn: i.placedOn,
+            freight: i.freight,
+            freightFromPool: i.freightFromPool,
+          }))}
+          free={free}
+          parties={owners.map((o) => ({ id: o.provider_id, name: o.provider_name }))}
+          isAdmin={writable}
+        />
       </div>
     </div>
   );

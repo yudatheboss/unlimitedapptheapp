@@ -24,6 +24,7 @@ import {
   owedOnReports,
   recognizeOurSheet,
   updateWireRecord,
+  type DocType,
   type DraftLine,
   type IncomingReportLine,
 } from "@/lib/consignment";
@@ -796,7 +797,12 @@ export async function setFreightAction(formData: FormData) {
   const raw = String(formData.get("freight") ?? "").trim();
   const freight = raw === "" ? null : Number(raw);
   if (freight !== null && (!Number.isFinite(freight) || freight < 0)) return;
-  const shared = String(formData.get("freight_from_pool") ?? "") === "on" ? 1 : 0;
+  /* **A dropdown now, and a checkbox before it.** The deal page asks this as
+     "the parties share it" or "we absorb it"; an unticked checkbox and a
+     missing field both mean the same thing, so both spellings of yes are
+     taken and everything else is no. */
+  const sharedRaw = String(formData.get("freight_from_pool") ?? "").trim();
+  const shared = sharedRaw === "on" || sharedRaw === "1" ? 1 : 0;
 
   await conn.run(
     "UPDATE consignment_placements SET freight = ?, freight_from_pool = ? WHERE id = ?",
@@ -1358,6 +1364,73 @@ function text(v: FormDataEntryValue | null, max = 200): string | null {
   return s ? s.slice(0, max) : null;
 }
 
+/**
+ * What a single uploaded paper is, inside a cost.
+ *
+ * A freight cost carries a freight invoice and a bill of lading; a purchase
+ * cost carries the purchase invoice. The row's own type is the default so the
+ * common case needs nothing said, and anything unrecognised falls to "other"
+ * rather than being refused, because a document filed under a vague heading is
+ * still filed and one refused is lost.
+ */
+function fileDocType(raw: string, rowType: DocType): DocType {
+  const ok: DocType[] = ["purchase_invoice", "freight_invoice", "bol", "other"];
+  const found = ok.find((t) => t === raw);
+  return found ?? rowType;
+}
+
+/**
+ * Put another paper on a cost that is already filed.
+ *
+ * **This is why the arrow was reversed.** He stated the freight before its
+ * invoices existed, so the ordinary course is a figure first and its documents
+ * later, one at a time, however many there turn out to be. Admin only, like
+ * everything else in this section.
+ */
+export async function attachDealDocFileAction(formData: FormData) {
+  const me = await requireAdmin();
+  const docId = Number(formData.get("doc_id"));
+  if (!Number.isFinite(docId) || docId <= 0) return;
+
+  const here = await currentWarehouse(me);
+  const view = await currentView(me);
+  const scope = view.all ? 0 : here.id;
+  const conn = await db();
+  const doc = await conn.get<{ id: number; deal_id: number; doc_type: DocType }>(
+    `SELECT d.id, d.deal_id, d.doc_type
+       FROM consignment_deal_docs d
+       JOIN consignment_deals dl ON dl.id = d.deal_id
+      WHERE d.id = ? AND dl.warehouse_id = COALESCE(NULLIF(?,0), dl.warehouse_id)`,
+    [docId, scope]
+  );
+  if (!doc) return;
+
+  const path = text(formData.get("file_path"), 500);
+  const name = text(formData.get("file_name"), 120);
+  if (!path || !name) return;
+
+  try {
+    await conn.tx((c) =>
+      insertFile(
+        c, "deal", doc.deal_id,
+        {
+          path, name,
+          type: text(formData.get("file_type"), 120) ?? "",
+          size: num(formData.get("file_size")) ?? 0,
+        },
+        me.id, nowIso(),
+        fileDocType(String(formData.get("doc_type") ?? ""), doc.doc_type),
+        doc.id
+      )
+    );
+  } catch {
+    await deleteOrphan(path);
+    return;
+  }
+  revalidateAll();
+  revalidatePath(`/admin/consignment/deals/${doc.deal_id}`);
+}
+
 export async function addDealDocAction(formData: FormData) {
   const me = await requireAdmin();
   const dealId = Number(formData.get("deal_id"));
@@ -1382,12 +1455,24 @@ export async function addDealDocAction(formData: FormData) {
     : docType === "other" ? "other"
     : "purchase_invoice";
 
-  /* The file is optional. He stated the freight before its invoices arrived,
-     and a figure waiting for its paper is an ordinary state here. */
-  const path = text(formData.get("file_path"), 500);
-  const name = text(formData.get("file_name"), 120);
-  const type = text(formData.get("file_type"), 120);
-  const size = num(formData.get("file_size"));
+  /* **Any number of documents, not one.** A shipment bills once and ships on a
+     bill of lading, so a cost carries several papers. The form sends them as
+     file0/file1/..., each with its own doc_type, and the count is whatever the
+     caller uploaded. Zero is fine: he stated the freight before its invoices
+     arrived, and a figure waiting for its paper is an ordinary state here. */
+  const attached: { path: string; name: string; type: string; size: number; docType: DocType }[] = [];
+  for (let i = 0; i < 12; i++) {
+    const path = text(formData.get(`file${i}_path`), 500);
+    const name = text(formData.get(`file${i}_name`), 120);
+    if (!path || !name) continue;
+    attached.push({
+      path,
+      name,
+      type: text(formData.get(`file${i}_type`), 120) ?? "",
+      size: num(formData.get(`file${i}_size`)) ?? 0,
+      docType: fileDocType(String(formData.get(`file${i}_doc_type`) ?? ""), kind),
+    });
+  }
 
   const qty = num(formData.get("qty"));
   const unitPrice = num(formData.get("unit_price"));
@@ -1396,24 +1481,34 @@ export async function addDealDocAction(formData: FormData) {
      the two numbers that are on the same piece of paper. */
   if (amount == null && qty != null && unitPrice != null) amount = qty * unitPrice;
 
+  /* **Who pays for it**, one field with three answers: a party's id, the word
+     "shared", or nothing said. It is verified against this deal's own parties
+     rather than the whole provider list, because a person who is not in the
+     deal cannot be the one bearing its costs. */
+  const whoRaw = String(formData.get("paid_by") ?? "").trim();
+  const paidShared = whoRaw === "shared" ? 1 : 0;
+  let paidBy: number | null = null;
+  if (whoRaw !== "" && whoRaw !== "shared") {
+    const asId = Number(whoRaw);
+    if (Number.isFinite(asId) && asId > 0) {
+      const party = await conn.get<{ provider_id: number }>(
+        "SELECT provider_id FROM consignment_deal_owners WHERE deal_id = ? AND provider_id = ?",
+        [dealId, asId]
+      );
+      if (party) paidBy = asId;
+    }
+  }
+
   try {
     await conn.tx(async (c) => {
-      let fileId: number | null = null;
-      if (path && name) {
-        fileId = await insertFile(
-          c, "deal", dealId,
-          { path, name, type: type ?? "", size: size ?? 0 },
-          me.id, nowIso(), kind
-        );
-      }
-      await c.run(
+      const made = await c.get<{ id: number }>(
         `INSERT INTO consignment_deal_docs
-           (deal_id, file_id, doc_type, supplier, doc_number, doc_date,
-            qty, unit_price, amount, description, note, entered_by, entered_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (deal_id, doc_type, supplier, doc_number, doc_date,
+            qty, unit_price, amount, description, note,
+            paid_by, paid_shared, entered_by, entered_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         [
           dealId,
-          fileId,
           kind,
           text(formData.get("supplier")),
           text(formData.get("doc_number"), 60),
@@ -1423,13 +1518,19 @@ export async function addDealDocAction(formData: FormData) {
           amount,
           text(formData.get("description"), 500),
           text(formData.get("note"), 500),
+          paidBy,
+          paidShared,
           me.id,
           nowIso(),
         ]
       );
+      if (!made?.id) throw new Error("cost id missing");
+      for (const f of attached) {
+        await insertFile(c, "deal", dealId, f, me.id, nowIso(), f.docType, made.id);
+      }
     });
   } catch {
-    if (path) await deleteOrphan(path);
+    for (const f of attached) await deleteOrphan(f.path);
     return;
   }
   revalidateAll();

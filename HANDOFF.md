@@ -15,6 +15,42 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## The deal page's right side, bulldozed (v92, 10 Sep 2026)
+
+`/admin/consignment/deals/[id]` was a viewer with one button per document, a
+**Documents and costs** disclosure over a five-column table, and an **Invoices**
+panel giving every invoice a freight box, a shared checkbox and its own Save.
+Owner, 10 Sep 2026: *"The whole right side of the page is incoherent. It needs
+to be fully bulldozed."*
+
+It is now **one card**, and everything an admin does is on its header row:
+
+| control | what it is |
+|---|---|
+| the dropdown | every document, **Sales first and open**. Manifests and shipping invoices under *Manifests and invoices*, the deal's own papers under *What the deal cost* |
+| **Files and costs** | the money spent on this deal with its papers, one line each, and **Add a file** — what it is, **who pays**, who billed us, the number, the date, the total, and as many documents as it came with |
+| **Invoices** | the invoices in the deal, one line each: freight, **who pays** (the parties share it / we absorb it), Save, Take out. Adding one is the row underneath |
+
+Both panels open **above the frame**, not below it, because a panel under a
+letter-shaped iframe is a panel nobody knows is open.
+
+**The sales sheet was reading a different book from the deal page.** Owner:
+*"When I click on the coffee appliances tab I only see through invoice number
+10. There's some sort of syncing issue."* There was. `dealSales()` filtered
+`consignment_report_lines.deal_id`, which is only written when a person states
+the deal by hand; the page's Sold figure reads `attribute()`, which states then
+infers across every invoice in the deal. So the sheet stopped wherever the
+hand-annotating had stopped. `dealSales` now reads the same attribution, and on
+the sandbox book VIP ORDER #003 went from **$0.00 over 0 settlements** to
+**$8,039.85 over 1**, which is what the page had been saying all along.
+
+**The sheet's price column has a name now** — *"I see the average cost number
+but it doesn't say the average cost anywhere"*. Every settlement group carries
+Item / Qty / Avg price / Total, prices print to the cent, and the sheet's
+header states the average price beside the gross.
+
+---
+
 ## Refunded units come off the provided side (v85, 7 Sep 2026)
 
 Settlement page → **Refunded units**: pick the model and type how many came back.
@@ -558,10 +594,11 @@ it.
   Terms stay on the invoice — VIP's split is agreed per shipment — so a chunk is
   split under its own invoice's terms and the deal only divides the result.
 
-- **A deal holds its own paperwork (10 Sep 2026).** Under **Documents and costs**
-  on the deal page, closed by default: what we paid for the goods and what we
-  paid to move them. Admin only, and there is no delete button by request —
-  *"Delete it from the back end if necessary."*
+- **A deal holds its own paperwork (10 Sep 2026).** Behind **Files and costs** in
+  the header of the deal page's viewer: what we paid for the goods and what we
+  paid to move them, and **who pays for it** — a party of the deal, or the
+  parties sharing it by stake. Admin only, and there is no delete button by
+  request — *"Delete it from the back end if necessary."*
 
   **These figures do not touch the split.** *"No base cost, the percentages are
   already set."* They are a record filed where somebody looking at the deal will

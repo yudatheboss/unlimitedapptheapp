@@ -101,6 +101,8 @@ export type DocType =
      paid a supplier for the goods, and what we paid to move them. */
   | "purchase_invoice"
   | "freight_invoice"
+  /* v91 — the bill of lading that ships beside a freight invoice. */
+  | "bol"
   | "other";
 
 export const DOC_LABEL: Record<DocType, string> = {
@@ -110,6 +112,7 @@ export const DOC_LABEL: Record<DocType, string> = {
   wire: "Wire proof",
   purchase_invoice: "Purchase invoice",
   freight_invoice: "Freight invoice",
+  bol: "Bill of lading",
   other: "Document",
 };
 
@@ -1038,7 +1041,10 @@ export async function insertFile(
   file: { path: string; name: string; type: string; size: number },
   uploadedBy: number,
   uploadedAt: string,
-  docType: DocType = "other"
+  docType: DocType = "other",
+  /** v91 — which cost row on a deal this paper belongs to, where it belongs to
+      one. A shipment's invoice and its bill of lading share a cost. */
+  dealDocId: number | null = null
 ): Promise<number> {
   const placementId = kind === "placement" ? parentId : null;
   const reportId = kind === "report" ? parentId : null;
@@ -1048,8 +1054,8 @@ export async function insertFile(
      beside it, and that row has to name the file it was read off. */
   const made = await c.get<{ id: number }>(
     `INSERT INTO consignment_files
-       (kind, doc_type, placement_id, report_id, wire_id, deal_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+       (kind, doc_type, placement_id, report_id, wire_id, deal_id, deal_doc_id, storage_path, filename, content_type, size_bytes, uploaded_by, uploaded_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [
       kind,
       docType,
@@ -1057,6 +1063,7 @@ export async function insertFile(
       reportId,
       wireId,
       dealId,
+      dealDocId,
       file.path,
       file.name.slice(-120),
       file.type || null,
@@ -1069,10 +1076,15 @@ export async function insertFile(
   return made.id;
 }
 
+export type DealDocFile = {
+  id: number;
+  doc_type: DocType;
+  filename: string;
+};
+
 export type DealDoc = {
   id: number;
   deal_id: number;
-  file_id: number | null;
   doc_type: DocType;
   supplier: string | null;
   doc_number: string | null;
@@ -1083,7 +1095,13 @@ export type DealDoc = {
   description: string | null;
   note: string | null;
   entered_at: string;
-  filename: string | null;
+  /** v92 — the party that bore it, when somebody has said. */
+  paid_by: number | null;
+  paid_by_name: string | null;
+  /** v92 — 1 when the parties carry it between them, by stake. */
+  paid_shared: number;
+  /** Every document filed against this cost. A shipment has two. */
+  files: DealDocFile[];
 };
 
 /**
@@ -1097,16 +1115,31 @@ export type DealDoc = {
 export async function dealDocs(dealId: number): Promise<DealDoc[]> {
   const conn = await db();
   /* scope-ok: one deal by id, on a page the finance guard already covers. */
-  return conn.all<DealDoc>(
-    `SELECT d.id, d.deal_id, d.file_id, d.doc_type, d.supplier, d.doc_number,
+  const rows = await conn.all<Omit<DealDoc, "files">>(
+    `SELECT d.id, d.deal_id, d.doc_type, d.supplier, d.doc_number,
             d.doc_date, d.qty, d.unit_price, d.amount, d.description, d.note,
-            d.entered_at, f.filename
+            d.entered_at, d.paid_by, d.paid_shared, pr.name AS paid_by_name
        FROM consignment_deal_docs d
-       LEFT JOIN consignment_files f ON f.id = d.file_id
+       LEFT JOIN consignment_providers pr ON pr.id = d.paid_by
       WHERE d.deal_id = ?
       ORDER BY (d.doc_date IS NULL), d.doc_date, d.id`,
     [dealId]
   );
+  /* One query for the files, not one per row. */
+  const files = await conn.all<DealDocFile & { deal_doc_id: number }>(
+    `SELECT f.id, f.doc_type, f.filename, f.deal_doc_id
+       FROM consignment_files f
+      WHERE f.deal_id = ? AND f.deal_doc_id IS NOT NULL
+      ORDER BY f.id`,
+    [dealId]
+  );
+  const by = new Map<number, DealDocFile[]>();
+  for (const f of files) {
+    const list = by.get(f.deal_doc_id) ?? [];
+    list.push({ id: f.id, doc_type: f.doc_type, filename: f.filename });
+    by.set(f.deal_doc_id, list);
+  }
+  return rows.map((r) => ({ ...r, files: by.get(r.id) ?? [] }));
 }
 
 export type IncomingReportLine = {
@@ -1896,97 +1929,4 @@ export async function settlementRefunds(reportId: number): Promise<SettlementRef
       ORDER BY pl.id`,
     [reportId]
   );
-}
-
-/* ------------------------------------------------- one deal's own sales ----
- * **A settlement is one document; a deal is one supplier's share of it.**
- *
- * Owner, 8 Sep 2026: *"If we have three deals for different suppliers, and VIP
- * sends us a settlement of all three products, I want each deal to pull its own
- * product — so that we can send separate breakdowns and wires to the individual
- * suppliers."*
- *
- * That is already knowable and was simply never shown: every settlement line
- * carries the deal it came off, so one document splits cleanly along its own
- * lines. The 31 August settlement is $8,719 of which $6,960 is PSUDO's and
- * $1,759 is the coffee deal's, and until now the only way to see that was to
- * read the deal's total and take it on trust.
- *
- * **Read from the settlements, never stored.** A second copy of the same sale
- * would be a second answer to what a supplier is owed.
- * --------------------------------------------------------------------------- */
-
-export type DealSaleLine = {
-  reportId: number;
-  reportedOn: string;
-  name: string;
-  sku: string | null;
-  product: string | null;
-  qty: number;
-  price: number;
-  gross: number;
-  /** What the settlement itself said comes back to us, where it said. */
-  supplier: number | null;
-};
-
-export type DealSalesDay = {
-  day: string;
-  reportId: number;
-  lines: DealSaleLine[];
-  qty: number;
-  gross: number;
-};
-
-/**
- * Every sale attributed to one deal, newest day first, with its settlement.
- *
- * scope-ok: filtered through `consignment_reports.warehouse_id` in the COALESCE
- * form, the same as every other figure on the deal page.
- */
-export async function dealSales(
-  dealId: number,
-  scope: number
-): Promise<{ days: DealSalesDay[]; qty: number; gross: number; documents: number }> {
-  const conn = await db();
-  const rows = await conn.all<DealSaleLine & { day: string }>(
-    `SELECT r.id AS "reportId", r.reported_on AS "reportedOn", r.reported_on AS day,
-            l.name, sk.sku, sk.product,
-            l.qty_sold AS qty, COALESCE(l.avg_price, 0) AS price,
-            COALESCE(l.qty_sold * l.avg_price, 0) AS gross,
-            l.supplier_amount AS supplier
-       FROM consignment_report_lines l
-       JOIN consignment_reports r ON r.id = l.report_id
-       LEFT JOIN consignment_line_sku ls
-         ON ls.side = 'sold' AND ls.line_id = l.id AND ls.confirmed_at IS NOT NULL
-       LEFT JOIN consignment_skus sk ON sk.id = ls.sku_id
-      WHERE l.deal_id = ?
-        AND r.warehouse_id = COALESCE(NULLIF(?,0), r.warehouse_id)
-        AND ${droppedSql("l", "sold")}
-      ORDER BY r.reported_on DESC, r.id DESC, l.sort_order, l.id`,
-    [dealId, scope]
-  );
-
-  const byDay = new Map<string, DealSalesDay>();
-  for (const r of rows) {
-    const key = `${String(r.day).slice(0, 10)}|${r.reportId}`;
-    const day = byDay.get(key) ?? {
-      day: String(r.day).slice(0, 10),
-      reportId: Number(r.reportId),
-      lines: [],
-      qty: 0,
-      gross: 0,
-    };
-    day.lines.push({ ...r, qty: Number(r.qty), price: Number(r.price), gross: Number(r.gross),
-      supplier: r.supplier === null ? null : Number(r.supplier) });
-    day.qty += Number(r.qty);
-    day.gross += Number(r.gross);
-    byDay.set(key, day);
-  }
-  const days = [...byDay.values()];
-  return {
-    days,
-    qty: days.reduce((a, d) => a + d.qty, 0),
-    gross: days.reduce((a, d) => a + d.gross, 0),
-    documents: days.length,
-  };
 }

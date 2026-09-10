@@ -10,7 +10,31 @@ Rules for this file:
 - **When something is fixed, delete the row** and say so in `BUILD_LOG.md`. A
   list of things that are no longer true is worse than no list.
 
-Last swept 2 Sep 2026.
+Last swept 10 Sep 2026.
+
+---
+
+## SQLite still refuses a deal's paperwork types
+
+The local sandbox's `consignment_files.doc_type` CHECK is the narrow v90 list —
+`manifest`, `shipping_invoice`, `report`, `wire`, `other`. Postgres has the wide
+one, so **production files a bill of lading and the sandbox cannot**. Two
+databases disagreeing about what is legal, which is the exact trap v91 was
+written to close and only half closed.
+
+**What sets it off:** filing a purchase invoice, freight invoice or bill of lading
+against a deal on a local `data/app.db`. The insert fails with
+`CHECK constraint failed: consignment_files_doc_type_check`; the screen shows
+"The document was not saved."
+
+**Why it slipped through:** v91 rebuilds the table only when the old narrow
+`kind` CHECK is still in `sqlite_master`. A sandbox whose `kind` had already been
+widened skips the rebuild and keeps the old `doc_type` list beside it. The guard
+tests the wrong constraint.
+
+**Not yet fixed** because it costs nothing in production and the fix is another
+table rebuild on a driver that cannot alter a CHECK. Found 10 Sep 2026 while
+seeding a sandbox deal.
 
 ---
 

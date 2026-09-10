@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { money } from "@/lib/format";
+import { money, money2 } from "@/lib/format";
 import { db } from "@/lib/db";
-import { consignmentSeller, dealSales } from "@/lib/consignment";
-import { dealBook } from "@/lib/consignment-owners";
+import { consignmentSeller } from "@/lib/consignment";
+import { dealBook, dealSales } from "@/lib/consignment-owners";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +26,11 @@ export const dynamic = "force-dynamic";
  * showing the app rather than the paper. `/kiosk` already escapes the same way.
  * The login still applies: it is `requireFinanceView()`, the same gate the deal
  * page itself uses.
+ *
+ * **It reads the deal page's own book.** `dealSales` used to filter the
+ * hand-written `deal_id` on settlement lines, so this sheet stopped wherever
+ * somebody's annotating had stopped while the deal page counted everything.
+ * It now runs off the same attribution, and the two cannot disagree.
  *
  * scope-ok: the deal is fetched under the building filter in the COALESCE form,
  * and `dealSales` filters its settlements the same way.
@@ -55,7 +60,7 @@ export default async function DealSheetPage({
   const seller = await consignmentSeller();
   const book = seller ? await dealBook(scope, seller.id) : [];
   const row = book.find((d) => d.placementId === deal.id);
-  const sales = await dealSales(deal.id, scope);
+  const sales = await dealSales(deal.id, scope, seller?.id ?? null);
 
   return (
     /* The sheet is white on grey and holds its own margins, so it reads as paper
@@ -80,6 +85,16 @@ export default async function DealSheetPage({
               {sales.qty.toLocaleString("en-US")} units ·{" "}
               {sales.documents === 1 ? "1 settlement" : `${sales.documents} settlements`}
             </div>
+            {/* **The average price, said out loud.** Owner, 10 Sep 2026: *"I
+                see the average cost number but it doesn't say the average cost
+                anywhere."* He was reading the price column, which had no
+                heading, on a sheet whose only other figure was a total. It is
+                gross over units, which is what every price on this page is. */}
+            {sales.qty > 0 && (
+              <div className="text-[10px] text-slate-500">
+                {money2(sales.avgPrice)} average price
+              </div>
+            )}
           </div>
         </div>
 
@@ -103,6 +118,16 @@ export default async function DealSheetPage({
                     {d.qty.toLocaleString("en-US")} units · {money(d.gross)}
                   </span>
                 </div>
+                {/* **Three numbers in a row need three names.** Until now the
+                    sheet printed a quantity, a price and a total with nothing
+                    saying which was which, and the middle one is the figure he
+                    goes to this page for. */}
+                <div className="flex items-baseline gap-3 border-b border-slate-100 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-400">
+                  <span className="min-w-0 flex-1">Item</span>
+                  <span className="w-12 text-right">Qty</span>
+                  <span className="w-16 text-right">Avg price</span>
+                  <span className="w-20 text-right">Total</span>
+                </div>
                 <ul>
                   {d.lines.map((l, i) => (
                     <li
@@ -119,8 +144,11 @@ export default async function DealSheetPage({
                         )}
                       </span>
                       <span className="w-12 text-right tabular-nums text-slate-600">{l.qty}</span>
+                      {/* Cents, on the price only. A total to the dollar is
+                          the house style; an average price to the dollar loses
+                          the digits that make it an average. */}
                       <span className="w-16 text-right tabular-nums text-slate-500">
-                        {money(l.price)}
+                        {money2(l.price)}
                       </span>
                       <span className="w-20 text-right font-semibold tabular-nums text-slate-900">
                         {money(l.gross)}
