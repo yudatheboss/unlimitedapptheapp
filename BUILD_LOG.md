@@ -10576,3 +10576,38 @@ drifted from it; the point is not the arithmetic, it is that there is one place
 to change it. And the shape check on the column, which reads like a rule about
 labels but is the only thing that caught two of the three regressions — the
 arithmetic passed both, because the fixture's numbers made the bad rows zero.
+
+---
+
+## 10 Sep 2026 — the add-a-file form asks each paper what it carries
+
+*"Why is there Number and Amount, what's the differentiation?"*
+
+Because one was named badly. **Number** was the reference printed on the paper
+and **Amount** was the money, and they sat either side of **Quantity** — three
+fields that all sound numeric, and the one meaning "which document is this"
+had the vaguest name of the three.
+
+Then: *"On a shipping invoice there shouldn't be a quantity for the product,
+that's already on the manifest. The shipping invoice is just for the money. And
+the bill of lading, I guess similar."*
+
+Right, and it goes further than quantity. The form was asking every kind of
+paper the same six questions, and most of them are wrong for most papers. A
+manifest has no total. Nobody bills you for a bill of lading — the carrier
+issues it. A quantity on a shipping invoice invites a second count of goods the
+manifest has already counted, and two counts of one shipment is one too many.
+
+So each kind now declares what it carries, and the form asks only that:
+
+| | total | quantity | reference reads | party reads |
+|---|---|---|---|---|
+| Product invoice | yes | **yes** | Invoice number | Who billed us |
+| Shipping invoice | yes | no | Invoice number | Who billed us |
+| Bill of lading | no | no | Bill of lading number | Who issued it |
+| Manifest | no | no | Manifest number | Who issued it |
+| Other | yes | no | Reference | Who billed us |
+
+Quantity survives on the product invoice alone, and only because the deal's
+unit total is summed from it. Checked by opening the form and stepping through
+all five.

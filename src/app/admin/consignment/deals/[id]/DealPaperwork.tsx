@@ -14,12 +14,22 @@ import type { DealDoc } from "@/lib/consignment";
    manifest and the invoices and the product documents are the same thing. So
    that should be in one file."* Named the way he names them out loud, not the
    way the column stores them. */
+/* **What each kind of paper actually carries**, which is not the same for all
+   of them. Owner, 10 Sep 2026: *"on a shipping invoice there shouldn't be a
+   quantity for the product, that's already on the manifest. The shipping
+   invoice is just for the money. And the bill of lading, I guess similar."*
+
+   So `money` is whether the paper states a total, and `units` whether it counts
+   goods. Only the product invoice does both, and it is the only one that
+   should: its quantity is what the deal's unit total is summed from. A shipping
+   invoice asking how many units invites a second, disagreeing count of the same
+   goods, and the manifest is already the count. */
 const FILE_KINDS = [
-  { value: "purchase_invoice", label: "Product invoice", money: true },
-  { value: "freight_invoice", label: "Shipping invoice", money: true },
-  { value: "bol", label: "Bill of lading", money: false },
-  { value: "manifest", label: "Manifest", money: false },
-  { value: "other", label: "Other", money: false },
+  { value: "purchase_invoice", label: "Product invoice", money: true, units: true, ref: "Invoice number" },
+  { value: "freight_invoice", label: "Shipping invoice", money: true, units: false, ref: "Invoice number" },
+  { value: "bol", label: "Bill of lading", money: false, units: false, ref: "Bill of lading number" },
+  { value: "manifest", label: "Manifest", money: false, units: false, ref: "Manifest number" },
+  { value: "other", label: "Other", money: true, units: false, ref: "Reference" },
 ];
 
 type Uploaded = { path: string; name: string; type: string; size: number };
@@ -216,7 +226,15 @@ function AddFile({ dealId }: { dealId: number }) {
   const [kind, setKind] = useState("purchase_invoice");
   const [picked, setPicked] = useState<Picked[]>([]);
 
-  const isMoney = FILE_KINDS.find((k) => k.value === kind)?.money ?? false;
+  const picked_kind = FILE_KINDS.find((k) => k.value === kind);
+  const isMoney = picked_kind?.money ?? false;
+  const hasUnits = picked_kind?.units ?? false;
+  const numberLabel = picked_kind?.ref ?? "Reference";
+  /* **Nobody bills you for a manifest.** It is our own list of what went out,
+     and a bill of lading is issued by the carrier rather than charged for. The
+     field asking "who billed us" against either of them is asking about a
+     transaction that did not happen. */
+  const whoLabel = isMoney ? "Who billed us" : "Who issued it";
 
   async function send(form: FormData) {
     setBusy(true);
@@ -275,23 +293,28 @@ function AddFile({ dealId }: { dealId: number }) {
         </label>
         {isMoney && (
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-slate-500">Amount</span>
+            <span className="text-[11px] font-medium text-slate-500">Total</span>
             <input name="amount" inputMode="decimal" className={`${inputCls} tabular-nums`} />
           </label>
         )}
         <label className="flex flex-col gap-1">
-          <span className="text-[11px] font-medium text-slate-500">Who billed us</span>
+          <span className="text-[11px] font-medium text-slate-500">{whoLabel}</span>
           <input name="supplier" className={inputCls} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-[11px] font-medium text-slate-500">Number</span>
+          {/* **Not just "Number".** It sat between Total and Quantity, three
+              fields that all sound numeric, and the one meaning "the reference
+              printed on the paper" had the vaguest name of the three. Owner,
+              10 Sep 2026: *"why is there Number and Amount, what's the
+              differentiation."* Each kind of paper names its own now. */}
+          <span className="text-[11px] font-medium text-slate-500">{numberLabel}</span>
           <input name="doc_number" className={inputCls} />
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-[11px] font-medium text-slate-500">Date</span>
           <input name="doc_date" type="date" className={inputCls} />
         </label>
-        {isMoney && (
+        {hasUnits && (
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-medium text-slate-500">Quantity</span>
             <input name="qty" inputMode="decimal" className={`${inputCls} tabular-nums`} />
