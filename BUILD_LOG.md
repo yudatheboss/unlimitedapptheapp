@@ -9979,12 +9979,14 @@ of loose pods" and "Nespresso Vertuo Capsules — Sampler Pack (12)" share nothi
 in their wording and everything in what they are, and a name match would have
 taken the Braun 12-cup drip with them.
 
-**The move records where each line came from rather than erasing it**, which is
-the part worth keeping. Five of those seven orders have a filed PDF that still
-lists the pod line, and this session has been almost entirely about screens that
-quietly disagree with the paper beside them. So `moved_from_placement_id` holds
-the original order, the link screen prints "1 line from this document now sits on
-VIP PODS", and putting a line back is setting one column.
+**The move records where each line came from rather than erasing it.**
+`moved_from_placement_id` holds the original order, so putting a line back is
+setting one column.
+
+The link screen briefly printed a line saying what had moved and where. Owner:
+*"I don't want bullshit copy."* Removed. The column stays, because it is what
+makes the move reversible; the sentence about it was for a question nobody
+asked.
 
 **It restates the June pods, and that was worth saying out loud before doing
 it.** Eight of the eleven sat on `waterfall` deals: a 20% platform fee off the
@@ -9996,3 +9998,8 @@ deal has to pick one.
 Every figure asserted either side of the transaction: 107 placement lines before
 and after, 87 placed links before and after, zero fields changed other than the
 placement and its origin, zero links left pointing at a line that moved.
+
+Checked afterwards that nothing was left behind, by name as well as by category:
+no line anywhere outside VIP PODS matches pod, capsule, sleeve, sampler or
+OriginalLine in its name, sku or model number, and no line linked to a PODS
+model sits on another deal. All eleven, Vertuo and OriginalLine, are on it.
