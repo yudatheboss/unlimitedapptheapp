@@ -11069,3 +11069,20 @@ person does different things on different days and Magaly's "143 cleaned · 146
 shipped" is one line where two columns would leave four blank. Somebody with
 hours and no scans shows nothing there, which is true, where a zero would be a
 claim.
+
+## 11 Sep 2026 — the week that ended on Thursday
+
+*"Why is Friday not being displayed? I tell you to give me the hours of the
+week and you give me up until Thursday. Also, what does open mean?"*
+
+Both mine. `timesheet()` takes an exclusive end: it compares `punched_at < end`,
+and a Friday punch reads `2026-09-11T07:25`, which sorts after the bare
+`2026-09-11`. The Team page has always passed midnight after its last day,
+because `resolveRange` hands it that. I passed Friday itself, twice, and got
+Sunday to Thursday. Friday's punches were all there; the question was asked
+wrong. Fixed at both call sites and written on the function, since the next
+caller will make the same mistake.
+
+"Open" was jargon for a day with a clock-in and no clock-out. The column now
+says NO CLOCK-OUT and the rows say "no clock-out" where the time would be. The
+header sentence says what an hour is: from a clock-in to a clock-out.

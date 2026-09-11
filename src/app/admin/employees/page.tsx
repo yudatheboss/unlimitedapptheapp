@@ -3,7 +3,7 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { canSeeFinance, canWrite, requireFinanceView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
-import { etToday, fmtYmd, money2, resolveRange } from "@/lib/format";
+import { etToday, fmtYmd, money2, resolveRange, shiftYmd } from "@/lib/format";
 import {
   deviceRoster, ingestPunches, isPayrollRole, payrollWeek, readerHealth, syncDeviceUsers, timesheet,
   weekExportGate,
@@ -101,9 +101,10 @@ export default async function EmployeesPage({
      it reads a sheet that includes today rather than the range on screen,
      which may be last month. */
   const week = payrollWeek();
+  /* End exclusive, like every other call to timesheet on this page. */
   const gate = weekExportGate(
     new Date(),
-    (await timesheet(scope, week.start, etToday())).rows
+    (await timesheet(scope, week.start, shiftYmd(etToday(), 1))).rows
   );
   /* Sorted by who has been in longest, which is the order somebody scanning the
      row actually cares about. */

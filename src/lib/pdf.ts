@@ -547,7 +547,7 @@ export function buildHoursPdf(h: HoursInput): Promise<Buffer> {
   doc.fillColor(INK).font("Helvetica-Bold").fontSize(11)
      .text(`${fmtYmd(h.weekStart)} to ${fmtYmd(h.weekEnd)}`);
   doc.fillColor(MUTED).font("Helvetica").fontSize(9)
-     .text(`Exported ${h.generatedAt}. Hours are closed shifts only; a day still open counts as nothing until it is closed.`);
+     .text(`Exported ${h.generatedAt}. Hours count from a clock-in to a clock-out. A day with a clock-in and no clock-out counts as zero and is marked.`);
   doc.moveDown(1);
 
   const total = h.rows.reduce((a, r) => a + r.hours, 0);
@@ -562,10 +562,10 @@ export function buildHoursPdf(h: HoursInput): Promise<Buffer> {
      Owner, 11 Sep 2026: *"Next to everyone's name, what they did."* */
   const cols = [
     { t: "NAME", w: 150, a: "left" as const },
-    { t: "WHAT THEY DID", w: W - 150 - 60 - 60 - 80, a: "left" as const },
-    { t: "DAYS", w: 60, a: "right" as const },
-    { t: "OPEN", w: 60, a: "right" as const },
-    { t: "HOURS", w: 80, a: "right" as const },
+    { t: "WHAT THEY DID", w: W - 150 - 50 - 90 - 70, a: "left" as const },
+    { t: "DAYS", w: 50, a: "right" as const },
+    { t: "NO CLOCK-OUT", w: 90, a: "right" as const },
+    { t: "HOURS", w: 70, a: "right" as const },
   ];
   const header = (c: typeof cols) => {
     const top = doc.y;
@@ -639,9 +639,9 @@ export function buildHoursPdf(h: HoursInput): Promise<Buffer> {
         row(dcols, [
           k === 0 ? label : "",
           hhmm(s.in),
-          s.out ? hhmm(s.out) : "still open",
+          s.out ? hhmm(s.out) : "no clock-out",
           s.out ? s.hours.toFixed(2) : "",
-          k === d.sessions.length - 1 ? (d.open ? `${d.hours.toFixed(2)} (open)` : d.hours.toFixed(2)) : "",
+          k === d.sessions.length - 1 ? (d.open ? `${d.hours.toFixed(2)} (no clock-out)` : d.hours.toFixed(2)) : "",
         ], i++);
       });
     }

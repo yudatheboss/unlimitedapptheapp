@@ -307,6 +307,13 @@ export type TimesheetRow = {
  * against `2026-09-01` — because both are the reader's wall clock and comparing
  * them as strings is exactly right for a date range. Parsing them into Dates to
  * compare would introduce a timezone that neither side has.
+ *
+ * **`end` is exclusive: pass the day AFTER the last day you want.** The
+ * comparison is `punched_at < end`, and a punch on the end day itself reads
+ * `2026-09-11T07:25`, which sorts after the bare `2026-09-11`. `resolveRange`
+ * already hands the page midnight after its last day; anything else calling
+ * this has to do the same. The week's PDF passed Friday itself on 11 Sep 2026
+ * and exported Sunday to Thursday.
  */
 export async function timesheet(
   scope: number,

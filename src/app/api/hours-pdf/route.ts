@@ -54,12 +54,17 @@ export async function GET() {
      only answers it when today is inside the window it was asked for. So the
      probe runs from the week's Sunday through today, which on a Saturday is one
      day past the Friday the export covers. */
+  /* **timesheet() ends are exclusive.** It compares punched_at < end, and a
+     Friday punch reads 2026-09-11T07:25, which is not less than 2026-09-11. So
+     the day after the last day is what gets passed, the same way resolveRange
+     hands the Team page midnight after its last selected day. The first
+     version of this passed Friday itself and exported Sunday to Thursday. */
   const week = payrollWeek(now);
-  const probe = await timesheet(scope, week.start, etToday(now));
+  const probe = await timesheet(scope, week.start, shiftYmd(etToday(now), 1));
   const gate = weekExportGate(now, probe.rows);
   if (!gate.available) return text(gate.reason ?? "Not available yet.", 409);
 
-  const { rows, unclaimed } = await timesheet(scope, gate.start, gate.end);
+  const { rows, unclaimed } = await timesheet(scope, gate.start, shiftYmd(gate.end, 1));
   const company = await companyDetails(here.id);
 
   /* **What each person did, from the scans, under the one rule the dashboard
