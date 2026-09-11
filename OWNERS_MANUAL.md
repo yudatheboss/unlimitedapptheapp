@@ -448,6 +448,11 @@ only the *value* metric is fix+clean.)
   out, so any number on page one can be checked against the punches. Hours are
   closed shifts only; a forgotten clock-out from earlier in the week does not
   block the export, it prints as an open day so somebody sees it.
+  **Beside each name, what they did that week**: "37 fixed", "143 cleaned ·
+  146 shipped". Counted from the scans under the same rule as the dashboard's
+  leaderboard, so a machine somebody scrapped is never in their "fixed" and QR
+  coding is not credited to anyone. Someone with hours and no scans shows a
+  blank there, which is the truth rather than a zero.
 - **Truck arrives:** Inventory → Intake → name the shipment, enter how many of
   each model, pick the starting stage → **Create shipment & print stickers**.
   One screen, then the sticker sheet.

@@ -376,6 +376,45 @@ export function leaderboardFromGroups(
   return out;
 }
 
+/**
+ * What each person did, for the week's hours sheet.
+ *
+ * Owner, 11 Sep 2026: *"Show the count of how many machines Domingo
+ * successfully repaired, not the ones he threw out. Next to everyone's name,
+ * what they did: how many each person cleaned and shipped, technicians how
+ * many they fixed."*
+ *
+ * **The same board, read the other way.** `leaderboardFromGroups` ranks people
+ * within a station; this lists stations within a person. It is built from that
+ * board rather than from the scans again so there is exactly one rule for what
+ * a scan counts as, and the sheet cannot say a number the dashboard would not.
+ * A scrapped machine is not in STATION_OF_MOVE, so it was never anybody's
+ * credit here and needs no special case to keep it out of "fixed".
+ */
+export function workByEmployee(
+  groups: Parameters<typeof leaderboardFromGroups>[0]
+): Map<number, Partial<Record<Station, number>>> {
+  const out = new Map<number, Partial<Record<Station, number>>>();
+  for (const [station, rows] of leaderboardFromGroups(groups)) {
+    for (const r of rows) {
+      const did = out.get(r.employeeId) ?? {};
+      did[station] = (did[station] ?? 0) + r.units;
+      out.set(r.employeeId, did);
+    }
+  }
+  return out;
+}
+
+/** The verb a station's count reads with on paper. */
+export const STATION_DID: Record<Station, string> = {
+  tester: "fixed",
+  cleaner: "cleaned",
+  fulfiller: "shipped",
+  returns: "returns handled",
+  /* Verify moves nothing, so it never has a count. Named so the map is whole. */
+  verify: "verified",
+};
+
 export function leaderboard(scans: ScanJoined[]): Map<Station, LeaderboardRow[]> {
   const per = new Map<string, LeaderboardRow>();
   for (const s of scans) {

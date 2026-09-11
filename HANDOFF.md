@@ -684,7 +684,9 @@ it.
   clock; the reason prints under it. Sunday to Friday, Saturday still counts as
   that week. Admin and partner. `/api/hours-pdf` re-checks the gate itself.
   `payrollWeek()` / `weekExportGate()` in `timeclock.ts`, `buildHoursPdf()` in
-  `pdf.ts`. Hours only, no pay, principals excluded.
+  `pdf.ts`. Hours only, no pay, principals excluded. Beside each name, what
+  they did: `workByEmployee()` in `metrics.ts` inverts `leaderboardFromGroups`
+  so the sheet and the dashboard share one rule for what a scan counts as.
 
 - **A deal holds its own paperwork (10 Sep 2026).** Behind **Files and costs** in
   the header of the deal page's viewer: what we paid for the goods and what we

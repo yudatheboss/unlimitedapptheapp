@@ -3,7 +3,10 @@ import { canSeeFinance, getCurrentUser } from "@/lib/auth";
 import { currentView, currentWarehouse } from "@/lib/warehouse";
 import { companyDetails } from "@/lib/document";
 import { buildHoursPdf } from "@/lib/pdf";
-import { etToday } from "@/lib/format";
+import { scanGroups } from "@/lib/dashboard-sql";
+import { STATION_DID, workByEmployee } from "@/lib/metrics";
+import type { Station } from "@/lib/types";
+import { etDayStartOf, etToday, shiftYmd } from "@/lib/format";
 import { ingestPunches, isPayrollRole, payrollWeek, timesheet, weekExportGate } from "@/lib/timeclock";
 
 /**
@@ -59,6 +62,27 @@ export async function GET() {
   const { rows, unclaimed } = await timesheet(scope, gate.start, gate.end);
   const company = await companyDetails(here.id);
 
+  /* **What each person did, from the scans, under the one rule the dashboard
+     uses.** Owner, 11 Sep 2026: *"Make sure it pulls from the code."* The week
+     in East Coast days, converted to the instants the scans are stamped in;
+     accepted moves only, bookkeeping rows excluded, QR coding not credited,
+     and a scrapped machine never counted as fixed, all because scanGroups and
+     stationOfScan already say so. */
+  const did = workByEmployee(
+    await scanGroups(
+      scope,
+      etDayStartOf(gate.start).toISOString(),
+      etDayStartOf(shiftYmd(gate.end, 1)).toISOString()
+    )
+  );
+  const ORDER: Station[] = ["tester", "cleaner", "fulfiller", "returns"];
+  const phrase = (employeeId: number) =>
+    ORDER
+      .map((st) => [st, did.get(employeeId)?.[st] ?? 0] as const)
+      .filter(([, n]) => n > 0)
+      .map(([st, n]) => `${n.toLocaleString("en-US")} ${STATION_DID[st]}`)
+      .join(" · ");
+
   const pdf = await buildHoursPdf({
     company: company.name,
     weekStart: gate.start,
@@ -75,6 +99,7 @@ export async function GET() {
         hours: r.hours,
         openDays: r.openDays,
         days: r.days.map((d) => ({ day: d.day, hours: d.hours, open: d.open, sessions: d.sessions })),
+        did: phrase(r.employeeId),
       })),
     unclaimed,
   });

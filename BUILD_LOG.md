@@ -11044,3 +11044,28 @@ with `.env.local` in place and spent three login attempts against the
 production employees table, wondering why the sandbox password did not work.
 Nothing was written. The rule is already in AGENTS.md; the habit is to check
 which database a server is on before typing a single thing into it.
+
+## 11 Sep 2026 — and what each person did, beside their hours
+
+*"Show how many machines Domingo successfully repaired, not the ones he threw
+out. Next to everyone's name, what they did: how many each person cleaned and
+shipped, technicians how many they fixed. Make sure it pulls from the code."*
+
+It pulls from the one rule that already exists. `stationOfScan` decides what a
+scan counts as for the dashboard leaderboard, and it has been corrected twice
+already: QR coding is not the tester's bench, and a cleaner marking sealed
+boxes as new is not repair. Writing that a third time for the PDF would be a
+third copy to drift. So `workByEmployee` takes the leaderboard the dashboard
+already builds and reads it the other way round: stations within a person
+instead of people within a station.
+
+"Not the ones he threw out" needed no special case. A scrapped machine goes to
+TRASH, and TRASH is not in STATION_OF_MOVE, so it was never anybody's credit.
+This week: Domingo 37 fixed, 78 machines scrapped across the building, none of
+them in anyone's number.
+
+Said in words beside the name rather than as a column per station, because a
+person does different things on different days and Magaly's "143 cleaned · 146
+shipped" is one line where two columns would leave four blank. Somebody with
+hours and no scans shows nothing there, which is true, where a zero would be a
+claim.

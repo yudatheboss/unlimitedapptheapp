@@ -511,6 +511,8 @@ export type HoursRow = {
   hours: number;
   openDays: number;
   days: HoursDay[];
+  /** What they did, already in words: "41 cleaned · 12 shipped". Empty is honest. */
+  did: string;
 };
 
 export type HoursInput = {
@@ -555,11 +557,15 @@ export function buildHoursPdf(h: HoursInput): Promise<Buffer> {
   doc.y += 22;
 
   /* Page one: the answer. */
+  /* The work sits beside the name, in words, because a person does different
+     things on different days and a column per station would be mostly blank.
+     Owner, 11 Sep 2026: *"Next to everyone's name, what they did."* */
   const cols = [
-    { t: "NAME", w: W - 100 - 100 - 90, a: "left" as const },
-    { t: "DAYS", w: 90, a: "right" as const },
-    { t: "OPEN", w: 100, a: "right" as const },
-    { t: "HOURS", w: 100, a: "right" as const },
+    { t: "NAME", w: 150, a: "left" as const },
+    { t: "WHAT THEY DID", w: W - 150 - 60 - 60 - 80, a: "left" as const },
+    { t: "DAYS", w: 60, a: "right" as const },
+    { t: "OPEN", w: 60, a: "right" as const },
+    { t: "HOURS", w: 80, a: "right" as const },
   ];
   const header = (c: typeof cols) => {
     const top = doc.y;
@@ -591,9 +597,9 @@ export function buildHoursPdf(h: HoursInput): Promise<Buffer> {
   header(cols);
   h.rows.forEach((r, i) => {
     const worked = r.days.filter((d) => d.hours > 0 || d.open).length;
-    row(cols, [r.name, String(worked), r.openDays > 0 ? String(r.openDays) : "", r.hours.toFixed(2)], i);
+    row(cols, [r.name, r.did, String(worked), r.openDays > 0 ? String(r.openDays) : "", r.hours.toFixed(2)], i);
   });
-  row(cols, ["Total", "", "", total.toFixed(2)], 0, true, TOTAL_BG);
+  row(cols, ["Total", "", "", "", total.toFixed(2)], 0, true, TOTAL_BG);
 
   if (h.unclaimed.length > 0) {
     doc.moveDown(0.8);
@@ -616,7 +622,8 @@ export function buildHoursPdf(h: HoursInput): Promise<Buffer> {
     need(80);
     doc.moveDown(1.2);
     doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(12).text(r.name, L, doc.y);
-    doc.fillColor(MUTED).font("Helvetica").fontSize(9).text(`${r.hours.toFixed(2)} hours this week`, L, doc.y);
+    doc.fillColor(MUTED).font("Helvetica").fontSize(9)
+       .text(`${r.hours.toFixed(2)} hours this week${r.did ? ` · ${r.did}` : ""}`, L, doc.y);
     doc.moveDown(0.4);
     header(dcols);
     let i = 0;
