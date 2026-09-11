@@ -19,7 +19,10 @@ import { StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
 import { fmtDateTime, money } from "@/lib/format";
-import InventoryChart, { MIN_BAR_UNITS, chartableRows } from "./InventoryChart";
+import InventoryChart from "./InventoryChart";
+/* Plain module, not the chart: the chart is `"use client"`, so calling one of
+   its exports here would hit a client reference and throw the route away. */
+import { MIN_BAR_UNITS, chartableRows } from "./chart-rows";
 import ReturnsArrivals from "./ReturnsArrivals";
 import { reservedByModel, reservedUnits, sellableHeldByModel } from "@/lib/reserved";
 import { currentWarehouse, currentView } from "@/lib/warehouse";

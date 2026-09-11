@@ -1,5 +1,8 @@
 "use client";
 
+import { STATE_SERIES, chartableRows, type ModelRow } from "./chart-rows";
+export type { ModelRow };
+
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
 } from "recharts";
@@ -22,28 +25,6 @@ import { PANE_CHART, TOOLTIP_SHADOW } from "../chart-ink";
  */
 const NAME_INK = "#334155";
 
-export interface ModelRow {
-  itemName: string;
-  model: string;
-  /** Another model on this chart carries the same name — see NameTick. */
-  sharedName?: boolean;
-  counts: Record<string, number>;
-  avgPrice: number;
-}
-
-/**
- * Pipeline order, left → right — in-building states only. A fulfilled, sold,
- * or trashed machine is not inventory, so it has no bar here (it lives in the
- * "Left the building" tiles). NEW is drawn like CLEANED: ready to sell —
- * omitting it hid every new-in-box unit from the graph.
- * Colors are validated categorical slots.
- */
-const STATE_SERIES = [
-  { key: "UNPROCESSED", label: "Unprocessed", color: "#eda100" },
-  { key: "REPAIRED", label: "Repaired", color: "#2a78d6" },
-  { key: "CLEANED", label: "Cleaned", color: "#1baf7a" },
-  { key: "NEW", label: "New in box", color: "#4a3aa7" },
-] as const;
 
 const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
@@ -122,35 +103,6 @@ function NameTick({
   );
 }
 
-/**
- * **A bar is worth drawing at ten machines.**
- *
- * Owner, 10 Sep 2026: *"For the bar chart in the inventory, the ones that go
- * from left to right, there's no need to show them after ten units... we added
- * back the line items at the bottom, so if we have the line items we don't
- * need to show the bar chart. It's taking up way too much space."*
- *
- * The chart gives every model a 54px row whether it holds four hundred
- * machines or one, so a long tail of ones and twos pushed the models that
- * matter off the screen and made the page mostly whitespace. Nothing is lost
- * by dropping them: the table directly underneath lists every model in the
- * building, which is the whole reason it was put back.
- *
- * Exported because the page has to decide whether to draw the panel at all,
- * and a second copy of the number would drift.
- */
-export const MIN_BAR_UNITS = 10;
-
-/** How many machines this model holds across the stages currently shown. */
-export function unitsInRow(r: ModelRow, states: readonly string[]): number {
-  return STATE_SERIES.filter((s) => states.includes(s.key))
-    .reduce((a, s) => a + (r.counts[s.key] ?? 0), 0);
-}
-
-/** The models big enough to be worth a row of the chart. */
-export function chartableRows<T extends ModelRow>(rows: T[], states: readonly string[]): T[] {
-  return rows.filter((r) => unitsInRow(r, states) >= MIN_BAR_UNITS);
-}
 
 /**
  * Horizontal stacked bar per model — where every machine sits in the pipeline.
