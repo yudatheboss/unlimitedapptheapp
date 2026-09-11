@@ -98,10 +98,8 @@ export default async function DevicesPage({
         title="Punch log"
         meta={
           <>
-  <p className="mt-1 text-sm text-slate-500">
             Every press the reader recorded and the hours they come to. The traffic itself is at the
             bottom, exactly as it arrived.
-          </p>
           </>
         }
       />

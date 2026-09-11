@@ -516,7 +516,7 @@ export async function updateWireRecord(
 export async function listProviders(): Promise<Provider[]> {
   const conn = await db();
   return conn.all<Provider>(
-    "SELECT id, name, is_us, is_seller, notes FROM consignment_providers ORDER BY is_seller, is_us DESC, name"
+    "SELECT id, name, is_us, is_seller, notes, color FROM consignment_providers ORDER BY is_seller, is_us DESC, name"
   );
 }
 

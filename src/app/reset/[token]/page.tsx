@@ -5,7 +5,7 @@ import { setPasswordAction } from "./actions";
 export const dynamic = "force-dynamic";
 
 const fieldCls =
-  "mt-1 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-base text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none";
+  "mt-1 w-full rounded-lg border border-white/35 bg-white/10 px-3 py-2.5 text-base text-white placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/40";
 
 const ERRORS: Record<string, string> = {
   short: `Use at least ${MIN_PASSWORD_LENGTH} characters.`,

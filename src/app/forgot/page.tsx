@@ -3,8 +3,12 @@ import { requestResetAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
+/* `white/35`, not `white/15`. At 15% the border composited to #333a4a on this
+   navy -- 1.57:1, under the 3:1 a form control's boundary needs -- so the box
+   was invisible until you focused it and the form read as two floating
+   labels. */
 const fieldCls =
-  "mt-1 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-base text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none";
+  "mt-1 w-full rounded-lg border border-white/35 bg-white/10 px-3 py-2.5 text-base text-white placeholder:text-slate-400 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/40";
 
 export default async function ForgotPage({
   searchParams,

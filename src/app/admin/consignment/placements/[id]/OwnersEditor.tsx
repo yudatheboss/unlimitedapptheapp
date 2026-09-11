@@ -220,10 +220,17 @@ export function OwnersEditor({
                 className={`${inputCls} min-w-0`}
               />
               {canEdit && (
+                /* `hover:!text-rose-600`, and the bang is load-bearing. The
+                   deal page repaints this form for its navy pane with
+                   `[&_.text-slate-500]:text-slate-300`, and that descendant
+                   rule is (0,2,0) against this hover's (0,1,1) -- so without
+                   the important the label turned slate-300 on a near-white
+                   `rose-50` fill, 1.35:1, and the word vanished under the
+                   cursor that was about to click it. */
                 <button
                   type="button"
                   onClick={() => setSlices((r) => r.filter((x) => x.key !== s.key))}
-                  className="press shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500"
+                  className="press shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:!text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500"
                 >
                   Remove
                 </button>

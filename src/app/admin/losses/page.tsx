@@ -74,11 +74,15 @@ export default async function LossesPage() {
           <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
             Top reason
           </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
-            {topReason ? topReason[1] : "—"}
+          {/* The reason, not its count. A tile labelled "Top reason" that
+              prints a number is answering a question nobody asked -- and the
+              figure it printed was already on the line below. Restored after
+              review, 10 Sep 2026. */}
+          <div className="mt-1 truncate text-2xl font-bold text-slate-900" title={topReason?.[0]}>
+            {topReason ? topReason[0] : "\u2014"}
           </div>
-          <div className="mt-0.5 truncate text-xs text-slate-500" title={topReason?.[0]}>
-            {topReason ? `units · ${topReason[0]}` : "nothing thrown out yet"}
+          <div className="mt-0.5 text-xs tabular-nums text-slate-500">
+            {topReason ? `${topReason[1]} units` : "nothing thrown out yet"}
           </div>
         </div>
       </div>
@@ -118,7 +122,7 @@ export default async function LossesPage() {
                         >
                           <span
                             className="block h-full rounded-full bg-red-500"
-                            style={{ width: `${Math.max(2, (l.loss / totalLoss) * 100)}%` }}
+                            style={{ width: `${(l.loss / totalLoss) * 100}%` }}
                           />
                         </span>
                       )}

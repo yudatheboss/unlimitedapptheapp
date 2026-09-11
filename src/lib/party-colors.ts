@@ -68,9 +68,16 @@ export function isPartyColour(v: unknown): v is string {
  */
 export function partyColour(providerId: number | string, stored?: string | null): string {
   if (isPartyColour(stored)) return stored.trim().toLowerCase();
+  /* NaN and Infinity index the tuple as `undefined`, and the tuple's index
+     type hides that from the compiler -- `stroke={undefined}` paints an arc
+     black and `background: undefined` paints a dot transparent. Ids come from
+     the database today, so this is a guard rather than a fix, but the function
+     claims to return a string and now does. */
   const n =
     typeof providerId === "number"
-      ? Math.abs(Math.trunc(providerId))
+      ? Number.isFinite(providerId)
+        ? Math.abs(Math.trunc(providerId))
+        : 0
       : Math.abs([...providerId].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7));
   return PARTY_COLOURS[(n * 3) % PARTY_COLOURS.length];
 }

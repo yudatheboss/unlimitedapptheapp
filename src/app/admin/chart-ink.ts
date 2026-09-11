@@ -37,7 +37,7 @@ export const INK_CHART = {
 /** Drawn on `pane` (`--color-pane`, #f7faff). */
 export const PANE_CHART = {
   grid: "#dce7f8",
-  tick: "#7d8ca6",
+  tick: "#64748b",
   /** Also the hairline between stacked segments — the pane, never white. */
   surface: "#f7faff",
   edge: "#cddcf4",

@@ -5,7 +5,7 @@ import { inputCls, btnCls, stateLabel } from "@/components/ui";
 import { saveSlotAction, toggleSlotAction, endAuctionAction } from "./actions";
 import SlotCard from "./SlotCard";
 import { reservedUnits, sellableByModel, shippedAuctions } from "@/lib/reserved";
-import { currentWarehouse, sellsOnEbay, EBAY_WAREHOUSE_ID } from "@/lib/warehouse";
+import { allWarehouses, currentWarehouse, sellsOnEbay, EBAY_WAREHOUSE_ID } from "@/lib/warehouse";
 
 export const dynamic = "force-dynamic";
 
@@ -84,14 +84,19 @@ export default async function EbayRelistingPage({
      stock and reserved machines under a New York header. Nothing was stored
      wrong; it simply read as though New York had machines on auction. */
   const here = await currentWarehouse(me);
+  const ebayHome =
+    (await allWarehouses()).find((w) => w.id === EBAY_WAREHOUSE_ID)?.name ?? "The eBay warehouse";
   if (!sellsOnEbay(here)) {
     return (
       <div className="flex flex-col gap-5">
         <InventoryTabs active="ebay" isAdmin />
         <div className="pane px-4 py-10 text-center">
           <p className="text-sm font-semibold text-slate-900">No eBay listings for {here.name}.</p>
+          {/* The building is looked up from `EBAY_WAREHOUSE_ID`, which is what
+              the guard above keys on. The copy briefly said "Groveland" as a
+              literal, which would have started lying the day that id moved. */}
           <p className="mt-1 text-sm text-slate-500">
-            eBay selling runs out of Groveland. Switch the warehouse in the header to see it.
+            {ebayHome} is where eBay selling runs from. Switch the warehouse in the header to see it.
           </p>
         </div>
       </div>

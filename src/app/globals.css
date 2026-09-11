@@ -72,7 +72,13 @@
    This is the press itself — instant, before any navigation — and it is on the
    element rather than in a state hook so it cannot get out of step. */
 @utility press {
-  transition: transform 120ms ease, background-color 120ms ease, color 120ms ease;
+  /* `translate` and `box-shadow` are named because Tailwind v4 compiles
+     `-translate-y-0.5` to the `translate` property and `shadow-lg` to
+     `box-shadow` -- not to `transform` -- so a card carrying `press` with a
+     hover lift snapped instead of easing. `transform` stays for the :active
+     scale below, which v4 does still emit as `transform`. */
+  transition: transform 120ms ease, translate 120ms ease, box-shadow 120ms ease,
+    border-color 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 .press:active {
   transform: scale(0.96);
