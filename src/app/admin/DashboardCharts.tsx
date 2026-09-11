@@ -23,6 +23,7 @@ export interface DayPoint {
 
 /* The palette lives in `@/lib/colors` so server pages can import it too. */
 export { STAGE_COLORS } from "@/lib/colors";
+import { machinesHandledOnDay } from "@/lib/work";
 
 const UNITS_DARK = "#38bdf8"; // single throughput series on the dark hero surface
 
@@ -34,7 +35,7 @@ const UNITS_DARK = "#38bdf8"; // single throughput series on the dark hero surfa
 export function UnitsAreaDark({ data }: { data: DayPoint[] }) {
   const points = data.map((d) => ({
     ...d,
-    units: d.qrCoded + d.tested + d.cleaned + d.packed + d.trashed,
+    units: machinesHandledOnDay(d),
   }));
   const last = points.length ? points[points.length - 1] : null;
   return (

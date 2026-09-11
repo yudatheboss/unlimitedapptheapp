@@ -123,6 +123,36 @@ function NameTick({
 }
 
 /**
+ * **A bar is worth drawing at ten machines.**
+ *
+ * Owner, 10 Sep 2026: *"For the bar chart in the inventory, the ones that go
+ * from left to right, there's no need to show them after ten units... we added
+ * back the line items at the bottom, so if we have the line items we don't
+ * need to show the bar chart. It's taking up way too much space."*
+ *
+ * The chart gives every model a 54px row whether it holds four hundred
+ * machines or one, so a long tail of ones and twos pushed the models that
+ * matter off the screen and made the page mostly whitespace. Nothing is lost
+ * by dropping them: the table directly underneath lists every model in the
+ * building, which is the whole reason it was put back.
+ *
+ * Exported because the page has to decide whether to draw the panel at all,
+ * and a second copy of the number would drift.
+ */
+export const MIN_BAR_UNITS = 10;
+
+/** How many machines this model holds across the stages currently shown. */
+export function unitsInRow(r: ModelRow, states: readonly string[]): number {
+  return STATE_SERIES.filter((s) => states.includes(s.key))
+    .reduce((a, s) => a + (r.counts[s.key] ?? 0), 0);
+}
+
+/** The models big enough to be worth a row of the chart. */
+export function chartableRows<T extends ModelRow>(rows: T[], states: readonly string[]): T[] {
+  return rows.filter((r) => unitsInRow(r, states) >= MIN_BAR_UNITS);
+}
+
+/**
  * Horizontal stacked bar per model — where every machine sits in the pipeline.
  * `measure` sizes the bars by dollars or by unit count; the stack always shows
  * the pipeline split either way.
@@ -142,7 +172,10 @@ export default function InventoryChart({
   const m: "value" | "qty" = showMoney ? measure : "qty";
   const series = STATE_SERIES.filter((s) => states.includes(s.key));
   const meta = new Map<string, { itemName: string; model: string; value: number; units: number; sharedName?: boolean }>();
-  const data = rows.map((r) => {
+  /* Filtered here as well as at the call site: the threshold is a property of
+     the chart, not of one page's decision to render it. */
+  const drawn = chartableRows(rows, states);
+  const data = drawn.map((r) => {
     const key = `${r.itemName}${SEP}${r.model}`;
     const d: Record<string, string | number> = { name: key };
     let units = 0;
@@ -158,8 +191,12 @@ export default function InventoryChart({
   });
   // Rows are taller than a single line of text: a long name takes two lines
   // plus the model/measures line underneath.
-  const height = Math.max(160, rows.length * 54 + 40);
+  const height = Math.max(160, drawn.length * 54 + 40);
   const fmt = (n: number) => (m === "value" ? usd0(n) : String(n));
+
+  /* Every model is under the threshold, so there is no chart to draw. The
+     table below the panel still lists all of them. */
+  if (drawn.length === 0) return null;
 
   return (
     <div>

@@ -12,6 +12,7 @@ import { Card, KpiCard } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { ProcessedChart, UnitsAreaDark } from "./DashboardCharts";
 import { STAGE_COLORS } from "@/lib/colors";
+import { machinesHandled } from "@/lib/work";
 import type { Station } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -97,12 +98,8 @@ export default async function DashboardPage({
   // track — otherwise the tile and the page it opens disagree.
   const pulledTotal = Object.values(pulled).reduce((a, b) => a + b.units, 0);
   const totalClientUnits = clients.reduce((a, b) => a + Number(b.units), 0);
-  const handled =
-    processed.byStage.QR_CODED + processed.byStage.REPAIRED + processed.byStage.CLEANED +
-    processed.byStage.NEW + processed.byStage.FULFILLED + processed.byStage.TRASH;
-  const prevHandled =
-    prevByStage.QR_CODED + prevByStage.REPAIRED + prevByStage.CLEANED +
-    prevByStage.NEW + prevByStage.FULFILLED + prevByStage.TRASH;
+  const handled = machinesHandled(processed.byStage);
+  const prevHandled = machinesHandled(prevByStage);
 
   // The raw scan log still takes a day count, so hand it the span we're showing.
   const days = Math.max(

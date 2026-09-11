@@ -19,7 +19,7 @@ import { StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
 import { fmtDateTime, money } from "@/lib/format";
-import InventoryChart from "./InventoryChart";
+import InventoryChart, { MIN_BAR_UNITS, chartableRows } from "./InventoryChart";
 import ReturnsArrivals from "./ReturnsArrivals";
 import { reservedByModel, reservedUnits, sellableHeldByModel } from "@/lib/reserved";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
@@ -278,6 +278,11 @@ export default async function InventoryPage({
     })
     .filter((r) => r.inBuilding > 0)
     .sort((a, b) => b.inBuilding - a.inBuilding);
+
+  /* What the chart will actually draw. Asked from the chart rather than
+     recomputed here, so the caption below can never claim a row the chart
+     dropped. */
+  const barRows = chartableRows(stockRows, activeStates);
 
   /* Four different machines are all called "DeLonghi Magnifica Evo" in the
      catalog, and eleven names in total are shared by more than one model. On a
@@ -575,10 +580,17 @@ export default async function InventoryPage({
           {stockRows.length > 0 && (
             <Pane title={`${isReturns ? "Every returned model" : "Every model"}${stageFilter ? ` · ${stateLabel(stageFilter)}` : isReturns ? "" : " in the building"} (${stockRows.length})`}>
               <div className="-mt-1 mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                {/* Says what is drawn and what is not. The count used to be
+                    every model in the building, which stopped being true the
+                    moment the chart started at ten machines -- and a caption
+                    that overcounts what is on screen is worse than no caption.
+                    The remainder is named rather than dropped silently. */}
                 <p className="text-xs text-slate-500">
-                  {stockRows.length} model{stockRows.length === 1 ? "" : "s"}, biggest first · bar length is
-                  how many
+                  {barRows.length} model{barRows.length === 1 ? "" : "s"} with {MIN_BAR_UNITS} or more,
+                  biggest first · bar length is how many
                   {!stageFilter && " · colours are where they sit in the pipeline"}
+                  {stockRows.length > barRows.length &&
+                    ` · the other ${stockRows.length - barRows.length} are in the table below`}
                 </p>
                 <div className="flex shrink-0 items-center gap-2">
                 {showMoney && concentration.length > 0 && (
@@ -643,7 +655,12 @@ export default async function InventoryPage({
                   </p>
                 </div>
               )}
-              {/* Sized by value, this draws only the models that have a price —
+              {/* Only the models holding ten machines or more. Owner, 10 Sep
+                  2026: *"there's no need to show them after ten units... it's
+                  taking up way too much space."* Nothing disappears: the table
+                  in the panel below this one lists every model in the building.
+
+                  Sized by value, this draws only the models that have a price —
                   37 of 137, hiding 1,411 machines. That was survivable while a
                   table underneath listed every model; with the table gone it is
                   not, so "by how many" draws all of them and the line below says

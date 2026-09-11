@@ -61,3 +61,37 @@ export function isQrCoded(fromState: string | null | undefined): boolean {
 export function notQrCoded(alias = "s"): string {
   return `${alias}.from_state NOT IN (${QR_ORIGINS.map((o) => `'${o}'`).join(", ")})`;
 }
+
+/**
+ * **Machines handled: the work, not the arrival.**
+ *
+ * Owner, 10 Sep 2026: *"Machines handled should not include QR code
+ * machines."* He is right, and it is a double count rather than a mislabel.
+ * `QR_ORIGINS` marks the row `createUnits` writes when a machine is checked in
+ * and labelled. Every machine that is later tested, cleaned, packed or thrown
+ * out was already counted once at that arrival, so a machine that arrives and
+ * is then tested added 2 to the headline. The busier the intake day, the more
+ * the number overstated the bench — on 19 Aug 2026 QR coding was 61% of what
+ * the chart drew as testing, which is the same defect one layer down.
+ *
+ * QR coding is still real work and still has its own colour on the processed
+ * chart. It is just not a machine handled, because the machine it refers to is
+ * counted again the moment somebody actually works on it.
+ *
+ * Written here, beside the definition of what QR coding is, because the
+ * headline figure and the area chart beneath it are computed in two different
+ * files and have to agree. They disagreed with the leaderboard for a week the
+ * last time this was two expressions.
+ */
+export function machinesHandled(s: {
+  REPAIRED?: number; CLEANED?: number; NEW?: number; FULFILLED?: number; TRASH?: number;
+}): number {
+  return (s.REPAIRED ?? 0) + (s.CLEANED ?? 0) + (s.NEW ?? 0) + (s.FULFILLED ?? 0) + (s.TRASH ?? 0);
+}
+
+/** The same total from a day point, which names the stages in the chart's words. */
+export function machinesHandledOnDay(d: {
+  tested: number; cleaned: number; packed: number; trashed: number;
+}): number {
+  return d.tested + d.cleaned + d.packed + d.trashed;
+}

@@ -151,15 +151,36 @@ export function DocumentViewer({
            `navpanes=0` drops the thumbnail rail Chrome opens by default and
            `toolbar=0` the strip above it, both of which were eating the height
            this is trying to give back. */
-        src={`${file.href}#view=Fit&navpanes=0&toolbar=0`}
+        /* **`FitH`, not `Fit`.** Owner, 10 Sep 2026: *"You don't have to size
+           the PDF zoomed all the way out, zoom in a little."* `Fit` sizes the
+           whole page to the frame, so in a preview-sized box a Letter page
+           becomes a thumbnail of grey lines you cannot read a figure off.
+           `FitH` fits the page's *width* and starts at the top, which is where
+           the letterhead, the date and the first lines of the table are -- the
+           part anybody checks a manifest against.
+
+           `navpanes=0` drops the thumbnail rail Chrome opens by default and
+           `toolbar=0` the strip above it, both of which eat the height this is
+           trying to give back. */
+        src={`${file.href}#view=FitH&navpanes=0&toolbar=0`}
         title={file.label}
-        /* **The paper's shape, capped at a screen.** Owner, 10 Sep 2026: *"fix
-           the dimensions of the whole page, it's lopsided."* Half a page wide,
-           US Letter is about 850px tall — taller than the money column beside
-           it and taller than the screen, so the frame set the page's height and
-           the two columns never finished together. Capped, the document scrolls
-           inside its own frame, which it did anyway past page one. */
-        className="w-full max-h-[430px] rounded-xl border border-slate-200 bg-white aspect-[17/22]"
+        /* **A fixed height, and no aspect ratio at all.** Owner, 10 Sep 2026:
+           *"The viewfinder is still too big and it cuts. It makes the bar part
+           go to the bottom, not aligned with the other side... it doesn't need
+           to be that big, if someone wants to see it they can open it in a new
+           tab. The proportions are all wrong."*
+
+           The frame used to carry `aspect-[17/22]` -- the shape of the paper --
+           capped with `max-h`. Those two fight: the width stays at 100% and the
+           height clamps, so the box stops being a page shape and `view=Fit`
+           letterboxed a shrunken page inside it. Worse, the height then
+           depended on how wide the pane happened to be, so the column beside it
+           never finished level and the bar chart was pushed down the page.
+
+           One number instead. It is a preview -- enough to see which document
+           you have open and read the top of it -- and the way to actually read
+           one is the link beside this frame, which opens the whole thing. */
+        className="h-[340px] w-full rounded-xl border border-pane-edge bg-white"
       />
     </div>
   );
