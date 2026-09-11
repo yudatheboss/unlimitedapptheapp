@@ -425,29 +425,32 @@ function DealMoney({
   ];
   const other = filed(["other"]);
 
+  /* **One line, not a stacked panel.** Three bordered rows above a
+     letter-shaped frame pushed the document down the page and made the right
+     column stand taller than the money beside it. Owner, 10 Sep 2026: *"maybe
+     hide the shipping product prices line items or put the deal/invoice squares
+     higher."* The figures are worth keeping and the panel was not: they read
+     along one row under the buttons that own them. */
+  const parts = [
+    ...rows.map((r) => ({
+      label: r.label,
+      value: r.stated == null ? "Not set" : money(r.stated),
+      papers: r.papers > 0.005 ? money(r.papers) : null,
+    })),
+    ...(other > 0.005 ? [{ label: "Other", value: money(other), papers: null }] : []),
+  ];
+
   return (
-    <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50">
-      {rows.map((r) => (
-        <div key={r.label} className="flex items-baseline justify-between gap-3 px-3 py-2">
-          <dt className="text-xs font-medium text-slate-600">{r.label}</dt>
-          <dd className="text-right">
-            <span className="text-sm font-semibold tabular-nums text-slate-900">
-              {r.stated == null ? "Not set" : money(r.stated)}
-            </span>
-            {r.papers > 0.005 && (
-              <span className="ml-2 text-[11px] tabular-nums text-slate-400">
-                {money(r.papers)} on paper
-              </span>
-            )}
-          </dd>
+    <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 px-1 text-xs">
+      {parts.map((p) => (
+        <div key={p.label} className="flex items-baseline gap-1.5">
+          <dt className="text-slate-500">{p.label}</dt>
+          <dd className="font-semibold tabular-nums text-slate-900">{p.value}</dd>
+          {p.papers && (
+            <dd className="text-[11px] tabular-nums text-slate-400">{p.papers} on paper</dd>
+          )}
         </div>
       ))}
-      {other > 0.005 && (
-        <div className="flex items-baseline justify-between gap-3 px-3 py-2">
-          <dt className="text-xs font-medium text-slate-600">Other</dt>
-          <dd className="text-sm font-semibold tabular-nums text-slate-900">{money(other)}</dd>
-        </div>
-      )}
     </dl>
   );
 }

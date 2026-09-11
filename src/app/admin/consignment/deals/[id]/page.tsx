@@ -343,20 +343,25 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                      $3,554.16 comes back to us out of $8,038.31, where half of
                      the gross is $4,019.16 — a gap of $465.00 on 465 shoes.
 
-                     **It is a fee, not a short payment, and the arithmetic says
-                     so.** Every line any settlement has priced itself — eight of
-                     them, across three deals, all dated 24 August — differs from
-                     a straight half by **exactly one dollar per unit**: $1 on
-                     one Braun, $198 on 198 Vertuo Nexts, $465 on 465 shoes,
-                     $755 on 755 units altogether. That is a charge per item
-                     taken before the split.
+                     **It is a fee per item, and it comes out of one side.**
+                     Every line any settlement has priced itself — eight of them,
+                     across three deals, all dated 24 August — is exactly our
+                     half of the gross less one dollar for every unit sold. On
+                     465 shoes: half of $8,038.31 is $4,019.16, less $465, is the
+                     $3,554.16 they sent. It predicts all eight to the penny.
 
-                     The app cannot express it. `platform_fee_pct` is a
-                     percentage, and this is a rate per unit, so it has nowhere
-                     to live and comes out looking like the seller keeping more
-                     than their stake. The wording here stays neutral for that
-                     reason: it reports the gap and points at the cause without
-                     calling it something it is not.
+                     **The seller's half is untouched.** A fee taken off the top
+                     before dividing would have returned $3,786.66 and cost each
+                     side $232.50. Taking it whole from one half is a different
+                     arrangement, and across 755 units it is $755 rather than the
+                     $377.50 a shared fee would be.
+
+                     The app cannot express either shape: `platform_fee_pct` is a
+                     percentage of gross and this is a rate per unit, so it has
+                     nowhere to live and surfaces as the seller appearing to hold
+                     more than their stake. The wording stays factual — what was
+                     taken and from where — because whether it was agreed is a
+                     question for the counterparty, not for this page.
 
                      Now it does, and only when it has something to explain: a
                      tenth of a point of rounding says nothing. */
@@ -394,9 +399,20 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                             `${money(Math.abs(e.amount - (stake / 100) * sharedOut))} `,
                             drift > 0 ? "more" : "less",
                             ` than a flat ${stake.toFixed(0)}%`,
-                            isSeller
-                              ? ". The settlements that state their own figure take a fee off first"
-                              : "",
+                            /* **Name the cause that applies, or none.**
+                               The first version blamed the seller's priced
+                               settlements on every deal that drifted. On Coffee
+                               Appliances that is wrong twice over: the drift is
+                               $34,215 of base cost coming back to whoever paid
+                               for the goods before anything is divided, and the
+                               seller is the party $16,884 SHORT. Saying they
+                               charged a fee, on the row of the person who
+                               received less, is the page inventing a story. */
+                            (row?.recoveredCost ?? 0) > 0.005
+                              ? `. ${money(row!.recoveredCost)} of base cost came back before the split`
+                              : isSeller && drift > 0
+                                ? ". Their priced settlements charge a fee per item and take it from the other side"
+                                : "",
                           ].join("")}
                         </div>
                       )}
@@ -405,29 +421,45 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 })}
               </ul>
             )}
+
+            {/* **The shares live with the pie that draws them.** They were a
+                card of their own holding one control, which cost a heading, a
+                border and forty vertical pixels to say what the ring above it
+                already says. Owner, 10 Sep 2026: *"fix the dimensions of the
+                whole page, it's lopsided."* Some of the lopsidedness was this. */}
+            <div className="mt-3 border-t border-slate-100 pt-3">
+                <OwnersEditor
+                  placementId={deal.id}
+                  providers={providers.map((p) => ({
+                    id: p.id, name: p.name, is_us: p.is_us, is_seller: p.is_seller,
+                  }))}
+                  initial={owners.map((o) => ({
+                    providerId: o.provider_id,
+                    pct: Number(o.pct),
+                    invested: o.invested === null ? null : Number(o.invested),
+                    note: o.note,
+                  }))}
+                  dealCost={row?.cost ?? null}
+                  canEdit={writable}
+                />
+            </div>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Shares
-            </h2>
-            {/* The pie above is the shares; this is only how they are changed. */}
-            <OwnersEditor
-              placementId={deal.id}
-              providers={providers.map((p) => ({
-                id: p.id, name: p.name, is_us: p.is_us, is_seller: p.is_seller,
-              }))}
-              initial={owners.map((o) => ({
-                providerId: o.provider_id,
-                pct: Number(o.pct),
-                invested: o.invested === null ? null : Number(o.invested),
-                note: o.note,
-              }))}
-              dealCost={row?.cost ?? null}
-              canEdit={writable}
-            />
-          </section>
 
+          {/* **In the left column, under the pie, not across the bottom.**
+              Owner, 10 Sep 2026: *"fit the bar chart box next to the invoice
+              viewer under the pie chart. It's lopsided and the bar chart
+              viewer is at the bottom and too wide."*
+
+              Full width put it below both columns, which made the page taller
+              than either and left the money column ending half way up the
+              paperwork. In the column it fills the space the viewer's own
+              height was already taking, and the two sides finish together. */}
+          <DealModels
+            models={byModel.models}
+            unlinkedProvided={byModel.unlinkedProvided}
+            dealId={deal.id}
+          />
         </div>
 
         {/* ---- the paperwork, and what is in the deal ---- */}
@@ -450,20 +482,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
         />
       </div>
 
-      {/* **Across the bottom, landscape, and it scrolls itself.** Owner,
-          10 Sep 2026: *"I have to scroll all the way down to see everything,
-          which is complete bullshit. I want this long horizontal bar chart the
-          other orientation, landscape, bars going upward, sort of like a scroll
-          wheel within a box so you could scroll the model."*
-
-          Forty-four models stacked as rows made the page four screens long. As
-          columns in a box that scrolls sideways it is one fixed height however
-          many models a deal has, and the page stops growing with the book. */}
-      <DealModels
-        models={byModel.models}
-        unlinkedProvided={byModel.unlinkedProvided}
-        dealId={deal.id}
-      />
     </div>
   );
 }

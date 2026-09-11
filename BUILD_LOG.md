@@ -10957,3 +10957,50 @@ at the cause — *"the settlements that state their own figure take a fee off
 first"* — without calling it a shortfall. Written up in `ROADMAP.md` with what it
 would take to model properly, and flagged as worth confirming with VIP, because
 all of it is inferred from eight lines on a single date.
+
+---
+
+## 10 Sep 2026 — the deal page stops being lopsided
+
+> "Fit the bar chart box next to the invoice viewer under the pie chart. Fix the
+> dimensions of the whole page. It's dogshit lopsided and the bar chart viewer
+> is at the bottom and too wide."
+
+Four things were making it so.
+
+**The chart was below both columns.** Full width read as landscape and made the
+page taller than either side, leaving the money column ending half way up the
+paperwork. It sits in the money column now, under the pie, and fills the space
+the viewer's height was already taking. Columns 56px instead of 74 and a 150px
+plot instead of 176, because it lives in half a page rather than all of it.
+
+**The document frame set the page's height.** Half a page wide, US Letter is
+about 850px tall — taller than the whole money column and taller than the
+screen. Capped at 620px, and the document scrolls inside its own frame, which it
+did anyway past page one.
+
+**Shares was a card holding one control.** A heading, a border and forty
+vertical pixels to say what the ring above it already says. Folded into the pie.
+
+**Product and Shipping were a bordered three-row panel** above a letter-shaped
+frame, pushing the document down. One line under the buttons that own them.
+
+### And the render caught two faults the code did not
+
+**"Change shares" twice.** `OwnersEditor` already ships its own disclosure, and
+folding it into the pie card wrapped a second one around it.
+
+**The drift note was inventing a story.** It blamed the seller's priced
+settlements on any deal whose payout differed from its stakes. On Coffee
+Appliances that is wrong twice: the cause is $34,215 of base cost coming back to
+whoever paid for the goods before anything divides, and the seller is the party
+**$16,884 short**. Telling the reader they charged a fee, on the row of the
+person who received less, is the page making something up.
+
+It now names the cause that applies — cost back where there is cost back, the
+per-item fee only where the seller is genuinely over — and says nothing where it
+cannot tell.
+
+**Not seen.** The browser extension stopped responding before any of this could
+be screenshotted. Structure, counts and copy were read out of the rendered HTML;
+the balance of the two columns is arithmetic on known heights, not a look.

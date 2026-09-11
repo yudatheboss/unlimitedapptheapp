@@ -153,7 +153,13 @@ export function DocumentViewer({
            this is trying to give back. */
         src={`${file.href}#view=Fit&navpanes=0&toolbar=0`}
         title={file.label}
-        className="w-full rounded-xl border border-slate-200 bg-white aspect-[17/22]"
+        /* **The paper's shape, capped at a screen.** Owner, 10 Sep 2026: *"fix
+           the dimensions of the whole page, it's lopsided."* Half a page wide,
+           US Letter is about 850px tall — taller than the money column beside
+           it and taller than the screen, so the frame set the page's height and
+           the two columns never finished together. Capped, the document scrolls
+           inside its own frame, which it did anyway past page one. */
+        className="w-full max-h-[620px] rounded-xl border border-slate-200 bg-white aspect-[17/22]"
       />
     </div>
   );

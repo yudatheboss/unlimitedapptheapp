@@ -21,8 +21,14 @@ type ScaleKey = (typeof SCALES)[number]["key"];
 
 const count = (n: number) => n.toLocaleString("en-US");
 
-/** The plot area. Everything else is measured against it. */
-const PLOT = 176;
+/** The plot area. Everything else is measured against it.
+ *
+ *  Sized for half a page rather than all of it: the chart moved into the money
+ *  column beside the paperwork, so a pair has to read at 56px across instead of
+ *  74 and the box has to end where the viewer does. */
+const PLOT = 150;
+const PAIR = 56;
+const BAR = "w-5";
 
 /**
  * Every model this deal sent, against every model it sold.
@@ -207,7 +213,7 @@ function Plot({
          sideways flick from walking the whole window back a page on a trackpad. */
       className="-mx-1 overflow-x-auto overscroll-x-contain px-1 pb-1"
     >
-      <ul className="flex items-end gap-5" style={{ minHeight: PLOT + 74 }}>
+      <ul className="flex items-end gap-4" style={{ minHeight: PLOT + 70 }}>
         {rows.map((m, i) => (
           <Column
             key={`${sort}-${scale}-${m.skuId}`}
@@ -248,7 +254,7 @@ function Column({
   const delay = `${Math.min(index, 12) * 45}ms`;
 
   return (
-    <li className="group relative flex shrink-0 flex-col items-center" style={{ width: 74 }}>
+    <li className="group relative flex shrink-0 flex-col items-center" style={{ width: PAIR }}>
       {/* The numbers ride above the columns, and the pair's own figures come
           forward on hover rather than being crowded in all at once. */}
       <div className="mb-1 flex h-4 items-end gap-1 text-[10px] font-semibold tabular-nums text-slate-400 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
@@ -259,11 +265,11 @@ function Column({
 
       <div className="flex items-end gap-1.5" style={{ height: PLOT }}>
         <div
-          className="bar-grow w-7 rounded-t-md bg-gradient-to-t from-slate-200 to-slate-300 transition-[filter] duration-200 group-hover:brightness-95"
+          className={`bar-grow ${BAR} rounded-t-md bg-gradient-to-t from-slate-200 to-slate-300 transition-[filter] duration-200 group-hover:brightness-95`}
           style={{ height: h(m.provided), animationDelay: delay }}
         />
         <div
-          className={`bar-grow w-7 rounded-t-md bg-gradient-to-t ${soldTone} shadow-sm transition-[filter] duration-200 group-hover:brightness-110`}
+          className={`bar-grow ${BAR} rounded-t-md bg-gradient-to-t ${soldTone} shadow-sm transition-[filter] duration-200 group-hover:brightness-110`}
           style={{ height: h(m.sold), animationDelay: delay }}
         />
       </div>
