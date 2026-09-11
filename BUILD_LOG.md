@@ -10896,3 +10896,43 @@ fault at a smaller size.
 The sold bar is capped at the plot height in share, so an over-sold model fills
 its lane and says so in amber underneath rather than growing out of the box, and
 the hover figure switches to a percentage.
+
+---
+
+## 10 Sep 2026 — "why is VIP 52% on PSUDO?"
+
+Because they took $465 more than the deal allows, and the page never said so.
+
+PSUDO is VIP 50, Avi 25, Isaac 25. VIP came out at 51.88%. The cause is one
+settlement line, the 24 August shoes, which VIP priced themselves:
+
+    gross                         $8,038.31
+    VIP states comes back to us   $3,554.16
+    so VIP kept                   $4,484.15   (55.8% of that line)
+    a 50/50 would have kept       $4,019.16   (50.0%)
+    VIP kept extra                  $465.00
+
+Across the deal that is $12,841.65 of $24,753.31 — 51.88%, which rounds to the
+52 on the card. Avi and Isaac are $232 short each, and the three add back to
+zero.
+
+**The figure was right and the rule behind it is deliberate.** Where a
+settlement states what comes back, that is the answer and the app does not
+recompute it — a rule bought when recomputing produced $3,706.55 against a
+document that said $3,554.16. What was wrong is that a card said 50% in one
+place and 52% in another and left the owner to work out which was lying.
+
+So a party whose share of the payout differs from the stake they hold now says
+so on the deal page, with the money and the reason:
+
+> VIPLiquidations · 50% · $12,842
+> took 51.9% of what was handed out, $465 over their share, on the settlements
+> they priced themselves
+
+Only when there is something to explain — half a point of rounding says nothing
+— and the clause about pricing appears only on the seller's row, because Avi and
+Isaac priced nothing and are simply the other side of what VIP kept.
+
+**The same JSX whitespace trap as before**, caught by reading the rendered page
+rather than the source: a sentence split across lines came out as "51.9 % of
+what was handed out , $465". Built as one string.

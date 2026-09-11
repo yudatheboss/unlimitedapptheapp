@@ -332,22 +332,64 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             <Donut slices={pie} size={112} thickness={20} empty="No parties yet" />
             {(row?.earned.length ?? 0) > 0 && (
               <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
-                {row!.earned.map((e) => (
-                  <li key={e.providerId} className="flex items-baseline gap-3 py-1.5 text-sm">
-                    <Link
-                      href="/admin/consignment/people"
-                      className="font-medium text-slate-800 hover:underline"
-                    >
-                      {e.name}
-                    </Link>
-                    <span className="text-xs tabular-nums text-slate-400">
-                      {(slices.find((s) => s.providerId === e.providerId)?.pct ?? 0).toFixed(0)}%
-                    </span>
-                    <span className="ml-auto font-semibold tabular-nums text-slate-900">
-                      {money(e.amount)}
-                    </span>
-                  </li>
-                ))}
+                {row!.earned.map((e) => {
+                  /* **When what somebody got is not the share they hold, say
+                     so.** Owner, 10 Sep 2026: *"Why is VIP 52% on PSUDO? How
+                     does that make sense."*
+
+                     It made sense and it was unreadable. PSUDO is 50/25/25, and
+                     VIP came out at 51.88%. The cause is one settlement line
+                     they priced themselves: on the 24 August shoes they stated
+                     $3,554.16 comes back to us out of $8,038.31, so they kept
+                     $4,484.15 where a 50/50 is $4,019.16 — $465.00 over. The
+                     app honours what the counterparty's own document states
+                     rather than recomputing it, which is a rule bought the hard
+                     way, so the figure was right and the page simply never
+                     explained itself.
+
+                     Now it does, and only when it has something to explain: a
+                     tenth of a point of rounding says nothing. */
+                  const slice = slices.find((s) => s.providerId === e.providerId);
+                  const stake = slice?.pct ?? 0;
+                  const isSeller = Boolean(slice?.isSeller);
+                  const got = sharedOut > 0.005 ? (e.amount / sharedOut) * 100 : stake;
+                  const drift = got - stake;
+                  const off = Math.abs(drift) >= 0.5;
+                  return (
+                    <li key={e.providerId} className="py-1.5 text-sm">
+                      <div className="flex items-baseline gap-3">
+                        <Link
+                          href="/admin/consignment/people"
+                          className="font-medium text-slate-800 hover:underline"
+                        >
+                          {e.name}
+                        </Link>
+                        <span className="text-xs tabular-nums text-slate-400">
+                          {stake.toFixed(0)}%
+                        </span>
+                        <span className="ml-auto font-semibold tabular-nums text-slate-900">
+                          {money(e.amount)}
+                        </span>
+                      </div>
+                      {off && (
+                        /* One string, or JSX turns each line break into a space
+                           and it reads "51.9 % of what was handed out , $465".
+                           And the clause about pricing belongs only on the
+                           seller: Avi and Isaac priced nothing, they are simply
+                           the other side of what the seller kept. */
+                        <div className="mt-0.5 text-[11px] tabular-nums text-amber-700">
+                          {[
+                            `took ${got.toFixed(1)}% of what was handed out, `,
+                            `${money(Math.abs(e.amount - (stake / 100) * sharedOut))} `,
+                            drift > 0 ? "over" : "under",
+                            " their share",
+                            isSeller ? ", on the settlements they priced themselves" : "",
+                          ].join("")}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
