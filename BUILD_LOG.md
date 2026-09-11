@@ -10762,3 +10762,67 @@ one came out as nothing outstanding, and the second is a real question: either
 the invoice linking is short or the sold linking is wrong. They read
 **"38 more sold than sent"** in amber now, which is the kind of thing this chart
 was built to surface rather than average away.
+
+---
+
+## 10 Sep 2026 — a machine is a machine, whatever colour they sold
+
+> "VIP might have sold silver as grey or grey as silver. If they oversold a
+> hundred greys and they ended up sending a hundred chromes instead, now we have
+> a mismatch on the greys and the chromes. We just need to combine all of them."
+
+He is right, and the chart was making it worse rather than showing it. Vertuo
+Pop, by exact code:
+
+    ENV92BE   Beige             provided    0   sold   9     <- excluded as an orphan
+    ENV92B    Liquorice Black   provided  108   sold  94
+    ENV92Y    Mango Yellow      provided    0   sold   0
+    ENV92A    Pacific Blue      provided    2   sold   0
+    ENV92W    White             provided    0   sold   1     <- excluded as an orphan
+
+Two of those rows were being dropped by the sold-with-no-invoice rule added an
+hour earlier, and the row that stayed claimed fourteen machines were still out.
+As one family: **110 sent, 104 sold, 6 still out.** That is the whole picture and
+it fits on one line.
+
+### Display only, and that was the requirement
+
+> "I don't want to break any logic. I just want them to display like that on the
+> page."
+
+The grouping happens inside `dealBySku`, which feeds the deal page's chart and
+nothing else. `attribute()` still matches sold units to provided supply by exact
+SKU, so not a cent moves. Checked rather than asserted: `dealBook` and `ledger`
+were run against a copy of the live book with the families set and every figure
+is identical — Coffee $145,748.83 gross and $142,215.01 to the parties, PSUDO
+$24,753.31, VIP PODS $13,626.00, and all five owners' earnings to the cent.
+
+The chart's own totals still reconcile with `dealBook`: 4,111 provided and 2,943
+sold on Coffee Appliances, grouped or not.
+
+### Why a person sets it and no rule does
+
+Both obvious rules were tried against the live model list first:
+
+- **By product name** merges ECAM29034SB, 29043SB, 29063SB and 29084SB, which
+  all read "Delonghi Magnifica evo" and are four different machines.
+- **By SKU prefix** splits the Vertuo Pops, whose codes are ENV92B, ENV92BE,
+  ENV92Y, ENV92A and ENV92W with no common stem that does not also swallow
+  something else.
+
+There is no rule that gets both right, so `family` is one nullable column
+somebody fills in, seeded with the three Vertuo families and NULL everywhere
+else. Seeded by SKU code rather than name, so renaming a product keeps its
+family, and only where the column is empty, so an edit is never overwritten by a
+later boot.
+
+### One detail worth keeping
+
+`out` is computed on the family total, not summed from the colours. Summed, a
+colour that over-sold floors at zero on its own and hides the colour that
+under-sold beside it, which is the exact failure this change exists to remove.
+
+**Left for later:** using the family as the matching key in `attribute()`, so a
+Beige sale actually draws from Black stock. That is more correct and it moves
+which invoice supplies a sale, and invoices carry their own splits, so it can
+move payouts. It needs its own before-and-after measurement and its own decision.

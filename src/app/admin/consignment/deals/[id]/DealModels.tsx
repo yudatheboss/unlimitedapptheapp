@@ -191,6 +191,16 @@ function Bars({ rows, dealId }: { rows: DealModel[]; dealId: number }) {
               <span className="min-w-0 truncate text-xs">
                 <span className="font-semibold text-slate-900">{m.sku}</span>{" "}
                 <span className="text-slate-500">{m.product}</span>
+                {/* **The colours that add up to this row.** Owner, 10 Sep 2026:
+                    *"VIP might have sold silver as grey or grey as silver."* So
+                    the row is the machine and the codes are named underneath,
+                    because which colours are inside it is still worth being able
+                    to see even when it is not worth counting separately. */}
+                {m.members.length > 1 && (
+                  <span className="ml-1 text-[10px] text-slate-400">
+                    {m.members.length} colours · {m.members.join(", ")}
+                  </span>
+                )}
               </span>
               <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
                 {over > 0 ? (

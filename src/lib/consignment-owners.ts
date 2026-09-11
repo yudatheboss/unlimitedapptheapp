@@ -1414,12 +1414,23 @@ export async function dealSales(
 
 /* --------------------------------------------- one deal, model by model ---- */
 
+/** Drop the grouping key once a row has been placed, so `DealModel` stays the
+ *  shape every caller sees whether it is one code or five. */
+function stripFamily<T extends { family?: string | null }>(m: T): Omit<T, "family"> {
+  const { family: _family, ...rest } = m;
+  void _family;
+  return rest;
+}
+
 export type DealModel = {
   skuId: number;
   sku: string;
   product: string;
   /** Capsules and pods, which are counted in a unit machines do not share. */
   isPod: boolean;
+  /** v94 — the colours of one machine, collapsed. When a family is set the row
+   *  IS the family and `members` names the codes inside it. */
+  members: string[];
   /** Units this deal put out, from its invoices. */
   provided: number;
   /** Units of it the settlements sold, from the same attribution as every
@@ -1521,14 +1532,16 @@ export async function dealBySku(
     return { models: [], unlinkedProvided: Number(loose?.qty ?? 0), unlinkedSold: 0 };
   }
   const holes = ids.map(() => "?").join(",");
-  const named = await conn.all<{ id: number; sku: string; product: string; category: string | null }>(
-    `SELECT id, sku, product, category FROM consignment_skus WHERE id IN (${holes})`,
+  const named = await conn.all<{
+    id: number; sku: string; product: string; category: string | null; family: string | null;
+  }>(
+    `SELECT id, sku, product, category, family FROM consignment_skus WHERE id IN (${holes})`,
     ids
   );
   const byId = new Map(named.map((n) => [Number(n.id), n]));
   const providedBySku = new Map(placed.map((p) => [Number(p.skuId), Number(p.qty)]));
 
-  const models: DealModel[] = ids.map((id) => {
+  const each: (DealModel & { family: string | null })[] = ids.map((id) => {
     const n = byId.get(id);
     const provided = providedBySku.get(id) ?? 0;
     const s = soldBySku.get(id) ?? { qty: 0, gross: 0 };
@@ -1537,12 +1550,50 @@ export async function dealBySku(
       sku: n?.sku ?? `#${id}`,
       product: n?.product ?? "",
       isPod: isPodCategory(n?.category ?? null),
+      members: [n?.sku ?? `#${id}`],
       provided: Math.round(provided),
       sold: Math.round(s.qty),
       soldGross: money(s.gross),
       out: Math.max(0, Math.round(provided) - Math.round(s.qty)),
+      family: n?.family ?? null,
     };
   });
+
+  /* **Colours of one machine add up into one row.** Owner, 10 Sep 2026: *"we
+     mixed a lot of colours in and they might have just sold whatever."* We
+     shipped 108 Liquorice Black Vertuo Pops and they reported selling 9 Beige;
+     by exact code that is a Beige row with nothing provided next to a Black row
+     with fourteen still out, and neither is the truth. As a family it is 110
+     sent, 104 sold, six still out.
+
+     The `out` figure is taken on the family total rather than summed from the
+     colours, or a colour that over-sold would be floored at zero on its own and
+     hide the colour that under-sold beside it. */
+  const families = new Map<string, DealModel>();
+  const models: DealModel[] = [];
+  for (const m of each) {
+    if (!m.family) { models.push(stripFamily(m)); continue; }
+    const at = families.get(m.family);
+    if (!at) {
+      families.set(m.family, {
+        ...stripFamily(m),
+        sku: m.family,
+        product: "",
+        members: [m.sku],
+      });
+      continue;
+    }
+    at.provided += m.provided;
+    at.sold += m.sold;
+    at.soldGross = money(at.soldGross + m.soldGross);
+    at.members.push(m.sku);
+    at.isPod = at.isPod || m.isPod;
+  }
+  for (const f of families.values()) {
+    f.out = Math.max(0, f.provided - f.sold);
+    f.members.sort();
+    models.push(f);
+  }
 
   return { models, unlinkedProvided: Number(loose?.qty ?? 0), unlinkedSold: 0 };
 }

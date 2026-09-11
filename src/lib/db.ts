@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 93;
+const SCHEMA_VERSION = 94;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -1099,6 +1099,24 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          text, because a second table would make him ask permission to invent
          a heading. */
       category TEXT,
+      /* v94 — **the same machine in another colour.** Owner, 10 Sep 2026:
+         "We should combine all these Vertuo Pops and Pluses into the same
+         model families, not generally, but just for these two models, because
+         I know that we mixed a lot of colours in and they might have just sold
+         whatever."
+
+         We ship a Liquorice Black and they report selling a Beige. Both are a
+         Vertuo Pop, and matching them by exact SKU produced a Beige row with 9
+         sold and nothing provided beside a Black row with 108 provided. A
+         family is one person's statement that two codes are the same machine.
+
+         **Set by hand, because no rule gets it right.** Grouping by product
+         name merges the four Magnifica Evo models, which share a name and are
+         genuinely different machines. Grouping by code prefix splits the
+         Vertuo Pops, whose codes do not share one. Both were tried against the
+         live list before this column existed. NULL means the model stands on
+         its own, which is nearly all of them. NO BACKTICKS IN THIS COMMENT. */
+      family TEXT,
       notes TEXT,
       /* **Retired, never deleted.** Existing links have to keep resolving:
          a settlement from June that was linked to a SKU we have since stopped
@@ -2718,6 +2736,32 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v94 — **colours of one machine, grouped by hand.**
+     Only the three Vertuo families are seeded, because those are the ones the
+     owner knows were mixed. Everything else is left NULL and stands alone.
+     Seeded by SKU code rather than by name so a renamed product keeps its
+     family, and only where the column is still empty, so an edit made on the
+     model list is never overwritten by a later boot. NO BACKTICKS IN THIS
+     COMMENT. */
+  try { await c.run("ALTER TABLE consignment_skus ADD COLUMN family TEXT"); }
+  catch { /* column already exists */ }
+  try {
+    for (const [family, codes] of [
+      ["Nespresso Vertuo Pop", ["ENV92BE", "ENV92B", "ENV92Y", "ENV92A", "ENV92W"]],
+      ["Nespresso Vertuo Next", ["ENV120B", "ENV120C", "ENV120GY", "ENV120WG"]],
+      ["Nespresso Vertuo Plus", ["ENV155S"]],
+    ] as [string, string[]][]) {
+      for (const code of codes) {
+        await c.run(
+          "UPDATE consignment_skus SET family = ? WHERE UPPER(TRIM(sku)) = ? AND family IS NULL",
+          [family, code]
+        );
+      }
+    }
+  } catch {
+    // the table is not there yet on this driver, or the work is already done
   }
 
   /* v93 — **the deal states its own two costs.**
