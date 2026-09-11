@@ -15,6 +15,9 @@ type SortKey = (typeof SORTS)[number]["key"];
 
 const count = (n: number) => n.toLocaleString("en-US");
 
+/** The plot area. Everything else is measured against it. */
+const PLOT = 176;
+
 /**
  * Every model this deal sent, against every model it sold.
  *
@@ -26,18 +29,21 @@ const count = (n: number) => n.toLocaleString("en-US");
  *
  * On the live book that is exactly what was happening. Coffee Appliances is
  * 2,943 of 4,111 sold, which reads as a deal most of the way home. Per model:
- * one Vertuo Next has moved 2,177 of 2,859, and three other models have sold
- * three units between them out of 233. An average of a cleared model and an
- * untouched one describes neither.
+ * one Vertuo Next has moved 2,220 of 3,094, and three other models have sold
+ * three units between them out of 233.
  *
- * **The gap is the thing, so the gap is what you see.** Two bars on one scale,
- * provided above sold, and the light tail on the right of the pair is what is
- * still sitting with them.
+ * **Columns in a box that scrolls sideways, not rows down the page.** Owner,
+ * same day: *"I have to scroll all the way down to see everything, which is
+ * complete bullshit. I want this long horizontal bar chart the other
+ * orientation, landscape, bars going upward, sort of like a scroll wheel within
+ * a box so you could scroll the model."*
  *
- * **Sorting is a control, not a decision.** Owner, same day: *"there should
- * obviously be a filter as to which bar chart, sort by gap, quantity, sold,
- * etc."* Right — arriving to find a problem and arriving to look up one model
- * are different errands and neither order serves both.
+ * Forty-four models as rows made the page four screens long. As columns the
+ * chart is one fixed height whatever the deal holds, and the page stops growing
+ * with the book.
+ *
+ * **Sorting is a control, not a decision**, and re-sorting replays the growth
+ * so the eye follows the columns to their new places.
  */
 export function DealModels({
   models,
@@ -45,34 +51,21 @@ export function DealModels({
   dealId,
 }: {
   models: DealModel[];
-  /** Goods on this deal's invoices that no model names yet. */
   unlinkedProvided: number;
   dealId: number;
 }) {
   const [sort, setSort] = useState<SortKey>("gap");
 
-  /* **Pods are counted in a unit machines do not share.** VIP PODS provided
-     6,378 capsules and sold 13,510 of them, and both figures are right: what
-     goes out is counted in packs and what sells is counted in capsules. Drawn
-     on one scale beside machines it reads as a deal that sold twice what it
-     had. They get their own section and say so. */
-  /* **A model with nothing provided is not part of a provided-against-sold
-     chart.** Owner, 10 Sep 2026: *"it should exclude sold, no invoice for it
-     ones."* Right — the chart exists to show the gap between what went out and
-     what came back, and a model with no out side has no gap to show. On Coffee
-     Appliances five of them were padding the list with a bar that was always
-     empty on top.
-
-     **Excluded from the bars, not from the page.** That money is attributed to
-     this deal and is inside the Sold figure above, so dropping it silently
-     would make the chart quietly disagree with the number it sits under. It is
-     counted in a line underneath instead, the same as goods no model names
-     yet. */
+  /* A model with nothing provided has no gap to show, so it is not a column.
+     It is counted underneath instead: that money is inside the Sold figure and
+     dropping it silently would make the chart disagree with the deal. */
   const sent = models.filter((m) => m.provided > 0);
   const soldOnly = models.filter((m) => m.provided === 0 && m.sold > 0);
   const soldOnlyUnits = soldOnly.reduce((a, m) => a + m.sold, 0);
   const soldOnlyGross = soldOnly.reduce((a, m) => a + m.soldGross, 0);
 
+  /* Pods go out by the pack and sell by the capsule, so their two bars are not
+     counted in the same unit and are not drawn on the same scale as machines. */
   const machines = sent.filter((m) => !m.isPod);
   const pods = sent.filter((m) => m.isPod);
 
@@ -82,32 +75,25 @@ export function DealModels({
     : sort === "sold" ? b.sold - a.sold
     : a.sku.localeCompare(b.sku);
 
-  if (sent.length === 0) {
-    return (
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <Head />
-        <p className="text-sm text-slate-500">
-          Nothing has gone out on this deal under a model yet.
-          {unlinkedProvided > 0 && ` ${count(unlinkedProvided)} units are waiting to be linked.`}
-          {soldOnly.length > 0 &&
-            ` ${count(soldOnlyUnits)} units have sold with no invoice behind them.`}
-        </p>
-      </section>
-    );
-  }
-
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Head />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Provided against sold
+          </h2>
+          <Key />
+        </div>
         <div className="flex shrink-0 overflow-hidden rounded-lg border border-slate-300">
           {SORTS.map((s) => (
             <button
               key={s.key}
               type="button"
               onClick={() => setSort(s.key)}
-              className={`px-2 py-1 text-[11px] font-semibold ${
-                sort === s.key ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
+              className={`px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                sort === s.key
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-600 hover:bg-slate-50"
               }`}
             >
               {s.label}
@@ -116,42 +102,40 @@ export function DealModels({
         </div>
       </div>
 
-      <Bars rows={[...machines].sort(order)} dealId={dealId} />
+      {machines.length === 0 && pods.length === 0 ? (
+        <p className="py-6 text-sm text-slate-500">
+          Nothing has gone out on this deal under a model yet.
+        </p>
+      ) : (
+        <Plot rows={[...machines].sort(order)} dealId={dealId} sort={sort} />
+      )}
 
       {pods.length > 0 && (
-        <div className="mt-5 border-t border-slate-100 pt-3">
+        <div className="mt-4 border-t border-slate-100 pt-3">
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Pods</h3>
           <p className="mb-2 text-[11px] text-slate-400">
-            Sent by the pack and sold by the capsule, so the two bars are counted
+            Sent by the pack and sold by the capsule, so the two columns are counted
             in different units. They are here to be read, not compared.
           </p>
-          <Bars rows={[...pods].sort(order)} dealId={dealId} />
+          <Plot rows={[...pods].sort(order)} dealId={dealId} sort={sort} />
         </div>
       )}
 
       {soldOnly.length > 0 && (
-        /* Sold before the paperwork for the goods arrived, which
-           `Attribution.placementId` allows on purpose because that is the
-           ordinary order of events with a new supplier. */
-        <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-          {/* One string, not four text nodes with newlines between them: JSX
-              turns each of those breaks into a space and the sentence comes out
-              as "behind them , worth $893 , across 5 models ." */}
+        <p className="mt-3 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
           {[
             `${count(soldOnlyUnits)} units sold on this deal have no invoice behind them`,
             soldOnlyGross > 0.005 ? `, worth ${money(soldOnlyGross)}` : "",
             `, across ${soldOnly.length === 1 ? "one model" : `${soldOnly.length} models`}.`,
-            " They are in the Sold figure above and in none of the bars.",
+            " They are in the Sold figure above and in none of the columns.",
           ].join("")}
         </p>
       )}
 
       {unlinkedProvided > 0 && (
-        /* Stated rather than drawn. "We do not know what this is" is not a
-           model, and giving it a bar would sort it beside the real ones. */
-        <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+        <p className="mt-2 text-[11px] text-slate-500">
           {count(unlinkedProvided)}{" "}units on this deal&rsquo;s invoices are not linked
-          to a model yet, so they are in none of the bars above.{" "}
+          to a model yet, so they are in none of the columns.{" "}
           <Link href="/admin/consignment/records" className="font-semibold text-sky-700 hover:underline">
             Link them
           </Link>
@@ -161,107 +145,101 @@ export function DealModels({
   );
 }
 
-function Head() {
+/** What the two colours mean, said once instead of on every column. */
+function Key() {
   return (
-    <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-      Provided against sold
-    </h2>
+    <span className="flex items-center gap-3 text-[10px] uppercase tracking-wide text-slate-400">
+      <span className="flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-sm bg-slate-300" />
+        provided
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-sm bg-sky-500" />
+        sold
+      </span>
+    </span>
   );
 }
 
-function Bars({ rows, dealId }: { rows: DealModel[]; dealId: number }) {
-  /* One scale for the whole group, so bar lengths mean the same thing from row
-     to row. Per-row scaling would make every model look identical. */
+function Plot({
+  rows, dealId, sort,
+}: { rows: DealModel[]; dealId: number; sort: string }) {
+  /* One scale across the whole box, so a column means the same thing wherever
+     it sits. Per-column scaling would make every model look identical. */
   const max = Math.max(1, ...rows.map((r) => Math.max(r.provided, r.sold)));
 
   return (
-    <ul className="flex flex-col gap-3">
-      {rows.map((m) => {
-        /* **More sold than sent is not "cleared", it is a question.** Five
-           models on the live book are in this state — KF7000BK has sold 41
-           against 3 provided — and it means either the invoice linking is
-           short or the sold linking is wrong. `out` floors at zero, so both
-           read as nothing outstanding, and calling them cleared hides exactly
-           the kind of thing this chart was built to show. */
-        const over = m.sold - m.provided;
-        const cleared = m.provided > 0 && m.out === 0 && over <= 0;
-        return (
-          <li key={m.skuId}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className="min-w-0 truncate text-xs">
-                <span className="font-semibold text-slate-900">{m.sku}</span>{" "}
-                <span className="text-slate-500">{m.product}</span>
-                {/* **The colours that add up to this row.** Owner, 10 Sep 2026:
-                    *"VIP might have sold silver as grey or grey as silver."* So
-                    the row is the machine and the codes are named underneath,
-                    because which colours are inside it is still worth being able
-                    to see even when it is not worth counting separately. */}
-                {m.members.length > 1 && (
-                  <span className="ml-1 text-[10px] text-slate-400">
-                    {m.members.length} colours · {m.members.join(", ")}
-                  </span>
-                )}
-              </span>
-              <span className="shrink-0 text-[11px] tabular-nums text-slate-500">
-                {over > 0 ? (
-                  <span className="text-amber-700">{count(over)} more sold than sent</span>
-                ) : cleared ? (
-                  <span className="font-semibold text-emerald-700">cleared</span>
-                ) : (
-                  <>{count(m.out)} still out</>
-                )}
-              </span>
-            </div>
-
-            <div className="mt-1 flex flex-col gap-1">
-              <Bar
-                label="provided"
-                value={m.provided}
-                max={max}
-                className="bg-slate-300"
-              />
-              <Bar
-                label="sold"
-                value={m.sold}
-                max={max}
-                className={over > 0 ? "bg-amber-500" : cleared ? "bg-emerald-500" : "bg-sky-600"}
-              />
-            </div>
-
-            {/* Money under the pair, small: the bars answer what is still out
-                there and this answers what it came to. */}
-            <div className="mt-1 text-[11px] tabular-nums text-slate-400">
-              {m.soldGross > 0.005 ? `${money(m.soldGross)} sold` : "nothing sold yet"}
-              {" · "}
-              <Link
-                href={`/consignment/sheet/${dealId}?view=dates`}
-                className="hover:text-sky-700 hover:underline"
-              >
-                the settlements
-              </Link>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+    <div
+      /* **The box scrolls, not the page.** `overscroll-x-contain` stops a
+         sideways flick from walking the whole window back a page on a trackpad. */
+      className="-mx-1 overflow-x-auto overscroll-x-contain px-1 pb-1"
+    >
+      <ul className="flex items-end gap-5" style={{ minHeight: PLOT + 74 }}>
+        {rows.map((m, i) => (
+          <Column key={`${sort}-${m.skuId}`} m={m} max={max} dealId={dealId} index={i} />
+        ))}
+      </ul>
+    </div>
   );
 }
 
-function Bar({
-  label, value, max, className,
-}: { label: string; value: number; max: number; className: string }) {
-  const pct = Math.max(value > 0 ? 1.5 : 0, (value / max) * 100);
+function Column({
+  m, max, dealId, index,
+}: { m: DealModel; max: number; dealId: number; index: number }) {
+  const over = m.sold - m.provided;
+  const cleared = m.provided > 0 && m.out === 0 && over <= 0;
+
+  /* A column with a real value never renders as nothing: one unit out of three
+     thousand is still a unit, and an invisible bar reads as an absent model. */
+  const h = (v: number) => (v > 0 ? Math.max(3, (v / max) * PLOT) : 0);
+
+  const soldTone =
+    over > 0 ? "from-amber-400 to-amber-500"
+    : cleared ? "from-emerald-400 to-emerald-500"
+    : "from-sky-400 to-sky-600";
+
+  /* Staggered, and capped: past about a dozen columns the delay stops adding
+     anything and starts making the last ones look broken. */
+  const delay = `${Math.min(index, 12) * 45}ms`;
+
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-14 shrink-0 text-[10px] uppercase tracking-wide text-slate-400">{label}</span>
-      {/* The track is the scale. A bar with nothing in it still shows its lane,
-          so a model that sold none reads as none rather than as missing. */}
-      <div className="h-3 min-w-0 flex-1 rounded-full bg-slate-100">
-        <div className={`h-3 rounded-full ${className}`} style={{ width: `${pct}%` }} />
+    <li className="group relative flex shrink-0 flex-col items-center" style={{ width: 74 }}>
+      {/* The numbers ride above the columns, and the pair's own figures come
+          forward on hover rather than being crowded in all at once. */}
+      <div className="mb-1 flex h-4 items-end gap-1 text-[10px] font-semibold tabular-nums text-slate-400 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+        {count(m.provided)} / {count(m.sold)}
       </div>
-      <span className="w-16 shrink-0 text-right text-[11px] font-semibold tabular-nums text-slate-700">
-        {count(value)}
+
+      <div className="flex items-end gap-1.5" style={{ height: PLOT }}>
+        <div
+          className="bar-grow w-7 rounded-t-md bg-gradient-to-t from-slate-200 to-slate-300 transition-[filter] duration-200 group-hover:brightness-95"
+          style={{ height: h(m.provided), animationDelay: delay }}
+        />
+        <div
+          className={`bar-grow w-7 rounded-t-md bg-gradient-to-t ${soldTone} shadow-sm transition-[filter] duration-200 group-hover:brightness-110`}
+          style={{ height: h(m.sold), animationDelay: delay }}
+        />
+      </div>
+
+      <div className="mt-2 h-px w-full bg-slate-200" />
+
+      <Link
+        href={`/consignment/sheet/${dealId}?view=dates`}
+        className="mt-1.5 w-full truncate text-center text-[10px] font-semibold text-slate-700 transition-colors hover:text-sky-700"
+        title={`${m.sku}${m.product ? ` · ${m.product}` : ""}${
+          m.members.length > 1 ? ` · ${m.members.join(", ")}` : ""
+        }`}
+      >
+        {m.sku}
+      </Link>
+
+      <span
+        className={`mt-0.5 text-[10px] tabular-nums ${
+          over > 0 ? "text-amber-700" : cleared ? "text-emerald-700" : "text-slate-400"
+        }`}
+      >
+        {over > 0 ? `+${count(over)} over` : cleared ? "cleared" : `${count(m.out)} out`}
       </span>
-    </div>
+    </li>
   );
 }

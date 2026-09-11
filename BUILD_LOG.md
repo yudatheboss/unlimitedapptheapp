@@ -10826,3 +10826,49 @@ under-sold beside it, which is the exact failure this change exists to remove.
 Beige sale actually draws from Black stock. That is more correct and it moves
 which invoice supplies a sale, and invoices carry their own splits, so it can
 move payouts. It needs its own before-and-after measurement and its own decision.
+
+---
+
+## 10 Sep 2026 — the chart stands up and the page stops growing
+
+> "I have to scroll all the way down to see everything, which is complete
+> bullshit. I want this long horizontal bar chart the other orientation,
+> landscape, bars going upward, sort of like a scroll wheel within a box so you
+> could scroll the model."
+
+Forty-four models drawn as rows made the deal page four screens tall, and it got
+taller every time a model was linked. As **columns in a box that scrolls
+sideways** the chart is one fixed height whatever the deal holds, and the page
+stops growing with the book. It also moved out of the left column and across the
+full width, which is what "landscape" buys: the pairs get room instead of being
+squeezed into half a page.
+
+The money stays top left and the paperwork stays top right, both untouched.
+
+### Sexy, as asked, and none of it decorative
+
+> "And make it sexy. Colour accents, animations."
+
+- **Bars grow up out of the baseline**, `scaleY` from `transform-origin: bottom`
+  rather than an animated height, because a transform is composited and
+  forty-four pairs can move at once without the browser re-laying-out the row on
+  every frame.
+- **Staggered by 45ms, capped at twelve.** Past about a dozen the delay stops
+  reading as a sweep and starts making the last columns look broken.
+- **Keyed on the sort order**, so re-sorting replays the growth and the eye
+  follows the columns to their new places instead of finding them already moved.
+- **The colour is the state, not decoration.** Slate for provided; sky for sold
+  and still going; emerald when it cleared; amber when more sold than was ever
+  sent. A legend says so once instead of every column repeating it.
+- **Numbers on hover.** The pair's figures fade in over the columns rather than
+  crowding thirty-six pairs of numbers onto the screen at rest.
+- `prefers-reduced-motion` turns the animation off entirely.
+
+### Two details that are correctness, not polish
+
+**A column with a real value never renders as nothing.** One unit against a
+scale of three thousand rounds to zero pixels, and an invisible bar reads as a
+model that is not there. Floored at three pixels.
+
+**`overscroll-x-contain` on the box**, or a sideways flick on a trackpad walks
+the whole window back a page instead of scrolling the chart.

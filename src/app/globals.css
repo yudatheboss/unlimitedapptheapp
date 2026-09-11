@@ -144,3 +144,39 @@ body {
     overflow-x: hidden;
   }
 }
+
+/**
+ * Bars that grow up out of the baseline when a chart appears.
+ *
+ * Owner, 10 Sep 2026, of the deal page's model chart: *"bars going upward...
+ * and make it sexy, colour accents, animations."*
+ *
+ * Pure CSS and keyed on the sort order, so re-sorting replays it and the eye
+ * follows the columns to their new places instead of finding them already
+ * moved. `scaleY` from the bottom rather than animating height: a transform is
+ * composited, so forty-four pairs animate at once without the browser
+ * re-laying-out the row on every frame.
+ *
+ * `both` holds the start state before the delay elapses, or a staggered bar
+ * would stand at full height for a moment and then drop to nothing to begin.
+ */
+@keyframes grow-up {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.bar-grow {
+  transform-origin: bottom;
+  animation: grow-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Somebody who has asked not to be moved should not be. */
+@media (prefers-reduced-motion: reduce) {
+  .bar-grow {
+    animation: none;
+  }
+}

@@ -373,15 +373,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             />
           </section>
 
-          {/* **Under the money and the pie, across the middle of the page.**
-              Owner, 10 Sep 2026: *"on the bottom middle or the left side you
-              could see a visualization of the items that are given, items that
-              were sold."* The papers stay on the right where they were. */}
-          <DealModels
-            models={byModel.models}
-            unlinkedProvided={byModel.unlinkedProvided}
-            dealId={deal.id}
-          />
         </div>
 
         {/* ---- the paperwork, and what is in the deal ---- */}
@@ -403,6 +394,21 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           isAdmin={writable}
         />
       </div>
+
+      {/* **Across the bottom, landscape, and it scrolls itself.** Owner,
+          10 Sep 2026: *"I have to scroll all the way down to see everything,
+          which is complete bullshit. I want this long horizontal bar chart the
+          other orientation, landscape, bars going upward, sort of like a scroll
+          wheel within a box so you could scroll the model."*
+
+          Forty-four models stacked as rows made the page four screens long. As
+          columns in a box that scrolls sideways it is one fixed height however
+          many models a deal has, and the page stops growing with the book. */}
+      <DealModels
+        models={byModel.models}
+        unlinkedProvided={byModel.unlinkedProvided}
+        dealId={deal.id}
+      />
     </div>
   );
 }
