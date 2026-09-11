@@ -11009,3 +11009,38 @@ two-party deal said "$34,215 of base cost came back before the split" twice and 
 three-party deal would say it three times. The cause belongs to the deal, not to
 the party: each row keeps its own figures and the reason is stated once beneath
 the list.
+
+## 11 Sep 2026 — the week's hours, as a file
+
+*"For the admin and partner, a button that exports the week's hours. It's only
+available on Friday after everyone checks out. It should always show the
+button, but it should be available for this week's hours, which starts on
+Sunday and ends on Friday. A simple PDF with the names, the hours, and a longer
+breakdown by day."*
+
+Nothing new is computed. `timesheet()` already answers "everyone's hours for a
+window" and has since the reader was wired in; this is that window, fixed to
+Sunday through Friday, drawn onto paper. `payrollWeek()` finds the week today
+belongs to and `weekExportGate()` says whether it can be exported yet and, if
+not, why, in one sentence the button prints under itself.
+
+Two decisions in the gate worth writing down. **Saturday belongs to the week
+that just ended**, because the export is for a finished week and Saturday is the
+first day it is finished; a Friday evening nobody got to is still the same
+timesheet on Saturday morning. And **a forgotten clock-out earlier in the week
+does not block it.** That person is not in the building; the record is. It
+prints as an open day, where a person will see it, rather than holding payroll
+hostage to an edit nobody can make from here. What does block it is somebody
+actually still on the clock, by name.
+
+The route checks the gate again before drawing a byte, because a page hiding a
+link is not a guard and a bookmarked URL reaches it with no page involved.
+
+Principals are on the reader and are not on this paper, for the same reason
+they are not in the "here now" count.
+
+One mistake on the way, caught before it did anything: I started the dev server
+with `.env.local` in place and spent three login attempts against the
+production employees table, wondering why the sandbox password did not work.
+Nothing was written. The rule is already in AGENTS.md; the habit is to check
+which database a server is on before typing a single thing into it.

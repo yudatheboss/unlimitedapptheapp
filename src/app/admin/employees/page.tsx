@@ -3,9 +3,10 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { canSeeFinance, canWrite, requireFinanceView, MIN_PASSWORD_LENGTH } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Employee, Role, Station } from "@/lib/types";
-import { money2, resolveRange } from "@/lib/format";
+import { etToday, fmtYmd, money2, resolveRange } from "@/lib/format";
 import {
-  deviceRoster, ingestPunches, isPayrollRole, readerHealth, syncDeviceUsers, timesheet,
+  deviceRoster, ingestPunches, isPayrollRole, payrollWeek, readerHealth, syncDeviceUsers, timesheet,
+  weekExportGate,
 } from "@/lib/timeclock";
 import { inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -96,6 +97,14 @@ export default async function EmployeesPage({
   const { rows: sheet, unclaimed } = await timesheet(scope, range.start, range.end);
   const roster = await deviceRoster();
   const health = await readerHealth();
+  /* Whether the week can be exported right now. The gate asks about today, so
+     it reads a sheet that includes today rather than the range on screen,
+     which may be last month. */
+  const week = payrollWeek();
+  const gate = weekExportGate(
+    new Date(),
+    (await timesheet(scope, week.start, etToday())).rows
+  );
   /* Sorted by who has been in longest, which is the order somebody scanning the
      row actually cares about. */
   /* PINs that have punched but belong to nobody. The roster is still fetched
@@ -215,6 +224,39 @@ export default async function EmployeesPage({
               <span className="text-sm text-slate-400">of {canClockIn}</span>
             </div>
           </div>
+          {/* **The week's hours, as a file. Always drawn, open only when the
+              week is over.** Owner, 11 Sep 2026: *"It should always show the
+              button, but it should be available on Friday after everyone
+              checks out."* Sunday to Friday, from four on Friday, and only
+              once nobody paid by the hour is still on the clock. The reason it
+              is closed prints under it, so a Wednesday click gets an answer
+              rather than a dead button. Admin and partner only: hours are pay,
+              and the route refuses everyone else on its own. */}
+          {showMoney && (
+            <div className="ml-auto flex flex-col items-end gap-1">
+              {gate.available ? (
+                <a
+                  href="/api/hours-pdf"
+                  target="_blank"
+                  rel="noopener"
+                  className="press rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-900"
+                >
+                  Export this week's hours
+                </a>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="cursor-not-allowed rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-slate-400"
+                >
+                  Export this week's hours
+                </span>
+              )}
+              <span className="text-[11px] text-slate-400">
+                {fmtYmd(gate.start)} to {fmtYmd(gate.end)}
+                {gate.reason ? `. ${gate.reason}` : ""}
+              </span>
+            </div>
+          )}
         </div>
         {/* Said out loud rather than rounded away: a day with an odd number of
             punches is somebody who never clocked out, and it is worth nothing

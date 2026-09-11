@@ -486,3 +486,160 @@ export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
   doc.end();
   return done;
 }
+
+/* ------------------------------------------------------------ the hours ----
+ * Owner, 11 Sep 2026: *"A simple PDF with the names, the hours, and then maybe
+ * a little bit of a longer breakdown by day."*
+ *
+ * Two parts, in that order. The first page answers the payroll question in one
+ * table: each person and their hours for the week. What follows is the working:
+ * every day, every shift, in and out, so a number on page one can be checked
+ * against the presses that made it. No pay on it: hours are the fact the reader
+ * recorded, and the wage is a separate thing the page already shows.
+ */
+
+export type HoursDay = {
+  day: string;
+  hours: number;
+  open: boolean;
+  sessions: { in: string; out: string | null; hours: number }[];
+};
+
+export type HoursRow = {
+  name: string;
+  role: string;
+  hours: number;
+  openDays: number;
+  days: HoursDay[];
+};
+
+export type HoursInput = {
+  company: string;
+  weekStart: string;
+  weekEnd: string;
+  generatedAt: string;
+  rows: HoursRow[];
+  /** PINs that punched but belong to nobody. Said on the paper, not hidden. */
+  unclaimed: { pin: string; punches: number }[];
+};
+
+const hhmm = (iso: string) => iso.slice(11, 16);
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const dayName = (ymd: string) => DAYS[new Date(`${ymd}T12:00:00Z`).getUTCDay()];
+
+export function buildHoursPdf(h: HoursInput): Promise<Buffer> {
+  const doc = new PDFDocument({ size: "LETTER", margin: 54 });
+  const chunks: Buffer[] = [];
+  doc.on("data", (c: Buffer) => chunks.push(c));
+  const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
+
+  const L = doc.page.margins.left;
+  const R = doc.page.width - doc.page.margins.right;
+  const W = R - L;
+  const bottom = () => doc.page.height - doc.page.margins.bottom;
+  const need = (px: number) => { if (doc.y + px > bottom()) { doc.addPage(); doc.y = 54; } };
+
+  doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(26).text(h.company, L, 54);
+  doc.fillColor("#7b8794").font("Helvetica").fontSize(12).text("Hours for the week");
+  doc.moveDown(0.6);
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(11)
+     .text(`${fmtYmd(h.weekStart)} to ${fmtYmd(h.weekEnd)}`);
+  doc.fillColor(MUTED).font("Helvetica").fontSize(9)
+     .text(`Exported ${h.generatedAt}. Hours are closed shifts only; a day still open counts as nothing until it is closed.`);
+  doc.moveDown(1);
+
+  const total = h.rows.reduce((a, r) => a + r.hours, 0);
+  doc.rect(L, doc.y, W, 22).fill(NAVY);
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(10.5)
+     .text(`${h.rows.length} people · ${total.toFixed(2)} hours`, L + 9, doc.y + 6.5, { width: W - 18 });
+  doc.y += 22;
+
+  /* Page one: the answer. */
+  const cols = [
+    { t: "NAME", w: W - 100 - 100 - 90, a: "left" as const },
+    { t: "DAYS", w: 90, a: "right" as const },
+    { t: "OPEN", w: 100, a: "right" as const },
+    { t: "HOURS", w: 100, a: "right" as const },
+  ];
+  const header = (c: typeof cols) => {
+    const top = doc.y;
+    doc.rect(L, top, W, 19).fill(NAVY);
+    let x = L;
+    doc.fillColor("#fff").font("Helvetica-Bold").fontSize(8.5);
+    for (const col of c) { doc.text(col.t, x + 8, top + 5.5, { width: col.w - 16, align: col.a }); x += col.w; }
+    doc.y = top + 19;
+  };
+  const row = (c: typeof cols, cells: string[], i: number, bold = false, bg?: string) => {
+    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9.5);
+    let hgt = 0;
+    c.forEach((col, k) => { hgt = Math.max(hgt, doc.heightOfString(cells[k] ?? "", { width: col.w - 16 })); });
+    hgt = Math.max(hgt + 10, 22);
+    need(hgt);
+    const top = doc.y;
+    if (bg) doc.rect(L, top, W, hgt).fill(bg);
+    else if (i % 2 === 1) doc.rect(L, top, W, hgt).fill(BAND);
+    let x = L;
+    doc.fillColor(INK);
+    c.forEach((col, k) => {
+      doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9.5)
+         .text(cells[k] ?? "", x + 8, top + 5, { width: col.w - 16, align: col.a });
+      x += col.w;
+    });
+    doc.y = top + hgt;
+  };
+
+  header(cols);
+  h.rows.forEach((r, i) => {
+    const worked = r.days.filter((d) => d.hours > 0 || d.open).length;
+    row(cols, [r.name, String(worked), r.openDays > 0 ? String(r.openDays) : "", r.hours.toFixed(2)], i);
+  });
+  row(cols, ["Total", "", "", total.toFixed(2)], 0, true, TOTAL_BG);
+
+  if (h.unclaimed.length > 0) {
+    doc.moveDown(0.8);
+    doc.fillColor("#9a3412").font("Helvetica-Bold").fontSize(9)
+       .text("Punches on PINs that belong to nobody yet", L, doc.y, { width: W });
+    doc.fillColor(MUTED).font("Helvetica").fontSize(9)
+       .text(h.unclaimed.map((u) => `PIN ${u.pin}: ${u.punches} presses`).join("   ·   "), L, doc.y, { width: W });
+  }
+
+  /* The working: each person, each day, each shift. */
+  const dcols = [
+    { t: "DAY", w: 110, a: "left" as const },
+    { t: "IN", w: 70, a: "left" as const },
+    { t: "OUT", w: 70, a: "left" as const },
+    { t: "SHIFT", w: 80, a: "right" as const },
+    { t: "DAY TOTAL", w: W - 110 - 70 - 70 - 80, a: "right" as const },
+  ];
+  for (const r of h.rows) {
+    if (r.days.length === 0) continue;
+    need(80);
+    doc.moveDown(1.2);
+    doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(12).text(r.name, L, doc.y);
+    doc.fillColor(MUTED).font("Helvetica").fontSize(9).text(`${r.hours.toFixed(2)} hours this week`, L, doc.y);
+    doc.moveDown(0.4);
+    header(dcols);
+    let i = 0;
+    /* Oldest first. The screen lists newest first because that is what
+       somebody checking today wants; a week on paper reads Sunday to Friday. */
+    for (const d of [...r.days].sort((a, b) => a.day.localeCompare(b.day))) {
+      const label = `${dayName(d.day)} ${fmtYmd(d.day)}`;
+      if (d.sessions.length === 0) {
+        row(dcols, [label, "", "", "", "0.00"], i++);
+        continue;
+      }
+      d.sessions.forEach((s, k) => {
+        row(dcols, [
+          k === 0 ? label : "",
+          hhmm(s.in),
+          s.out ? hhmm(s.out) : "still open",
+          s.out ? s.hours.toFixed(2) : "",
+          k === d.sessions.length - 1 ? (d.open ? `${d.hours.toFixed(2)} (open)` : d.hours.toFixed(2)) : "",
+        ], i++);
+      });
+    }
+  }
+
+  doc.end();
+  return done;
+}

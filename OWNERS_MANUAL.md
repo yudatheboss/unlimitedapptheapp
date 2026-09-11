@@ -438,6 +438,16 @@ only the *value* metric is fix+clean.)
 - **Hire:** Team → + Add employee. Pick Worker (then a station), Manager (floor
   ops, no finances), Partner (sees everything, sets prices), or Admin. **Fire:** open them, untick
   Active — their login dies immediately.
+- **Payroll week:** Team → **Export this week's hours**, in the dark block at
+  the top. It is always there and it is greyed out until the week is over:
+  Friday from 4pm, and only once nobody paid by the hour is still on the clock.
+  The reason it is greyed prints under it. The week runs Sunday to Friday, and
+  Saturday still counts as that week, so a Friday you forgot is fine on
+  Saturday morning. Admin and partner only. You get a PDF: every person and
+  their hours on the first page, then each person's days and shifts, in and
+  out, so any number on page one can be checked against the punches. Hours are
+  closed shifts only; a forgotten clock-out from earlier in the week does not
+  block the export, it prints as an open day so somebody sees it.
 - **Truck arrives:** Inventory → Intake → name the shipment, enter how many of
   each model, pick the starting stage → **Create shipment & print stickers**.
   One screen, then the sticker sheet.

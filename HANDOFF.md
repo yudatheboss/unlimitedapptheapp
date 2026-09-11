@@ -679,6 +679,13 @@ it.
   Terms stay on the invoice — VIP's split is agreed per shipment — so a chunk is
   split under its own invoice's terms and the deal only divides the result.
 
+- **The week's hours export (11 Sep 2026).** Team page, dark block, **Export
+  this week's hours**. Always drawn, greyed until Friday 4pm with nobody on the
+  clock; the reason prints under it. Sunday to Friday, Saturday still counts as
+  that week. Admin and partner. `/api/hours-pdf` re-checks the gate itself.
+  `payrollWeek()` / `weekExportGate()` in `timeclock.ts`, `buildHoursPdf()` in
+  `pdf.ts`. Hours only, no pay, principals excluded.
+
 - **A deal holds its own paperwork (10 Sep 2026).** Behind **Files and costs** in
   the header of the deal page's viewer: what we paid for the goods and what we
   paid to move them, and **who pays for it** — a party of the deal, or the

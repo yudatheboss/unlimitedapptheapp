@@ -726,3 +726,88 @@ export async function punchAudit(
   out.sort((a, b) => (a.day.day === b.day.day ? a.who.localeCompare(b.who) : a.day.day < b.day.day ? 1 : -1));
   return out.slice(0, limitDays);
 }
+
+/* --------------------------------------------------------- the week's PDF ---
+ * Owner, 11 Sep 2026: *"For the admin and partner, I want to be able to export
+ * the hours. A button that exports the week's hours. It's only available on
+ * Friday after everyone checks out. It should always show the button, but it
+ * should be available for this week's hours, which starts on Sunday and ends
+ * on Friday. A simple PDF with the names, the hours, and a longer breakdown
+ * by day."*
+ */
+
+const ET = "America/New_York";
+
+/** The calendar day in Florida, and the hour and weekday that go with it. */
+function etClock(now: Date): { ymd: string; dow: number; hour: number } {
+  const ymd = now.toLocaleDateString("en-CA", { timeZone: ET });
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: ET, hour: "2-digit", hour12: false }).format(now)
+  );
+  /* Noon UTC of that calendar date lands on the same weekday everywhere. */
+  const dow = new Date(`${ymd}T12:00:00Z`).getUTCDay();
+  return { ymd, dow, hour: hour === 24 ? 0 : hour };
+}
+
+function shiftYmd(ymd: string, days: number): string {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The pay week that today belongs to: Sunday through Friday.
+ *
+ * Saturday belongs to the week that just ended, not to the next one, because
+ * the export is for a week that is over and Saturday is the first day it is.
+ */
+export function payrollWeek(now = new Date()): { start: string; end: string } {
+  const { ymd, dow } = etClock(now);
+  const start = shiftYmd(ymd, -dow);
+  return { start, end: shiftYmd(start, 5) };
+}
+
+export type WeekGate = {
+  start: string;
+  end: string;
+  available: boolean;
+  /** Why not, in a sentence the button can print under itself. */
+  reason: string | null;
+};
+
+/** Friday from 4pm, and all of Saturday. The week is over; nothing else is. */
+export const EXPORT_DAY = 5;
+export const EXPORT_HOUR = 16;
+
+/**
+ * Whether the week can be exported right now, and if not, why.
+ *
+ * Two conditions and both are said out loud on the button. The clock condition
+ * is Friday from four, and it stays open through Saturday because a week that
+ * was not exported on Friday evening is still the same finished week on
+ * Saturday morning. The people condition is that nobody paid by the hour is on
+ * the clock: a timesheet exported with somebody still inside it is a timesheet
+ * that will be wrong by the time they leave.
+ *
+ * **A forgotten clock-out from earlier in the week does not block it.** That
+ * person is not in the building; the record is. It prints as an open day on
+ * the PDF, where somebody will see it, rather than holding up payroll until an
+ * edit nobody can make from here.
+ */
+export function weekExportGate(now: Date, rows: TimesheetRow[]): WeekGate {
+  const { start, end } = payrollWeek(now);
+  const { dow, hour } = etClock(now);
+  const weekOver = (dow === EXPORT_DAY && hour >= EXPORT_HOUR) || dow === EXPORT_DAY + 1;
+  const stillIn = rows.filter((r) => r.openSince && isPayrollRole(r.role));
+  if (!weekOver) {
+    return { start, end, available: false, reason: "Available Friday from 4pm, once everyone has clocked out." };
+  }
+  if (stillIn.length > 0) {
+    const who = stillIn.map((r) => r.name.split(" ")[0]).join(", ");
+    return {
+      start, end, available: false,
+      reason: `${stillIn.length === 1 ? "One person is" : `${stillIn.length} people are`} still on the clock: ${who}.`,
+    };
+  }
+  return { start, end, available: true, reason: null };
+}
