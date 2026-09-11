@@ -151,18 +151,27 @@ export function DocumentViewer({
            `navpanes=0` drops the thumbnail rail Chrome opens by default and
            `toolbar=0` the strip above it, both of which were eating the height
            this is trying to give back. */
-        /* **`FitH`, not `Fit`.** Owner, 10 Sep 2026: *"You don't have to size
-           the PDF zoomed all the way out, zoom in a little."* `Fit` sizes the
-           whole page to the frame, so in a preview-sized box a Letter page
-           becomes a thumbnail of grey lines you cannot read a figure off.
-           `FitH` fits the page's *width* and starts at the top, which is where
-           the letterhead, the date and the first lines of the table are -- the
-           part anybody checks a manifest against.
+        /* **`FitBH`, not `Fit` and not `FitH`.** Owner, 10 Sep 2026: *"You
+           don't have to size the PDF zoomed all the way out, zoom in a
+           little"*, then: *"zoom in a bit more so we don't see the edge of
+           it."*
+
+           `Fit` sizes the whole page to the frame, so a Letter page in a
+           preview-sized box became a thumbnail of grey lines nobody can read a
+           figure off. `FitH` fits the page's *width* -- but a page's width is
+           mostly margin, so an inch of white ran down both sides and the sheet
+           read as a photograph of paper rather than the document.
+
+           `FitBH` fits the **bounding box**: the width of the ink, not of the
+           paper. The margins go off-frame, the text fills the glass, and it
+           still starts at the top, which is where the letterhead, the date and
+           the first lines of the table are -- the part anybody checks a
+           manifest against.
 
            `navpanes=0` drops the thumbnail rail Chrome opens by default and
            `toolbar=0` the strip above it, both of which eat the height this is
            trying to give back. */
-        src={`${file.href}#view=FitH&navpanes=0&toolbar=0`}
+        src={`${file.href}#view=FitBH&navpanes=0&toolbar=0`}
         title={file.label}
         /* **A fixed height, and no aspect ratio at all.** Owner, 10 Sep 2026:
            *"The viewfinder is still too big and it cuts. It makes the bar part

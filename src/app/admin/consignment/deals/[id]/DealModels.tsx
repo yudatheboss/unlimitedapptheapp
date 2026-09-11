@@ -131,7 +131,16 @@ export function DealModels({
           Nothing has gone out on this deal under a model yet.
         </p>
       ) : view === "list" ? (
-        <Rows rows={[...machines, ...pods].sort(order)} />
+        /* **Everything, including what sold with no invoice behind it.**
+           The list exists because the owner asked for *"a way to see
+           everything, a button near the bar chart that shows everything in
+           lines, e.g. we provided, they sold"* -- and it was built on `sent`,
+           which is `provided > 0`, so the models that sold without ever being
+           invoiced were the one thing it left out. On Coffee Appliances that
+           is three models and 13 units. The chart has to drop them: a bar of
+           nothing against a bar of something is not a comparison. A row is not
+           a comparison, so the list can carry them and say what they are. */
+        <Rows rows={[...machines, ...pods, ...soldOnly].sort(order)} />
       ) : (
         <Plot rows={[...machines].sort(order)} dealId={dealId} sort={sort} scale={scale} />
       )}
@@ -147,7 +156,7 @@ export function DealModels({
         </div>
       )}
 
-      {soldOnly.length > 0 && (
+      {view === "chart" && soldOnly.length > 0 && (
         <p className="mt-3 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
           {[
             `${count(soldOnlyUnits)} units sold on this deal have no invoice behind them`,
@@ -196,6 +205,11 @@ function Rows({ rows }: { rows: DealModel[] }) {
           {rows.map((m) => {
             const over = m.sold - m.provided;
             const cleared = m.provided > 0 && m.out === 0 && over <= 0;
+            /* Nothing was ever sent under this model, so `sold - provided` is
+               not an over-sell -- it is the whole sale, sitting on a model no
+               invoice mentions. Saying "+12 over" there would read as a
+               counting error rather than a missing invoice. */
+            const noInvoice = m.provided === 0 && m.sold > 0;
             return (
               <tr key={m.skuId} className="border-t border-slate-100">
                 <td className="py-1.5 pr-3">
@@ -205,11 +219,16 @@ function Rows({ rows }: { rows: DealModel[] }) {
                     <span className="text-[11px] text-slate-400"> · {m.members.join(", ")}</span>
                   )}
                   {m.isPod && <span className="text-[11px] text-slate-400"> · counted in capsules</span>}
+                  {noInvoice && (
+                    <span className="text-[11px] font-medium text-amber-700"> · no invoice behind it</span>
+                  )}
                 </td>
                 <td className="py-1.5 pr-3 text-right tabular-nums text-slate-600">{count(m.provided)}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums text-slate-600">{count(m.sold)}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums">
-                  {over > 0 ? (
+                  {noInvoice ? (
+                    <span className="text-slate-400">—</span>
+                  ) : over > 0 ? (
                     <span className="text-amber-700">{count(over)} over</span>
                   ) : cleared ? (
                     <span className="font-semibold text-emerald-700">cleared</span>
