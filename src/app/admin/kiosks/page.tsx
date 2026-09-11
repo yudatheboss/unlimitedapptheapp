@@ -72,10 +72,10 @@ export default async function KiosksPage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-1 text-xl font-bold">Team</h1>
-        <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
+        <div className="inline-flex pane p-0.5 text-sm">
           <Link
             href="/admin/employees"
-            className="rounded-md px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100"
+            className="press rounded-md px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100"
           >
             People
           </Link>
@@ -114,7 +114,7 @@ export default async function KiosksPage({
               return (
                 <tr key={k.id} className="border-b border-slate-100 hover:bg-slate-50">
                   <td className={tdCls}>
-                    <Link href={`/admin/kiosks/${k.id}`} className="font-medium text-sky-700 hover:underline">
+                    <Link href={`/admin/kiosks/${k.id}`} className="press inline-block font-medium text-sky-700 hover:underline">
                       {k.name}
                     </Link>
                   </td>
@@ -155,11 +155,11 @@ export default async function KiosksPage({
 
       {/* At the foot, exactly where "+ Add employee" sits on the People tab —
           the same thing in the same place. */}
-      <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!error}>
-        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
+      <details className="pane" open={!!error}>
+        <summary className="press cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
           + Add station
         </summary>
-        <form action={createKioskAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
+        <form action={createKioskAction} className="grid grid-cols-1 gap-3 border-t border-[var(--color-pane-edge)] p-4 sm:grid-cols-3">
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">Name it</span>
             <input name="name" required placeholder='e.g. "Returns bench"' className={inputCls} />
@@ -173,7 +173,7 @@ export default async function KiosksPage({
             <input name="password" type="password" required minLength={6} className={inputCls} />
           </label>
           <div className="sm:col-span-3">
-            <button className={btnCls}>Create station</button>
+            <button className={`${btnCls} press`}>Create station</button>
             <span className="ml-3 text-xs text-slate-500">
               Choose what it may do after it exists.
             </span>

@@ -5,6 +5,7 @@ import { etDayStartOf, money2, resolveRange } from "@/lib/format";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { itemsProcessed, scansInRange } from "@/lib/metrics";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import StageChart from "./StageChart";
 import { STAGE_COLORS, STATE_COLORS } from "@/lib/colors";
 
@@ -80,13 +81,15 @@ export default async function ProcessedPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
-          <h1 className="text-xl font-bold">Items processed — {range.label}</h1>
-        </div>
-        <DateRangePicker range={range} basePath="/admin/processed" extra={{ stage }} />
-      </div>
+      {/* One header component, not a blue word stacked on a heading — see
+          `PageHead`, which exists because the stacked shape was named as looking
+          "jammed together" and was then fixed in fifteen places at once. */}
+      <PageHead
+        back={{ href: "/admin", label: "Dashboard" }}
+        title="Items processed"
+        meta={range.label}
+        action={<DateRangePicker range={range} basePath="/admin/processed" extra={{ stage }} />}
+      />
 
       {sp.msg && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sp.msg}</div>
@@ -95,19 +98,45 @@ export default async function ProcessedPage({
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{sp.error}</div>
       )}
 
-      {/* Stage tabs */}
+      {/* Stage tabs. Owner, 10 Sep 2026: *"I want feedback when clicking
+          different menu header items."* This row is exactly that — it is the
+          page's own menu, and every tab reloads the whole page, so without
+          `press` the five seconds after a tap look identical to a dead tab.
+
+          Each tab carries the stage's own colour from `@/lib/colors`, the same
+          colour that stage has on the dashboard tile that opened this page and
+          on the chart below it. The count is a chip rather than a word after a
+          dot: it is the number being compared across the five, so it has to be
+          findable in the same place on each. */}
       <div className="flex flex-wrap gap-2">
-        {Object.entries(STAGE_INFO).map(([key, info]) => (
-          <Link
-            key={key}
-            href={`/admin/processed?stage=${key}&${params}`}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold ${
-              stage === key ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            {info.title} · {processed.byStage[key]}
-          </Link>
-        ))}
+        {Object.entries(STAGE_INFO).map(([key, info]) => {
+          const on = stage === key;
+          return (
+            <Link
+              key={key}
+              href={`/admin/processed?stage=${key}&${params}`}
+              aria-current={on ? "page" : undefined}
+              className={`press inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                on
+                  ? "bg-ink text-white shadow-md"
+                  : "border border-pane-edge bg-pane text-slate-600 hover:border-slate-400 hover:text-slate-900"
+              }`}
+            >
+              <span
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ background: STAGE_COLOR[key] ?? STAGE_COLORS.tested }}
+              />
+              {info.title}
+              <span
+                className={`rounded-md px-1.5 py-0.5 text-xs tabular-nums ${
+                  on ? "bg-white/15 text-white" : "bg-slate-500/10 text-slate-700"
+                }`}
+              >
+                {processed.byStage[key]}
+              </span>
+            </Link>
+          );
+        })}
       </div>
 
       <Card title={`${STAGE_INFO[stage].title} — by model`}>
@@ -118,7 +147,7 @@ export default async function ProcessedPage({
         <Card title={`${STAGE_INFO[stage].title} per model`}>
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-200">
+              <tr className="border-b border-pane-edge">
                 <th className={thCls}>Item</th>
                 <th className={`${thCls} text-right`}>Units</th>
               </tr>
@@ -131,12 +160,12 @@ export default async function ProcessedPage({
                 .filter((m) => m[stage as "FULFILLED"] > 0)
                 .sort((a, b) => b[stage as "FULFILLED"] - a[stage as "FULFILLED"])
                 .map((m) => (
-                  <tr key={m.model} className="border-b border-slate-100">
+                  <tr key={m.model} className="border-b border-slate-200/70 transition hover:bg-sky-50/60">
                     <td className={tdCls}>
                       <div className="font-medium">{m.itemName}</div>
                       <div className="font-mono text-xs text-slate-400">{m.model}</div>
                     </td>
-                    <td className={`${tdCls} text-right font-bold`}>{m[stage as "FULFILLED"]}</td>
+                    <td className={`${tdCls} text-right font-bold tabular-nums`}>{m[stage as "FULFILLED"]}</td>
                   </tr>
                 ))}
             </tbody>
@@ -146,7 +175,7 @@ export default async function ProcessedPage({
         <Card title={`${STAGE_INFO[stage].title} per person`}>
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-200">
+              <tr className="border-b border-pane-edge">
                 <th className={thCls}>Employee</th>
                 <th className={`${thCls} text-right`}>Units</th>
               </tr>
@@ -158,15 +187,15 @@ export default async function ProcessedPage({
               {[...perPerson.entries()]
                 .sort((a, b) => b[1].n - a[1].n)
                 .map(([id, r]) => (
-                  <tr key={id} className="border-b border-slate-100">
+                  <tr key={id} className="border-b border-slate-200/70 transition hover:bg-sky-50/60">
                     <td className={tdCls}>
                       {r.href ? (
-                        <Link href={r.href} className="text-sky-700 hover:underline">{r.name}</Link>
+                        <Link href={r.href} className="press font-medium text-sky-700 hover:underline">{r.name}</Link>
                       ) : (
                         <span className="text-slate-600">{r.name}</span>
                       )}
                     </td>
-                    <td className={`${tdCls} text-right font-bold`}>{r.n}</td>
+                    <td className={`${tdCls} text-right font-bold tabular-nums`}>{r.n}</td>
                   </tr>
                 ))}
             </tbody>
@@ -175,11 +204,13 @@ export default async function ProcessedPage({
       </div>
 
       <div className="text-right text-sm">
+        {/* The way into the raw log, as a target rather than a line of text:
+            this is tapped on a phone, one-handed, standing up. */}
         <Link
           href={`/admin/scans?stage=${stage}&${params}`}
-          className="text-sky-700 hover:underline"
+          className="pane press inline-flex items-center gap-2 px-3 py-2 font-semibold text-sky-800 transition hover:shadow-md"
         >
-          <StateBadge state={stage} /> scans in the log →
+          <StateBadge state={stage} /> scans in the log <span aria-hidden="true">→</span>
         </Link>
       </div>
     </div>

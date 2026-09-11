@@ -109,7 +109,7 @@ export function DealModels({
     : a.sku.localeCompare(b.sku);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="pane p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -118,54 +118,11 @@ export function DealModels({
           {view === "chart" && <Key />}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <div className="flex overflow-hidden rounded-lg border border-slate-300">
-          {VIEWS.map((v) => (
-            <button
-              key={v.key}
-              type="button"
-              onClick={() => setView(v.key)}
-              className={`px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                view === v.key ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {v.label}
-            </button>
-          ))}
-        </div>
-        {view === "chart" && (
-        <div className="flex overflow-hidden rounded-lg border border-slate-300">
-          {SCALES.map((sc) => (
-            <button
-              key={sc.key}
-              type="button"
-              onClick={() => setScale(sc.key)}
-              className={`px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                scale === sc.key
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {sc.label}
-            </button>
-          ))}
-        </div>
-        )}
-        <div className="flex overflow-hidden rounded-lg border border-slate-300">
-          {SORTS.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => setSort(s.key)}
-              className={`px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                sort === s.key
-                  ? "bg-slate-900 text-white"
-                  : "bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
+          <Switch options={VIEWS} value={view} onPick={setView} label="What to show" />
+          {view === "chart" && (
+            <Switch options={SCALES} value={scale} onPick={setScale} label="Scale" />
+          )}
+          <Switch options={SORTS} value={sort} onPick={setSort} label="Sort by" />
         </div>
       </div>
 
@@ -205,7 +162,7 @@ export function DealModels({
         <p className="mt-2 text-[11px] text-slate-500">
           {count(unlinkedProvided)}{" "}units on this deal&rsquo;s invoices are not linked
           to a model yet, so they are in none of the columns.{" "}
-          <Link href="/admin/consignment/records" className="font-semibold text-sky-700 hover:underline">
+          <Link href="/admin/consignment/records" className="press inline-block font-semibold text-sky-700 hover:underline">
             Link them
           </Link>
         </p>
@@ -268,6 +225,51 @@ function Rows({ rows }: { rows: DealModel[] }) {
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/**
+ * One segmented control, for all three of them.
+ *
+ * **The three rows of buttons above this chart were three copies of the same
+ * eleven classes**, and they had already drifted: two carried `transition-colors`
+ * and the markup was indented three different ways. Owner, 10 Sep 2026: *"I want
+ * feedback when clicking"* and *"I want things to look fucking normal"* — which
+ * on a row of controls means they are the same control, not three that resemble
+ * each other. `press` is that feedback, and it is defined once here rather than
+ * pasted three times.
+ *
+ * Generic over its own options so the key type survives into `onPick` and a
+ * sort key cannot be handed to the scale setter.
+ */
+function Switch<K extends string>({
+  options, value, onPick, label,
+}: {
+  options: readonly { key: K; label: string }[];
+  value: K;
+  onPick: (k: K) => void;
+  label: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex overflow-hidden rounded-lg border border-slate-300 bg-white"
+    >
+      {options.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          aria-pressed={value === o.key}
+          onClick={() => onPick(o.key)}
+          className={`press px-2.5 py-1 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 ${
+            value === o.key ? "bg-ink text-white" : "text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -366,7 +368,7 @@ function Column({
 
       <Link
         href={`/consignment/sheet/${dealId}?view=dates`}
-        className="mt-1.5 w-full truncate text-center text-[10px] font-semibold text-slate-700 transition-colors hover:text-sky-700"
+        className="press mt-1.5 w-full truncate text-center text-[10px] font-semibold text-slate-700 hover:text-sky-700"
         title={`${m.sku}${m.product ? ` · ${m.product}` : ""}${
           m.members.length > 1 ? ` · ${m.members.join(", ")}` : ""
         }`}

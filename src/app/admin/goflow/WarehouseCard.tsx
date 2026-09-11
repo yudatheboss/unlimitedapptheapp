@@ -63,8 +63,10 @@ export default function WarehouseCard({
   };
 
   return (
-    <div className={`flex flex-col rounded-xl border shadow-sm ${live ? "border-emerald-300 bg-white" : "border-slate-200 bg-slate-50/60"}`}>
-      <div className="flex items-start gap-3 border-b border-slate-100 p-4">
+    /* Live is a pane; off is the page ground showing through. Grey was a third
+       surface colour on a blue page and read as disabled rather than as off. */
+    <div className={`flex flex-col rounded-xl border shadow-sm ${live ? "border-emerald-300 bg-pane" : "border-pane-edge bg-app/60"}`}>
+      <div className="flex items-start gap-3 border-b border-pane-edge p-4">
         <div className="shrink-0 pt-1">
           <button
             onClick={flip}
@@ -78,7 +80,7 @@ export default function WarehouseCard({
                     ? "Sending stock to Goflow — click to stop"
                     : "Not sending — click to start"
             }
-            className={`flex h-6 w-11 items-center rounded-full px-0.5 transition ${
+            className={`press flex h-6 w-11 items-center rounded-full px-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
               on ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
             } ${!w.writable || !connected ? "cursor-not-allowed opacity-40" : ""} ${pending ? "opacity-70" : ""}`}
           >
@@ -117,7 +119,7 @@ export default function WarehouseCard({
         <Stat label="Would send" value={w.available} tone="strong" />
       </div>
 
-      <div className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-500">
+      <div className="border-t border-pane-edge px-4 py-2 text-[11px] text-slate-500">
         Last push:{" "}
         <b className="text-slate-800">
           {w.lastRun ? new Date(w.lastRun).toLocaleString("en-US") : "never"}
@@ -155,7 +157,7 @@ export default function WarehouseCard({
       )}
 
       {w.heldLines.length > 0 && (
-        <div className="border-t border-slate-100 px-4 py-3">
+        <div className="border-t border-pane-edge px-4 py-3">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Where an eBay auction changes the number
           </p>
@@ -177,7 +179,7 @@ export default function WarehouseCard({
       )}
 
       {w.topLines.length > 0 && (
-        <div className="border-t border-slate-100 px-4 py-3">
+        <div className="border-t border-pane-edge px-4 py-3">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             What would go{showAll ? ` — all ${w.skuCount}` : ", biggest first"}
           </p>
@@ -202,7 +204,7 @@ export default function WarehouseCard({
           {w.topLines.length > 8 && (
             <button
               onClick={() => setShowAll((v) => !v)}
-              className="mt-2 text-[11px] font-semibold text-sky-700 hover:underline"
+              className="press mt-2 rounded-md px-1 py-0.5 text-[11px] font-semibold text-sky-700 underline underline-offset-2 hover:bg-sky-50"
             >
               {showAll ? "Show fewer" : `Show all ${w.topLines.length}`}
             </button>
@@ -211,7 +213,7 @@ export default function WarehouseCard({
       )}
 
       {w.skuCount === 0 && (
-        <p className="border-t border-slate-100 px-4 py-3 text-[11px] text-slate-500">
+        <p className="border-t border-pane-edge px-4 py-3 text-[11px] text-slate-500">
           Nothing cleaned or new-in-box in this building yet, so there is nothing to send.
         </p>
       )}

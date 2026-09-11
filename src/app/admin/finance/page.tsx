@@ -233,11 +233,25 @@ export default async function FinancePage({
 
       {/* 1 — Am I making money?  The headline and its graph are one card, so the
              number can never again be a figure with no shape behind it. */}
-      <div className="overflow-hidden rounded-2xl bg-slate-900 text-white shadow-lg">
+      {/* `pane-ink` rather than a second `bg-slate-900` written out here: this is
+          the same navy as the dashboard hero and there is now one definition of
+          it, so the two headline panels cannot drift apart. */}
+      <div className="pane-ink overflow-hidden">
         <div className="p-6 pb-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                {/* The opened line wears its own colour here as well as on the
+                    waterfall, so the headline and the step that produced it are
+                    visibly the same thing. Profit is the exception: its colour
+                    is the navy this panel is made of, so it would be an
+                    invisible dot. It borrows the sky the dashboard's throughput
+                    line uses, which is the other "this is the headline" accent
+                    in the application. */}
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ background: view === "profit" ? "#38bdf8" : VIEW[view].colour }}
+                />
                 {view === "profit" ? "Profit" : VIEW[view].label} · {range.label.toLowerCase()}
               </div>
               <div className={`mt-1 text-5xl font-bold tabular-nums ${headline < 0 ? "text-red-400" : ""}`}>
@@ -250,7 +264,7 @@ export default async function FinancePage({
             {view !== "profit" && (
               <Link
                 href={href("profit")}
-                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-slate-500 hover:text-white"
+                className="press rounded-lg border border-ink-edge bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
               >
                 ← Back to profit
               </Link>
@@ -284,13 +298,16 @@ export default async function FinancePage({
         </div>
 
         {/* The chart is part of the headline card, on the dark ground, so the two
-            read as one statement rather than a number and a widget. */}
-        <div className="bg-white px-3 py-4">
-          <div className="mb-2 flex items-center justify-between px-2">
+            read as one statement rather than a number and a widget. The strip is
+            the ordinary pane colour, not white — a white block inside a navy
+            card was the brightest thing on the page and pulled the eye off the
+            figure it was there to explain. */}
+        <div className="border-t border-ink-edge bg-pane px-3 py-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Day by day
             </span>
-            <span className="flex items-center gap-3 text-[11px] text-slate-400">
+            <span className="flex items-center gap-3 text-[11px] text-slate-500">
               <span className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-sm" style={{ background: info.signed ? "#15803d" : info.colour }} />
                 each day
@@ -329,7 +346,7 @@ export default async function FinancePage({
             <Mini title="What the cut is made of">
               <tbody>
                 {feeKinds.map((f) => (
-                  <tr key={f.fee} className="border-b border-slate-100 last:border-0">
+                  <tr key={f.fee} className="border-b border-slate-200/70 transition last:border-0 hover:bg-sky-50/60">
                     <td className={tdCls}>{f.fee}</td>
                     <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{f.count.toLocaleString()}×</td>
                     <td className={`${tdCls} text-right font-semibold tabular-nums text-red-600`}>{money2(f.total)}</td>
@@ -347,7 +364,7 @@ export default async function FinancePage({
                   {reasons.filter((r) => r.refunded > 0).map((r) => {
                     const i = reasonInfo(r.reason);
                     return (
-                      <tr key={r.reason} className="border-b border-slate-100 last:border-0">
+                      <tr key={r.reason} className="border-b border-slate-200/70 transition last:border-0 hover:bg-sky-50/60">
                         <td className={tdCls}>
                           <div className="font-medium">{i.label}</div>
                           <div className={`text-[11px] ${i.fault === "us" ? "font-semibold text-red-700" : "text-slate-500"}`}>
@@ -374,7 +391,11 @@ export default async function FinancePage({
               {/* 3 — What should I fix? Sits with the refunds, because that is
                   where everything actionable turned out to be. */}
               {(ourFault > 0 || feeable.length > 0 || (sellerLabels?.cost ?? 0) > 0) && (
-                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                /* A severity stripe rather than another bordered box. This is
+                   the only actionable block on the page and it read as one more
+                   panel among six; the heavy left edge is what separates "here
+                   is a figure" from "here is something to do about it". */
+                <div className="mt-4 rounded-lg border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50 p-4">
                   <div className="text-xs font-semibold uppercase tracking-wider text-amber-900">
                     Worth doing something about
                   </div>
@@ -410,9 +431,9 @@ export default async function FinancePage({
               <tbody>
                 {payroll.length === 0 && <tr><td className={tdCls}>Nobody worked in this period.</td></tr>}
                 {payroll.map((p) => (
-                  <tr key={p.employeeId} className="border-b border-slate-100 last:border-0">
+                  <tr key={p.employeeId} className="border-b border-slate-200/70 transition last:border-0 hover:bg-sky-50/60">
                     <td className={tdCls}>
-                      <Link href={`/admin/employees/${p.employeeId}`} className="font-medium text-sky-700 hover:underline">
+                      <Link href={`/admin/employees/${p.employeeId}`} className="press font-medium text-sky-700 hover:underline">
                         {p.name}
                       </Link>
                     </td>
@@ -430,7 +451,7 @@ export default async function FinancePage({
               <tbody>
                 {categories.length === 0 && <tr><td className={tdCls}>Nothing recorded in this period.</td></tr>}
                 {categories.map((c) => (
-                  <tr key={c.category} className="border-b border-slate-100 last:border-0">
+                  <tr key={c.category} className="border-b border-slate-200/70 transition last:border-0 hover:bg-sky-50/60">
                     <td className={tdCls}>{c.category}</td>
                     <td className={`${tdCls} text-right tabular-nums text-slate-500`}>{c.count}×</td>
                     <td className={`${tdCls} text-right font-bold tabular-nums`}>{money2(c.total)}</td>
@@ -444,7 +465,7 @@ export default async function FinancePage({
             <p className="mt-2 text-sm text-slate-600">
               {clients.units.toLocaleString()} machines moved to clients in this period, worth{" "}
               <span className="font-bold">{money2(clientRevenue)}</span>.{" "}
-              <Link href="/admin/clients" className="text-sky-700 hover:underline">See the clients</Link>.
+              <Link href="/admin/clients" className="press text-sky-700 hover:underline">See the clients</Link>.
             </p>
           )}
 
@@ -452,7 +473,7 @@ export default async function FinancePage({
             <Mini title={view === "sold" ? "Biggest sellers" : "Best and worst earners"}>
               <tbody>
                 {ranked.map((m) => (
-                  <tr key={m.model} className="border-b border-slate-100 last:border-0">
+                  <tr key={m.model} className="border-b border-slate-200/70 transition last:border-0 hover:bg-sky-50/60">
                     <td className={tdCls}>
                       <div className="font-medium">{m.itemName ?? m.model}</div>
                       <div className="font-mono text-[11px] text-slate-400">{m.model}</div>
@@ -469,13 +490,13 @@ export default async function FinancePage({
 
           {ledger.length > 0 && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-xs font-semibold text-sky-700">
+              <summary className="press inline-block cursor-pointer rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-100">
                 Show the {ledger.length} most recent ledger entries
               </summary>
-              <div className="mt-2 max-h-80 overflow-auto rounded-lg border border-slate-200">
+              <div className="mt-2 max-h-80 overflow-auto rounded-lg border border-pane-edge">
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-slate-50">
-                    <tr className="border-b border-slate-200">
+                  <thead className="sticky top-0 bg-pane shadow-[0_1px_0_var(--color-pane-edge)]">
+                    <tr>
                       <th className={thCls}>Posted</th>
                       <th className={thCls}>Order</th>
                       <th className={thCls}>Machine</th>
@@ -484,7 +505,7 @@ export default async function FinancePage({
                   </thead>
                   <tbody>
                     {ledger.map((r, i) => (
-                      <tr key={`${r.order_id}-${i}`} className="border-b border-slate-100 last:border-0">
+                      <tr key={`${r.order_id}-${i}`} className="border-b border-slate-200/70 transition last:border-0 hover:bg-sky-50/60">
                         <td className={`${tdCls} whitespace-nowrap text-xs text-slate-500`}>{fmtDate(r.posted)}</td>
                         <td className={`${tdCls} font-mono text-[11px]`}>{r.order_id}</td>
                         <td className={`${tdCls} text-xs`}>{r.model ?? r.sku}</td>
@@ -580,7 +601,9 @@ function Delta({ now, before, span }: { now: number; before: number; span: numbe
         {up ? "▲" : "▼"} {money2(Math.abs(diff))}
         {pct !== null && <span className="ml-1 font-semibold">({Math.abs(pct).toFixed(0)}%)</span>}
       </div>
-      <div className="text-[11px] text-slate-500">
+      {/* `slate-500` is 2.4:1 on the navy this sits on. The lighter grey is the
+          one that belongs on a dark panel. */}
+      <div className="text-[11px] tabular-nums text-slate-400">
         vs {money2(before)} the previous {span} days
       </div>
     </div>
@@ -602,7 +625,7 @@ function Mini({ title, children }: { title: string; children: React.ReactNode })
   return (
     <div className="mt-4">
       <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <div className="overflow-x-auto rounded-lg border border-pane-edge">
         <table className="w-full text-sm">{children}</table>
       </div>
     </div>
@@ -619,11 +642,12 @@ async function ExpensesCard({
      ORDER BY e.date DESC, e.id DESC LIMIT 100`
   );
   return (
-    <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-700">
-        Add or review expenses · {money2(total)} in this period
+    <details className="pane">
+      <summary className="press cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-500/5">
+        Add or review expenses ·{" "}
+        <span className="tabular-nums">{money2(total)}</span> in this period
       </summary>
-      <div className="border-t border-slate-100 p-4">
+      <div className="border-t border-pane-edge p-4">
         {error && (
           <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {error === "big" ? "That file is larger than 25MB. The expense was not saved."
@@ -640,7 +664,7 @@ async function ExpensesCard({
           <tbody>
             {rows.length === 0 && <tr><td className={tdCls}>Nothing recorded yet.</td></tr>}
             {rows.map((e) => (
-              <tr key={e.id} className="border-b border-slate-100 last:border-0">
+              <tr key={e.id} className="border-b border-slate-200/70 transition last:border-0 hover:bg-sky-50/60">
                 <td className={tdCls}>
                   <div className="font-medium">{e.description}</div>
                   <div className="text-[11px] text-slate-400">{e.category} · {fmtDate(`${e.date}T12:00:00Z`)}</div>
@@ -650,7 +674,9 @@ async function ExpensesCard({
                   <td className={`${tdCls} text-right`}>
                     <form action={deleteExpenseAction}>
                       <input type="hidden" name="id" value={e.id} />
-                      <button className="text-xs text-slate-400 hover:text-red-600 hover:underline">Remove</button>
+                      <button className="press rounded-md px-2 py-1 text-xs font-semibold text-slate-400 transition hover:bg-red-50 hover:text-red-700">
+                        Remove
+                      </button>
                     </form>
                   </td>
                 )}

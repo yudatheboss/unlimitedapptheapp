@@ -144,7 +144,7 @@ export function DealPaperwork({
   }];
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+    <section className="pane flex flex-col gap-3 p-3">
       {/* **Two buttons, and the label is the money.** A button that says its own
           figure needs no noun explaining it, which is the whole fix for the
           names that were there before. */}
@@ -192,7 +192,7 @@ export function DealPaperwork({
                   key={b.label}
                   type="button"
                   onClick={b.go}
-                  className={`px-2 py-1 text-[11px] font-semibold ${
+                  className={`press px-2 py-1 text-[11px] font-semibold ${
                     b.on ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
@@ -267,7 +267,7 @@ function AddFile({ dealId }: { dealId: number }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+        className="press shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
       >
         Add a file
       </button>
@@ -275,7 +275,10 @@ function AddFile({ dealId }: { dealId: number }) {
   }
 
   return (
-    <form action={send} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3">
+    /* The ground colour, not `slate-50`. A grey inset on a blue-white pane
+       reads as a different material; the app's own background reads as a well
+       cut into the pane it sits in. */
+    <form action={send} className="w-full rounded-xl border border-pane-edge bg-app p-3">
       <input type="hidden" name="deal_id" value={dealId} />
       <input type="hidden" name="doc_type" value={kind} />
       <div className="grid gap-2 sm:grid-cols-2">
@@ -355,14 +358,14 @@ function AddFile({ dealId }: { dealId: number }) {
         <button
           type="submit"
           disabled={busy}
-          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+          className="press rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:opacity-40 disabled:active:scale-100"
         >
           {busy ? "Filing…" : "File it"}
         </button>
         <button
           type="button"
           onClick={() => { setOpen(false); setPicked([]); setProblem(null); }}
-          className="text-[11px] font-medium text-slate-400 hover:text-slate-700"
+          className="press text-[11px] font-medium text-slate-400 hover:text-slate-700"
         >
           Cancel
         </button>
@@ -380,8 +383,14 @@ function Tab({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-xl border px-3 py-2 text-left ${
-        on ? "border-slate-900 bg-slate-900" : "border-slate-200 bg-white hover:bg-slate-50"
+      aria-pressed={on}
+      /* The selected one is the navy of the money pane across the page, so the
+         two buttons that switch this panel are visibly the same family as the
+         figures they belong to. */
+      className={`press rounded-xl border px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+        on
+          ? "border-ink bg-ink shadow-sm"
+          : "border-pane-edge bg-white hover:border-slate-300 hover:bg-slate-50"
       }`}
     >
       <span

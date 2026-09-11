@@ -5,7 +5,7 @@ import {
   DISPOSITION_LABELS, DISPOSITIONS, STATIONS, STRIP_REASON_ID, reasonVisibleTo, stationsOf,
   type Disposition, type Station, type TrashReason,
 } from "@/lib/types";
-import { Card, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import {
   addReasonAction, setReasonAudienceAction, setReasonRoutingAction, toggleReasonAction,
@@ -170,7 +170,7 @@ export default async function TrashReasonsPage() {
             ? stations.map((s) => STATIONS.find((x) => x.value === s)?.label ?? s).join(" · ")
             : "no station — verify only";
           return (
-            <div key={p.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div key={p.id} className="pane p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <div className="font-semibold text-slate-900">{p.name}</div>
                 <div className="text-xs text-slate-400">{stationText}</div>
@@ -185,7 +185,7 @@ export default async function TrashReasonsPage() {
                   {mine.map((r) => {
                     const d = destination(r, stations, modelRule);
                     return (
-                      <li key={r.id} className="rounded-xl bg-slate-50 px-3 py-2">
+                      <li key={r.id} className="rounded-xl border border-pane-edge bg-white px-3 py-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-sm font-medium text-slate-800">{r.label}</span>
                           <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${d.tone}`}>
@@ -224,12 +224,12 @@ export default async function TrashReasonsPage() {
       </div>
 
       {writable && (
-        <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
+        <details className="pane">
+          <summary className="press cursor-pointer select-none rounded-xl px-4 py-3 text-sm font-semibold text-sky-700 hover:bg-sky-50/60">
             Change the wording, or who gets what
           </summary>
 
-          <div className="border-t border-slate-100 p-4">
+          <div className="border-t border-pane-edge p-4">
             <p className="mb-3 text-xs text-slate-500">
               A reason aimed at named people shows only to them. Aimed at a station, it shows to
               everyone who works that station. Aimed at neither, it belongs to everyone.
@@ -238,7 +238,7 @@ export default async function TrashReasonsPage() {
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-slate-200">
+                  <tr className="border-b border-pane-edge bg-app/70">
                     <th className={thCls}>Reason</th>
                     <th className={thCls}>Who gets it</th>
                     <th className={thCls}>Files as</th>
@@ -251,7 +251,7 @@ export default async function TrashReasonsPage() {
                     const ids = (r.employee_ids ?? "").split(",").map((x) => x.trim()).filter(Boolean);
                     const names = ids.map((id) => people.find((e) => String(e.id) === id)?.name ?? `#${id}`);
                     return (
-                      <tr key={r.id} className={`border-b border-slate-100 ${r.active ? "" : "opacity-50"}`}>
+                      <tr key={r.id} className={`border-b border-slate-100 hover:bg-sky-50/60 ${r.active ? "" : "opacity-50"}`}>
                         <td className={tdCls}>
                           <div className="font-medium">{r.label}</div>
                           <div className="text-[11px] text-slate-400">
@@ -273,12 +273,14 @@ export default async function TrashReasonsPage() {
                           <div className="flex flex-col items-end gap-1">
                             <form action={toggleReasonAction}>
                               <input type="hidden" name="id" value={r.id} />
-                              <button className="text-xs text-sky-700 underline">
+                              <button className="press rounded-md px-1.5 py-0.5 text-xs font-semibold text-sky-700 underline underline-offset-2 hover:bg-sky-50">
                                 {r.active ? "Turn off" : "Turn on"}
                               </button>
                             </form>
                             <details>
-                              <summary className="cursor-pointer select-none text-xs text-sky-700">Edit</summary>
+                              <summary className="press cursor-pointer select-none rounded-md px-1.5 py-0.5 text-xs font-semibold text-sky-700 hover:bg-sky-50">
+                                Edit
+                              </summary>
                               <div className="mt-2 flex flex-col gap-3 text-left">
                                 <form action={updateReasonAction} className="flex flex-col gap-2">
                                   <input type="hidden" name="id" value={r.id} />
@@ -289,11 +291,11 @@ export default async function TrashReasonsPage() {
                                     placeholder="Español (blank = show English)"
                                     className={`${inputCls} text-sm`}
                                   />
-                                  <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">
+                                  <button className="press rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
                                     Save wording
                                   </button>
                                 </form>
-                                <form action={setReasonAudienceAction} className="flex flex-col gap-1.5 border-t border-slate-100 pt-2">
+                                <form action={setReasonAudienceAction} className="flex flex-col gap-1.5 border-t border-pane-edge pt-2">
                                   <input type="hidden" name="id" value={r.id} />
                                   {people.map((e) => (
                                     <label key={e.id} className="flex items-center gap-2 text-xs">
@@ -312,7 +314,7 @@ export default async function TrashReasonsPage() {
                                       <option key={s.value} value={s.value}>{s.label} only</option>
                                     ))}
                                   </select>
-                                  <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">
+                                  <button className="press rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
                                     Save who gets it
                                   </button>
                                 </form>
@@ -320,7 +322,7 @@ export default async function TrashReasonsPage() {
                                     picked from. Both used to be beyond reach: the
                                     destination had no form field, and the shelf rule was a
                                     hardcoded reason id in the scanner. */}
-                                <form action={setReasonRoutingAction} className="flex flex-col gap-1.5 border-t border-slate-100 pt-2">
+                                <form action={setReasonRoutingAction} className="flex flex-col gap-1.5 border-t border-pane-edge pt-2">
                                   <input type="hidden" name="id" value={r.id} />
                                   <label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                                     Sends it to
@@ -345,7 +347,7 @@ export default async function TrashReasonsPage() {
                                     it, now I&apos;m throwing it out” is only offered on a machine already in
                                     the strip pile.
                                   </p>
-                                  <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">
+                                  <button className="press rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
                                     Save routing
                                   </button>
                                 </form>
@@ -360,7 +362,7 @@ export default async function TrashReasonsPage() {
               </table>
             </div>
 
-            <form action={addReasonAction} className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+            <form action={addReasonAction} className="mt-4 flex flex-wrap items-center gap-2 border-t border-pane-edge pt-4">
               <input name="label" placeholder="New reason (English)" required className={`${inputCls} max-w-xs`} />
               <input name="label_es" placeholder="Español (optional)" className={`${inputCls} max-w-xs`} />
               <select name="station" defaultValue="" className={`${inputCls} max-w-[13rem]`}>
@@ -369,7 +371,7 @@ export default async function TrashReasonsPage() {
                   <option key={s.value} value={s.value}>{s.label} only</option>
                 ))}
               </select>
-              <button className={btnCls}>Add reason</button>
+              <button className={`${btnCls} press`}>Add reason</button>
             </form>
           </div>
         </details>

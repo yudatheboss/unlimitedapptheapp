@@ -133,7 +133,7 @@ export default function AskPanel({ userKey }: { userKey: string }) {
       <button
         onClick={() => setOpen(true)}
         title="Ask a question about the warehouse"
-        className="group no-print fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_8px_30px_-6px_rgba(99,102,241,0.6)] ring-1 ring-white/20 transition-all duration-200 hover:shadow-[0_10px_36px_-4px_rgba(99,102,241,0.75)] hover:brightness-110 active:scale-95"
+        className="press group no-print fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-gradient-to-br from-violet-600 via-indigo-600 to-sky-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_8px_30px_-6px_rgba(99,102,241,0.6)] ring-1 ring-white/20 transition-all duration-200 hover:shadow-[0_10px_36px_-4px_rgba(99,102,241,0.75)] hover:brightness-110 active:scale-95"
       >
         <span aria-hidden className="text-base transition-transform duration-300 group-hover:rotate-90">✦</span>
         Ask

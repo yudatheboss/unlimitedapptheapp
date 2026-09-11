@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { money2, fmtDate } from "@/lib/format";
 import type { CatalogModel } from "@/lib/types";
 import { shipmentStandings, shipmentModels } from "@/lib/shipments";
-import { Card, thCls, tdCls, inputCls } from "@/components/ui";
+import { backCls, thCls, tdCls, inputCls } from "@/components/ui";
 import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { addMachinesToTruckAction, setTruckClosedAction, addShipmentNoteAction } from "./actions";
@@ -15,6 +15,18 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { CostBox } from "./CostBox";
 
 export const dynamic = "force-dynamic";
+
+/* `pane`, not `Card`. `Card` still paints `bg-white` and the ground under it is
+   blue now — owner, 10 Sep 2026: *"I want all white panes on white background to
+   be the colour blue, for contrast."* */
+function Pane({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="pane p-4">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+      {children}
+    </section>
+  );
+}
 
 /**
  * One truck, argued from the top down: where it stands, what it cost, where the
@@ -72,11 +84,13 @@ export default async function ShipmentPage({
   return (
     <div className="flex flex-col gap-6">
       <InventoryTabs active="shipments" isAdmin={canSeeShipments(me)} />
+      {/* The exit is a button. Owner, 2 Sep 2026, of this exact 12px link
+          pattern: *"it's a small little word. It should be a bigger button."* */}
       <div>
-        <Link href="/admin/shipments" className="text-xs text-sky-700 hover:underline">
+        <Link href="/admin/shipments" className={`${backCls} press mb-3`}>
           ← All shipments
         </Link>
-        <h1 className="mt-1 flex items-center gap-2 text-xl font-bold">
+        <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold text-slate-900">
           {truck.name}
           {closed && (
             <span className="rounded bg-slate-200 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-700">
@@ -95,8 +109,13 @@ export default async function ShipmentPage({
              shipping, payroll, supplies — which asked the owner to do accounting
              on the warehouse floor for a distinction nothing downstream reads. A
              truck is bought for a number. One number, one invoice. */}
-      <div className="relative rounded-2xl bg-slate-900 p-6 text-white shadow-lg">
-        <div className="absolute right-5 top-5 w-56 rounded-xl bg-slate-800/80 p-3">
+      {/* **The cost box is only pinned to the corner once there is a corner.**
+          It was absolutely positioned at every width, so on a phone a 224px box
+          sat on top of the standing figure it is meant to sit beside. Below
+          `sm:` it is an ordinary block above the headline; from `sm:` up it
+          returns to the corner, which is where it belongs on a desk. */}
+      <div className="pane-ink relative p-6">
+        <div className="mb-4 rounded-xl border border-ink-edge bg-ink-soft p-3 sm:absolute sm:right-5 sm:top-5 sm:mb-0 sm:w-56">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             What it cost
           </div>
@@ -111,21 +130,21 @@ export default async function ShipmentPage({
               {truck.invoices > 0 ? (
                 <Link
                   href="/admin/finance/invoices"
-                  className="mt-1 block text-[11px] text-sky-300 underline hover:text-sky-200"
+                  className="press mt-1 block text-[11px] text-sky-300 underline hover:text-sky-200"
                 >
                   View {truck.invoices} page{truck.invoices === 1 ? "" : "s"}
                 </Link>
               ) : (
-                <span className="mt-1 block text-[11px] text-slate-500">no paperwork attached</span>
+                <span className="mt-1 block text-[11px] text-slate-400">no paperwork attached</span>
               )}
             </>
           ) : closed ? (
-            <p className="mt-1 text-[11px] text-slate-500">No cost was recorded before this truck closed.</p>
+            <p className="mt-1 text-[11px] text-slate-400">No cost was recorded before this truck closed.</p>
           ) : (
             writable ? (
               <CostBox shipmentId={shipmentId} truckName={truck.name} />
             ) : (
-              <p className="mt-1 text-[11px] text-slate-500">No cost recorded yet.</p>
+              <p className="mt-1 text-[11px] text-slate-400">No cost recorded yet.</p>
             )
           )}
         </div>
@@ -142,11 +161,11 @@ export default async function ShipmentPage({
         <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <span className="text-slate-400">
             Earned <span className="font-bold text-emerald-400">{money2(truck.earned)}</span>{" "}
-            <span className="text-slate-500">· {truck.sold} sold</span>
+            <span className="text-slate-400">· {truck.sold} sold</span>
           </span>
           <span className="text-slate-400">
             Still here <span className="font-bold text-white">{money2(truck.projected)}</span>{" "}
-            <span className="text-slate-500">· {truck.onFloor} unsold, projected</span>
+            <span className="text-slate-400">· {truck.onFloor} unsold, projected</span>
           </span>
           <span className="text-slate-400">
             Paid <span className="font-bold text-red-400">{money2(truck.cost)}</span>
@@ -163,7 +182,7 @@ export default async function ShipmentPage({
           </p>
         )}
         {truck.scrapped > 0 && (
-          <p className="mt-2 text-[11px] text-slate-500">
+          <p className="mt-2 text-[11px] text-slate-400">
             Scrapped machines are not charged against the load a second time — it already paid
             for them once, in the cost.
           </p>
@@ -174,8 +193,8 @@ export default async function ShipmentPage({
           A truck can look poor purely because nobody has cleaned it yet, and
           that is a different problem from a truck that was a bad buy. */}
       {truck.onFloor > 0 && (
-        <Card title={`Still to sell · ${truck.onFloor} machines`}>
-          <div className="flex flex-wrap gap-8">
+        <Pane title={`Still to sell · ${truck.onFloor} machines`}>
+          <div className="flex flex-wrap gap-x-10 gap-y-4">
             {[
               ["Unprocessed", truck.unprocessed, "nothing done yet"],
               ["Tested", truck.tested, "waiting on cleaning"],
@@ -191,42 +210,42 @@ export default async function ShipmentPage({
               </div>
             ))}
           </div>
-        </Card>
+        </Pane>
       )}
 
       {/* What came off the truck. This page *is* the intake for this load —
           Intake no longer carries a Shipment card, because describing a truck in
           one place and judging it in another meant neither page was the truck. */}
       {!closed && writable && (
-        <Card title="Add machines to this truck">
+        <Pane title="Add machines to this truck">
           <form action={addMachinesToTruckAction} className="flex flex-col gap-4">
             <AddMachines catalog={catalog} shipmentId={shipmentId} />
           </form>
-        </Card>
+        </Pane>
       )}
 
       {/* What somebody noticed. Appended, never edited — see the action. */}
-      <Card title={`Notes${notes.length ? ` · ${notes.length}` : ""}`}>
+      <Pane title={`Notes${notes.length ? ` · ${notes.length}` : ""}`}>
         {writable && (
           <form action={addShipmentNoteAction} className="flex flex-col gap-2 sm:flex-row">
             <input type="hidden" name="shipment_id" value={shipmentId} />
             <input
               name="body"
               placeholder="Condition it arrived in, a short count, a credit promised…"
-              className={inputCls}
+              className={`${inputCls} min-w-0`}
               maxLength={2000}
             />
             <SubmitButton pendingLabel="Adding…">Add note</SubmitButton>
           </form>
         )}
         {notes.length === 0 ? (
-          <p className={writable ? "mt-3 text-sm text-slate-500" : "text-sm text-slate-500"}>
-            Nothing noted about this truck yet.
+          <p className={`text-center text-sm text-slate-500 ${writable ? "mt-4 py-2" : "py-4"}`}>
+            Nothing noted about this truck yet. Anything typed above is kept for good.
           </p>
         ) : (
           <ul className="mt-4 flex flex-col gap-3">
             {notes.map((n) => (
-              <li key={n.id} className="border-l-2 border-slate-200 pl-3">
+              <li key={n.id} className="border-l-2 border-sky-300 pl-3">
                 <p className="whitespace-pre-wrap text-sm text-slate-800">{n.body}</p>
                 <p className="mt-0.5 text-[11px] text-slate-400">
                   {n.author ?? "someone"} · {fmtDate(n.created_at)}
@@ -235,17 +254,19 @@ export default async function ShipmentPage({
             ))}
           </ul>
         )}
-      </Card>
+      </Pane>
 
       {/* 3 and 4 — where the machines are, and what they earned */}
-      <Card title={`What came off it · ${truck.machines} machines`}>
+      <Pane title={`What came off it · ${truck.machines} machines`}>
         {models.length === 0 ? (
-          <p className="text-sm text-slate-500">Nothing logged against this truck yet.</p>
+          <p className="py-8 text-center text-sm text-slate-500">
+            Nothing logged against this truck yet. Add machines above and they land here.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-slate-200">
+                <tr className="border-b border-pane-edge bg-app/70">
                   <th className={thCls}>Model</th>
                   <th className={`${thCls} text-right`}>In</th>
                   <th className={`${thCls} text-right`}>Sold</th>
@@ -255,7 +276,7 @@ export default async function ShipmentPage({
               </thead>
               <tbody>
                 {models.map((m) => (
-                  <tr key={m.model} className="border-b border-slate-100">
+                  <tr key={m.model} className="border-b border-slate-100 hover:bg-sky-50/60">
                     <td className={tdCls}>
                       <div className="font-medium">{m.itemName ?? m.model}</div>
                       <div className="font-mono text-[11px] text-slate-400">{m.model}</div>
@@ -280,7 +301,7 @@ export default async function ShipmentPage({
             </table>
           </div>
         )}
-      </Card>
+      </Pane>
       {/* Closing means the load is fully QR-coded — not sold, not cleaned. From
           here it is a view: the standing keeps moving because the machines keep
           selling, which is the point. Reopening is offered because closing early
@@ -292,9 +313,9 @@ export default async function ShipmentPage({
           <input type="hidden" name="shipment_id" value={shipmentId} />
           <input type="hidden" name="closed" value={closed ? "0" : "1"} />
           <button
-            className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+            className={`press rounded-lg border px-3 py-2 text-xs font-semibold ${
               closed
-                ? "border-slate-300 text-slate-600 hover:border-slate-500"
+                ? "border-slate-300 bg-pane text-slate-600 hover:border-slate-500"
                 : "border-slate-900 bg-slate-900 text-white hover:bg-slate-700"
             }`}
           >

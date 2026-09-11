@@ -55,7 +55,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             it goes back to sharing the line. It is a property of the header, so
             it holds for any page and for any tab added later. */}
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 sm:h-14 sm:flex-nowrap sm:gap-4 sm:py-0">
-          <Link href="/admin" className="flex shrink-0 items-center gap-2">
+          <Link href="/admin" className="press flex shrink-0 items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-400 text-slate-900">
               <IconQr className="h-4 w-4" />
             </span>

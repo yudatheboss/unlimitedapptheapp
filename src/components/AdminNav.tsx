@@ -1,10 +1,43 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import {
   IconBadge, IconBox, IconCash, IconDashboard, IconSplit, IconUsers,
 } from "./icons";
+
+
+/**
+ * **The tab tells you it heard you.**
+ *
+ * Owner, 10 Sep 2026: *"I want feedback when clicking different menu header
+ * items, e.g. Finance, Team."* Every one of these routes is `force-dynamic`
+ * and several run half a dozen queries, so the gap between the click and the
+ * new page was routinely a second or more — and in that second the header did
+ * nothing at all. The tab you pressed looked exactly like the tab you had not
+ * pressed, which reads as a dead button, so people press it again.
+ *
+ * `useLinkStatus` is the router's own pending flag for the Link it sits under,
+ * so this cannot get out of step with the navigation the way a click handler
+ * setting its own state would — including the case where the navigation is
+ * cancelled by a second click somewhere else.
+ *
+ * A bar under the label rather than a spinner: a spinner in a 13px tab is a
+ * speck, and the bar lands where the active tab's own emphasis already is, so
+ * pressing a tab previews the state it is about to be in.
+ */
+function NavPending() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-x-2 bottom-0.5 h-0.5 overflow-hidden rounded-full bg-white/25"
+    >
+      <span className="block h-full w-1/2 animate-[navslide_0.9s_ease-in-out_infinite] rounded-full bg-white" />
+    </span>
+  );
+}
 
 const NAV: {
   href: string;
@@ -86,7 +119,7 @@ export default function AdminNav({
           <Link
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`press flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium ${
+            className={`press relative flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium ${
               active
                 ? apart
                   ? "bg-violet-600 text-white"
@@ -98,6 +131,7 @@ export default function AdminNav({
           >
             <Icon className="h-4 w-4" />
             {label}
+            <NavPending />
           </Link>
           </div>
         );

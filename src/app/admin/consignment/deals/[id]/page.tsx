@@ -207,10 +207,16 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             {/* The same height as the back button across the row from it. A
                 summary at eleven pixels beside a full-size button was the same
                 mismatch as the one on the deals page. */}
-            <summary className={`flex ${headControl} cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50`}>
+            <summary className={`press flex ${headControl} cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600`}>
               Edit deal
             </summary>
-            <div className="mt-2 flex w-full flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:w-[26rem]">
+            {/* **It floats from `sm:` up and stays in flow on a phone.** Open
+                on a laptop it used to push the title, the money and the whole
+                page down by the height of a form, which reads as the page
+                breaking rather than as a drawer opening. A phone keeps the old
+                behaviour on purpose: 26rem anchored to the right edge of a
+                100px summary starts off the left of a 375px screen. */}
+            <div className="pane mt-2 flex w-full flex-col gap-3 p-3 sm:absolute sm:right-0 sm:z-20 sm:w-[26rem]">
               <form action={updateDealAction} className="grid gap-2 sm:grid-cols-2">
                 <input type="hidden" name="deal_id" value={deal.id} />
                 <input type="hidden" name="note" value={deal.note ?? ""} />
@@ -270,7 +276,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                           <input type="hidden" name="deal_id" value="" />
                           <button
                             type="submit"
-                            className="rounded-lg border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                            className="press rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
                           >
                             Take out
                           </button>
@@ -302,10 +308,23 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
       <div className="grid gap-4 lg:grid-cols-2">
         {/* ---- the money, top to bottom ---- */}
         <div className="flex flex-col gap-4">
-          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          {/* **The two panes a deal is opened for are navy.** Owner, 10 Sep
+              2026: *"I want all the deal panes to be coloured the same dark
+              blue as the dashboard graph."* Both of these were white cards on a
+              blue ground, which made the money — the one figure the page exists
+              to produce — weigh exactly the same as the file picker beside it.
+
+              The paperwork and the model chart stay light on purpose. If every
+              pane is navy nothing is lifted, and what he was pointing at is the
+              money. Dark here, light there, is the contrast doing its job.
+
+              **Every text class inside a navy pane is set deliberately.**
+              Nothing here may inherit a slate-600/700/900 from the light
+              system: dark on dark is invisible and the figure is the point. */}
+          <section className="pane-ink">
             <div className="flex flex-wrap items-end justify-between gap-4 px-4 pt-4">
               <div>
-                <div className="text-[2rem] font-bold leading-none tabular-nums text-slate-900">
+                <div className="text-[2rem] font-bold leading-none tabular-nums text-white">
                   {money(sharedOut)}
                 </div>
                 {/* *"I don't know what the shared out number means."* Because
@@ -315,9 +334,9 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                   to the parties
                 </div>
               </div>
-              <div className="text-right text-xs tabular-nums text-slate-500">
+              <div className="text-right text-xs tabular-nums text-slate-400">
                 {dealUnits > 0 && (
-                  <div className="font-semibold text-slate-700">
+                  <div className="font-semibold text-slate-200">
                     {count(dealUnits)} in the deal
                   </div>
                 )}
@@ -335,13 +354,16 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
               </div>
             </div>
 
-            <dl className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
+            <dl className="mt-3 divide-y divide-white/10 border-t border-white/10">
               {steps.map((st) => (
                 <div key={st.label} className="flex items-baseline justify-between gap-4 px-4 py-1.5">
-                  <dt className="text-sm text-slate-600">{st.label}</dt>
+                  <dt className="text-sm text-slate-300">{st.label}</dt>
+                  {/* Amber-300 rather than amber-700: a deduction has to read as
+                      a deduction, and the 700 it used to carry is a colour
+                      chosen to sit on white. */}
                   <dd
                     className={`text-sm font-semibold tabular-nums ${
-                      st.sign < 0 ? "text-amber-700" : "text-slate-900"
+                      st.sign < 0 ? "text-amber-300" : "text-white"
                     }`}
                   >
                     {st.sign < 0 ? `−${money(Math.abs(st.value))}` : money(st.value)}
@@ -351,10 +373,22 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             </dl>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <Donut slices={pie} size={112} thickness={20} empty="No parties yet" />
+          <section className="pane-ink p-4">
+            {/* **`Donut` is shared with four other pages and cannot be
+                themed**, so it is re-coloured from the outside. Its legend
+                names are `text-slate-700`, which on this navy is unreadable;
+                a descendant rule beats a single class on specificity, so the
+                one class that fails here is the one class that is replaced.
+
+                The scoping is tight on purpose — this wrapper holds the ring
+                and nothing else. Widening it would catch the `text-slate-700`
+                inside `btnSecondary` further down the pane and paint a white
+                button's label white. */}
+            <div className="[&_.text-slate-700]:text-slate-200">
+              <Donut slices={pie} size={112} thickness={20} empty="No parties yet" />
+            </div>
             {(row?.earned.length ?? 0) > 0 && (
-              <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100">
+              <ul className="mt-3 divide-y divide-white/10 border-t border-white/10">
                 {row!.earned.map((e) => {
                   /* **When what somebody got is not the share they hold, say
                      so.** Owner, 10 Sep 2026: *"Why is VIP 52% on PSUDO? How
@@ -399,14 +433,14 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                       <div className="flex items-baseline gap-3">
                         <Link
                           href="/admin/consignment/people"
-                          className="font-medium text-slate-800 hover:underline"
+                          className="press font-medium text-slate-100 hover:underline"
                         >
                           {e.name}
                         </Link>
                         <span className="text-xs tabular-nums text-slate-400">
                           {stake.toFixed(0)}%
                         </span>
-                        <span className="ml-auto font-semibold tabular-nums text-slate-900">
+                        <span className="ml-auto font-semibold tabular-nums text-white">
                           {money(e.amount)}
                         </span>
                       </div>
@@ -414,7 +448,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                         /* The row carries its own figures. The reason they
                            drift is the deal's, not the party's, so it is said
                            once under the list instead of on every line. */
-                        <div className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+                        <div className="mt-0.5 text-[11px] tabular-nums text-slate-400">
                           {[
                             `took ${got.toFixed(1)}% of what was handed out, `,
                             `${money(Math.abs(e.amount - (stake / 100) * sharedOut))} `,
@@ -433,7 +467,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 two-party deal printed the same sentence twice and a three-party
                 one three times. The cause belongs to the deal. */}
             {driftCause && (
-              <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+              <p className="mt-2 border-t border-white/10 pt-2 text-[11px] text-slate-400">
                 {driftCause}
               </p>
             )}
@@ -443,7 +477,30 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                 border and forty vertical pixels to say what the ring above it
                 already says. Owner, 10 Sep 2026: *"fix the dimensions of the
                 whole page, it's lopsided."* Some of the lopsidedness was this. */}
-            <div className="mt-3 border-t border-slate-100 pt-3">
+            {/* **`OwnersEditor` belongs to the placements page too**, so it is
+                a light-theme form that cannot be edited from here. Each rule
+                below replaces exactly one class that was picked to sit on
+                white and goes invisible on navy, and every one of them is on
+                an element with no background of its own:
+
+                  text-slate-500  labels, the Remove button, Close
+                  <b>             the "put in" figure, slate-700 on transparent
+                  emerald/rose-700  the running total and the error line
+                  input/select    now carry `bg-white` from `inputCls`, so
+                                  their text must stop inheriting this pane's
+
+                Not touched: `text-slate-700`, because `btnSecondary` carries
+                it on a white button, and `text-slate-400`, which already
+                clears 6:1 on this navy. If you widen any of these selectors,
+                check both. */}
+            <div
+              className="mt-3 border-t border-white/10 pt-3
+                         [&_.text-slate-500]:text-slate-300
+                         [&_.text-emerald-700]:text-emerald-300
+                         [&_.text-rose-700]:text-rose-300
+                         [&_b]:text-slate-100
+                         [&_input]:text-slate-900 [&_select]:text-slate-900"
+            >
                 <OwnersEditor
                   placementId={deal.id}
                   providers={providers.map((p) => ({

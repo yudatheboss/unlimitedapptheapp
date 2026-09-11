@@ -56,15 +56,24 @@ export default async function PayPage({
         <Card title="Nobody to pay">
           <p className="text-sm text-slate-500">
             Only people who hold a stake in a deal and are not the seller can be paid.{" "}
-            <Link href="/admin/consignment/people" className="font-semibold text-sky-700 hover:underline">
+            <Link href="/admin/consignment/people" className="press inline-block font-semibold text-sky-700 hover:underline">
               People
             </Link>
           </p>
         </Card>
       ) : (
         <Card title="Record a payment out">
-          <form action={payProviderAction} className="flex flex-wrap items-end gap-2">
-            <label className="flex min-w-0 flex-1 flex-col gap-1">
+          {/* **A grid, because `inputCls` is `w-full`.** Every field here was a
+              flex item that shrank to its own content, and a `w-full` input
+              inside a box that is sizing itself to that input has no width to
+              be full of — so six boxes came out six different widths, none of
+              them the one written beside them. Columns give each field a real
+              measure, and the two that want the room say so. */}
+          <form
+            action={payProviderAction}
+            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            <label className="flex min-w-0 flex-col gap-1 sm:col-span-2 lg:col-span-1">
               <span className="text-xs font-medium text-slate-500">To</span>
               <select name="provider_id" defaultValue={String(chosen)} className={inputCls}>
                 {payable.map((p) => {
@@ -78,19 +87,19 @@ export default async function PayPage({
                 })}
               </select>
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Amount</span>
               <input
                 name="amount" type="number" min="0.01" step="0.01" required
                 defaultValue={owedToChosen > 0 ? owedToChosen.toFixed(2) : ""}
-                className={`${inputCls} w-32 tabular-nums`}
+                className={`${inputCls} tabular-nums`}
               />
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Date</span>
               <input name="wired_on" type="date" defaultValue={todayKey()} className={inputCls} />
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">How</span>
               <select name="method" className={inputCls}>
                 <option value="">Not recorded</option>
@@ -99,15 +108,21 @@ export default async function PayPage({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1">
               <span className="text-xs font-medium text-slate-500">Confirmation #</span>
-              <input name="confirmation_no" className={`${inputCls} w-40`} />
+              <input name="confirmation_no" className={inputCls} />
             </label>
-            <label className="flex min-w-0 flex-1 flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1 sm:col-span-2 lg:col-span-3">
               <span className="text-xs font-medium text-slate-500">Note</span>
               <input name="note" className={inputCls} />
             </label>
-            <SubmitButton pendingLabel="Recording…">Record payment</SubmitButton>
+            {/* Its own row, left-aligned under the fields. A submit sharing a
+                grid cell with an input inherits that cell's width, and a
+                "Record payment" button as wide as the Date box reads as a
+                seventh field. */}
+            <div className="sm:col-span-2 lg:col-span-3">
+              <SubmitButton pendingLabel="Recording…">Record payment</SubmitButton>
+            </div>
           </form>
           {/* Overpaying is allowed and shows as a negative: a figure somebody
               can see and correct beats a refusal about a wire that already left

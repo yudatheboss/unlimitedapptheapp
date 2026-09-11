@@ -93,7 +93,7 @@ export function PlacedLines({
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
                     </select>
-                    <button className="text-[11px] font-medium text-sky-700 hover:underline">
+                    <button className="press text-[11px] font-medium text-sky-700 hover:underline">
                       Set
                     </button>
                   </form>
@@ -110,7 +110,7 @@ export function PlacedLines({
                   <form action={deletePlacementLineAction}>
                     <input type="hidden" name="line_id" value={l.id} />
                     <input type="hidden" name="placement_id" value={placementId} />
-                    <button className="text-xs font-medium text-slate-400 hover:text-rose-700 hover:underline">
+                    <button className="press text-xs font-medium text-slate-400 hover:text-rose-700 hover:underline">
                       Remove
                     </button>
                   </form>
@@ -154,7 +154,7 @@ export function PlacedLines({
              that is always in the way of the list it is adding to. `details`
              does this without shipping a client component for one toggle. */
           <details className="mt-3 border-t border-slate-100 pt-3">
-            <summary className="inline-flex cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <summary className="press inline-flex cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
               + Add a line
             </summary>
             <form

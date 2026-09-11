@@ -117,12 +117,12 @@ export function SkuImport() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
           {error}
         </div>
       )}
       {done && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
           {done}
         </div>
       )}
@@ -133,9 +133,9 @@ export function SkuImport() {
             {rows.length} row{rows.length === 1 ? "" : "s"} read. Check them before saving.
           </div>
           {/* Its own scrolling box so a long list never grows the page. */}
-          <div className="max-h-72 overflow-auto rounded-lg border border-slate-200">
+          <div className="max-h-72 overflow-auto rounded-lg border border-pane-edge bg-white">
             <table className="w-full">
-              <thead className="sticky top-0 bg-slate-50">
+              <thead className="sticky top-0 bg-app">
                 <tr>
                   <th className={thCls}>Code</th>
                   <th className={thCls}>Product</th>

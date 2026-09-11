@@ -33,12 +33,12 @@ export function AddLineButton({
 
   return (
     <details className="mb-2">
-      <summary className="inline-flex cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+      <summary className="press inline-flex cursor-pointer list-none items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
         + Add a line
       </summary>
       <form
         action={addPlacementLineAction}
-        className="mt-2 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+        className="pane mt-2 flex flex-wrap items-end gap-2 p-3"
       >
         <input type="hidden" name="placement_id" value={placementId} />
         <label className="flex min-w-0 flex-1 flex-col gap-1">

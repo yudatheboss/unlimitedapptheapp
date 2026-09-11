@@ -39,23 +39,25 @@ export default async function ConsignmentSettings({
         title="Settings"
       />
 
-      {error === "provider" && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          A provider needs a name.
-        </div>
-      )}
-      {error === "account" && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          An account needs the entity that owns it.
-        </div>
+      {/* One banner, one shape. Two copies of the same six classes had already
+          started to be the place a third would be pasted. */}
+      {(error === "provider" || error === "account") && (
+        <p
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700"
+        >
+          {error === "provider"
+            ? "A provider needs a name."
+            : "An account needs the entity that owns it."}
+        </p>
       )}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card title="Deposit accounts">
           {accounts.length > 0 && (
-            <ul className="mb-3 flex flex-col gap-1 text-sm tabular-nums text-slate-700">
+            <ul className="mb-3 divide-y divide-pane-edge border-y border-pane-edge text-sm tabular-nums text-slate-700">
               {accounts.map((a) => (
-                <li key={a.id}>{depositAccountLabel(a)}</li>
+                <li key={a.id} className="py-1.5">{depositAccountLabel(a)}</li>
               ))}
             </ul>
           )}
@@ -85,12 +87,12 @@ export default async function ConsignmentSettings({
               sold, so the filter could only ever show everything or nothing.
               A provider's own page works out what it can from what is matched. */}
           {providers.length > 0 && (
-            <ul className="mb-3 flex flex-col gap-1 text-sm">
+            <ul className="mb-3 divide-y divide-pane-edge border-y border-pane-edge text-sm">
               {providers.map((p) => (
-                <li key={p.id}>
+                <li key={p.id} className="py-1.5">
                   <Link
                     href="/admin/consignment/people"
-                    className="font-medium text-sky-700 hover:underline"
+                    className="press inline-block font-medium text-sky-700 hover:underline"
                   >
                     {p.name}
                   </Link>

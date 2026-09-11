@@ -45,7 +45,7 @@ export function InventoryTabs({ active, isAdmin = false }: { active: Tab; isAdmi
             {t.apart && <span aria-hidden className="mx-1 h-5 w-px bg-slate-200" />}
             <Link
               href={t.href}
-              className={`rounded-md px-3 py-1.5 font-medium ${
+              className={`press rounded-md px-3 py-1.5 font-medium ${
                 active === t.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
               }`}
             >

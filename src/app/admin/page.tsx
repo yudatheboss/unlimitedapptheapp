@@ -162,17 +162,26 @@ export default async function DashboardPage({
         <DateRangePicker range={range} basePath="/admin" />
       </div>
 
-      {/* Hero: sales + trend + the stage strip, one panel */}
-      <section className="rounded-2xl bg-slate-900 p-5 text-white shadow-lg sm:p-6">
+      {/* Hero: sales + trend + the stage strip, one panel.
+
+          **`pane-ink`, not a `bg-slate-900` written here.** Owner, 10 Sep 2026,
+          pointing at this panel: *"the same dark blue as the dashboard graph."*
+          It is the reference navy for the whole application, so it has to be one
+          definition rather than a hex this file happens to hold — otherwise the
+          thing everything else is matched against is itself unmatchable. */}
+      <section className="pane-ink p-5 sm:p-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-stretch">
-          <Link href={drill("FULFILLED")} className="group shrink-0 lg:w-56">
+          <Link href={drill("FULFILLED")} className="press group shrink-0 lg:w-56">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Machines handled · {range.label}
             </div>
-            <div className="mt-2 text-5xl font-bold tracking-tight">{handled}</div>
+            <div className="mt-2 text-5xl font-bold tracking-tight tabular-nums">{handled}</div>
             <Delta now={handled} before={prevHandled} label={prev.label} dark />
             <div className="mt-2 text-sm text-slate-400">
-              {processed.byStage.FULFILLED} fulfilled
+              <span className="font-semibold tabular-nums text-slate-300">
+                {processed.byStage.FULFILLED}
+              </span>{" "}
+              fulfilled
               <span className="ml-1 inline-block transition group-hover:translate-x-0.5">→</span>
             </div>
           </Link>
@@ -181,37 +190,58 @@ export default async function DashboardPage({
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-white/10 sm:grid-cols-5">
+        {/* The hairline between cells is the panel's own edge colour rather than
+            a white wash, so the strip reads as five parts of one panel instead
+            of five tiles that have been laid on top of it. */}
+        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-ink-edge sm:grid-cols-5">
           {stageStats.map((s) => (
             <Link
               key={s.label}
               href={s.href}
-              className="group bg-slate-900 px-4 py-3 transition hover:bg-slate-800"
+              className="press group bg-ink px-4 py-3 transition hover:bg-ink-soft"
             >
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                {s.dot && <span className="h-2 w-2 rounded-full" style={{ background: s.dot }} />}
+                {s.dot && (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full transition group-hover:scale-125"
+                    style={{ background: s.dot }}
+                  />
+                )}
                 {s.label}
               </div>
-              <div className="mt-1 text-2xl font-bold">{s.value}</div>
+              <div className="mt-1 text-2xl font-bold tabular-nums">{s.value}</div>
               <Delta now={s.now} before={s.before} lowerIsBetter={s.lowerIsBetter} label={prev.label} dark />
             </Link>
           ))}
         </div>
       </section>
 
-      {/* The three averages, and the labelling rate beside them */}
+      {/* The three averages, and the labelling rate beside them.
+
+          These four are links and gave nothing back when pressed, which on a
+          slow page reads as a dead tile. `press` and the arrow are the whole
+          affordance: something moves the instant a thumb lands, before the
+          navigation resolves. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {timeStats.map((t) => (
           <Link
             key={t.label}
             href={t.href}
-            className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
+            className="pane press group p-4 transition hover:-translate-y-px hover:shadow-md"
           >
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <span className="h-2 w-2 rounded-full" style={{ background: t.dot }} />
-              {t.label}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full transition group-hover:scale-125"
+                  style={{ background: t.dot }}
+                />
+                <span className="truncate">{t.label}</span>
+              </div>
+              <span className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500">
+                →
+              </span>
             </div>
-            <div className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+            <div className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-slate-900">
               {isNaN(t.ms) ? "—" : duration(t.ms)}
             </div>
             <div className="mt-0.5 text-xs text-slate-400">
@@ -222,13 +252,21 @@ export default async function DashboardPage({
         ))}
         <Link
           href={`/admin/labelling?from=${range.from}&to=${range.to}`}
-          className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
+          className="pane press group p-4 transition hover:-translate-y-px hover:shadow-md"
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            <span className="h-2 w-2 rounded-full" style={{ background: STAGE_COLORS.qrCoded }} />
-            QR codes per hour
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full transition group-hover:scale-125"
+                style={{ background: STAGE_COLORS.qrCoded }}
+              />
+              <span className="truncate">QR codes per hour</span>
+            </div>
+            <span className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500">
+              →
+            </span>
           </div>
-          <div className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+          <div className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-slate-900">
             {isNaN(labels.perHour) ? "—" : Math.round(labels.perHour).toLocaleString()}
           </div>
           {/* The total sits under the rate, not in place of it. Reading 973 an
@@ -264,16 +302,19 @@ export default async function DashboardPage({
                     <ol className="flex flex-col gap-1.5">
                       {rows.map((r, i) => (
                         <li key={r.employeeId} className="flex items-center gap-2 text-sm">
+                          {/* White on amber-400 is a 1.9:1 contrast ratio — the
+                              rank on the one row that is meant to stand out was
+                              the hardest digit on the card to read. */}
                           <span
-                            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                              i === 0 ? "bg-amber-400 text-white" : "bg-slate-100 text-slate-500"
+                            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+                              i === 0 ? "bg-amber-400 text-amber-950" : "bg-slate-200/70 text-slate-500"
                             }`}
                           >
                             {i + 1}
                           </span>
                           <Link
                             href={`/admin/employees/${r.employeeId}`}
-                            className="flex-1 truncate text-slate-700 hover:text-sky-700 hover:underline"
+                            className="press flex-1 truncate text-slate-700 hover:text-sky-700 hover:underline"
                           >
                             {r.name}
                           </Link>
@@ -307,15 +348,21 @@ export default async function DashboardPage({
         />
       </div>
 
-      <div className="flex justify-end gap-4">
-        <Link href="/admin/losses" className="text-sm text-sky-700 hover:underline">
-          Losses (thrown out) →
+      {/* The two ways deeper. As chips rather than two lines of blue text: they
+          are tapped on a phone by somebody holding a machine, and a line of
+          12px text is not a target. */}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Link
+          href="/admin/losses"
+          className="pane press inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-sky-800 transition hover:text-sky-900 hover:shadow-md"
+        >
+          Losses (thrown out) <span aria-hidden="true">→</span>
         </Link>
         <Link
           href={`/admin/scans?from=${range.from}&to=${range.to}`}
-          className="text-sm text-sky-700 hover:underline"
+          className="pane press inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-sky-800 transition hover:text-sky-900 hover:shadow-md"
         >
-          Raw scan log →
+          Raw scan log <span aria-hidden="true">→</span>
         </Link>
       </div>
     </div>

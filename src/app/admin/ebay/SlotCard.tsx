@@ -94,12 +94,14 @@ export default function SlotCard({
      read. */
   const locked = !writable;
 
+  /* On is raised, off is sunk into the ground. These cards sit inside a `pane`,
+     so an off card painted grey read as a third surface colour; tinting it with
+     the page ground instead makes "off" look like a hole in the pane rather than
+     a different kind of card. */
+  const shell = on ? "border-pane-edge bg-white" : "border-pane-edge bg-app/60";
+
   return (
-    <div
-      className={`flex flex-col rounded-lg border shadow-sm ${
-        on ? "border-slate-200 bg-white" : "border-slate-200 bg-slate-50/70"
-      }`}
-    >
+    <div className={`flex flex-col rounded-lg border shadow-sm transition-colors ${shell}`}>
       {/* ---- the line you read ---- */}
       <div className="flex items-start gap-2 p-3">
         <div className="shrink-0 pt-0.5">
@@ -115,7 +117,7 @@ export default function SlotCard({
                   ? "Relisting automatically — click to stop"
                   : "Not relisting — click to start"
             }
-            className={`flex h-5 w-9 items-center rounded-full px-0.5 transition ${
+            className={`press flex h-5 w-9 items-center rounded-full px-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
               on ? "justify-end bg-emerald-500" : "justify-start bg-slate-300"
             } ${nothingToSell || locked ? "cursor-not-allowed opacity-40" : ""} ${pending ? "opacity-70" : ""}`}
           >
@@ -148,7 +150,7 @@ export default function SlotCard({
                 href={`https://www.ebay.com/itm/${slot.ebay_item_id}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-mono text-sky-700 hover:underline"
+                className="press font-mono text-sky-700 hover:underline"
               >
                 {slot.ebay_item_id}
               </a>
@@ -163,7 +165,7 @@ export default function SlotCard({
         {writable && (
         <button
           onClick={() => setOpen((v) => !v)}
-          className="shrink-0 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+          className="press shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-50"
         >
           {open ? "Close" : "Settings"}
         </button>
@@ -171,7 +173,7 @@ export default function SlotCard({
       </div>
 
       {/* ---- the numbers that matter, always visible ---- */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 px-3 py-2 text-[11px]">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-pane-edge px-3 py-2 text-[11px] tabular-nums">
         <span>
           <b className={`text-sm ${slot.liveNow >= 1 ? "text-emerald-700" : "text-amber-700"}`}>
             {slot.liveNow}/1
@@ -220,7 +222,7 @@ export default function SlotCard({
 
       {/* ---- change anything, in place ---- */}
       {open && (
-        <form action={save} className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/60 p-3">
+        <form action={save} className="flex flex-col gap-3 border-t border-pane-edge bg-app/50 p-3">
           <input type="hidden" name="id" value={slot.id} />
           {/* Shown, never editable. A typo here points the listing at a stranger's
               auction, and there is no undo for that. */}
@@ -274,8 +276,14 @@ export default function SlotCard({
           </div>
 
           <div className="flex items-center gap-3">
-            <button className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white">Save</button>
-            <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500 underline">
+            <button className="press rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="press rounded-md px-1.5 py-0.5 text-xs font-medium text-slate-500 underline underline-offset-2 hover:bg-slate-100"
+            >
               Cancel
             </button>
           </div>

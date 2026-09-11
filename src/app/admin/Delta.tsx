@@ -29,7 +29,12 @@ export function Delta({
   dark?: boolean;
 }) {
   const diff = now - before;
-  const muted = dark ? "text-slate-500" : "text-slate-400";
+  /* **The two surfaces had these the wrong way round.** `slate-500` on the navy
+     panel is 2.4:1 and `slate-400` on the blue-white pane is 3.4:1 — both under
+     the floor, and this is 11px type. The darker grey belongs on the light pane
+     and the lighter one on the navy, which is the swap here. Every comparison on
+     the hero was unreadable from more than an arm's length away. */
+  const muted = dark ? "text-slate-400" : "text-slate-500";
 
   if (before === 0 && now === 0) {
     return <div className={`mt-0.5 text-[11px] ${muted}`}>none {label} either</div>;

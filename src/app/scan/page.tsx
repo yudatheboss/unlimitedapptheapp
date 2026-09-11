@@ -88,12 +88,12 @@ export default async function ScanPage() {
         </div>
         <div className="flex items-center gap-3">
           {inAdminArea && (
-            <Link href="/admin" className="text-xs text-sky-400 underline">
+            <Link href="/admin" className="press text-xs text-sky-400 underline">
               ← Dashboard
             </Link>
           )}
           <form action={logoutAction}>
-            <button className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">
+            <button className="press rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300">
               {dict.logout}
             </button>
           </form>

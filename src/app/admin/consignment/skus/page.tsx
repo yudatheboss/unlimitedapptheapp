@@ -19,9 +19,15 @@ export const dynamic = "force-dynamic";
 
 /* `inputCls` carries `w-full`, and Tailwind sorts `w-full` after `w-28`, so a
    width utility appended to it never wins. These rows need real column widths,
-   so they take the same box without the stretch. */
+   so they take the same box without the stretch.
+
+   **It needs its own fill, too.** `inputCls` carries `bg-white` and this did
+   not, so on the blue-white pane these rows sit on, every box here was the pane
+   showing through: forty-four editable rows that read as forty-four lines of
+   plain text. Same box as `inputCls` now, minus the stretch. */
 const fieldCls =
-  "rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none";
+  "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm transition-colors " +
+  "focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/25";
 
 const ERRORS: Record<string, string> = {
   required: "A code and a product name are both required.",
@@ -93,7 +99,7 @@ export default async function SkusPage({
             you have stopped carrying. Retiring keeps every link that already points at it.
           </p>
           <p className="mt-2 text-sm">
-            <Link href="/admin/consignment/by-sku" className="font-semibold text-sky-700 hover:underline">
+            <Link href="/admin/consignment/by-sku" className="press inline-block font-semibold text-sky-700 hover:underline">
               See what each model has provided and sold →
             </Link>
           </p>
@@ -102,9 +108,9 @@ export default async function SkusPage({
       />
 
       {error && ERRORS[error] && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">
           {ERRORS[error]}
-        </div>
+        </p>
       )}
 
       {writable && (
@@ -152,7 +158,12 @@ export default async function SkusPage({
             </p>
             {groups.map(([category, rows]) => (
             <section key={category} className="mb-4">
-              <h3 className="mb-1 text-[11px] font-bold uppercase tracking-wide text-violet-700">
+              {/* **A rule, not a colour of its own.** The heading was
+                  `violet-700` and it was the only violet anywhere in
+                  consignment, so a page of them read as forty-four warnings.
+                  The weight and the accent bar do the same job in the section's
+                  own blue, and the heading itself is ordinary ink. */}
+              <h3 className="mb-1 border-l-2 border-sky-400 pl-2 text-[11px] font-bold uppercase tracking-wide text-slate-800">
                 {category}
                 <span className="ml-2 font-medium normal-case tracking-normal text-slate-400">
                   {rows.length} {rows.length === 1 ? "model" : "models"}
@@ -171,7 +182,7 @@ export default async function SkusPage({
               </h3>
             <ul className="divide-y divide-slate-100 border-t border-slate-100">
               {rows.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center gap-2 py-2">
+                <li key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg px-1 py-2 transition-colors hover:bg-app">
                   {/* One row, one form. Reorder, retire and delete are their own
                       forms beside it, because a form cannot sit inside a form. */}
                   <form
@@ -228,7 +239,7 @@ export default async function SkusPage({
                     </label>
                     {writable && (
                       <SubmitButton
-                        className="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+                        className="press rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50 disabled:active:scale-100"
                         pendingLabel="…"
                       >
                         Save
@@ -278,7 +289,7 @@ export default async function SkusPage({
                         <input type="hidden" name="id" value={s.id} />
                         <input type="hidden" name="active" value="0" />
                         <SubmitButton
-                          className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                          className="press rounded-lg border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 disabled:active:scale-100"
                           pendingLabel="…"
                         >
                           Retire
@@ -291,7 +302,7 @@ export default async function SkusPage({
                         <form action={deleteSkuAction}>
                           <input type="hidden" name="id" value={s.id} />
                           <SubmitButton
-                            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+                            className="press rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 disabled:active:scale-100"
                             pendingLabel="…"
                           >
                             Delete

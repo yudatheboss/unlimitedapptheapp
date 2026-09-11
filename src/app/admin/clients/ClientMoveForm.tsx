@@ -211,10 +211,10 @@ export default function ClientMoveForm({
                 type="button"
                 onClick={() => switchPool(o.value)}
                 aria-pressed={on}
-                className={`rounded-xl border px-3 py-2 text-left transition ${
+                className={`press rounded-xl border px-3 py-2 text-left ${
                   on
-                    ? "border-slate-900 bg-slate-900/[0.04] ring-1 ring-slate-900"
-                    : "border-slate-200 hover:border-slate-400 hover:bg-slate-50"
+                    ? "border-slate-900 bg-white ring-1 ring-slate-900"
+                    : "border-pane-edge bg-white/60 hover:border-slate-400 hover:bg-white"
                 }`}
               >
                 <div className="text-xs font-semibold text-slate-700">{o.label}</div>
@@ -228,8 +228,9 @@ export default function ClientMoveForm({
       <input type="hidden" name="pool" value={pool} />
 
       {rows.length === 0 ? (
-        <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500">
-          Nothing on the {poolInfo.label} shelf.
+        <p className="rounded-lg border border-pane-edge bg-white px-3 py-4 text-center text-sm text-slate-500">
+          Nothing on the {poolInfo.label} shelf. Pick another shelf above, or add a line by hand
+          below.
         </p>
       ) : (
         <>
@@ -249,14 +250,14 @@ export default function ClientMoveForm({
             className={inputCls}
           />
           {open && options.length > 0 && (
-            <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+            <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-pane-edge bg-white shadow-lg">
               {options.map((o) => (
                 <li key={o.key}>
                   <button
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => add(o.key)}
-                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-slate-50"
+                    className="press flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-sky-50"
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-sm text-slate-800">
@@ -276,21 +277,21 @@ export default function ClientMoveForm({
             </ul>
           )}
           {open && options.length === 0 && (
-            <div className="absolute z-20 mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-500 shadow-lg">
+            <div className="absolute z-20 mt-1 w-full rounded-xl border border-pane-edge bg-white px-3 py-2 text-sm text-slate-500 shadow-lg">
               {q ? `Nothing on this shelf matches “${query}”.` : "Everything on this shelf is already on the sheet."}
             </div>
           )}
         </div>
 
         {picked.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">
-            Nothing on the pallet yet — search above to add a model.
+          <p className="rounded-lg border border-dashed border-slate-300 bg-white/50 px-3 py-6 text-center text-sm text-slate-500">
+            Nothing on the pallet yet. Search above to add a model.
           </p>
         ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <div className="overflow-x-auto rounded-xl border border-pane-edge bg-white">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50">
+              <tr className="border-b border-pane-edge bg-app/70">
                 <th className={thCls}>Model</th>
                 <th className={thCls}>Condition</th>
                 <th className={`${thCls} text-right`}>Have</th>
@@ -316,7 +317,7 @@ export default function ClientMoveForm({
                           type="button"
                           onClick={() => drop(r.key)}
                           aria-label={`Remove ${r.model.model_number}`}
-                          className="mt-0.5 text-base leading-none text-slate-300 hover:text-red-600"
+                          className="press mt-0.5 rounded text-base leading-none text-slate-300 hover:text-red-600"
                         >
                           ×
                         </button>
@@ -389,7 +390,7 @@ export default function ClientMoveForm({
               })}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-slate-300 bg-slate-50">
+              <tr className="border-t border-pane-edge bg-app/70">
                 <td className={`${tdCls} font-semibold`} colSpan={2}>
                   {lineCount > 0
                     ? `${lineCount} line${lineCount === 1 ? "" : "s"} on this shipment`
@@ -421,13 +422,13 @@ export default function ClientMoveForm({
           never became stock, so there is no model to pick and nothing to drain.
           Typed here, priced here, and printed on the document like any other
           line. Nothing on this shelf moves because of one. */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
+      <div className="rounded-xl border border-pane-edge bg-white p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-semibold text-slate-900">Anything not in inventory</h3>
           <button
             type="button"
             onClick={addExtra}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="press rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-slate-400 hover:bg-slate-50"
           >
             + Add a line
           </button>
@@ -486,7 +487,7 @@ export default function ClientMoveForm({
                   type="button"
                   aria-label="Remove this line"
                   onClick={() => setExtras((x) => x.filter((_, n) => n !== i))}
-                  className="rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                  className="press rounded p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
                 >
                   <svg viewBox="0 0 14 14" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                     <path d="M3 3l8 8M11 3l-8 8" />
@@ -501,7 +502,7 @@ export default function ClientMoveForm({
       {/* The paperwork. Filled in with the deal, because every one of these is a
           fact about what was agreed — and a fact recorded afterwards is one
           nobody can date to the agreement. */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+      <div className="rounded-xl border border-pane-edge bg-app/50 p-3">
         <div className="mb-3 flex flex-wrap gap-2">
           {([
             ["sale", "Sale", "priced per unit, invoiced"],
@@ -512,10 +513,10 @@ export default function ClientMoveForm({
               type="button"
               onClick={() => setDealKind(v)}
               aria-pressed={dealKind === v}
-              className={`flex-1 rounded-xl border-2 px-3 py-2 text-left transition ${
+              className={`press min-w-[9rem] flex-1 rounded-xl border-2 px-3 py-2 text-left ${
                 dealKind === v
                   ? "border-sky-500 bg-sky-50"
-                  : "border-slate-200 bg-white opacity-60 hover:opacity-100"
+                  : "border-pane-edge bg-white opacity-60 hover:opacity-100"
               }`}
             >
               <div className="text-sm font-bold">{label}</div>

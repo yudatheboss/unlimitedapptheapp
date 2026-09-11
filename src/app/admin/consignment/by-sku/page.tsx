@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** One side's linking progress, stated as a fraction so partial reads as partial. */
 function Count({ done, total, what }: { done: number; total: number; what: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+    <div className="pane px-4 py-3">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{what}</div>
       <div className="mt-0.5 text-2xl font-bold tabular-nums text-slate-900">
         {done}
@@ -36,7 +36,7 @@ function Count({ done, total, what }: { done: number; total: number; what: strin
  */
 function Group({ what, unit, g }: { what: string; unit: string; g: QtyGroup }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+    <div className="pane px-4 py-3">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{what}</div>
       {/* Number and noun on one baseline, and the number is slate whichever way
           it falls. A figure printed in violet or amber reads as a warning, and
@@ -92,7 +92,7 @@ export default async function BySkuPage() {
   <p className="mt-1 max-w-2xl text-sm text-slate-500">
             What we provided of each model and what they report sold of it. Only lines a person has
             confirmed are counted.{" "}
-            <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
+            <Link href="/admin/consignment/skus" className="press inline-block font-semibold text-sky-700 hover:underline">
               Edit the model list
             </Link>
           </p>
@@ -221,7 +221,7 @@ export default async function BySkuPage() {
             {untouched.map((r) => (
               <li
                 key={r.sku.id}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600"
+                className="rounded-lg border border-pane-edge bg-white px-2 py-1 text-[11px] text-slate-600"
               >
                 <span className="font-mono font-semibold">{r.sku.sku}</span> {r.sku.product}
               </li>

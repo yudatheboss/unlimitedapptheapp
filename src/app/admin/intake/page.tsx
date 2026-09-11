@@ -3,7 +3,7 @@ import { currentWarehouse } from "@/lib/warehouse";
 import { canManageInventory, canSeeShipments, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { CatalogModel } from "@/lib/types";
-import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
+import { btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { IntakeComposer } from "@/components/IntakeComposer";
 import { createShipmentAction } from "./actions";
@@ -105,11 +105,12 @@ export default async function IntakePage({
       )}
 
       {writable && (
-        <Card title="New batch">
+        <section className="pane p-4">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">New batch</h2>
           {catalog.length === 0 ? (
             <p className="text-sm text-slate-500">
               Your catalog is empty, so there&apos;s nothing to count yet.{" "}
-              <Link href="/admin/catalog" className="font-medium text-sky-700 hover:underline">
+              <Link href="/admin/catalog" className="press font-medium text-sky-700 hover:underline">
                 Add your models
               </Link>{" "}
               — upload the sheet once and it&apos;s here for every batch after that.
@@ -121,11 +122,11 @@ export default async function IntakePage({
                   scattered across a switch, a dropdown and a wall of boxes. */}
               <IntakeComposer catalog={catalog} />
               <div>
-                <button className={btnCls}>Create batch &amp; print stickers</button>
+                <button className={`${btnCls} press`}>Create batch &amp; print stickers</button>
               </div>
             </form>
           )}
-        </Card>
+        </section>
       )}
 
       {/* Two lists, not one with a Type column. A returns batch and a shipment
@@ -143,13 +144,13 @@ export default async function IntakePage({
       <BatchDrawer
         title="Shipments"
         accent="sky"
-        empty="No shipments logged yet."
+        empty="No shipments logged yet. Start one with New batch above."
         groups={shipmentGroups}
         count={truckCount}
       />
-      <BatchDrawer title="Deliveries" accent="violet" empty="No deliveries logged yet." rows={byKind.delivery} />
-      <BatchDrawer title="Existing stock" accent="slate" empty="Nothing logged yet." rows={byKind.existing} />
-      <BatchDrawer title="Return batches" accent="amber" empty="No returns logged yet." rows={byKind.returns} linked />
+      <BatchDrawer title="Deliveries" accent="violet" empty="No deliveries logged yet. Start one with New batch above." rows={byKind.delivery} />
+      <BatchDrawer title="Existing stock" accent="slate" empty="No existing stock logged yet. Start one with New batch above." rows={byKind.existing} />
+      <BatchDrawer title="Return batches" accent="amber" empty="No returns logged yet. Start one with New batch above." rows={byKind.returns} linked />
     </div>
   );
 }
@@ -159,11 +160,22 @@ type BatchRow = {
   creator: string | null; byKiosk?: boolean; linked?: number;
 };
 
-const ACCENT: Record<string, { border: string; text: string; hover: string }> = {
-  sky: { border: "border-sky-200", text: "text-sky-900", hover: "hover:bg-sky-50/50" },
-  violet: { border: "border-violet-200", text: "text-violet-900", hover: "hover:bg-violet-50/50" },
-  slate: { border: "border-slate-200", text: "text-slate-700", hover: "hover:bg-slate-50" },
-  amber: { border: "border-amber-200", text: "text-amber-900", hover: "hover:bg-amber-50/50" },
+/**
+ * The four kinds, each with a colour of its own.
+ *
+ * `dot` is the thing to read first: a drawer is shut most of the time, so the
+ * one glance it gets is its closed summary line, and four identically bordered
+ * white boxes made that glance useless. A filled dot beside the title carries
+ * the kind at a distance the way the border never did.
+ *
+ * `border` still tints the drawer once it is open, so opening one does not lose
+ * which one you opened.
+ */
+const ACCENT: Record<string, { border: string; text: string; hover: string; dot: string }> = {
+  sky: { border: "border-sky-200", text: "text-sky-900", hover: "hover:bg-sky-50/60", dot: "bg-sky-500" },
+  violet: { border: "border-violet-200", text: "text-violet-900", hover: "hover:bg-violet-50/60", dot: "bg-violet-500" },
+  slate: { border: "border-slate-200", text: "text-slate-700", hover: "hover:bg-slate-100/70", dot: "bg-slate-400" },
+  amber: { border: "border-amber-200", text: "text-amber-900", hover: "hover:bg-amber-50/60", dot: "bg-amber-500" },
 };
 
 /**
@@ -187,20 +199,26 @@ function BatchDrawer({
   const shown = count ?? (groups ? groups.length : (rows?.length ?? 0));
   const noun = groups ? (shown === 1 ? "truck" : "trucks") : shown === 1 ? "batch" : "batches";
   return (
-    <details className={`rounded-xl border ${a.border} bg-white shadow-sm`}>
-      <summary className={`cursor-pointer px-4 py-3 text-sm font-semibold ${a.text}`}>
-        {title} · {shown} {noun}
+    <details className={`pane ${a.border}`}>
+      <summary
+        className={`press flex cursor-pointer select-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold ${a.text} ${a.hover}`}
+      >
+        <span className={`h-2 w-2 shrink-0 rounded-full ${a.dot}`} aria-hidden />
+        {title}
+        <span className="ml-auto text-xs font-medium tabular-nums text-slate-500">
+          {shown} {noun}
+        </span>
       </summary>
       <div className={`border-t ${a.border} p-4`}>
         {(groups?.length ?? rows?.length ?? 0) === 0 ? (
-          <p className="text-sm text-slate-500">{empty}</p>
+          <p className="py-4 text-center text-sm text-slate-500">{empty}</p>
         ) : groups ? (
           <div className="flex flex-col gap-4">
             {groups.map((g) => (
               <div key={g.name}>
                 <div className="mb-1 flex items-baseline gap-2">
                   <span className="text-sm font-bold text-slate-900">{g.name}</span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs tabular-nums text-slate-500">
                     {g.total} machine{g.total === 1 ? "" : "s"} · {g.rows.length} batch
                     {g.rows.length === 1 ? "" : "es"}
                   </span>
@@ -224,10 +242,10 @@ function BatchTable({
     <div className="overflow-x-auto">
       <table className="w-full">
         <thead>
-          <tr className="border-b border-slate-200">
+          <tr className="border-b border-pane-edge bg-app/70">
             <th className={thCls}>Batch</th>
-            <th className={thCls}>Machines</th>
-            {linked && <th className={thCls}>Linked</th>}
+            <th className={`${thCls} text-right`}>Machines</th>
+            {linked && <th className={`${thCls} text-right`}>Linked</th>}
             <th className={thCls}>Logged by</th>
             <th className={thCls}>When</th>
           </tr>
@@ -236,13 +254,13 @@ function BatchTable({
           {rows.map((r) => (
             <tr key={r.id} className={`border-b border-slate-100 ${hover}`}>
               <td className={tdCls}>
-                <Link href={`/admin/intake/${r.id}`} className="font-medium text-sky-700 hover:underline">
+                <Link href={`/admin/intake/${r.id}`} className="press font-medium text-sky-700 hover:underline">
                   {r.name}
                 </Link>
               </td>
-              <td className={tdCls}>{r.total}</td>
+              <td className={`${tdCls} text-right tabular-nums`}>{r.total}</td>
               {linked && (
-                <td className={tdCls}>
+                <td className={`${tdCls} text-right tabular-nums`}>
                   {Number(r.linked ?? 0) > 0 ? (
                     <span className="font-semibold text-emerald-700">
                       {r.linked} of {r.total}
@@ -266,7 +284,7 @@ function BatchTable({
                   <span className="text-slate-300">—</span>
                 )}
               </td>
-              <td className={`${tdCls} text-xs text-slate-500`}>{fmtDateTime(r.created_at)}</td>
+              <td className={`${tdCls} text-xs tabular-nums text-slate-500`}>{fmtDateTime(r.created_at)}</td>
             </tr>
           ))}
         </tbody>

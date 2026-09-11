@@ -87,7 +87,7 @@ export default async function KioskPage({
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link href="/admin/kiosks" className="text-xs text-sky-700 hover:underline">
+        <Link href="/admin/kiosks" className="press inline-block text-xs text-sky-700 hover:underline">
           ← All stations
         </Link>
         <h1 className="mt-1 flex flex-wrap items-center gap-2 text-xl font-bold">
@@ -139,7 +139,7 @@ export default async function KioskPage({
               </label>
             ))}
           </div>
-          <button className="mt-3 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
+          <button className="press mt-3 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
             Save role
           </button>
           <p className="mt-2 text-xs text-slate-500">
@@ -196,7 +196,7 @@ export default async function KioskPage({
                       {fmtDateTime(b.created_at)}
                     </td>
                     <td className={tdCls}>
-                      <Link href={`/kiosk/print/${b.id}`} className="text-xs font-semibold text-sky-700">
+                      <Link href={`/kiosk/print/${b.id}`} className="press inline-block text-xs font-semibold text-sky-700">
                         labels
                       </Link>
                     </td>
@@ -219,7 +219,7 @@ export default async function KioskPage({
                 className="w-44 rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </label>
-            <button className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">
+            <button className="press rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">
               Set
             </button>
           </form>
@@ -227,7 +227,7 @@ export default async function KioskPage({
             <input type="hidden" name="kiosk_id" value={k.id} />
             <input type="hidden" name="active" value={k.active ? "0" : "1"} />
             <button
-              className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+              className={`press rounded-lg px-4 py-2 text-sm font-semibold ${
                 k.active ? "border border-slate-300 text-slate-700" : "bg-slate-900 text-white"
               }`}
             >

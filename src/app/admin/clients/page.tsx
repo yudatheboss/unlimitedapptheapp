@@ -6,12 +6,22 @@ import { clientTotals } from "@/lib/metrics";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { STOCK_POOLS } from "@/lib/types";
-import { Card, inputCls, tdCls, thCls } from "@/components/ui";
+import { inputCls, tdCls, thCls } from "@/components/ui";
 import { createClientAction } from "./actions";
 import ClientMoveForm from "./ClientMoveForm";
 import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
+
+/* The `pane` utility, not `Card`. Owner, 10 Sep 2026: *"I want all white panes on
+   white background to be the colour blue, for contrast."* `Card` still paints
+   `bg-white`, which on the new blue ground is the exact thing he was pointing at,
+   so the two panes here are drawn directly. */
+const paneTitle = "mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500";
+/* A table header as a band rather than a rule: the header is read once and the
+   rows are read all day, so the header should not be the heaviest line on the
+   pane. `bg-app` is the page's own ground, so this adds no new colour. */
+const theadRow = "border-b border-pane-edge bg-app/70";
 
 export default async function ClientsPage({
   searchParams,
@@ -164,31 +174,37 @@ export default async function ClientsPage({
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Units sent, running totals">
+        <section className="pane p-4">
+          <h2 className={paneTitle}>Units sent, running totals</h2>
+          <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-200">
+              <tr className={theadRow}>
                 <th className={thCls}>Client</th>
-                <th className={thCls}>Units</th>
-                {showMoney && <th className={thCls}>Revenue</th>}
-                {showMoney && <th className={thCls}>Net</th>}
+                <th className={`${thCls} text-right`}>Units</th>
+                {showMoney && <th className={`${thCls} text-right`}>Revenue</th>}
+                {showMoney && <th className={`${thCls} text-right`}>Net</th>}
                 <th className={thCls}>Last move</th>
               </tr>
             </thead>
             <tbody>
               {totals.length === 0 && (
-                <tr><td colSpan={showMoney ? 5 : 3} className={tdCls}>No clients yet.</td></tr>
+                <tr>
+                  <td colSpan={showMoney ? 5 : 3} className="px-3 py-8 text-center text-sm text-slate-500">
+                    No clients yet. Add one below, then sell to them from the pane beside this.
+                  </td>
+                </tr>
               )}
               {totals.map((b) => (
-                <tr key={b.id} className="border-b border-slate-100">
+                <tr key={b.id} className="border-b border-slate-100 hover:bg-sky-50/60">
                   <td className={`${tdCls} font-medium`}>
-                    <Link href={`/admin/clients/${b.id}`} className="text-sky-700 hover:underline">
+                    <Link href={`/admin/clients/${b.id}`} className="press text-sky-700 hover:underline">
                       {b.name}
                     </Link>
                   </td>
-                  <td className={`${tdCls} font-bold`}>{b.units}</td>
+                  <td className={`${tdCls} text-right font-bold tabular-nums`}>{b.units}</td>
                   {showMoney && (
-                    <td className={`${tdCls} font-semibold text-slate-600`}>
+                    <td className={`${tdCls} text-right font-semibold tabular-nums text-slate-600`}>
                       {Number(b.revenue) > 0 ? money2(Number(b.revenue)) : "—"}
                       {Number(b.consigned_units) > 0 && (
                         <span className="ml-1 block text-[11px] font-medium text-amber-700">
@@ -200,7 +216,7 @@ export default async function ClientsPage({
                   {showMoney && (
                     /* Net carries the emphasis, revenue does not — the number
                        worth reading first is the one you keep. */
-                    <td className={`${tdCls} font-bold text-emerald-700`}>
+                    <td className={`${tdCls} text-right font-bold tabular-nums text-emerald-700`}>
                       {Number(b.revenue) > 0 ? money2(Number(b.net)) : "—"}
                       {Number(b.freight) > 0 && (
                         <span className="ml-1 text-[11px] font-normal text-slate-400">
@@ -209,22 +225,24 @@ export default async function ClientsPage({
                       )}
                     </td>
                   )}
-                  <td className={`${tdCls} text-xs`}>{b.last_move ? fmtDateTime(b.last_move) : "—"}</td>
+                  <td className={`${tdCls} text-xs tabular-nums`}>{b.last_move ? fmtDateTime(b.last_move) : "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
           {writable && (
-          <form action={createClientAction} className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
-            <input name="name" placeholder="New client name" required className={inputCls} />
-            <input name="notes" placeholder="Notes (e.g. consignment)" className={inputCls} />
+          <form action={createClientAction} className="mt-4 flex flex-wrap gap-2 border-t border-pane-edge pt-4">
+            <input name="name" placeholder="New client name" required className={`${inputCls} min-w-0 flex-1`} />
+            <input name="notes" placeholder="Notes (e.g. consignment)" className={`${inputCls} min-w-0 flex-1`} />
             <SubmitButton pendingLabel="Adding…">Add</SubmitButton>
           </form>
           )}
-        </Card>
+        </section>
 
         {writable && (
-        <Card title="Sell to a client">
+        <section className="pane p-4">
+          <h2 className={paneTitle}>Sell to a client</h2>
           <ClientMoveForm
             clients={totals.map((b) => ({ id: b.id, name: b.name }))}
             models={sellableByModel.map((m) => ({
@@ -238,14 +256,16 @@ export default async function ClientsPage({
               prices: { refurb: Number(m.avg_price), new: Number(m.price_new) },
             }))}
           />
-        </Card>
+        </section>
         )}
       </div>
 
-      <Card title="Move history">
+      <section className="pane p-4">
+        <h2 className={paneTitle}>Move history</h2>
+        <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
-            <tr className="border-b border-slate-200">
+            <tr className={theadRow}>
               <th className={thCls}>When</th>
               <th className={thCls}>Client</th>
               <th className={thCls}>Item</th>
@@ -257,7 +277,13 @@ export default async function ClientsPage({
             </tr>
           </thead>
           <tbody>
-            {orders.length === 0 && <tr><td colSpan={showMoney ? 8 : 5} className={tdCls}>No client sales yet.</td></tr>}
+            {orders.length === 0 && (
+              <tr>
+                <td colSpan={showMoney ? 8 : 5} className="px-3 py-8 text-center text-sm text-slate-500">
+                  No client sales yet. Use Sell to a client above and the order will land here.
+                </td>
+              </tr>
+            )}
             {orders.flatMap((o) => {
               const consignment = o.head.deal_kind === "consignment";
               const gross = o.lines.reduce((a, l) => a + Number(l.sale_price) * l.quantity, 0);
@@ -266,7 +292,7 @@ export default async function ClientsPage({
               const units = o.lines.reduce((a, l) => a + l.quantity, 0);
               return [
                 /* One header per order: who, when, which paperwork, what it came to. */
-                <tr key={`${o.key}-head`} className="border-t-2 border-slate-200 bg-slate-50/60">
+                <tr key={`${o.key}-head`} className="border-t border-pane-edge bg-app/50 hover:bg-sky-50/60">
                   <td className={`${tdCls} text-xs align-top`}>{fmtDateTime(o.head.performed_at)}</td>
                   <td className={`${tdCls} font-semibold align-top`}>{o.head.client_name}</td>
                   <td className={tdCls} colSpan={showMoney ? 4 : 1}>
@@ -278,7 +304,7 @@ export default async function ClientsPage({
                       <span className="text-[11px] text-slate-400">{o.lines.length} model{o.lines.length === 1 ? "" : "s"} · {units} machines</span>
                       {showMoney && (
                         <a href={`/api/sale-document/${o.head.id}`} target="_blank" rel="noopener noreferrer"
-                           className="text-[11px] font-semibold text-sky-700 hover:underline">
+                           className="press text-[11px] font-semibold text-sky-700 hover:underline">
                           {consignment ? "Consignment agreement" : "Invoice"} →
                         </a>
                       )}
@@ -323,7 +349,8 @@ export default async function ClientsPage({
             })}
           </tbody>
         </table>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

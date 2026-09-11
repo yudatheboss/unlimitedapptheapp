@@ -203,7 +203,7 @@ export function ReportUpload({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Refunds</span>
-          <input type="number" min="0" step="0.01" value={refunds} onChange={(e) => setRefunds(e.target.value)} placeholder="0.00" className={inputCls} />
+          <input type="number" min="0" step="0.01" value={refunds} onChange={(e) => setRefunds(e.target.value)} placeholder="0.00" className={`${inputCls} tabular-nums`} />
           <span className="text-[11px] text-slate-400">Taken off before the split.</span>
         </label>
         <label className="flex flex-col gap-1">
@@ -272,20 +272,20 @@ export function ReportUpload({
                         l.name
                       )}
                     </td>
-                    <td className={`${tdCls} w-24`}>
+                    <td className={`${tdCls} w-24 tabular-nums`}>
                       {manual ? (
                         <input
                           type="number"
                           min="1"
                           value={l.qty_sold || ""}
                           onChange={(e) => setLine(i, { qty_sold: Number(e.target.value) || 0 })}
-                          className={inputCls}
+                          className={`${inputCls} tabular-nums`}
                         />
                       ) : (
                         l.qty_sold
                       )}
                     </td>
-                    <td className={`${tdCls} w-28`}>
+                    <td className={`${tdCls} w-28 tabular-nums`}>
                       {manual ? (
                         <input
                           type="number"
@@ -293,7 +293,7 @@ export function ReportUpload({
                           step="0.01"
                           value={l.avg_price ?? ""}
                           onChange={(e) => setLine(i, { avg_price: e.target.value ? Number(e.target.value) : null })}
-                          className={inputCls}
+                          className={`${inputCls} tabular-nums`}
                         />
                       ) : (
                         l.avg_price != null ? money2(l.avg_price) : "—"

@@ -1,6 +1,19 @@
 import Link from "next/link";
 import type { Period } from "@/lib/format";
 
+/**
+ * **A pane, not a white rectangle on a white page.**
+ *
+ * Owner, 10 Sep 2026: *"I want all white panes on white background to be the
+ * colour blue, for contrast."* The ground was `slate-50` and the card was pure
+ * white, which meant a 1px `slate-200` border was the only thing holding the
+ * card up — on a bright warehouse screen the whole page read as one flat sheet
+ * and you could not see where one figure stopped and the next began.
+ *
+ * The four classes that did that job are now the `pane` utility in globals.css,
+ * so the treatment is defined once and every surface in the app changes
+ * together rather than a hundred call sites drifting apart again.
+ */
 export function Card({
   title,
   children,
@@ -11,7 +24,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
+    <div className={`pane p-4 ${className}`}>
       {title && (
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
       )}
@@ -22,7 +35,7 @@ export function Card({
 
 export function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="pane p-4">
       <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
       <div className="mt-1 text-2xl font-bold text-slate-900">{value}</div>
       {sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}
@@ -47,7 +60,7 @@ export function KpiCard({
   return (
     <Link
       href={href}
-      className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md"
+      className="press pane group p-4 hover:-translate-y-0.5 hover:shadow-lg"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -87,11 +100,16 @@ export function PeriodToggle({ current, basePath }: { current: Period; basePath:
 }
 
 export const inputCls =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm transition-colors " +
+  "focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/25";
 export const btnCls =
-  "rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50";
+  "press rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 " +
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 " +
+  "disabled:opacity-50 disabled:active:scale-100";
 export const btnSecondary =
-  "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
+  "press rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 " +
+  "hover:border-slate-400 hover:bg-slate-50 " +
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600";
 /**
  * Going back, as a button rather than a word.
  *
@@ -104,7 +122,7 @@ export const btnSecondary =
  * One definition so every page's exit is the same size and in the same place.
  */
 export const backCls =
-  "inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 " +
+  "press inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 " +
   "text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-50 " +
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600";
 

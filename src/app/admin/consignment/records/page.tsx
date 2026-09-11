@@ -2,7 +2,9 @@ import Link from "next/link";
 import { canWrite, requireFinanceView } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { count, fmtYmd, money, money2 } from "@/lib/format";
-import { Card, backCls } from "@/components/ui";
+import { Card, headControl } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
+import { jumpCls } from "../nav-chip";
 import {
   consignmentSeller,
   consignmentTally,
@@ -152,7 +154,7 @@ function Section({
      by side line up along the bottom whatever length their grey line runs
      to. Without it a pane whose meta wraps drags its own "4 documents" down
      and the row reads as three things of three different sizes. */
-  <section className="flex h-full flex-col rounded-xl border border-slate-200 bg-white shadow-sm">
+  <section className="pane flex h-full flex-col">
     <header className="flex items-start justify-between gap-3 px-4 pt-3">
       <div className="min-w-0">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -166,7 +168,7 @@ function Section({
       {writable && href && action && (
         <Link
           href={href}
-          className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+          className="press shrink-0 rounded-lg border border-pane-edge bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-slate-300 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
         >
           {action}
         </Link>
@@ -396,55 +398,51 @@ export default async function ConsignmentHome({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Link href="/admin/consignment" className={backCls}>
-            <span aria-hidden="true">←</span>
-            Deals
-          </Link>
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold leading-tight">Records</h1>
-            <p className="mt-0.5 text-sm text-slate-500">
-              Everything the deals are built from, and where new paperwork goes in.
-            </p>
-          </div>
-        </div>
+      {/* **The same header component as every other page in the section.** This
+          was a hand-built copy of `PageHead` — the same back button, the same
+          truncating h1, the same grey line — and it had already drifted: the
+          meta sat at `mt-0.5` here and `mt-1` next door, and the action column
+          used `items-end` where the shared one uses `items-center`, so the
+          People button hung a few pixels below the one across from it. Owner,
+          10 Sep 2026: *"I want things to look fucking normal."* Two headers
+          that are nearly the same is what stops a section reading as one piece
+          of software.
 
-        {/* **The two ways into the book, as buttons.** Owner, 3 Sep 2026:
-            *"The deals and the people buttons are main buttons — they do not
-            belong next to the model list in settings."* Right: the model list
-            is machinery, and Deals and People are the two questions this whole
-            section exists to answer. Buttons, at the top, apart from the
-            plumbing.
+          **People stays a main button.** Owner, 3 Sep 2026: *"The deals and the
+          people buttons are main buttons — they do not belong next to the model
+          list in settings."* Right: the model list is machinery, and Deals and
+          People are the two questions this whole section exists to answer. The
+          back button is Deals, so People is the header's action, and the
+          machinery is the chip row underneath.
 
-            **The provider selector is gone with them.** *"There is no point in
-            that, because the page will always stay the same. You can look at
-            deals and people to filter down which parts of the settlements and
-            payments belong to different deals and people."* He is right — a
-            dropdown that reorders one page is a worse version of a page per
-            party, and both of those now exist. */}
-        <div className="flex flex-wrap items-center gap-2">
+          **The provider selector is gone with them.** *"There is no point in
+          that, because the page will always stay the same. You can look at
+          deals and people to filter down which parts of the settlements and
+          payments belong to different deals and people."* A dropdown that
+          reorders one page is a worse version of a page per party, and both of
+          those now exist. */}
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Deals" }}
+        title="Records"
+        meta="Everything the deals are built from, and where new paperwork goes in."
+        action={
           <Link
             href="/admin/consignment/people"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+            className={`press inline-flex ${headControl} items-center rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600`}
           >
             People
           </Link>
-        </div>
-      </div>
+        }
+      />
 
-      {/* The machinery, small and out of the way. */}
-      <p className="-mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
-        <Link href="/admin/consignment/by-sku" className="hover:text-sky-700 hover:underline">
-          By model
-        </Link>
-        <Link href="/admin/consignment/skus" className="hover:text-sky-700 hover:underline">
-          Model list
-        </Link>
-        <Link href="/admin/consignment/settings" className="hover:text-sky-700 hover:underline">
-          Settings
-        </Link>
-      </p>
+      {/* The machinery, small and out of the way — but still a target. The same
+          chips as the row on the deals page, so the two navigations that do the
+          same job are the same object. */}
+      <nav aria-label="Elsewhere in consignment" className="-mt-1 flex flex-wrap items-center gap-2">
+        <Link href="/admin/consignment/by-sku" className={`${jumpCls} text-slate-600`}>By model</Link>
+        <Link href="/admin/consignment/skus" className={`${jumpCls} text-slate-600`}>Model list</Link>
+        <Link href="/admin/consignment/settings" className={`${jumpCls} text-slate-600`}>Settings</Link>
+      </nav>
 
       {!t ? (
         <Card title="No deals yet">
@@ -464,7 +462,7 @@ export default async function ConsignmentHome({
               stock is**, and a bar answers that before any number is read: what
               has gone, what is still sitting there. The figures sit under it for
               anybody who wants them. */}
-          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <section className="pane">
             <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-slate-100 px-4 py-2.5">
               <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 With {t.seller?.name}
@@ -519,8 +517,11 @@ export default async function ConsignmentHome({
                         </span>
                       </div>
                       {/* The bar carries the reading; the numbers confirm it. */}
-                      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full rounded-full bg-slate-800" style={{ width: `${pct}%` }} />
+                      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-app ring-1 ring-inset ring-pane-edge">
+                        <div
+                          className="h-full rounded-full bg-ink transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
                     </div>
                   );

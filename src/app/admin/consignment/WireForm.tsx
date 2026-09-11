@@ -111,7 +111,7 @@ export function WireForm({
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Amount received</span>
-          <input type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputCls} />
+          <input type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputCls} tabular-nums`} />
           <span className="text-[11px] text-slate-400">What arrived. Their send fee is not our money.</span>
         </label>
         <label className="flex flex-col gap-1">

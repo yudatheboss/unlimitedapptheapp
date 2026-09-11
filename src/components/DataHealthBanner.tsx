@@ -39,7 +39,11 @@ export function DataHealthBanner({ health }: { health: DataHealth }) {
   if (problems.length === 0) return null;
 
   return (
-    <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+    /* The severity is carried by a heavy left edge as well as by the colour, so
+       this reads as a warning rather than as one more panel on a page of
+       panels — and so it still reads as one to somebody who cannot separate the
+       red from the blue-white around it. */
+    <div className="rounded-lg border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-4 py-3">
       <div className="text-sm font-semibold text-red-900">
         {problems.length === 1 ? "Something needs attention" : "Some things need attention"}
       </div>

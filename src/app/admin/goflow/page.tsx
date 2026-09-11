@@ -1,6 +1,5 @@
 import { canManageInventory, requireView } from "@/lib/auth";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { Card } from "@/components/ui";
 import { goflowConfigured } from "@/lib/goflow";
 import { planAll } from "@/lib/goflow-sync";
 import { togglePushAction } from "./actions";
@@ -65,8 +64,8 @@ export default async function GoflowPage() {
 
       {/* The state of the whole thing, in one sentence, before any detail. */}
       <div
-        className={`rounded-xl border p-4 ${
-          anyLive ? "border-emerald-300 bg-emerald-50/60" : "border-amber-300 bg-amber-50/60"
+        className={`rounded-xl border p-4 shadow-sm ${
+          anyLive ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50"
         }`}
       >
         <p className="text-sm font-semibold text-slate-900">
@@ -95,7 +94,8 @@ export default async function GoflowPage() {
         ))}
       </div>
 
-      <Card title="How this works">
+      <section className="pane p-4">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">How this works</h2>
         <ul className="flex flex-col gap-2 text-xs text-slate-600">
           <li>
             <b className="text-slate-800">Cleaned sells as {"“"}UVG{"”"}, new-in-box sells as {"“"}NEW{"”"}.</b> Nothing
@@ -123,7 +123,7 @@ export default async function GoflowPage() {
             today, and a packer{"’"}s scan is still the only thing that takes a machine out of stock.
           </li>
         </ul>
-      </Card>
+      </section>
     </div>
   );
 }

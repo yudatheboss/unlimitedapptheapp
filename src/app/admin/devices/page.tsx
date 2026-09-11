@@ -117,10 +117,19 @@ export default async function DevicesPage({
         {devices.map((d) => (
           <span
             key={d.sn ?? "none"}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
+            className="inline-flex items-center gap-2 rounded-lg border border-pane-edge bg-pane px-3 py-1.5 text-xs shadow-sm"
           >
+            {/* A reader that has spoken in the last two hours is alive. The dot
+                says so before the timestamp has been read, which is the only
+                question anybody opens this row for. */}
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                health.quietHours == null ? "bg-emerald-500" : "bg-amber-500"
+              }`}
+              aria-hidden
+            />
             <b className="font-mono">{d.sn ?? "no serial"}</b>
-            <span className="ml-2 text-slate-500">
+            <span className="tabular-nums text-slate-500">
               {d.n} requests · last {d.last.slice(0, 19).replace("T", " ")}
             </span>
           </span>
@@ -128,8 +137,8 @@ export default async function DevicesPage({
       </div>
 
       {/* ---------------------------------------------------- worked out ---- */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-4 py-3">
+      <section className="pane">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-pane-edge px-4 py-3">
           <h2 className="font-semibold text-slate-900">
             Presses and hours <span className="font-normal text-slate-500">· {range.label}</span>
           </h2>
@@ -137,32 +146,35 @@ export default async function DevicesPage({
             {showPolls && <input type="hidden" name="polls" value="1" />}
             <input
               type="date" name="from" defaultValue={range.start}
-              className="rounded-lg border border-slate-300 px-2 py-1"
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1 tabular-nums focus:border-sky-500 focus:outline-none"
             />
             <input
               type="date" name="to" defaultValue={range.end}
-              className="rounded-lg border border-slate-300 px-2 py-1"
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1 tabular-nums focus:border-sky-500 focus:outline-none"
             />
-            <button className="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50">
+            <button className="press rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:border-slate-400 hover:bg-slate-50">
               Show
             </button>
           </form>
         </div>
 
         {audit.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-slate-500">No presses recorded in these dates.</p>
+          <p className="px-4 py-10 text-center text-sm text-slate-500">
+            No presses recorded in these dates. Widen the dates above, or check that the reader is
+            still sending.
+          </p>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-pane-edge/70">
             {[...byDay.entries()].map(([day, list]) => (
               <div key={day} className="px-4 py-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <div className="text-[11px] font-semibold uppercase tracking-wide tabular-nums text-slate-400">
                   {day}
                 </div>
                 <div className="mt-2 flex flex-col gap-2">
                   {list.map((a) => (
                     <div
                       key={a.pin + a.day.day}
-                      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
+                      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg px-1 py-0.5 text-sm hover:bg-sky-50/60"
                     >
                       <span className="w-40 shrink-0 font-medium text-slate-900">
                         {a.who}
@@ -204,7 +216,7 @@ export default async function DevicesPage({
             ))}
           </div>
         )}
-        <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-slate-500">
+        <p className="border-t border-pane-edge px-4 py-2 text-[11px] text-slate-500">
           A struck-through time is a second press within four minutes of the one before it, ignored
           at the reader and again here. A day with an odd number of presses counts as nothing,
           because there is no way to tell which press is missing.
@@ -217,7 +229,7 @@ export default async function DevicesPage({
           <h2 className="font-semibold text-slate-900">What the reader sent</h2>
           <Link
             href={qs(showPolls ? { polls: "0" } : { polls: "1" })}
-            className="text-xs font-medium text-sky-700 hover:underline"
+            className="press rounded-lg border border-pane-edge bg-pane px-2.5 py-1 text-xs font-semibold text-sky-700 shadow-sm hover:border-sky-300 hover:bg-sky-50"
           >
             {showPolls ? "Hide the empty polls" : "Include the empty polls"}
           </Link>
@@ -235,7 +247,7 @@ export default async function DevicesPage({
         ) : (
           <ul className="flex flex-col gap-2">
             {rows.map((r) => (
-              <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+              <li key={r.id} className="pane p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <span className="min-w-0 font-mono text-xs font-semibold text-slate-900">
                     {r.method} {r.path}

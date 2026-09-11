@@ -44,7 +44,7 @@ export function SettingsTabs({ active, isAdmin = true }: { active: string; isAdm
           <Link
             key={t.href}
             href={t.href}
-            className={`rounded-md px-3 py-1.5 font-medium ${
+            className={`press rounded-md px-3 py-1.5 font-medium ${
               active === t.href ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
             }`}
           >

@@ -267,7 +267,7 @@ export function PlacementForm({
             key={m}
             type="button"
             onClick={() => { setMode(m); setError(null); setRecognized(null); }}
-            className={`flex-1 rounded-md px-3 py-1.5 font-medium ${
+            className={`press flex-1 rounded-md px-3 py-1.5 font-medium ${
               mode === m ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
             }`}
           >
@@ -315,7 +315,7 @@ export function PlacementForm({
                     href={`/api/sale-document/${lot.anchor_id}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-sky-700 hover:underline"
+                    className="press font-semibold text-sky-700 hover:underline"
                   >
                     {lot.doc_filename}
                   </a>
@@ -381,7 +381,7 @@ export function PlacementForm({
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Freight</span>
-          <input type="number" min="0" step="0.01" value={freight} onChange={(e) => setFreight(e.target.value)} placeholder="optional" className={inputCls} />
+          <input type="number" min="0" step="0.01" value={freight} onChange={(e) => setFreight(e.target.value)} placeholder="optional" className={`${inputCls} tabular-nums`} />
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-slate-500">Order #</span>
@@ -401,7 +401,7 @@ export function PlacementForm({
         {terms === "waterfall" && (
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-slate-500">Platform fee %</span>
-            <input type="number" min="0" max="100" step="1" value={platformFee} onChange={(e) => setPlatformFee(e.target.value)} className={inputCls} />
+            <input type="number" min="0" max="100" step="1" value={platformFee} onChange={(e) => setPlatformFee(e.target.value)} className={`${inputCls} tabular-nums`} />
           </label>
         )}
         {/* **The split fields are gone.** They set who took what before the
@@ -455,7 +455,7 @@ export function PlacementForm({
             {recognized.order_number ? `, ${recognized.order_number}` : ""}. Import it instead and the
             quantities and the sheet come from the order itself.
           </p>
-          <button type="button" onClick={importRecognized} className="mt-2 font-semibold text-sky-700 hover:underline">
+          <button type="button" onClick={importRecognized} className="press mt-2 font-semibold text-sky-700 hover:underline">
             Import that order
           </button>
         </div>
@@ -488,13 +488,13 @@ export function PlacementForm({
                 <input value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} className={inputCls} />
               </td>
               <td className={`${tdCls} w-24`}>
-                <input type="number" min="1" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} className={inputCls} />
+                <input type="number" min="1" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} className={`${inputCls} tabular-nums`} />
               </td>
               <td className={`${tdCls} w-28`}>
-                <input type="number" min="0" step="0.01" value={l.cost} onChange={(e) => setLine(i, { cost: e.target.value })} className={inputCls} />
+                <input type="number" min="0" step="0.01" value={l.cost} onChange={(e) => setLine(i, { cost: e.target.value })} className={`${inputCls} tabular-nums`} />
               </td>
               <td className={tdCls}>
-                <button type="button" className="text-xs text-slate-400 hover:text-red-600" onClick={() => setLines((rows) => rows.filter((_, n) => n !== i))}>
+                <button type="button" className="press text-xs text-slate-400 hover:text-red-600" onClick={() => setLines((rows) => rows.filter((_, n) => n !== i))}>
                   Remove
                 </button>
               </td>

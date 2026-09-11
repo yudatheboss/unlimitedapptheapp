@@ -74,7 +74,7 @@ export function ReturnsHistory({ refreshKey }: { refreshKey: number }) {
         href={`/kiosk/print/${r.batchId}`}
         target="_blank"
         rel="noreferrer"
-        className="flex items-center gap-3 border-b border-slate-100 px-3 py-2 last:border-0 hover:bg-sky-50"
+        className="press flex items-center gap-3 border-b border-slate-100 px-3 py-2 last:border-0 hover:bg-sky-50"
       >
         {body}
       </a>
@@ -89,8 +89,8 @@ export function ReturnsHistory({ refreshKey }: { refreshKey: number }) {
   };
 
   return (
-    <div className="mt-2 rounded-xl border border-slate-200 bg-white">
-      <div className="border-b border-slate-100 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+    <div className="pane mt-2">
+      <div className="border-b border-[var(--color-pane-edge)] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
         Returns today · {todays.length}
       </div>
       {todays.length > 0 ? (
@@ -104,7 +104,7 @@ export function ReturnsHistory({ refreshKey }: { refreshKey: number }) {
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="w-full border-t border-slate-100 px-3 py-2 text-left text-xs font-semibold text-sky-700 hover:bg-slate-50"
+            className="press w-full border-t border-[var(--color-pane-edge)] px-3 py-2 text-left text-xs font-semibold text-sky-700 hover:bg-slate-50"
           >
             {open ? "Hide" : "Show"} everything before today · {older.length}
           </button>

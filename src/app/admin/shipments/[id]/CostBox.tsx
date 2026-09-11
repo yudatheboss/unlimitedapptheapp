@@ -60,7 +60,7 @@ export function CostBox({ shipmentId, truckName }: { shipmentId: number; truckNa
         type="number" step="0.01" min="0.01" value={amount}
         onChange={(e) => setAmount(e.target.value)}
         placeholder="$"
-        className="w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-1.5 text-right text-sm text-white focus:border-sky-400 focus:outline-none"
+        className="w-full rounded-lg border border-ink-edge bg-ink px-2 py-1.5 text-right text-sm tabular-nums text-white focus:border-sky-400 focus:outline-none"
       />
       <input
         type="file" multiple accept="application/pdf,image/jpeg,image/png,image/heic"
@@ -74,7 +74,7 @@ export function CostBox({ shipmentId, truckName }: { shipmentId: number; truckNa
       )}
       <button
         type="button" onClick={save} disabled={Boolean(busy)}
-        className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-60"
+        className="press rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-60"
       >
         {busy ?? "Save"}
       </button>

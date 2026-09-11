@@ -41,7 +41,7 @@ export function DeletePlacementButton({
       <button
         type="button"
         onClick={() => setArmed(true)}
-        className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:border-rose-300 hover:bg-rose-50"
+        className="press rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:border-rose-300 hover:bg-rose-50"
       >
         Delete placement
       </button>
@@ -62,7 +62,7 @@ export function DeletePlacementButton({
           type="button"
           disabled={pending}
           onClick={run}
-          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700 disabled:opacity-50"
+          className="press rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700 disabled:opacity-50 disabled:active:scale-100"
         >
           {pending ? "Deleting…" : "Yes, delete it"}
         </button>
@@ -73,7 +73,7 @@ export function DeletePlacementButton({
             setArmed(false);
             setError(null);
           }}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+          className="press rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
         >
           Cancel
         </button>

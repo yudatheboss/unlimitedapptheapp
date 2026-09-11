@@ -5,7 +5,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Buyer } from "@/lib/types";
-import { Card, inputCls, tdCls, thCls } from "@/components/ui";
+import { backCls, inputCls, tdCls, thCls } from "@/components/ui";
 import { SubmitButton } from "@/components/SubmitButton";
 import { fmtDateTime, money2 } from "@/lib/format";
 import { updateClientAction } from "./actions";
@@ -61,9 +61,13 @@ export default async function ClientPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-baseline gap-3">
-        <Link href="/admin/clients" className="text-sm text-sky-700 hover:underline">← Clients</Link>
-        <h1 className="text-xl font-bold">{client!.name}</h1>
+      {/* The way out is a button, not a word. Owner, 2 Sep 2026, of exactly this
+          12px link: *"it's a small little word. It should be a bigger button."*
+          `backCls` is that button, already defined once for every page one level
+          deep, so this page stops being the exception. */}
+      <div className="flex flex-wrap items-center gap-3">
+        <Link href="/admin/clients" className={`${backCls} press`}>← Clients</Link>
+        <h1 className="text-xl font-bold text-slate-900">{client!.name}</h1>
       </div>
 
       {msg && (
@@ -73,7 +77,8 @@ export default async function ClientPage({
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">A client needs a name.</div>
       )}
 
-      <Card title="Details">
+      <section className="pane p-4">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Details</h2>
         <p className="-mt-1 mb-4 max-w-2xl text-xs text-slate-500">
           Used at the top of every invoice and consignment agreement for this client. All optional —
           a client who collects in person needs none of it, and a document leaves out the lines that
@@ -103,29 +108,37 @@ export default async function ClientPage({
           </label>
           <div><SubmitButton pendingLabel="Saving…">Save details</SubmitButton></div>
         </form>
-      </Card>
+      </section>
 
-      <Card title={`Move history · ${moves.length} line${moves.length === 1 ? "" : "s"}`}>
+      <section className="pane p-4">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+          Move history · {moves.length} line{moves.length === 1 ? "" : "s"}
+        </h2>
         <p className="-mt-1 mb-3 text-xs text-slate-500">
           {units?.n ?? 0} machine{Number(units?.n) === 1 ? "" : "s"} have gone to this client.
         </p>
+        <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
-            <tr className="border-b border-slate-200">
+            <tr className="border-b border-pane-edge bg-app/70">
               <th className={thCls}>When</th>
               <th className={thCls}>Item</th>
-              <th className={thCls}>Qty</th>
-              <th className={thCls}>Price / unit</th>
-              <th className={thCls}>Total</th>
+              <th className={`${thCls} text-right`}>Qty</th>
+              <th className={`${thCls} text-right`}>Price / unit</th>
+              <th className={`${thCls} text-right`}>Total</th>
             </tr>
           </thead>
           <tbody>
             {moves.length === 0 && (
-              <tr><td colSpan={5} className={tdCls}>Nothing sold to this client yet.</td></tr>
+              <tr>
+                <td colSpan={5} className="px-3 py-8 text-center text-sm text-slate-500">
+                  Nothing sold to this client yet. Sales made from the Clients page land here.
+                </td>
+              </tr>
             )}
             {moves.map((m) => (
-              <tr key={m.id} className="border-b border-slate-100">
-                <td className={`${tdCls} text-xs`}>{fmtDateTime(m.performed_at)}</td>
+              <tr key={m.id} className="border-b border-slate-100 hover:bg-sky-50/60">
+                <td className={`${tdCls} text-xs tabular-nums`}>{fmtDateTime(m.performed_at)}</td>
                 <td className={tdCls}>
                   {m.description ?? m.item_name ?? m.model_number}{" "}
                   {m.description ? (
@@ -136,16 +149,19 @@ export default async function ClientPage({
                     <span className="font-mono text-xs text-slate-400">{m.model_number}</span>
                   )}
                 </td>
-                <td className={`${tdCls} font-bold`}>{m.quantity}</td>
-                <td className={tdCls}>{Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}</td>
-                <td className={`${tdCls} font-semibold`}>
+                <td className={`${tdCls} text-right font-bold tabular-nums`}>{m.quantity}</td>
+                <td className={`${tdCls} text-right tabular-nums`}>
+                  {Number(m.sale_price) > 0 ? money2(Number(m.sale_price)) : "—"}
+                </td>
+                <td className={`${tdCls} text-right font-semibold tabular-nums`}>
                   {Number(m.sale_price) > 0 ? money2(Number(m.sale_price) * m.quantity) : "—"}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }

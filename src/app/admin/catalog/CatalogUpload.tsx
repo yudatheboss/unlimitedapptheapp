@@ -329,11 +329,11 @@ export function CatalogUpload({ existing }: { existing: Existing[] }) {
                 name="payload"
                 value={JSON.stringify(willWrite.map((c) => ({ m: c.model, n: c.name, p: c.price, u: c.upc })))}
               />
-              <button className={btnCls} disabled={willWrite.length === 0}>
+              <button className={`${btnCls} press`} disabled={willWrite.length === 0}>
                 Apply {willWrite.length} change{willWrite.length === 1 ? "" : "s"}
               </button>
             </form>
-            <button type="button" className={btnSecondary} onClick={() => { setChanges(null); setProblems([]); setMerged([]); }}>
+            <button type="button" className={`${btnSecondary} press`} onClick={() => { setChanges(null); setProblems([]); setMerged([]); }}>
               Cancel
             </button>
           </div>

@@ -724,7 +724,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             <button
               key={st}
               onClick={() => setWorkerStation(st)}
-              className="flex items-center gap-4 rounded-2xl border-2 border-slate-700 bg-slate-900 p-5 text-left active:border-sky-500 active:bg-slate-800"
+              className="press flex items-center gap-4 rounded-2xl border-2 border-slate-700 bg-slate-900 p-5 text-left active:border-sky-500 active:bg-slate-800"
             >
               <span className="text-4xl leading-none" aria-hidden="true">
                 {STATION_EMOJI[st]}
@@ -767,7 +767,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
               type="button"
               onClick={() => setLive((v) => !v)}
               aria-pressed={live}
-              className={`relative h-8 w-16 shrink-0 rounded-full transition ${
+              className={`press relative h-8 w-16 shrink-0 rounded-full transition ${
                 live ? "bg-red-500" : "bg-slate-700"
               }`}
             >
@@ -788,7 +788,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 key={st}
                 type="button"
                 onClick={() => setAdminStation(st)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                className={`press rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                   adminStation === st
                     ? "border-sky-400 bg-sky-500/20 text-white"
                     : "border-slate-700 text-slate-400 hover:border-slate-500"
@@ -834,7 +834,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 autoStarted.current = false;
                 setWorkerStation(null);
               }}
-              className="shrink-0 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200"
+              className="press shrink-0 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200"
             >
               {dict.change_station}
             </button>
@@ -898,7 +898,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                   type="button"
                   onClick={(e) => { e.stopPropagation(); toggleTorch(); }}
                   aria-pressed={torch}
-                  className={`rounded-full px-3 py-2 text-lg shadow-lg ${
+                  className={`press rounded-full px-3 py-2 text-lg shadow-lg ${
                     torch ? "bg-amber-400 text-slate-900" : "bg-black/60 text-white"
                   }`}
                 >
@@ -915,7 +915,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); nextLens(); }}
-                  className="flex items-center gap-1 rounded-full bg-black/60 px-3 py-2 text-white shadow-lg"
+                  className="press flex items-center gap-1 rounded-full bg-black/60 px-3 py-2 text-white shadow-lg"
                   title={dict.switch_camera}
                 >
                   <span className="text-lg">🔄</span>
@@ -954,7 +954,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             <p className="text-sm text-slate-400">{dict.point_camera}</p>
             <button
               onClick={startCamera}
-              className="rounded-xl bg-sky-600 px-6 py-3 text-base font-semibold text-white active:bg-sky-800"
+              className="press rounded-xl bg-sky-600 px-6 py-3 text-base font-semibold text-white active:bg-sky-800"
             >
               {dict.start_camera}
             </button>
@@ -1009,7 +1009,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                     // Pass the station explicitly — state has not updated yet.
                     submitSerial(serial, station);
                   }}
-                  className="mt-3 rounded-xl bg-white px-5 py-3 text-base font-bold text-slate-900"
+                  className="press mt-3 rounded-xl bg-white px-5 py-3 text-base font-bold text-slate-900"
                 >
                   {STATION_EMOJI[result.fix.station]}{" "}
                   {dict.switch_to.replace("{station}", STATION_LABEL[result.fix.station])}
@@ -1024,7 +1024,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             {result.fix && (
               <button
                 onClick={() => setResult(null)}
-                className="mt-1 text-xs underline opacity-80"
+                className="press mt-1 text-xs underline opacity-80"
               >
                 {dict.dismiss}
               </button>
@@ -1057,7 +1057,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                     lastScanRef.current = { code: "", at: 0 }; // same code, on purpose
                     submitSerial(serial, undefined, reasonId);
                   }}
-                  className="rounded-xl bg-white px-5 py-3 text-base font-bold text-red-700 disabled:opacity-50"
+                  className="press rounded-xl bg-white px-5 py-3 text-base font-bold text-red-700 disabled:opacity-50"
                 >
                   🗑 {dict.scrap_recover_btn}
                 </button>
@@ -1066,7 +1066,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                     setRecoverReasonId("");
                     setResult(null);
                   }}
-                  className="text-xs underline opacity-80"
+                  className="press text-xs underline opacity-80"
                 >
                   {dict.dismiss}
                 </button>
@@ -1097,7 +1097,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                       lastScanRef.current = { code: "", at: 0 }; // same code, on purpose
                       submitSerial(serial, undefined, c.id);
                     }}
-                    className="w-full rounded-xl bg-white px-4 py-3.5 text-left text-base font-bold text-slate-900 disabled:opacity-50"
+                    className="press w-full rounded-xl bg-white px-4 py-3.5 text-left text-base font-bold text-slate-900 disabled:opacity-50"
                   >
                     {c.label}
                     {c.note && (
@@ -1111,7 +1111,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                     setTrashMode(false);
                     setTrashReasonId("");
                   }}
-                  className="text-xs underline opacity-80"
+                  className="press text-xs underline opacity-80"
                 >
                   {dict.trash_off}
                 </button>
@@ -1134,7 +1134,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                       confirmMarkNew: true,
                     });
                   }}
-                  className="w-full rounded-xl bg-white px-4 py-3.5 text-base font-bold text-slate-900 disabled:opacity-50"
+                  className="press w-full rounded-xl bg-white px-4 py-3.5 text-base font-bold text-slate-900 disabled:opacity-50"
                 >
                   🆕 {dict.mark_new_yes}
                 </button>
@@ -1143,7 +1143,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                     setResult(null);
                     setNewMode(false);
                   }}
-                  className="text-xs underline opacity-80"
+                  className="press text-xs underline opacity-80"
                 >
                   {dict.new_off}
                 </button>
@@ -1160,11 +1160,11 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                     lastScanRef.current = { code: "", at: 0 }; // same code, on purpose
                     submitSerial(serial, undefined, undefined, { confirmNew: true });
                   }}
-                  className="w-full rounded-xl bg-white px-5 py-3 text-base font-bold text-slate-900 disabled:opacity-50"
+                  className="press w-full rounded-xl bg-white px-5 py-3 text-base font-bold text-slate-900 disabled:opacity-50"
                 >
                   ✓ {dict.confirm_new_yes}
                 </button>
-                <button onClick={() => setResult(null)} className="text-xs underline opacity-70">
+                <button onClick={() => setResult(null)} className="press text-xs underline opacity-70">
                   {dict.dismiss}
                 </button>
               </div>
@@ -1248,7 +1248,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             setShowManual(true);
             setTimeout(() => inputRef.current?.focus(), 50);
           }}
-          className="self-center text-sm text-slate-500 underline underline-offset-4"
+          className="press self-center text-sm text-slate-500 underline underline-offset-4"
         >
           {dict.cant_scan}
         </button>
@@ -1263,7 +1263,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 setShowManual(false);
                 setManual("");
               }}
-              className="text-xs text-slate-500 underline"
+              className="press text-xs text-slate-500 underline"
             >
               {dict.hide}
             </button>
@@ -1287,7 +1287,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
             <button
               type="submit"
               disabled={busy}
-              className="rounded-xl bg-slate-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+              className="press rounded-xl bg-slate-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
             >
               {dict.submit}
             </button>

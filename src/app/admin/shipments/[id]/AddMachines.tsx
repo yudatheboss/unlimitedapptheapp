@@ -58,7 +58,7 @@ export function AddMachines({ catalog, shipmentId }: { catalog: CatalogModel[]; 
           className={inputCls}
         />
         {matches.length > 0 && (
-          <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+          <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-pane-edge bg-white shadow-lg">
             {matches.map((m) => (
               <button
                 key={m.model_number}
@@ -68,7 +68,7 @@ export function AddMachines({ catalog, shipmentId }: { catalog: CatalogModel[]; 
                   setQuery("");
                   searchRef.current?.focus();
                 }}
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-sky-50"
+                className="press flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-sky-50"
               >
                 <span className="min-w-0 truncate text-sm font-medium">{m.item_name}</span>
                 <span className="shrink-0 font-mono text-[11px] text-slate-400">{m.model_number}</span>
@@ -79,13 +79,13 @@ export function AddMachines({ catalog, shipmentId }: { catalog: CatalogModel[]; 
       </div>
 
       {rows.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-400">
+        <p className="rounded-lg border border-dashed border-slate-300 bg-white/50 px-3 py-6 text-center text-sm text-slate-500">
           Search above and pick what came off the truck.
         </p>
       ) : (
         <div className="flex flex-col gap-2">
           {rows.map((r) => (
-            <div key={r.model} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+            <div key={r.model} className="flex items-center gap-3 rounded-xl border border-pane-edge bg-white p-3 shadow-sm">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{r.name}</span>
                 <span className="block font-mono text-[11px] text-slate-400">{r.model}</span>
@@ -99,13 +99,13 @@ export function AddMachines({ catalog, shipmentId }: { catalog: CatalogModel[]; 
                   setRows((x) => x.map((y) => (y.model === r.model ? { ...y, qty: e.target.value } : y)))
                 }
                 placeholder="0"
-                className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right text-sm focus:border-sky-500 focus:outline-none"
+                className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right text-sm tabular-nums focus:border-sky-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setRows((x) => x.filter((y) => y.model !== r.model))}
                 aria-label={`Remove ${r.name}`}
-                className="shrink-0 rounded-lg px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                className="press shrink-0 rounded-lg px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
               >
                 ✕
               </button>
@@ -119,7 +119,7 @@ export function AddMachines({ catalog, shipmentId }: { catalog: CatalogModel[]; 
       <BatchOptions kind="shipment" />
 
       <div>
-        <button className={btnCls} disabled={rows.length === 0}>
+        <button className={`${btnCls} press`} disabled={rows.length === 0}>
           Add to this truck &amp; print stickers
         </button>
       </div>

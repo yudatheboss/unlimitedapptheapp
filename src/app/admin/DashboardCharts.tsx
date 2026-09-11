@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { STAGE_COLORS } from "@/lib/colors";
+import { INK_CHART, PANE_CHART, TOOLTIP_SHADOW } from "./chart-ink";
 import {
   ResponsiveContainer, AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip,
   CartesianGrid, ReferenceDot,
@@ -25,6 +26,7 @@ export { STAGE_COLORS } from "@/lib/colors";
 
 const UNITS_DARK = "#38bdf8"; // single throughput series on the dark hero surface
 
+
 /**
  * Machines handled, on the dark hero panel. Deliberately units and not money —
  * the dashboard is the floor's scoreboard; money lives on Finance.
@@ -45,10 +47,10 @@ export function UnitsAreaDark({ data }: { data: DayPoint[] }) {
               <stop offset="100%" stopColor={UNITS_DARK} stopOpacity={0.02} />
             </linearGradient>
           </defs>
-          <CartesianGrid vertical={false} stroke="#2c2c2a" strokeWidth={1} />
+          <CartesianGrid vertical={false} stroke={INK_CHART.grid} strokeWidth={1} />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 10, fill: "#898781" }}
+            tick={{ fontSize: 10, fill: INK_CHART.tick }}
             axisLine={false}
             tickLine={false}
             interval="preserveStartEnd"
@@ -56,7 +58,7 @@ export function UnitsAreaDark({ data }: { data: DayPoint[] }) {
           <YAxis
             width={42}
             tickCount={3}
-            tick={{ fontSize: 10, fill: "#898781" }}
+            tick={{ fontSize: 10, fill: INK_CHART.tick }}
             allowDecimals={false}
             axisLine={false}
             tickLine={false}
@@ -64,13 +66,13 @@ export function UnitsAreaDark({ data }: { data: DayPoint[] }) {
           <Tooltip
             cursor={{ stroke: "#475569", strokeWidth: 1 }}
             contentStyle={{
-              background: "#1e293b",
-              border: "1px solid rgba(255,255,255,0.12)",
-              borderRadius: 8,
+              background: INK_CHART.tooltipBg,
+              border: `1px solid ${INK_CHART.tooltipEdge}`,
+              borderRadius: 10,
               fontSize: 12,
               color: "#fff",
             }}
-            labelStyle={{ color: "#94a3b8" }}
+            labelStyle={{ color: INK_CHART.tick }}
             formatter={(v) => [Number(v).toLocaleString(), "Machines handled"]}
           />
           <Area
@@ -81,16 +83,27 @@ export function UnitsAreaDark({ data }: { data: DayPoint[] }) {
             strokeLinejoin="round"
             strokeLinecap="round"
             fill="url(#unitsWash)"
-            activeDot={{ r: 4, strokeWidth: 2, stroke: "#0f172a" }}
+            activeDot={{ r: 4, strokeWidth: 2, stroke: INK_CHART.surface }}
           />
+          {/* **The last point says what it is worth.** The line ends at a number
+              the reader has to hover to learn, and nobody hovers a wall screen.
+              The dot was already emphasised; naming it is what makes the
+              emphasis useful. */}
           {last && (
             <ReferenceDot
               x={last.label}
               y={last.units}
               r={4}
               fill={UNITS_DARK}
-              stroke="#0f172a"
+              stroke={INK_CHART.surface}
               strokeWidth={2}
+              label={{
+                value: last.units.toLocaleString(),
+                position: "top",
+                fill: "#e2e8f0",
+                fontSize: 11,
+                fontWeight: 700,
+              }}
             />
           )}
         </AreaChart>
@@ -136,38 +149,41 @@ export function ProcessedChart({ data, basePath }: { data: DayPoint[]; basePath?
             onClick={openDay}
             style={drillable ? { cursor: "pointer" } : undefined}
           >
-            <CartesianGrid vertical={false} stroke="#e1e0d9" strokeWidth={1} />
+            <CartesianGrid vertical={false} stroke={PANE_CHART.grid} strokeWidth={1} />
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 10, fill: "#898781" }}
+              tick={{ fontSize: 10, fill: PANE_CHART.tick }}
               axisLine={false}
               tickLine={false}
               interval="preserveStartEnd"
             />
             <YAxis
-              tick={{ fontSize: 10, fill: "#898781" }}
+              tick={{ fontSize: 10, fill: PANE_CHART.tick }}
               axisLine={false}
               tickLine={false}
               allowDecimals={false}
             />
             <Tooltip
-              cursor={{ fill: "rgba(15,23,42,0.04)" }}
+              cursor={{ fill: "rgba(15,23,42,0.05)" }}
               contentStyle={{
-                background: "#ffffff",
-                border: "1px solid rgba(11,11,11,0.10)",
-                borderRadius: 8,
+                background: PANE_CHART.surface,
+                border: `1px solid ${PANE_CHART.edge}`,
+                borderRadius: 10,
                 fontSize: 12,
-                boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                boxShadow: TOOLTIP_SHADOW,
               }}
             />
             {PROCESSED_SERIES.map((s) => (
+              /* The hairline between stacked segments is the pane it is drawn
+                 on, not white: on the blue-white card a white divider was a
+                 brighter stripe than either colour it separated. */
               <Bar
                 key={s.key}
                 dataKey={s.key}
                 name={s.name}
                 stackId="a"
                 fill={s.color}
-                stroke="#ffffff"
+                stroke={PANE_CHART.surface}
                 strokeWidth={1}
               />
             ))}

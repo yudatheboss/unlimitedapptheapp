@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireShipmentView, canSeeShipments } from "@/lib/auth";
 import { money2, fmtDate } from "@/lib/format";
 import { shipmentStandings } from "@/lib/shipments";
-import { Card, btnCls, thCls, tdCls } from "@/components/ui";
+import { btnCls, thCls, tdCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { createTruckAction } from "./actions";
 
@@ -53,25 +53,26 @@ export default async function ShipmentsPage() {
             long before anyone stands at a bench logging what came off it. */}
         {writable && (
           <form action={createTruckAction}>
-            <button className={btnCls}>＋ Start a truck</button>
+            <button className={`${btnCls} press`}>＋ Start a truck</button>
           </form>
         )}
       </div>
 
       {trucks.length === 0 ? (
-        <Card title="No trucks yet">
-          <p className="text-sm text-slate-500">
-            Press <span className="font-semibold">Start a truck</span> when one is booked — you
-            can record what it cost straight away and log the machines from{" "}
-            <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">
+        <section className="pane p-8 text-center">
+          <h2 className="text-base font-semibold text-slate-900">No trucks yet</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
+            Press <span className="font-semibold text-slate-700">Start a truck</span> when one is
+            booked. You can record what it cost straight away, then log the machines from{" "}
+            <Link href="/admin/intake" className="press font-medium text-sky-700 hover:underline">
               Intake
             </Link>{" "}
             as they come off it.
           </p>
-        </Card>
+        </section>
       ) : (
         <>
-          <div className="rounded-2xl bg-slate-900 p-6 text-white shadow-lg">
+          <div className="pane-ink p-6">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Across {trucks.length} truck{trucks.length === 1 ? "" : "s"}
             </div>
@@ -88,11 +89,14 @@ export default async function ShipmentsPage() {
             </div>
           </div>
 
-          <Card title="Truck by truck">
+          <section className="pane p-4">
+            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              Truck by truck
+            </h2>
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-slate-200">
+                  <tr className="border-b border-pane-edge bg-app/70">
                     <th className={thCls}>Truck</th>
                     <th className={`${thCls} text-right`}>Paid</th>
                     <th className={`${thCls} text-right`}>Machines</th>
@@ -105,11 +109,11 @@ export default async function ShipmentsPage() {
                   {trucks.map((t) => {
                     const s = t.earned + t.projected - t.cost;
                     return (
-                      <tr key={t.id} className="border-b border-slate-100 hover:bg-sky-50/50">
+                      <tr key={t.id} className="border-b border-slate-100 hover:bg-sky-50/60">
                         <td className={tdCls}>
                           <Link
                             href={`/admin/shipments/${t.id}`}
-                            className="font-semibold text-sky-700 hover:underline"
+                            className="press font-semibold text-sky-700 hover:underline"
                           >
                             {t.name}
                           </Link>
@@ -158,7 +162,7 @@ export default async function ShipmentsPage() {
               actually fetched on Amazon in the last 90 days. A truck with no cost entered will
               look better than it is.
             </p>
-          </Card>
+          </section>
         </>
       )}
     </div>

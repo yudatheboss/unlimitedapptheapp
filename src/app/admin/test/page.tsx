@@ -22,8 +22,21 @@ export default async function TestLabPage({
       <div className="flex flex-col gap-6">
         <SettingsTabs active="/admin/test" isAdmin={me.role === "admin"} />
         <Card>
+          {/* A drawn padlock rather than the 🔒 character. An emoji renders as
+              whatever the machine reading it happens to have — on the floor's
+              Android tablets that is a different lock from the one on the
+              owner's Mac — and at 24px it was the largest thing on the page.
+              This one is the right size and the right colour on every screen. */}
           <div className="flex items-start gap-3">
-            <span className="text-2xl">🔒</span>
+            <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-5 w-5">
+                <path
+                  fillRule="evenodd"
+                  d="M10 1a4 4 0 0 0-4 4v2H5.5A1.5 1.5 0 0 0 4 8.5v8A1.5 1.5 0 0 0 5.5 18h9a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 14.5 7H14V5a4 4 0 0 0-4-4Zm2.5 6V5a2.5 2.5 0 0 0-5 0v2h5Z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </span>
             <div>
               <div className="font-semibold text-slate-900">
                 Test Lab is disabled — this app is connected to the live database.
@@ -69,16 +82,16 @@ export default async function TestLabPage({
         Practice database only — simulate scans as any worker, same state machine as the real scanner.
       </p>
 
-      {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
-      {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+      {msg && <div className="rounded-lg border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
+      {error && <div className="rounded-lg border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
       <Card title="Demo data">
         <div className="flex flex-wrap items-center gap-3">
           {seeded ? (
             <>
-              <span className="text-sm text-emerald-700">✓ Demo data is loaded (workers: domingo, brenda, marcos, luisa — password “demo123”).</span>
+              <span className="text-sm font-medium text-emerald-700">✓ Demo data is loaded (workers: domingo, brenda, marcos, luisa — password “demo123”).</span>
               <form action={purgeDemoAction}>
-                <button className={btnSecondary}>Purge all demo data</button>
+                <button className={`${btnSecondary} press`}>Purge all demo data</button>
               </form>
             </>
           ) : (
@@ -87,7 +100,7 @@ export default async function TestLabPage({
                 Load 3 weeks of sample data: catalog, shipments, units, scans, a client, expenses, returns.
               </span>
               <form action={seedDemoAction}>
-                <button className={btnCls}>Seed demo data</button>
+                <button className={`${btnCls} press`}>Seed demo data</button>
               </form>
             </>
           )}
@@ -124,7 +137,7 @@ export default async function TestLabPage({
               ))}
             </select>
           </label>
-          <button className={btnCls}>Scan</button>
+          <button className={`${btnCls} press`}>Scan</button>
         </form>
       </Card>
 
@@ -140,15 +153,15 @@ export default async function TestLabPage({
               </div>
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-slate-200">
+                  <tr className="border-b border-pane-edge">
                     <th className={thCls}>Serial</th>
                     <th className={thCls}>Item</th>
                   </tr>
                 </thead>
                 <tbody>
                   {units.map((u) => (
-                    <tr key={u.serial} className="border-b border-slate-100">
-                      <td className={`${tdCls} font-mono text-xs`}>{u.serial}</td>
+                    <tr key={u.serial} className="border-b border-slate-200/70">
+                      <td className={`${tdCls} font-mono text-xs tabular-nums`}>{u.serial}</td>
                       <td className={`${tdCls} text-xs`}>{u.item_name}</td>
                     </tr>
                   ))}

@@ -7,7 +7,7 @@ import { money2, resolveRange } from "@/lib/format";
 import {
   deviceRoster, ingestPunches, isPayrollRole, readerHealth, syncDeviceUsers, timesheet,
 } from "@/lib/timeclock";
-import { Card, inputCls, btnCls, thCls, tdCls } from "@/components/ui";
+import { inputCls, btnCls, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import RoleStationFields from "@/components/RoleStationFields";
 import { askReaderForUsersAction, createEmployeeAction, setDevicePinAction } from "./actions";
@@ -148,11 +148,11 @@ export default async function EmployeesPage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* The heading said "Team" and the tab beside it said "People", which
             is one label too many for two things. The tabs name themselves. */}
-        <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
+        <div className="inline-flex rounded-lg border border-pane-edge bg-pane p-0.5 text-sm shadow-sm">
           <span className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white">People</span>
           <Link
             href="/admin/kiosks"
-            className="rounded-md px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-100"
+            className="press rounded-md px-3 py-1.5 font-medium text-slate-600 hover:bg-sky-50 hover:text-slate-900"
           >
             Stations
           </Link>
@@ -175,18 +175,25 @@ export default async function EmployeesPage({
       )}
 
       {/* ---- the week, in one line ---- */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      {/* **The one dark block on the page, and it is the answer.** Owner, 10 Sep
+          2026: *"I want things to look fucking normal."* Three headline figures
+          on a white card at the top of a white page were indistinguishable from
+          the payroll table under them, so the page opened with no clear first
+          thing to read. `pane-ink` is the dashboard's navy, said once here and
+          nowhere else on this page. Every text colour inside it is picked for
+          navy: adding a `text-slate-700` to this block makes it unreadable. */}
+      <section className="pane-ink">
         <div className="flex flex-wrap items-end gap-x-10 gap-y-4 px-4 py-4 tabular-nums">
           <div>
             <div className="text-[11px] uppercase tracking-wide text-slate-400">
               Hours · {range.label.toLowerCase()}
             </div>
-            <div className="text-[2rem] font-bold leading-none text-slate-900">{hrs(totalHours)}</div>
+            <div className="text-[2rem] font-bold leading-none text-white">{hrs(totalHours)}</div>
           </div>
           {showMoney && (
             <div>
               <div className="text-[11px] uppercase tracking-wide text-slate-400">Payroll owed</div>
-              <div className="text-[2rem] font-bold leading-none text-slate-900">{money2(totalPay)}</div>
+              <div className="text-[2rem] font-bold leading-none text-white">{money2(totalPay)}</div>
             </div>
           )}
           {/* **"Here now", not "Worked".** Owner, 8 Sep 2026: *"I don't know
@@ -200,12 +207,12 @@ export default async function EmployeesPage({
             <div className="flex items-baseline gap-2">
               <span
                 className={`text-[2rem] font-bold leading-none ${
-                  onClock.length > 0 ? "text-emerald-600" : "text-slate-400"
+                  onClock.length > 0 ? "text-emerald-400" : "text-slate-500"
                 }`}
               >
                 {onClock.length}
               </span>
-              <span className="text-sm text-slate-500">of {canClockIn}</span>
+              <span className="text-sm text-slate-400">of {canClockIn}</span>
             </div>
           </div>
         </div>
@@ -224,14 +231,14 @@ export default async function EmployeesPage({
             Sunday evening, no gaps before it — and the page sent somebody to
             check an upload setting on a box that was not talking at all. */}
         {health.offlineHours != null ? (
-          <p className="border-t border-slate-100 bg-rose-50 px-4 py-2 text-[11px] font-semibold text-rose-800">
+          <p className="border-t border-white/10 bg-rose-500/15 px-4 py-2 text-[11px] font-semibold text-rose-200">
             The reader has not reached this app in {health.offlineHours} hours. Presses since then
             are held on the device itself and arrive once it is back, so nothing is lost. Check its
             power and its network connection.
           </p>
         ) : (
           health.quietHours != null && (
-            <p className="border-t border-slate-100 bg-rose-50 px-4 py-2 text-[11px] font-semibold text-rose-800">
+            <p className="border-t border-white/10 bg-rose-500/15 px-4 py-2 text-[11px] font-semibold text-rose-200">
               The reader has not sent a punch in {health.quietHours} hours. It is still connected, so
               these hours are missing rather than unworked. Check that attendance upload is still
               switched on at the device.
@@ -244,7 +251,7 @@ export default async function EmployeesPage({
             strip above was already naming, in a sentence that explained itself
             twice. */}
         {openDays > 0 && (
-          <p className="border-t border-slate-100 px-4 py-2 text-[11px] text-amber-700">
+          <p className="border-t border-white/10 px-4 py-2 text-[11px] text-amber-300">
             {openDays} day{openDays === 1 ? "" : "s"} never clocked out. Not counted.
           </p>
         )}
@@ -271,16 +278,16 @@ export default async function EmployeesPage({
           the whole reason they sit in this card and not in the payroll table. */}
       {principals.length > 0 && (
 
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <section className="pane p-4">
           <ul className="flex flex-wrap gap-2">
             {principals.map((e) => (
-              <li key={e.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm">
+              <li key={e.id} className="rounded-lg border border-pane-edge bg-white px-3 py-1.5 text-sm shadow-sm">
                 {/* On the reader like anybody else, even though the hours are
                     not what they are paid on. */}
                 {byId.get(e.id)?.openSince && <LiveDot since={byId.get(e.id)!.openSince!} />}
                 <Link
                   href={`/admin/employees/${e.id}`}
-                  className="font-medium text-sky-700 hover:underline"
+                  className="press font-medium text-sky-700 hover:underline"
                 >
                   {e.name}
                 </Link>
@@ -295,11 +302,12 @@ export default async function EmployeesPage({
       )}
 
       {/* ---- who, how long, how much ---- */}
-      <Card title="Hours and pay">
+      <section className="pane p-4">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Hours and pay</h2>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-200 text-left">
+              <tr className="border-b border-pane-edge bg-app/70 text-left">
                 <th className={thCls}>Name</th>
                 <th className={thCls}>Role / Station</th>
                 {showMoney && <th className={thCls}>Wage</th>}
@@ -313,14 +321,14 @@ export default async function EmployeesPage({
               {paid.map((e) => {
                 const t = byId.get(e.id);
                 return (
-                  <tr key={e.id} className="border-b border-slate-100 align-top hover:bg-slate-50">
+                  <tr key={e.id} className="border-b border-slate-100 align-top hover:bg-sky-50/60">
                     <td className={tdCls}>
                       {/* A green dot means on the clock this minute. Colour
                           alone is never the whole message — the title says it
                           in words, and the elapsed figure beside the name is
                           the same fact for anybody who cannot see the dot. */}
                       {t?.openSince && <LiveDot since={t.openSince} />}
-                      <Link href={`/admin/employees/${e.id}`} className="font-medium text-sky-700 hover:underline">
+                      <Link href={`/admin/employees/${e.id}`} className="press font-medium text-sky-700 hover:underline">
                         {e.name}
                       </Link>
                       {!e.active && <span className="ml-2 text-xs text-slate-400">deactivated</span>}
@@ -376,7 +384,7 @@ export default async function EmployeesPage({
                             placeholder="PIN"
                             className={`${inputCls} w-16 py-1 text-xs tabular-nums`}
                           />
-                          <button className="rounded border border-slate-300 px-1.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
+                          <button className="press rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-50">
                             Save
                           </button>
                         </form>
@@ -390,7 +398,7 @@ export default async function EmployeesPage({
             </tbody>
           </table>
         </div>
-      </Card>
+      </section>
 
       {/* **The roster listing is gone.** Owner, 8 Sep 2026: *"Remove the 'On
           the fingerprint reader' section, we can see the ID on each employee
@@ -403,7 +411,7 @@ export default async function EmployeesPage({
           nowhere, and asking the reader for its list again is how a new hire
           gets matched at all. */}
       {(unclaimedNow.length > 0 || writable) && (
-        <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+        <section className="pane flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <p className="text-xs text-slate-500">
             {unclaimedNow.length > 0 ? (
               <span className="font-semibold text-amber-700">
@@ -413,7 +421,7 @@ export default async function EmployeesPage({
             ) : (
               <>
                 Every PIN on the reader is matched to somebody.{" "}
-                <Link href="/admin/devices" className="font-medium text-sky-700 hover:underline">
+                <Link href="/admin/devices" className="press font-medium text-sky-700 hover:underline">
                   See every press
                 </Link>
               </>
@@ -421,7 +429,7 @@ export default async function EmployeesPage({
           </p>
           {writable && (
             <form action={askReaderForUsersAction}>
-              <button className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">
+              <button className="press rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-50">
                 Ask the reader again
               </button>
             </form>
@@ -430,11 +438,11 @@ export default async function EmployeesPage({
       )}
 
       {writable && (
-        <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!error}>
-          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
+        <details className="pane" open={!!error}>
+          <summary className="press cursor-pointer select-none rounded-xl px-4 py-3 text-sm font-semibold text-sky-700 hover:bg-sky-50/60">
             + Add employee
           </summary>
-          <form action={createEmployeeAction} className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
+          <form action={createEmployeeAction} className="grid grid-cols-1 gap-3 border-t border-pane-edge p-4 sm:grid-cols-3">
             <input name="name" placeholder="Full name" required defaultValue={was("name")} className={inputCls} />
             <input name="email" placeholder="Email" type="email" defaultValue={was("email")} className={inputCls} />
             <input name="phone" placeholder="Phone" defaultValue={was("phone")} className={inputCls} />
@@ -454,7 +462,7 @@ export default async function EmployeesPage({
               </select>
             </label>
             <div className="sm:col-span-3">
-              <button className={btnCls}>Create account</button>
+              <button className={`${btnCls} press`}>Create account</button>
             </div>
           </form>
         </details>

@@ -67,7 +67,7 @@ export function OrderManifest({
         href={`/api/invoices/${manifestId}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-[11px] font-semibold text-sky-700 hover:underline"
+        className="press text-[11px] font-semibold text-sky-700 hover:underline"
         title={manifestName ?? undefined}
       >
         Manifest →
@@ -77,7 +77,7 @@ export function OrderManifest({
 
   return (
     <span className="inline-flex items-center gap-1">
-      <label className="cursor-pointer text-[11px] font-semibold text-slate-400 hover:text-sky-700">
+      <label className="press cursor-pointer rounded px-1 text-[11px] font-semibold text-slate-400 hover:bg-sky-50 hover:text-sky-700">
         {busy ? "Attaching…" : "+ Manifest"}
         <input
           type="file"

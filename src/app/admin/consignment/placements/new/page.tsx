@@ -45,7 +45,7 @@ export default async function NewPlacementPage({
       ) : sellers.length === 0 ? (
         <p className="text-sm text-slate-600">
           Add the seller as a client first.{" "}
-          <Link href="/admin/clients" className="font-semibold text-sky-700 hover:underline">Clients</Link>
+          <Link href="/admin/clients" className="press font-semibold text-sky-700 hover:underline">Clients</Link>
         </p>
       ) : (
         <Card>

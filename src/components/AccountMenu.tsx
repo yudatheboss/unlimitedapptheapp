@@ -46,7 +46,7 @@ export default function AccountMenu({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-1.5 rounded-lg py-1 pl-1 pr-1.5 text-slate-300 hover:bg-slate-800"
+        className="press flex items-center gap-1.5 rounded-lg py-1 pl-1 pr-1.5 text-slate-300 hover:bg-slate-800"
       >
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-700 text-[11px] font-semibold text-slate-100">
           {initials || "?"}

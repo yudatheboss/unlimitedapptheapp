@@ -15,7 +15,7 @@ import {
 import { ledgerReturns, returnsMoney, scrappedReturns } from "@/lib/return-refs";
 import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { DISPOSITION_LABELS, type Disposition } from "@/lib/types";
-import { Card, StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
+import { StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
 import { fmtDateTime, money } from "@/lib/format";
@@ -25,6 +25,56 @@ import { reservedByModel, reservedUnits, sellableHeldByModel } from "@/lib/reser
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * **The pass of 10 Sep 2026, written down once because this page carries most
+ * of it.**
+ *
+ * Owner, that day, in four sentences: *"I want all white panes on white
+ * background to be the colour blue, for contrast"*, *"I want feedback when
+ * clicking"*, *"I want things to look fucking normal"*, *"needs to be optimized
+ * UI as well."*
+ *
+ * What follows from each, here:
+ *
+ * - **`pane`, not `Card`.** `Card` in `components/ui` is still `bg-white`, and
+ *   the ground it sits on is now `#e7eefb`. A white card on a blue page is the
+ *   exact thing being complained about, so this page draws its own panes. Same
+ *   padding, same heading, one colour different.
+ * - **One dark block, and it is the headline.** Units on hand and what they are
+ *   worth is what this page is opened for, and on a page of eleven equal white
+ *   boxes it had no more weight than a filter tile. `pane-ink` is the
+ *   dashboard's navy. Every text colour inside it is chosen for navy; a
+ *   `text-slate-900` added to that block disappears.
+ * - **`press` on everything that navigates.** Every tile, tab and pile here is
+ *   a `Link` that reloads the whole page, which on a slow query looks like a
+ *   dead click for most of a second.
+ * - **A selected tile is white and ringed, not white and slightly grey.** The
+ *   unselected ones are `pane` now, so "selected" had to stop being a 4% tint
+ *   that the blue ground swallowed.
+ *
+ * Nothing here changed a query, a count or what a row says.
+ */
+function Pane({
+  title, children, className = "",
+}: { title: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`pane p-4 ${className}`}>
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** A tile that filters the page. Selected reads as picked up off the pane. */
+const tileOn = "border-slate-900 bg-white ring-1 ring-slate-900";
+const tileOff = "border-pane-edge bg-pane hover:border-sky-400 hover:bg-white";
+/** The header of a table, as a band rather than a rule. `bg-app` is the page's
+    own ground, so this adds no colour that is not already on screen. */
+const theadRow = "border-b border-pane-edge bg-app/70";
+/** A total line under a table. `border-t-2 border-slate-300` was heavier than
+    every rule above it and read as the start of a second table. */
+const footRow = "border-t border-pane-edge bg-app/70";
 
 /** Still in the warehouse — this is "what do I actually have". */
 const IN_BUILDING = ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW"] as const;
@@ -391,20 +441,20 @@ export default async function InventoryPage({
       {/* Headline: what's on hand + its value. Added-today is a quiet link, not
           an inline expander — it opens the Intake page rather than pushing the
           rest of the page down. */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="pane-ink p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{headlineLabel}</div>
-            <div className="mt-1 text-4xl font-bold tracking-tight text-slate-900">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">{headlineLabel}</div>
+            <div className="mt-1 text-4xl font-bold tracking-tight text-white">
               {headlineUnits}
               <span className="ml-1 text-lg font-semibold text-slate-400">units</span>
             </div>
             {/* Said out loud, because it is the thing people assume is not true.
                 Returns are stock: they are in this total, not beside it. */}
             {lens === "building" && !stageFilter && !brandFilter && returnsOnHand > 0 && (
-              <div className="mt-1 text-xs text-slate-500">
+              <div className="mt-1 text-xs text-slate-400">
                 Everything in the building, including{" "}
-                <Link href={href({ lens: "returns", state: null })} className="font-semibold text-sky-700 hover:underline">
+                <Link href={href({ lens: "returns", state: null })} className="press font-semibold text-sky-300 hover:underline">
                   {returnsOnHand} return{returnsOnHand === 1 ? "" : "s"}
                 </Link>{" "}
                 on the bench.
@@ -413,19 +463,22 @@ export default async function InventoryPage({
           </div>
           {showMoney && (
             <div className="text-right">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                 {(lens === "building" || isReturns) && stageFilter ? "Value of this stage" : isReturns ? "Value on the bench" : "Inventory value on hand"}
               </div>
-              <div className="mt-1 text-4xl font-bold tracking-tight text-emerald-700">{money(headlineValue)}</div>
+              <div className="mt-1 text-4xl font-bold tracking-tight tabular-nums text-emerald-400">{money(headlineValue)}</div>
             </div>
           )}
         </div>
         {intake.total > 0 && (
           <Link
             href="/admin/intake"
-            className="mt-3 inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-sky-700"
+            className="press mt-3 inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-sky-300"
           >
-            <span className="font-semibold text-slate-700">+{intake.total}</span> added today
+            <span className="font-semibold tabular-nums text-white">+{intake.total}</span> added today
+            {/* `slate-400`, not `slate-500`: on this navy the 500 is 3.9:1,
+                which is under the bar for text this size. Everything else muted
+                in this block is already 400. */}
             <span className="text-slate-400">
               · {intake.batches.length} batch{intake.batches.length === 1 ? "" : "es"} →
             </span>
@@ -442,15 +495,15 @@ export default async function InventoryPage({
               key={t.key}
               href={href({ lens: t.key === "building" ? null : t.key, state: null, pile: null })}
               aria-pressed={on}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+              className={`press inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold ${
                 on
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-200 text-slate-600 hover:border-slate-400 hover:bg-slate-50"
+                  ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                  : "border-pane-edge bg-pane text-slate-600 shadow-sm hover:border-sky-400 hover:bg-white"
               }`}
             >
               {t.label}
               {t.count !== null && (
-                <span className={`text-xs ${on ? "text-slate-300" : "text-slate-400"}`}>{t.count}</span>
+                <span className={`text-xs tabular-nums ${on ? "text-slate-300" : "text-slate-400"}`}>{t.count}</span>
               )}
             </Link>
           );
@@ -464,22 +517,18 @@ export default async function InventoryPage({
             <Link
               href={href({ state: null })}
               aria-pressed={!stageFilter}
-              className={`rounded-xl border p-3 transition ${
-                !stageFilter
-                  ? "border-slate-900 bg-slate-900/[0.04] ring-1 ring-slate-900"
-                  : "border-slate-200 hover:border-slate-400 hover:bg-slate-50"
-              }`}
+              className={`press rounded-xl border p-3 shadow-sm ${!stageFilter ? tileOn : tileOff}`}
             >
               <span className="inline-flex items-center rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
                 All stages
               </span>
-              <div className="mt-1 text-2xl font-bold">{inBuildingTotal}</div>
+              <div className="mt-1 text-2xl font-bold tabular-nums">{inBuildingTotal}</div>
               <div className="text-[11px] text-slate-400">
                 {isReturns ? "every return on the bench"
                   : brandFilter ? `every ${brandFilter} in the building`
                   : "everything in the building"}
               </div>
-              {showMoney && <div className="mt-1 text-xs font-semibold text-emerald-700">{money(buildingValue)}</div>}
+              {showMoney && <div className="mt-1 text-xs font-semibold tabular-nums text-emerald-700">{money(buildingValue)}</div>}
             </Link>
             {IN_BUILDING.map((st) => {
               const on = stageFilter === st;
@@ -488,14 +537,10 @@ export default async function InventoryPage({
                   key={st}
                   href={href({ state: on ? null : st })}
                   aria-pressed={on}
-                  className={`rounded-xl border p-3 transition ${
-                    on
-                      ? "border-slate-900 bg-slate-900/[0.04] ring-1 ring-slate-900"
-                      : "border-slate-200 hover:border-slate-400 hover:bg-slate-50"
-                  }`}
+                  className={`press rounded-xl border p-3 shadow-sm ${on ? tileOn : tileOff}`}
                 >
                   <StateBadge state={st} />
-                  <div className="mt-1 text-2xl font-bold">{totals[st]}</div>
+                  <div className="mt-1 text-2xl font-bold tabular-nums">{totals[st]}</div>
                   {/* What moved today. The count above is a level; this is the
                       flow that produced it — ten machines going from untested to
                       tested leaves both tiles looking untouched otherwise. */}
@@ -521,14 +566,14 @@ export default async function InventoryPage({
                     );
                   })()}
                   <div className="text-[11px] text-slate-400">{BLURB[st]}</div>
-                  {showMoney && <div className="mt-1 text-xs font-semibold text-emerald-700">{money(valueByState[st])}</div>}
+                  {showMoney && <div className="mt-1 text-xs font-semibold tabular-nums text-emerald-700">{money(valueByState[st])}</div>}
                 </Link>
               );
             })}
           </div>
 
           {stockRows.length > 0 && (
-            <Card title={`${isReturns ? "Every returned model" : "Every model"}${stageFilter ? ` · ${stateLabel(stageFilter)}` : isReturns ? "" : " in the building"} (${stockRows.length})`}>
+            <Pane title={`${isReturns ? "Every returned model" : "Every model"}${stageFilter ? ` · ${stateLabel(stageFilter)}` : isReturns ? "" : " in the building"} (${stockRows.length})`}>
               <div className="-mt-1 mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-xs text-slate-500">
                   {stockRows.length} model{stockRows.length === 1 ? "" : "s"}, biggest first · bar length is
@@ -540,10 +585,10 @@ export default async function InventoryPage({
                   <Link
                     href={href({ conc: showConc ? null : "1" })}
                     aria-pressed={showConc}
-                    className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                    className={`press shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold ${
                       showConc
                         ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-300 text-slate-600 hover:border-slate-500 hover:bg-slate-50"
+                        : "border-slate-300 bg-white text-slate-600 hover:border-slate-500 hover:bg-sky-50"
                     }`}
                   >
                     {showConc ? "Hide concentration" : "Where the money is"}
@@ -553,7 +598,7 @@ export default async function InventoryPage({
               </div>
 
               {showConc && (
-                <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <div className="mb-4 rounded-xl border border-pane-edge bg-white p-3">
                   <p className="text-sm font-semibold text-slate-900">
                     {concHalf} model{concHalf === 1 ? "" : "s"} hold half the money
                     <span className="font-normal text-slate-500"> · {concEighty} hold 80%</span>
@@ -618,7 +663,7 @@ export default async function InventoryPage({
                 measure="qty"
                 showMoney={showMoney}
               />
-            </Card>
+            </Pane>
           )}
 
           {/* The numbers, back by request — somebody reads them every day.
@@ -630,11 +675,11 @@ export default async function InventoryPage({
               sell appear only if a machine is actually held, and then only as
               one column instead of two. */}
           {stockRows.length > 0 && (
-            <Card title={`Every model, in numbers (${stockRows.length})`}>
+            <Pane title={`Every model, in numbers (${stockRows.length})`}>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
-                    <tr className="border-b border-slate-200">
+                    <tr className={theadRow}>
                       <th className={thCls}>Item</th>
                       {activeStates.map((st) => (
                         <th key={st} className={`${thCls} text-center`}>{stateLabel(st)}</th>
@@ -651,7 +696,7 @@ export default async function InventoryPage({
                   </thead>
                   <tbody>
                     {stockRows.map((r) => (
-                      <tr key={`${r.model}|${r.itemName}`} className="border-b border-slate-100 hover:bg-slate-50">
+                      <tr key={`${r.model}|${r.itemName}`} className="border-b border-slate-100 hover:bg-sky-50/60">
                         <td className={tdCls}>
                           <div className="flex flex-wrap items-baseline gap-x-2">
                             <span className="font-medium">{r.itemName}</span>
@@ -697,7 +742,7 @@ export default async function InventoryPage({
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="border-t-2 border-slate-300 font-bold">
+                    <tr className={`${footRow} font-bold`}>
                       <td className={tdCls}>All {stockRows.length} models</td>
                       {activeStates.map((st) => (
                         <td key={st} className={`${tdCls} text-center tabular-nums`}>{totals[st]}</td>
@@ -715,23 +760,23 @@ export default async function InventoryPage({
                   </tfoot>
                 </table>
               </div>
-            </Card>
+            </Pane>
           )}
 
           {stockRows.length === 0 && (
-            <Card title={isReturns ? "Every returned model" : "Every model in the building"}>
-              <p className="text-sm text-slate-500">
+            <Pane title={isReturns ? "Every returned model" : "Every model in the building"}>
+              <p className="py-8 text-center text-sm text-slate-500">
                 {isReturns ? (
-                  "No returns on the bench."
+                  "No returns on the bench. A machine lands here when the returns worker scans it."
                 ) : (
                   <>
                     Nothing in the building.{" "}
-                    <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">Log a batch</Link>{" "}
+                    <Link href="/admin/intake" className="press font-medium text-sky-700 hover:underline">Log a batch</Link>{" "}
                     to add machines.
                   </>
                 )}
               </p>
-            </Card>
+            </Pane>
           )}
 
         </>
@@ -739,9 +784,9 @@ export default async function InventoryPage({
 
       {/* ---------- LENS: reserved for auction ---------- */}
       {lens === "reserved" && (
-        <Card title={`Reserved for auction (${reservedList.length})`}>
+        <Pane title={`Reserved for auction (${reservedList.length})`}>
           {reservedList.length === 0 ? (
-            <p className="text-sm text-slate-500">
+            <p className="py-8 text-center text-sm text-slate-500">
               Nothing is on an auction right now. Machines appear here the moment a listing goes up
               and leave when it sells and ships, or when it ends unsold.
             </p>
@@ -772,7 +817,7 @@ export default async function InventoryPage({
                   .map((g) => (
                     <li
                       key={`${g.model}|${g.state}`}
-                      className="flex items-center gap-4 border-b border-slate-100 py-2.5 last:border-0"
+                      className="flex items-center gap-4 rounded-lg border-b border-slate-100 px-1 py-2.5 last:border-0 hover:bg-sky-50/60"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -800,11 +845,11 @@ export default async function InventoryPage({
                   ))}
               </ul>
               <p className="mt-3 text-xs text-slate-400">
-                Manage the listings themselves on the <a href="/admin/ebay" className="text-sky-700 underline">eBay relisting</a> tab.
+                Manage the listings themselves on the <a href="/admin/ebay" className="press font-medium text-sky-700 underline underline-offset-2">eBay relisting</a> tab.
               </p>
             </>
           )}
-        </Card>
+        </Pane>
       )}
 
       {/* ---------- LENS: pulled from stock ---------- */}
@@ -818,18 +863,14 @@ export default async function InventoryPage({
                   key={p}
                   href={href({ pile: on ? null : p })}
                   aria-pressed={on}
-                  className={`rounded-xl border p-3 transition ${
-                    on
-                      ? "border-slate-900 bg-slate-900/[0.04] ring-1 ring-slate-900"
-                      : "border-slate-200 hover:border-slate-400 hover:bg-slate-50"
-                  }`}
+                  className={`press rounded-xl border p-3 shadow-sm ${on ? tileOn : tileOff}`}
                 >
                   <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${PILE_ACCENT[p]}`}>
                     {DISPOSITION_LABELS[p].label}
                   </span>
-                  <div className="mt-1 text-2xl font-bold">{disp[p].units}</div>
+                  <div className="mt-1 text-2xl font-bold tabular-nums">{disp[p].units}</div>
                   {showMoney && (
-                    <div className={`mt-0.5 text-xs font-semibold ${p === "trash" ? "text-red-700" : "text-emerald-700"}`}>
+                    <div className={`mt-0.5 text-xs font-semibold tabular-nums ${p === "trash" ? "text-red-700" : "text-emerald-700"}`}>
                       {money(disp[p].value)}
                     </div>
                   )}
@@ -840,18 +881,20 @@ export default async function InventoryPage({
           </div>
 
           {!pile ? (
-            <p className="text-sm text-slate-500">Pick a pile above to see what&apos;s in it, broken down by model.</p>
+            <p className="pane px-4 py-8 text-center text-sm text-slate-500">
+              Pick a pile above to see what&apos;s in it, broken down by model.
+            </p>
           ) : (
             <>
-              <Card title={`${DISPOSITION_LABELS[pile].label} — by model`}>
+              <Pane title={`${DISPOSITION_LABELS[pile].label} — by model`}>
                 <p className="-mt-1 mb-3 text-xs text-slate-500">{DISPOSITION_LABELS[pile].blurb}</p>
                 {pileByModel.length === 0 ? (
-                  <p className="text-sm text-slate-500">Nothing in this pile yet.</p>
+                  <p className="py-8 text-center text-sm text-slate-500">Nothing in this pile yet.</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full">
                       <thead>
-                        <tr className="border-b border-slate-200">
+                        <tr className={theadRow}>
                           <th className={thCls}>Model</th>
                           <th className={`${thCls} text-right`}>How many</th>
                           {showMoney && <th className={`${thCls} text-right`}>Retail value</th>}
@@ -859,7 +902,7 @@ export default async function InventoryPage({
                       </thead>
                       <tbody>
                         {pileByModel.map((r) => (
-                          <tr key={r.model} className="border-b border-slate-100 hover:bg-slate-50">
+                          <tr key={r.model} className="border-b border-slate-100 hover:bg-sky-50/60">
                             <td className={tdCls}>
                               <div className="font-medium">{r.itemName}</div>
                               <div className="font-mono text-[10px] text-slate-400">{r.model}</div>
@@ -868,7 +911,7 @@ export default async function InventoryPage({
                             {showMoney && <td className={`${tdCls} text-right tabular-nums text-slate-600`}>{money(r.value)}</td>}
                           </tr>
                         ))}
-                        <tr className="border-t-2 border-slate-300 font-semibold">
+                        <tr className={`${footRow} font-semibold`}>
                           <td className={tdCls}>Total</td>
                           <td className={`${tdCls} text-right text-lg tabular-nums`}>
                             {pileByModel.reduce((a, r) => a + r.units, 0)}
@@ -883,9 +926,9 @@ export default async function InventoryPage({
                     </table>
                   </div>
                 )}
-              </Card>
+              </Pane>
 
-              <Card
+              <Pane
                 title={
                   pileRows.length >= PILE_LIST_CAP
                     ? `Machines in this pile — newest ${PILE_LIST_CAP}`
@@ -893,12 +936,12 @@ export default async function InventoryPage({
                 }
               >
                 {pileRows.length === 0 ? (
-                  <p className="text-sm text-slate-500">Nothing here yet.</p>
+                  <p className="py-8 text-center text-sm text-slate-500">Nothing here yet.</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full">
                       <thead>
-                        <tr className="border-b border-slate-200">
+                        <tr className={theadRow}>
                           <th className={thCls}>Serial</th>
                           <th className={thCls}>Item</th>
                           <th className={thCls}>Batch</th>
@@ -909,7 +952,7 @@ export default async function InventoryPage({
                       </thead>
                       <tbody>
                         {pileRows.map((r) => (
-                          <tr key={r.serial} className="border-b border-slate-100 hover:bg-slate-50">
+                          <tr key={r.serial} className="border-b border-slate-100 hover:bg-sky-50/60">
                             <td className={`${tdCls} font-mono text-[11px]`}>{r.serial}</td>
                             <td className={tdCls}>
                               <div className="font-medium">{r.item_name ?? r.model_number}</div>
@@ -927,7 +970,7 @@ export default async function InventoryPage({
                     </table>
                   </div>
                 )}
-              </Card>
+              </Pane>
             </>
           )}
         </>
@@ -948,14 +991,14 @@ export default async function InventoryPage({
               is work arriving, how much is sitting here, is it leaving, and are
               we getting the money back. "Resold, all time" went: it never
               changed what anybody did today. */}
-          <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
+          <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <div>
                 {/* Was "came in today", which answered the wrong question: a
                     machine can arrive on Friday and be dealt with on Monday, and
                     what the floor is asked about is what got *done*. */}
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Processed today</div>
-                <div className="mt-1 text-3xl font-bold text-slate-900">{rsum.processedToday}</div>
+                <div className="mt-1 text-3xl font-bold tabular-nums text-slate-900">{rsum.processedToday}</div>
                 <div className="text-[11px] text-slate-400">
                   {rmoney?.inToday ?? rsum.receivedToday} came in today
                 </div>
@@ -964,7 +1007,7 @@ export default async function InventoryPage({
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Sitting in returns
                 </div>
-                <div className="mt-1 text-3xl font-bold text-slate-900">
+                <div className="mt-1 text-3xl font-bold tabular-nums text-slate-900">
                   {showMoney && rmoney ? money(rmoney.onHandValue) : rsum.inStock}
                 </div>
                 <div className="text-[11px] text-slate-400">
@@ -973,7 +1016,7 @@ export default async function InventoryPage({
               </div>
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Sold today</div>
-                <div className="mt-1 text-3xl font-bold text-slate-900">{rmoney?.outToday ?? rsum.soldToday}</div>
+                <div className="mt-1 text-3xl font-bold tabular-nums text-slate-900">{rmoney?.outToday ?? rsum.soldToday}</div>
                 <div className="text-[11px] text-slate-400">went back out</div>
               </div>
             </div>
@@ -991,16 +1034,16 @@ export default async function InventoryPage({
           </section>
 
 
-          <Card title="Coming back today, by hour">
+          <Pane title="Coming back today, by hour">
             <ReturnsArrivals data={rsum.byHourToday} />
-          </Card>
+          </Pane>
 
-          <Card title={`Returns ledger (${ledger.length})`}>
+          <Pane title={`Returns ledger (${ledger.length})`}>
             {ledger.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="py-8 text-center text-sm text-slate-500">
                 Nothing has come back yet. A machine becomes a return when the returns worker scans it,
                 or when you log a <strong>Returns batch</strong> on{" "}
-                <Link href="/admin/intake" className="font-medium text-sky-700 hover:underline">Intake</Link>.
+                <Link href="/admin/intake" className="press font-medium text-sky-700 hover:underline">Intake</Link>.
               </p>
             ) : (
               <>
@@ -1015,7 +1058,7 @@ export default async function InventoryPage({
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead>
-                      <tr className="border-b border-slate-200">
+                      <tr className={theadRow}>
                         <th className={thCls}>Machine</th>
                         <th className={thCls}>Sold as</th>
                         <th className={thCls}>Return reason</th>
@@ -1034,7 +1077,7 @@ export default async function InventoryPage({
                            at. */
                         const wasNew = (r.soldAs ?? "").toLowerCase().includes("new");
                         return (
-                          <tr key={r.serial} className="border-b border-slate-100 align-top hover:bg-slate-50">
+                          <tr key={r.serial} className="border-b border-slate-100 align-top hover:bg-sky-50/60">
                             <td className={tdCls}>
                               <div className="font-medium">{r.itemName ?? r.model}</div>
                               <div className="font-mono text-[10px] text-slate-400">{r.model}</div>
@@ -1132,7 +1175,7 @@ export default async function InventoryPage({
                 </p>
               </>
             )}
-          </Card>
+          </Pane>
           {/* Last, not first. Four scrapped machines are the rarest thing on this
               page and were sitting above the 105-row ledger everybody opens it for. */}
           {/* Scrapped returns, with the two facts kept apart.
@@ -1142,11 +1185,11 @@ export default async function InventoryPage({
               and be dead — so neither column explains the other, and showing one
               as though it did would turn a claim into a finding. */}
           {scrapped.length > 0 && (
-            <Card title={`Scrapped on arrival · ${scrapped.length}`}>
+            <Pane title={`Scrapped on arrival · ${scrapped.length}`}>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
-                    <tr className="border-b border-slate-200">
+                    <tr className={theadRow}>
                       <th className={thCls}>Machine</th>
                       <th className={thCls}>What the customer said</th>
                       <th className={thCls}>What we found</th>
@@ -1156,7 +1199,7 @@ export default async function InventoryPage({
                   </thead>
                   <tbody>
                     {scrapped.map((r) => (
-                      <tr key={r.serial} className="border-b border-slate-100">
+                      <tr key={r.serial} className="border-b border-slate-100 hover:bg-sky-50/60">
                         <td className={tdCls}>
                           <div className="font-medium">{r.itemName ?? r.model}</div>
                           <div className="font-mono text-[11px] text-slate-400">{r.serial}</div>
@@ -1219,7 +1262,7 @@ export default async function InventoryPage({
                 Second column: the customer&rsquo;s stated reason. Third: what the bench found.
                 Last: where it went. Destination is set by the model, not by who scrapped it.
               </p>
-            </Card>
+            </Pane>
           )}
         </>
       )}

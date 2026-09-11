@@ -4,6 +4,7 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { db } from "@/lib/db";
 import { etDayStart, fmtDateTime, resolveRange } from "@/lib/format";
 import { Card, StateBadge, tdCls, thCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { NavDate, NavSelect } from "@/components/NavFilters";
 
 export const dynamic = "force-dynamic";
@@ -153,19 +154,19 @@ export default async function ScanLogPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
-        <h1 className="text-xl font-bold">Scan Log</h1>
-        {/* Name the window actually being shown, so this page and the tile that
-            opened it can be checked against each other. */}
-        {(sp.from || sp.to) ? (
-          <p className="mt-1 text-sm text-slate-500">
-            {resolveRange({ from: sp.from, to: sp.to }).label}
-          </p>
-        ) : sp.days ? (
-          <p className="mt-1 text-sm text-slate-500">Last {sp.days} days</p>
-        ) : null}
-      </div>
+      <PageHead
+        back={{ href: "/admin", label: "Dashboard" }}
+        title="Scan Log"
+        /* Name the window actually being shown, so this page and the tile that
+           opened it can be checked against each other. */
+        meta={
+          (sp.from || sp.to)
+            ? resolveRange({ from: sp.from, to: sp.to }).label
+            : sp.days
+              ? `Last ${sp.days} days`
+              : undefined
+        }
+      />
 
       <Card>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -211,7 +212,12 @@ export default async function ScanLogPage({
       </Card>
 
       <Card>
-        <div className="mb-2 text-xs text-slate-500">{total} scans match · page {page}</div>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-2 text-xs text-slate-500">
+          <span className="text-base font-bold tabular-nums text-slate-900">
+            {total.toLocaleString()}
+          </span>
+          scans match · page <span className="tabular-nums">{page}</span>
+        </div>
 
         {/* On a phone the six-column table is twice the width of the screen, so
             it scrolls sideways and the employee name ends up a sliver at the
@@ -220,10 +226,17 @@ export default async function ScanLogPage({
         <div className="flex flex-col gap-2 sm:hidden">
           {rows.length === 0 && <p className="text-sm text-slate-500">No scans match.</p>}
           {rows.map((s) => (
+            /* A refused scan is the row somebody opened this page to find, so it
+               is marked twice over: the red wash it already had, and a stripe
+               down the left edge. Colour alone fails on a bright warehouse
+               screen and fails again for anybody who cannot separate the red
+               from the blue-white around it. */
             <div
               key={s.id}
               className={`rounded-xl border p-3 ${
-                s.accepted ? "border-slate-200" : "border-red-200 bg-red-50/60"
+                s.accepted
+                  ? "border-pane-edge"
+                  : "border-red-200 border-l-4 border-l-red-500 bg-red-50"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -252,7 +265,7 @@ export default async function ScanLogPage({
                 return a.href ? (
                   <Link
                     href={a.href}
-                    className="mt-2 inline-block rounded-lg bg-slate-50 px-3 py-1.5 text-sm font-medium text-sky-700"
+                    className="press mt-2 inline-block rounded-lg bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800 transition hover:bg-sky-100"
                   >
                     {a.name}
                     {a.station && <span className="text-slate-400"> · station</span>} →
@@ -273,7 +286,7 @@ export default async function ScanLogPage({
         <div className="hidden overflow-x-auto sm:block">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-200">
+              <tr className="border-b border-pane-edge">
                 <th className={thCls}>When</th>
                 <th className={thCls}>Item / serial</th>
                 <th className={thCls}>Who</th>
@@ -285,7 +298,17 @@ export default async function ScanLogPage({
             <tbody>
               {rows.length === 0 && <tr><td colSpan={6} className={tdCls}>No scans match.</td></tr>}
               {rows.map((s) => (
-                <tr key={s.id} className={`border-b border-slate-100 ${s.accepted ? "" : "bg-red-50/60"}`}>
+                /* Same double marking as the phone card above: a wash and a
+                   stripe, so a refused scan is findable by shape as well as by
+                   colour when you are scrolling a hundred rows. */
+                <tr
+                  key={s.id}
+                  className={`border-b border-slate-200/70 transition ${
+                    s.accepted
+                      ? "hover:bg-sky-50/60"
+                      : "border-l-4 border-l-red-500 bg-red-50"
+                  }`}
+                >
                   <td className={`${tdCls} whitespace-nowrap text-xs`}>{fmtDateTime(s.scanned_at)}</td>
                   <td className={tdCls}>
                     <div className="font-medium">{s.item_name ?? s.model_number ?? "?"}</div>
@@ -295,7 +318,7 @@ export default async function ScanLogPage({
                     {(() => {
                       const a = actorOf(s);
                       return a.href ? (
-                        <Link href={a.href} className="text-sky-700 hover:underline">
+                        <Link href={a.href} className="press font-medium text-sky-700 hover:underline">
                           {a.name}
                           {a.station && (
                             <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -328,12 +351,24 @@ export default async function ScanLogPage({
             </tbody>
           </table>
         </div>
-        <div className="mt-3 flex justify-between text-sm">
+        {/* Paging as two real targets. These are pressed on a phone, and a
+            line of 14px blue text is not one. */}
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-pane-edge pt-3 text-sm">
           {page > 1 ? (
-            <Link href={qs({ page: String(page - 1) })} className="text-sky-700 hover:underline">← Newer</Link>
+            <Link
+              href={qs({ page: String(page - 1) })}
+              className="press rounded-lg border border-pane-edge px-3 py-2 font-semibold text-sky-800 transition hover:border-slate-400 hover:text-sky-900"
+            >
+              ← Newer
+            </Link>
           ) : <span />}
           {page * PAGE_SIZE < total ? (
-            <Link href={qs({ page: String(page + 1) })} className="text-sky-700 hover:underline">Older →</Link>
+            <Link
+              href={qs({ page: String(page + 1) })}
+              className="press rounded-lg border border-pane-edge px-3 py-2 font-semibold text-sky-800 transition hover:border-slate-400 hover:text-sky-900"
+            >
+              Older →
+            </Link>
           ) : <span />}
         </div>
       </Card>

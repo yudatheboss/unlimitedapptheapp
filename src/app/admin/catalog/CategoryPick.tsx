@@ -32,7 +32,7 @@ export default function CategoryPick({
         name="category"
         defaultValue={category ?? "appliance"}
         onChange={() => form.current?.requestSubmit()}
-        className="rounded-md border border-slate-200 bg-white px-1.5 py-1 text-xs text-slate-700"
+        className="press rounded-md border border-pane-edge bg-white px-1.5 py-1 text-xs text-slate-700 focus:border-sky-500 focus:outline-none"
       >
         {CATEGORIES.map((c) => (
           <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>

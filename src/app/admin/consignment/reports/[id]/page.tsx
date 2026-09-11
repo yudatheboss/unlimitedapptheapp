@@ -67,7 +67,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           <p className="mt-2 text-sm">
             <Link
               href={`/admin/consignment/link/sold/${report.id}`}
-              className="font-semibold text-sky-700 hover:underline"
+              className="press font-semibold text-sky-700 hover:underline"
             >
               Link these lines to models ({linked} of {lines.length} confirmed) →
             </Link>
@@ -150,7 +150,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                   <td className={tdCls}>
                     <Link
                       href={`/admin/consignment/link/placed/${r.placement_id}`}
-                      className="text-sky-700 hover:underline"
+                      className="press text-sky-700 hover:underline"
                     >
                       {r.order_number ?? `#${r.placement_id}`}
                     </Link>
@@ -160,7 +160,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                       <form action={deleteSettlementRefundAction}>
                         <input type="hidden" name="line_id" value={r.id} />
                         <input type="hidden" name="report_id" value={report.id} />
-                        <button className="text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline">
+                        <button className="press text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline">
                           Undo
                         </button>
                       </form>
@@ -251,7 +251,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                       {r.deal_name ? (
                         <Link
                           href={`/admin/consignment/deals/${r.deal_id}`}
-                          className="text-sky-700 hover:underline"
+                          className="press text-sky-700 hover:underline"
                         >
                           {r.deal_name}
                         </Link>
@@ -271,7 +271,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                         <form action={deleteRefundLineAction}>
                           <input type="hidden" name="line_id" value={r.id} />
                           <input type="hidden" name="report_id" value={report.id} />
-                          <button className="text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline">
+                          <button className="press text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline">
                             Remove
                           </button>
                         </form>

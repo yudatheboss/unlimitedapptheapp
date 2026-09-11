@@ -87,7 +87,7 @@ export function ModelForm({ models }: { models: ModelOption[] }) {
       </div>
 
       <div className="flex items-center gap-3">
-        <button className={btnCls}>{editing ? "Save changes" : "Add model"}</button>
+        <button className={`${btnCls} press`}>{editing ? "Save changes" : "Add model"}</button>
         {editing && (
           /* Changing the model number here does not rename anything — the model
              number is the key, so a changed one saves a *second* model. Said out

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireFinanceView, canWrite } from "@/lib/auth";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
-import { inputCls } from "@/components/ui";
+import { btnCls, headControl, inputCls } from "@/components/ui";
 import { PageHead } from "@/components/PageHead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { Donut, type Slice } from "@/components/Donut";
@@ -94,35 +94,50 @@ export default async function PeoplePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <PageHead
-          back={{ href: "/admin/consignment", label: "Consignment" }}
-          title="People"
-          meta={
-            <>
-  <p className="mt-1 text-sm text-slate-500">
-              {people.length} {people.length === 1 ? "party" : "parties"}
-              {owedOut > 0.005 && ` · ${money(owedOut)} to pay out`}
-              {(book?.unattributedGross ?? 0) > 0.005 &&
-                ` · ${money(book!.unattributedGross)} of sales not linked to a deal, so nobody's figure includes it`}
-            </p>
-            </>
-          }
-        />
-        {writable && (
-          <form action={createProviderAction} className="flex shrink-0 items-end gap-2">
-            <input name="name" placeholder="Add somebody" required className={inputCls} />
-            <SubmitButton pendingLabel="Adding…">Add</SubmitButton>
-          </form>
-        )}
-      </div>
+      {/* **The Add form is the header's action, not a second header.** It sat
+          in a wrapper of its own beside `PageHead`, so the back button, the
+          title and the input were three different heights on one line and the
+          input — `inputCls` is `w-full` inside a `shrink-0` box — sized itself
+          to its own content and came out about as wide as the word in it.
+          Handed to `PageHead` it lines up with every other page in the
+          section, and `headControl` is the one height they all share. */}
+      <PageHead
+        back={{ href: "/admin/consignment", label: "Consignment" }}
+        title="People"
+        meta={
+          <>
+            {people.length} {people.length === 1 ? "party" : "parties"}
+            {owedOut > 0.005 && ` · ${money(owedOut)} to pay out`}
+            {(book?.unattributedGross ?? 0) > 0.005 &&
+              ` · ${money(book!.unattributedGross)} of sales not linked to a deal, so nobody's figure includes it`}
+          </>
+        }
+        action={
+          writable && (
+            <form action={createProviderAction} className="flex w-full items-stretch gap-2 sm:w-auto">
+              <input
+                name="name"
+                placeholder="Add somebody"
+                required
+                className={`${inputCls} ${headControl} w-full sm:w-56`}
+              />
+              <SubmitButton
+                className={`${btnCls} ${headControl} shrink-0 whitespace-nowrap`}
+                pendingLabel="Adding…"
+              >
+                Add
+              </SubmitButton>
+            </form>
+          )
+        }
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {people.map((x) => (
           <section
             key={x.provider.id}
             id={`party-${x.provider.id}`}
-            className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+            className="pane scroll-mt-24 p-5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
           >
             <div className="flex items-center gap-2.5">
               <PartyColour

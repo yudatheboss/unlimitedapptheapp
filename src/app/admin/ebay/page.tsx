@@ -88,9 +88,10 @@ export default async function EbayRelistingPage({
     return (
       <div className="flex flex-col gap-5">
         <InventoryTabs active="ebay" isAdmin />
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-          <p className="text-sm text-slate-700">
-            No eBay listings for {here.name} yet.
+        <div className="pane px-4 py-10 text-center">
+          <p className="text-sm font-semibold text-slate-900">No eBay listings for {here.name}.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            eBay selling runs out of Groveland. Switch the warehouse in the header to see it.
           </p>
         </div>
       </div>
@@ -152,30 +153,52 @@ export default async function EbayRelistingPage({
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-        <p className="text-slate-600">
-          <strong className="text-slate-900">{onCount}</strong> of {slots.length} listings relist automatically
-        </p>
-        <p className="text-slate-500">
-          <strong className="text-slate-800">{liveTotal}</strong> on auction now
-        </p>
-        <p className="text-slate-500">
-          Stock is what is <strong>ready to ship</strong> — cleaned (or new in box), and not already on an
-          auction. A listing with nothing finished cannot be switched on.
+      {/* The two counts read as figures now rather than as the first words of
+          two sentences. On a phone the three paragraphs wrapped into a grey
+          block where nothing stood out, and "how many are live tonight" is the
+          one thing this page is opened to answer. */}
+      <div className="pane flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            Relist automatically
+          </div>
+          <div className="text-xl font-bold leading-tight tabular-nums text-slate-900">
+            {onCount}
+            <span className="ml-1 text-sm font-medium text-slate-400">of {slots.length}</span>
+          </div>
+        </div>
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            On auction now
+          </div>
+          <div className="flex items-baseline gap-1.5 text-xl font-bold leading-tight tabular-nums text-slate-900">
+            <span
+              className={`h-2 w-2 shrink-0 self-center rounded-full ${
+                liveTotal > 0 ? "bg-emerald-500" : "bg-slate-300"
+              }`}
+              aria-hidden
+            />
+            {liveTotal}
+          </div>
+        </div>
+        <p className="min-w-0 flex-1 text-xs text-slate-500 sm:max-w-md">
+          Stock is what is <strong className="text-slate-700">ready to ship</strong>: cleaned or new
+          in box, and not already on an auction. A listing with nothing finished cannot be switched
+          on.
         </p>
       </div>
 
       {/* Three collapsible sections, in the order the evening runs: what is set
           up, what is spoken for, what has gone. Open by default because this is
           the working list; the two below it are reference. */}
-      <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600">
+      <details open className="pane">
+        <summary className="press cursor-pointer select-none rounded-xl px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600 hover:bg-sky-50/60">
           Listings
           <span className="ml-2 text-xs font-normal normal-case tracking-normal text-slate-400">
             {onCount} of {slots.length} relist automatically
           </span>
         </summary>
-        <div className="grid gap-2 border-t border-slate-100 p-3 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid gap-2 border-t border-pane-edge p-3 lg:grid-cols-2 2xl:grid-cols-3">
         {slots.map((s) => {
           const shelf = s.condition_code === "NEW" ? newStock : cleanedStock;
           const st = shelf.get(s.model_number.toUpperCase()) ?? { onHand: 0, reserved: 0, available: 0 };
@@ -218,19 +241,19 @@ export default async function EbayRelistingPage({
           person pressing "release" was a step that existed because nothing was
           watching, and something is watching now. */}
       {reserved.length > 0 && (
-        <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600">
+        <details className="pane">
+          <summary className="press cursor-pointer select-none rounded-xl px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600 hover:bg-sky-50/60">
             Reserved for auction
             <span className="ml-2 text-xs font-normal normal-case tracking-normal text-slate-400">
               {reserved.length} machine{reserved.length === 1 ? "" : "s"} · still on the shelf, released automatically
               when the auction ends, a buyer cancels, or eBay says it shipped
             </span>
           </summary>
-          <div className="overflow-hidden border-t border-slate-100">
+          <div className="overflow-hidden border-t border-pane-edge">
             {reserved.map((r, i) => (
               <div
                 key={r.serial}
-                className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm ${
+                className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm hover:bg-sky-50/60 ${
                   i > 0 ? "border-t border-slate-100" : ""
                 }`}
               >
@@ -240,7 +263,7 @@ export default async function EbayRelistingPage({
                   href={`https://www.ebay.com/itm/${r.ebay_item_id}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-sky-700 underline"
+                  className="press text-xs font-medium text-sky-700 underline underline-offset-2"
                 >
                   view on eBay
                 </a>
@@ -263,7 +286,7 @@ export default async function EbayRelistingPage({
                     <input type="hidden" name="id" value={r.id} />
                     <button
                       title="End this auction on eBay and put the machine back in stock"
-                      className="whitespace-nowrap rounded border border-red-300 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                      className="press whitespace-nowrap rounded-md border border-red-300 bg-white px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
                     >
                       End auction
                     </button>
@@ -285,17 +308,17 @@ export default async function EbayRelistingPage({
           scan was found for that day, which is worth seeing — it is the one case
           where a parcel may have left without being scanned. */}
       {shipped.length > 0 && (
-        <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600">
+        <details className="pane">
+          <summary className="press cursor-pointer select-none rounded-xl px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-600 hover:bg-sky-50/60">
             Sold and shipped
             <span className="ml-2 text-xs font-normal normal-case tracking-normal text-slate-400">
               {shipped.length} auction{shipped.length === 1 ? "" : "s"} · already out of the building, holding nothing
             </span>
           </summary>
-          <div className="overflow-x-auto border-t border-slate-100">
+          <div className="overflow-x-auto border-t border-pane-edge">
             <table className="w-full min-w-[640px] text-sm">
               <thead>
-                <tr className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-pane-edge bg-app/70 text-left text-[11px] uppercase tracking-wide text-slate-500">
                   <th className="px-3 py-2 font-medium">Model</th>
                   <th className="px-3 py-2 font-medium">Shipped</th>
                   <th className="px-3 py-2 font-medium">Machine that went out</th>
@@ -306,9 +329,9 @@ export default async function EbayRelistingPage({
               </thead>
               <tbody>
                 {shipped.map((r, i) => (
-                  <tr key={r.id} className={i > 0 ? "border-t border-slate-100" : ""}>
+                  <tr key={r.id} className={`hover:bg-sky-50/60 ${i > 0 ? "border-t border-slate-100" : ""}`}>
                     <td className="px-3 py-2 text-xs font-medium text-slate-700">{r.model_number}</td>
-                    <td className="px-3 py-2 text-xs text-slate-500">
+                    <td className="px-3 py-2 text-xs tabular-nums text-slate-500">
                       {r.shipped_at ? r.shipped_at.slice(0, 10) : "—"}
                     </td>
                     <td className="px-3 py-2 font-mono text-[11px] text-slate-600">
@@ -325,7 +348,7 @@ export default async function EbayRelistingPage({
                         href={`https://www.ebay.com/itm/${r.ebay_item_id}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="whitespace-nowrap text-xs text-sky-700 underline"
+                        className="press whitespace-nowrap text-xs font-medium text-sky-700 underline underline-offset-2"
                       >
                         view on eBay
                       </a>
@@ -339,19 +362,22 @@ export default async function EbayRelistingPage({
       )}
 
       {slots.length === 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-sm">
-          No listings yet. Add the first one below — you will need its eBay item id.
+        <div className="pane p-10 text-center">
+          <p className="text-sm font-semibold text-slate-900">No listings yet.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Add the first one below. You will need its eBay item id.
+          </p>
         </div>
       )}
 
       {/* Adding is the only time the model and the eBay item are chosen. After
           that they are fixed — everything else is edited on the card itself. */}
       {writable && (
-      <details open={Boolean(add)} className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
+      <details open={Boolean(add)} className="pane">
+        <summary className="press cursor-pointer select-none rounded-xl px-4 py-3 text-sm font-semibold text-sky-700 hover:bg-sky-50/60">
           + Add a listing
         </summary>
-        <form action={saveSlotAction} className="flex flex-col gap-4 border-t border-slate-100 p-4">
+        <form action={saveSlotAction} className="flex flex-col gap-4 border-t border-pane-edge p-4">
           <p className="text-xs text-slate-500">
             The name comes from the catalogue, so it reads the same here as it does in inventory. If two
             listings share a model, tell them apart with <strong>Which one</strong>.
@@ -415,7 +441,7 @@ export default async function EbayRelistingPage({
           <p className="text-xs text-slate-500">
             It is added switched <strong>off</strong>. Turn it on when you are ready for it to relist.
           </p>
-          <button className={btnCls}>Add listing</button>
+          <button className={`${btnCls} press self-start`}>Add listing</button>
         </form>
       </details>
       )}

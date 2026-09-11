@@ -161,7 +161,7 @@ export default async function LinkPage({
           <p className="mt-1 text-sm text-slate-500">
             Read each line against the document and say which model it is. A line counts once somebody
             confirms it.{" "}
-            <Link href="/admin/consignment/skus" className="font-semibold text-sky-700 hover:underline">
+            <Link href="/admin/consignment/skus" className="press font-semibold text-sky-700 hover:underline">
               Edit the model list
             </Link>
           </p>
@@ -172,7 +172,7 @@ export default async function LinkPage({
       {skus.length === 0 ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           The model list is empty. Add the models first and these lines can be linked to them.{" "}
-          <Link href="/admin/consignment/skus" className="font-semibold underline">
+          <Link href="/admin/consignment/skus" className="press font-semibold underline">
             Model list
           </Link>
         </div>

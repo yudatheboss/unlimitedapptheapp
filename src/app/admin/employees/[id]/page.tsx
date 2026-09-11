@@ -10,7 +10,7 @@ import {
 } from "@/lib/format";
 import { machinesMoved } from "@/lib/metrics";
 import { ingestPunches, isPayrollRole, timesheet } from "@/lib/timeclock";
-import { Card, Stat, inputCls, btnCls, tdCls, thCls } from "@/components/ui";
+import { inputCls, btnCls, tdCls, thCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { updateEmployeeAction } from "../actions";
 import RoleStationFields from "@/components/RoleStationFields";
@@ -18,6 +18,38 @@ import { stationsOf } from "@/lib/types";
 import EmployeeTimeline, { type DayScans } from "./EmployeeTimeline";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * A pane, and one figure on it.
+ *
+ * `Card` and `Stat` in `components/ui` still paint `bg-white`, and on the blue
+ * ground the owner asked for on 10 Sep 2026 — *"I want all white panes on white
+ * background to be the colour blue, for contrast"* — a white tile is the exact
+ * thing he was pointing at. Same geometry, same type scale, one colour
+ * different. Do not swap these back for `Card`/`Stat` without checking what
+ * colour those render.
+ */
+function Pane({
+  title, children, className = "",
+}: { title?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`pane p-4 ${className}`}>
+      {title && (
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="pane p-4">
+      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{value}</div>
+    </div>
+  );
+}
 
 export default async function EmployeePage({
   params,
@@ -195,25 +227,25 @@ export default async function EmployeePage({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card title={`Scan timeline — ${range.label.toLowerCase()}`} className="lg:col-span-2">
+        <Pane title={`Scan timeline — ${range.label.toLowerCase()}`} className="lg:col-span-2">
           {spanDays > nDays && (
             <p className="-mt-1 mb-2 text-xs text-slate-400">
               Showing the most recent {nDays} days of that range.
             </p>
           )}
           <EmployeeTimeline days={days} />
-        </Card>
+        </Pane>
 
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
-            {onPayroll && <Stat label={`Hours · ${spanLabel}`} value={rangeHours.toFixed(2) + "h"} />}
+            {onPayroll && <Tile label={`Hours · ${spanLabel}`} value={rangeHours.toFixed(2) + "h"} />}
             {onPayroll && showMoney && (
-              <Stat label={`Pay · ${spanLabel}`} value={money2(mine?.pay ?? 0)} />
+              <Tile label={`Pay · ${spanLabel}`} value={money2(mine?.pay ?? 0)} />
             )}
-            {onPayroll && <Stat label="Days worked" value={String(daysWorked)} />}
-            <Stat label={`Machines · ${spanLabel}`} value={String(machines)} />
-            <Stat label="Avg / hour" value={isNaN(avgPerHour) ? "—" : avgPerHour.toFixed(1)} />
-            <Stat label="Avg / day worked" value={isNaN(avgPerDay) ? "—" : avgPerDay.toFixed(1)} />
+            {onPayroll && <Tile label="Days worked" value={String(daysWorked)} />}
+            <Tile label={`Machines · ${spanLabel}`} value={String(machines)} />
+            <Tile label="Avg / hour" value={isNaN(avgPerHour) ? "—" : avgPerHour.toFixed(1)} />
+            <Tile label="Avg / day worked" value={isNaN(avgPerDay) ? "—" : avgPerDay.toFixed(1)} />
           </div>
           {/* **The output-vs-pay card is gone.** It valued a person's week at
               the retail price of everything they cleaned or repaired, minus
@@ -227,10 +259,11 @@ export default async function EmployeePage({
       </div>
 
       {onPayroll && (
-      <Card title={`Hours on the clock — ${spanLabel}`}>
+      <Pane title={`Hours on the clock — ${spanLabel}`}>
+        <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
-            <tr className="border-b border-slate-200">
+            <tr className="border-b border-pane-edge bg-app/70">
               <th className={thCls}>Day</th>
               <th className={thCls}>In and out</th>
               <th className={`${thCls} text-right`}>Hours</th>
@@ -240,16 +273,18 @@ export default async function EmployeePage({
           <tbody>
             {workDays.length === 0 && (
               <tr>
-                <td className={tdCls} colSpan={showMoney ? 4 : 3}>
-                  {mine ? "No punches in this period." : "No reader PIN on this account yet."}
+                <td className="px-3 py-8 text-center text-sm text-slate-500" colSpan={showMoney ? 4 : 3}>
+                  {mine
+                    ? "No punches in this period. Widen the dates above."
+                    : "No reader PIN on this account yet. Set one under Edit account below."}
                 </td>
               </tr>
             )}
             {workDays.slice(0, 60).map((d) => (
-              <tr key={d.day} className="border-b border-slate-100">
-                <td className={tdCls}>
+              <tr key={d.day} className="border-b border-slate-100 hover:bg-sky-50/60">
+                <td className={`${tdCls} tabular-nums`}>
                   {/* Opens that single day — from/to is what the picker speaks. */}
-                  <Link className="text-sky-700 hover:underline" href={`?from=${d.day}&to=${d.day}`}>{d.day}</Link>
+                  <Link className="press text-sky-700 hover:underline" href={`?from=${d.day}&to=${d.day}`}>{d.day}</Link>
                 </td>
                 <td className={`${tdCls} tabular-nums`}>
                   {d.sessions
@@ -272,17 +307,18 @@ export default async function EmployeePage({
             ))}
           </tbody>
         </table>
-      </Card>
+        </div>
+      </Pane>
       )}
 
       {writable && (
       /* Collapsed by default so the edit fields can't be nudged while reading
          the performance graph. Opens on its own after a save/error. Admin-only. */
-      <details className="rounded-xl border border-slate-200 bg-white shadow-sm" open={!!saved || error === "lastadmin"}>
-        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-sky-700">
+      <details className="pane" open={!!saved || error === "lastadmin"}>
+        <summary className="press cursor-pointer select-none rounded-xl px-4 py-3 text-sm font-semibold text-sky-700 hover:bg-sky-50/60">
           Edit account — role, wage, stations, password
         </summary>
-        <div className="border-t border-slate-100 p-4">
+        <div className="border-t border-pane-edge p-4">
         {saved && (
           <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
             Saved.
@@ -338,7 +374,7 @@ export default async function EmployeePage({
             Active
           </label>
           <div className="pt-4">
-            <button className={btnCls}>Save</button>
+            <button className={`${btnCls} press`}>Save</button>
           </div>
         </form>
         </div>

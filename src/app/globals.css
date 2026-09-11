@@ -258,3 +258,15 @@ body {
     animation: none;
   }
 }
+
+/* The travelling bar under a tab that is loading. See `NavPending`. */
+@keyframes navslide {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[navslide_0\.9s_ease-in-out_infinite\] {
+    animation: none;
+    width: 100%;
+  }
+}

@@ -4,6 +4,7 @@ import { requireView } from "@/lib/auth";
 import { duration, resolveRange } from "@/lib/format";
 import { paceByPerson, scansInRange, stageAverages } from "@/lib/metrics";
 import { Card, tdCls, thCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import PaceChart from "./PaceChart";
 import { STAGE_COLORS } from "@/lib/colors";
@@ -68,32 +69,46 @@ export default async function PacePage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link href="/admin" className="text-xs text-sky-700 hover:underline">← Dashboard</Link>
-          <h1 className="text-xl font-bold">How fast the floor moves — {range.label}</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            The gap between one machine and the next at the same station. Breaks longer than an
-          hour are excluded.
-          </p>
-        </div>
-        <DateRangePicker range={range} basePath="/admin/pace" />
-      </div>
+      {/* `PageHead`, not a 12px blue word above the heading. That shape was
+          named by the owner on 10 Sep 2026 — *"the back button is above the name
+          of the deal. It just looks really unprofessional and goofy"* — and
+          fixed once, in the component. This page was one of the ones still
+          doing it by hand. The range moves out of the title and into the meta
+          line so a 375px screen does not truncate the sentence. */}
+      <PageHead
+        back={{ href: "/admin", label: "Dashboard" }}
+        title="How fast the floor moves"
+        meta={
+          <>
+            {range.label}. The gap between one machine and the next at the same station. Breaks
+            longer than an hour are excluded.
+          </>
+        }
+        action={<DateRangePicker range={range} basePath="/admin/pace" />}
+      />
 
-      {/* The team figure, then who makes it up. */}
+      {/* The team figure, then who makes it up. Each tile carries a rule in the
+          colour of the step it measures, so the three cards, the three charts
+          below them and the dashboard tile that opened this page are all
+          visibly the same three things. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {STEPS.map((s) => {
           const t = teamFor[s.key];
           return (
-            <div key={s.key} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div key={s.key} className="pane relative overflow-hidden p-4">
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-0 left-0 w-1"
+                style={{ background: s.color }}
+              />
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} />
                 {s.title}
               </div>
-              <div className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+              <div className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-slate-900">
                 {isNaN(t.ms) ? "—" : duration(t.ms)}
               </div>
-              <div className="mt-0.5 text-xs text-slate-400">
+              <div className="mt-0.5 text-xs text-slate-500">
                 {s.sub}
                 {t.n > 0 ? ` · ${t.n} gap${t.n === 1 ? "" : "s"}` : " · not enough data"}
               </div>
@@ -118,7 +133,7 @@ export default async function PacePage({
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-200">
+              <tr className="border-b border-pane-edge">
                 <th className={thCls}>Person</th>
                 <th className={`${thCls} text-right`}>Tested</th>
                 <th className={`${thCls} text-right`}>Pace</th>
@@ -133,9 +148,9 @@ export default async function PacePage({
                 <tr><td colSpan={7} className={tdCls}>No work recorded in this period.</td></tr>
               )}
               {people.map((r) => (
-                <tr key={r.employeeId} className="border-b border-slate-100 hover:bg-slate-50">
+                <tr key={r.employeeId} className="border-b border-slate-200/70 transition hover:bg-sky-50/60">
                   <td className={tdCls}>
-                    <Link href={`/admin/employees/${r.employeeId}`} className="font-medium text-sky-700 hover:underline">
+                    <Link href={`/admin/employees/${r.employeeId}`} className="press font-medium text-sky-700 hover:underline">
                       {r.name}
                     </Link>
                   </td>

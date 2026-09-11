@@ -55,8 +55,11 @@ export function Waterfall({ steps, into }: { steps: Step[]; into: number }) {
               >
                 {money2(Math.abs(s.value))}
               </div>
-              {/* Height carries the magnitude, so relative size reads at a glance. */}
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              {/* Height carries the magnitude, so relative size reads at a glance.
+                  The empty part of the track is `slate-200`: on the blue-white
+                  pane `slate-100` is within a hair of the surface, so a short bar
+                  had nothing to be short against. */}
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
                   className="h-full rounded-full"
                   style={{ width: `${scale(s.value)}%`, background: s.colour }}
@@ -65,14 +68,23 @@ export function Waterfall({ steps, into }: { steps: Step[]; into: number }) {
             </>
           );
 
-          const cls = `min-w-[9.5rem] flex-1 rounded-xl border-2 bg-white px-3 py-3 text-left transition ${
-            s.active ? "border-slate-900 shadow-sm" : "border-slate-200"
-          } ${s.href ? "hover:border-slate-400" : ""}`;
+          /* Not the `pane` utility: the selected step is marked by a 2px border
+             in the navy, and `pane` owns its own 1px edge. The surface and the
+             resting edge are taken from the same two variables the utility uses,
+             so a step still belongs to the family of panes around it.
+
+             Owner, 10 Sep 2026: *"I want feedback when clicking different menu
+             header items."* This row IS the page's navigation — every step
+             swaps the chart above it — so `press` matters here more than
+             anywhere else on the page. */
+          const cls = `press min-w-[9.5rem] flex-1 rounded-xl border-2 bg-pane px-3 py-3 text-left transition ${
+            s.active ? "border-slate-900 shadow-md" : "border-pane-edge"
+          } ${s.href ? "hover:border-slate-400 hover:shadow-md" : ""}`;
 
           return (
             <div key={s.key} className="flex items-center gap-1">
               {i > 0 && (
-                <span className="shrink-0 text-lg font-semibold text-slate-400">
+                <span className="shrink-0 text-lg font-bold text-slate-500">
                   {out ? "−" : "+"}
                 </span>
               )}

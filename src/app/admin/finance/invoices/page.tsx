@@ -4,6 +4,7 @@ import { money2, fmtDate } from "@/lib/format";
 import { groupByMonth, listInvoices } from "@/lib/invoices";
 import { storageConfigured } from "@/lib/storage";
 import { Card, tdCls, thCls } from "@/components/ui";
+import { PageHead } from "@/components/PageHead";
 import { archiveInvoiceAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -39,41 +40,46 @@ export default async function InvoicesPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link href="/admin/finance" className="text-xs text-sky-700 hover:underline">
-            ← Finance
-          </Link>
-          <h1 className="text-xl font-bold">Invoices</h1>
-          <p className="mt-1 text-sm text-slate-500">
+      {/* The way back is a button beside the title, not a 12px word above it —
+          the shape `PageHead` exists to stop repeating. The total keeps its
+          place on the right, now inside the header's own action slot so it
+          drops onto its own line at phone width instead of squeezing the
+          heading. */}
+      <PageHead
+        back={{ href: "/admin/finance", label: "Finance" }}
+        title="Invoices"
+        meta={
+          <>
             Every bill we have paid, with the document behind it. Filing one records the expense,
             so Finance subtracts it on its own date.
-          </p>
-        </div>
-        <div className="text-right">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            On file
+          </>
+        }
+        action={
+          <div className="pane ml-auto px-4 py-2 text-right">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              On file
+            </div>
+            <div className="text-2xl font-bold tabular-nums text-slate-900">{money2(total)}</div>
+            <div className="text-xs tabular-nums text-slate-500">
+              {rows.length} invoice{rows.length === 1 ? "" : "s"}
+            </div>
           </div>
-          <div className="text-2xl font-bold tabular-nums text-slate-900">{money2(total)}</div>
-          <div className="text-xs text-slate-400">
-            {rows.length} invoice{rows.length === 1 ? "" : "s"}
-          </div>
-        </div>
-      </div>
+        }
+      />
 
       {sp.msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
           {sp.msg}
         </div>
       )}
       {sp.error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="rounded-lg border border-red-200 border-l-4 border-l-red-500 bg-red-50 px-3 py-2 text-sm text-red-700">
           {sp.error}
         </div>
       )}
 
       {!configured && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <div className="rounded-lg border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           File storage is not configured, so invoices cannot be uploaded here yet.
         </div>
       )}
@@ -84,14 +90,14 @@ export default async function InvoicesPage({
           expense, and the one carrying the document was the one nobody could
           find. This page is for reading what has been filed. */}
       {writable && configured && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 border-l-4 border-l-sky-500 bg-sky-50 px-4 py-3">
           <div className="text-sm text-sky-900">
             Invoices are attached when you record the expense, so the money and the paperwork can
             never disagree.
           </div>
           <Link
             href="/admin/finance"
-            className="shrink-0 rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-800"
+            className="press h-11 shrink-0 rounded-lg bg-sky-700 px-4 text-sm font-semibold leading-[2.75rem] text-white transition hover:bg-sky-800"
           >
             Add an expense →
           </Link>
@@ -102,7 +108,7 @@ export default async function InvoicesPage({
         <Card title="Nothing filed yet">
           <p className="text-sm text-slate-500">
             No invoices have been filed. Record an expense on{" "}
-            <Link href="/admin/finance" className="text-sky-700 hover:underline">
+            <Link href="/admin/finance" className="press font-medium text-sky-700 hover:underline">
               Finance
             </Link>{" "}
             and attach the PDF or photo — it appears here, grouped by the month the expense falls
@@ -116,7 +122,7 @@ export default async function InvoicesPage({
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-slate-200">
+                <tr className="border-b border-pane-edge">
                   <th className={thCls}>What for</th>
                   <th className={thCls}>Category</th>
                   <th className={thCls}>Date</th>
@@ -127,7 +133,7 @@ export default async function InvoicesPage({
               </thead>
               <tbody>
                 {g.rows.map((r) => (
-                  <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
+                  <tr key={r.id} className="border-b border-slate-200/70 transition hover:bg-sky-50/60">
                     <td className={tdCls}>
                       {Number(r.pageNo) === 1 ? (
                         <>
@@ -161,7 +167,7 @@ export default async function InvoicesPage({
                         href={`/api/invoices/${r.id}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm text-sky-700 hover:underline"
+                        className="press text-sm font-medium text-sky-700 hover:underline"
                       >
                         {r.filename}
                       </a>
@@ -177,7 +183,7 @@ export default async function InvoicesPage({
                           <input type="hidden" name="id" value={r.id} />
                           <button
                             type="submit"
-                            className="text-xs text-slate-400 hover:text-red-600 hover:underline"
+                            className="press rounded-md px-2 py-1 text-xs font-semibold text-slate-400 transition hover:bg-red-50 hover:text-red-700"
                           >
                             Remove
                           </button>

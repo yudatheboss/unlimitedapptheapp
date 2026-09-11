@@ -86,7 +86,7 @@ export function ExpenseFiler() {
         <span className="text-xs font-medium text-slate-500">Date</span>
         <input name="date" type="date" defaultValue={todayKey()} required className={inputCls} />
       </label>
-      <button className={btnCls} disabled={Boolean(busy)}>{busy ?? "Add"}</button>
+      <button className={`${btnCls} press`} disabled={Boolean(busy)}>{busy ?? "Add"}</button>
       <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-5">
         <span className="text-xs font-medium text-slate-500">
           Invoice or receipt <span className="font-normal text-slate-400">— optional, several pages allowed</span>
@@ -96,7 +96,7 @@ export function ExpenseFiler() {
           multiple
           accept="application/pdf,image/jpeg,image/png,image/heic"
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-          className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
+          className="text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-200/70 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-300/70"
         />
         {files.length > 0 && (
           <span className="text-[11px] text-slate-400">{files.length} page{files.length === 1 ? "" : "s"} ready</span>

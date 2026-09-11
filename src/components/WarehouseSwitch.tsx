@@ -52,7 +52,7 @@ export default function WarehouseSwitch({
       {allowAll && (
         <button
           onClick={() => pick(0)}
-          className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+          className={`press flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
             currentId === 0
               ? "bg-slate-800 text-white shadow-sm"
               : "text-slate-500 hover:bg-white hover:text-slate-700"
@@ -79,7 +79,7 @@ export default function WarehouseSwitch({
           <button
             key={w.id}
             onClick={() => pick(w.id)}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+            className={`press flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
               on
                 ? `${warehouseColor(w.code).on} shadow-sm`
                 : "text-slate-500 hover:bg-white hover:text-slate-700"

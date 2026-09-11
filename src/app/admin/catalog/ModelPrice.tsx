@@ -42,7 +42,7 @@ export default function ModelPrice({
       <button
         onClick={() => setOpen(true)}
         title={`Set the price for ${model}`}
-        className={`group inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition hover:bg-slate-100 ${
+        className={`press group inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 tabular-nums hover:bg-sky-50 ${
           has ? "font-semibold text-slate-900" : "text-slate-300"
         }`}
       >
@@ -70,12 +70,12 @@ export default function ModelPrice({
         autoFocus
         defaultValue={has ? String(Math.round(Number(price))) : ""}
         onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
-        className="w-20 rounded-md border border-indigo-300 px-1.5 py-0.5 text-sm outline-none focus:ring-2 focus:ring-indigo-100"
+        className="w-20 rounded-md border border-indigo-300 px-1.5 py-0.5 text-right text-sm tabular-nums outline-none focus:ring-2 focus:ring-indigo-100"
       />
-      <button className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-slate-700">
+      <button className="press rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-slate-700">
         Save
       </button>
-      <button type="button" onClick={() => setOpen(false)} className="px-1 text-[11px] text-slate-400 hover:text-slate-600">
+      <button type="button" onClick={() => setOpen(false)} className="press rounded px-1 text-[11px] text-slate-400 hover:text-slate-600">
         Cancel
       </button>
     </form>

@@ -6,13 +6,26 @@ import { canWrite, requireView } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { SOURCE_KINDS } from "@/lib/types";
 import type { Source } from "@/lib/types";
-import { Card, StateBadge, btnSecondary, tdCls, thCls } from "@/components/ui";
+import { StateBadge, backCls, btnSecondary, headControl, tdCls, thCls } from "@/components/ui";
 import { printRuns, reprintHref } from "@/lib/prints";
 import { fmtDateTime } from "@/lib/format";
 import { VoidButton } from "./VoidButton";
 import { voidUnitAction } from "../actions";
 
 export const dynamic = "force-dynamic";
+
+/* `pane`, not `Card`. `Card` is still a white box, and the ground under it is
+   blue now — owner, 10 Sep 2026: *"I want all white panes on white background to
+   be the colour blue, for contrast."* Same padding and heading as `Card`, one
+   colour different. */
+function Pane({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="pane p-4">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+      {children}
+    </section>
+  );
+}
 
 export default async function SourceDetailPage({
   params,
@@ -94,10 +107,14 @@ export default async function SourceDetailPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <Link href="/admin/intake" className="text-xs text-sky-700 hover:underline">← All batches</Link>
-          <h1 className="text-xl font-bold">{source!.name}</h1>
+      {/* The way back was 12px of blue text above the title. Owner, 2 Sep 2026,
+          of the same pattern elsewhere: *"it's a small little word. It should be
+          a bigger button."* `backCls` is that button, already defined once, and
+          it sits on the same line as Print so the two controls agree in height
+          instead of one floating above the heading. */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-slate-900">{source!.name}</h1>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-500">
             <span>{SOURCE_KINDS.find((k) => k.value === source!.kind)?.short ?? "Shipment"}</span>
             {meta?.shipment && <span>· Shipment: <span className="font-medium text-slate-700">{meta.shipment}</span></span>}
@@ -109,27 +126,35 @@ export default async function SourceDetailPage({
             <span>· Logged {fmtDateTime(source!.created_at)}</span>
           </div>
         </div>
-        <Link href={`/admin/intake/${source!.id}/print`} className={btnSecondary}>
-          🖨 Print stickers
-        </Link>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Link href="/admin/intake" className={`${backCls} press`}>← All batches</Link>
+          <Link
+            href={`/admin/intake/${source!.id}/print`}
+            className={`${btnSecondary} press inline-flex ${headControl} items-center`}
+          >
+            🖨 Print stickers
+          </Link>
+        </div>
       </div>
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-      <Card title="Sticker prints">
+      <Pane title="Sticker prints">
         <p className="mb-3 text-sm text-slate-500">
           Every sticker run for this batch. Reprint any run to get the same machines and the
           same codes. Serials never change, so a reprint replaces a sticker rather than creating
           a new one.
         </p>
         {runs.length === 0 ? (
-          <p className="text-sm text-slate-500">Nothing printed for this batch yet.</p>
+          <p className="py-6 text-center text-sm text-slate-500">
+            Nothing printed for this batch yet. Press Print stickers above to make the first run.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-slate-200">
+                <tr className="border-b border-pane-edge bg-app/70">
                   <th className={thCls}>When</th>
                   <th className={thCls}>What</th>
                   <th className={`${thCls} text-right`}>Stickers</th>
@@ -140,8 +165,8 @@ export default async function SourceDetailPage({
               </thead>
               <tbody>
                 {runs.map((r) => (
-                  <tr key={r.id} className="border-b border-slate-100">
-                    <td className={`${tdCls} whitespace-nowrap text-xs`}>{fmtDateTime(r.printed_at)}</td>
+                  <tr key={r.id} className="border-b border-slate-100 hover:bg-sky-50/60">
+                    <td className={`${tdCls} whitespace-nowrap text-xs tabular-nums`}>{fmtDateTime(r.printed_at)}</td>
                     <td className={tdCls}>
                       <span className="font-medium">
                         {r.item_name ?? r.model_number ?? "All models"}
@@ -153,14 +178,14 @@ export default async function SourceDetailPage({
                         <span className="ml-1 text-xs text-slate-400">page {r.page}</span>
                       ) : null}
                     </td>
-                    <td className={`${tdCls} text-right font-semibold`}>{r.unit_count}</td>
+                    <td className={`${tdCls} text-right font-semibold tabular-nums`}>{r.unit_count}</td>
                     <td className={`${tdCls} font-mono text-[11px] text-slate-500`}>
                       {r.first_serial}
                       {r.last_serial !== r.first_serial ? ` → ${r.last_serial}` : ""}
                     </td>
                     <td className={`${tdCls} text-xs text-slate-500`}>{r.printed_by_name ?? "—"}</td>
                     <td className={`${tdCls} text-right`}>
-                      <a href={reprintHref(r)} className="text-xs font-medium text-sky-700 hover:underline">
+                      <a href={reprintHref(r)} className="press text-xs font-medium text-sky-700 hover:underline">
                         {r.format === "zpl" ? "⬇ .zpl again" : "Open again"}
                       </a>
                     </td>
@@ -170,10 +195,10 @@ export default async function SourceDetailPage({
             </table>
           </div>
         )}
-      </Card>
+      </Pane>
 
       {isAdmin && (cancellable.length > 0 || voided.length > 0) && (
-        <Card title="Cancel a label">
+        <Pane title="Cancel a label">
           <p className="-mt-1 mb-3 max-w-2xl text-xs text-slate-500">
             A label printed by mistake is <strong>voided, not deleted</strong> — the way a carrier
             voids a shipping label. The serial is never reused, its history stays, it stops counting
@@ -183,11 +208,11 @@ export default async function SourceDetailPage({
           </p>
 
           {cancellable.length > 0 && (
-            <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200">
+            <div className="max-h-72 overflow-auto rounded-xl border border-pane-edge bg-white">
               <table className="w-full">
                 <tbody>
                   {cancellable.map((u) => (
-                    <tr key={u.serial} className="border-b border-slate-100 last:border-0">
+                    <tr key={u.serial} className="border-b border-slate-100 last:border-0 hover:bg-sky-50/60">
                       <td className={`${tdCls} font-mono text-xs`}>{u.serial}</td>
                       <td className={`${tdCls} text-xs text-slate-500`}>{u.item_name ?? u.model_number}</td>
                       <td className={`${tdCls} text-right`}>
@@ -209,7 +234,7 @@ export default async function SourceDetailPage({
               <p className="mb-2 mt-4 text-xs font-semibold text-slate-500">
                 Cancelled ({voided.length})
               </p>
-              <div className="max-h-52 overflow-y-auto rounded-xl border border-dashed border-slate-200">
+              <div className="max-h-52 overflow-auto rounded-xl border border-dashed border-pane-edge bg-white/60">
                 <table className="w-full">
                   <tbody>
                     {voided.map((u) => (
@@ -232,34 +257,39 @@ export default async function SourceDetailPage({
               </div>
             </>
           )}
-        </Card>
+        </Pane>
       )}
 
-      <Card title="Machines in this batch">
+      <Pane title="Machines in this batch">
+        <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
-            <tr className="border-b border-slate-200">
+            <tr className="border-b border-pane-edge bg-app/70">
               <th className={thCls}>Item</th>
               <th className={thCls}>Model</th>
-              <th className={thCls}>Total</th>
+              <th className={`${thCls} text-right`}>Total</th>
               <th className={thCls}>By state</th>
             </tr>
           </thead>
           <tbody>
             {models.size === 0 && (
-              <tr><td colSpan={4} className={tdCls}>No machines in this batch.</td></tr>
+              <tr>
+                <td colSpan={4} className="px-3 py-8 text-center text-sm text-slate-500">
+                  No machines in this batch. Every label printed for it would show here.
+                </td>
+              </tr>
             )}
             {[...models.entries()].map(([model, m]) => (
-              <tr key={model} className="border-b border-slate-100">
+              <tr key={model} className="border-b border-slate-100 hover:bg-sky-50/60">
                 <td className={`${tdCls} font-medium`}>{m.itemName}</td>
                 <td className={`${tdCls} font-mono text-xs`}>{model}</td>
-                <td className={tdCls}>{m.total}</td>
+                <td className={`${tdCls} text-right font-semibold tabular-nums`}>{m.total}</td>
                 <td className={tdCls}>
                   <div className="flex flex-wrap gap-1.5">
                     {Object.entries(m.counts).map(([state, n]) => (
                       <span key={state} className="inline-flex items-center gap-1">
                         <StateBadge state={state} />
-                        <span className="text-xs font-semibold">{n}</span>
+                        <span className="text-xs font-semibold tabular-nums">{n}</span>
                       </span>
                     ))}
                   </div>
@@ -268,7 +298,8 @@ export default async function SourceDetailPage({
             ))}
           </tbody>
         </table>
-      </Card>
+        </div>
+      </Pane>
     </div>
   );
 }

@@ -43,7 +43,7 @@ export default function ScrapRoute({
         name="scrap_route"
         defaultValue={current}
         onChange={() => form.current?.requestSubmit()}
-        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
+        className="press rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 focus:border-sky-500 focus:outline-none"
       >
         {OPTIONS.map((o) => (
           <option key={o.value} value={o.value}>

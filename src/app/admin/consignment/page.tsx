@@ -10,6 +10,7 @@ import { money, goodsCount } from "@/lib/format";
 import { consignmentSeller, listProviders} from "@/lib/consignment";
 import { dealBook, dealSteps } from "@/lib/consignment-owners";
 import { partyColour, partyColourMap } from "@/lib/party-colors";
+import { jumpCls } from "./nav-chip";
 
 export const dynamic = "force-dynamic";
 
@@ -81,26 +82,20 @@ export default async function DealsPage() {
           consignment page, you only see the deals."* The four columns are still
           the proof of everything and every upload still goes through them; they
           are one click away instead of being the first thing to read. */}
-      <p className="-mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
-        <Link href="/admin/consignment/records" className="font-semibold text-sky-700 hover:underline">
+      <nav aria-label="Elsewhere in consignment" className="-mt-1 flex flex-wrap items-center gap-2">
+        {/* Records leads and is the only one carrying the link blue: it is
+            where every piece of paper goes in, and the other four are lists. */}
+        <Link href="/admin/consignment/records" className={`${jumpCls} text-sky-700`}>
           Records and uploads
         </Link>
-        <Link href="/admin/consignment/people" className="hover:text-sky-700 hover:underline">
-          People
-        </Link>
-        <Link href="/admin/consignment/by-sku" className="hover:text-sky-700 hover:underline">
-          By model
-        </Link>
-        <Link href="/admin/consignment/skus" className="hover:text-sky-700 hover:underline">
-          Model list
-        </Link>
-        <Link href="/admin/consignment/settings" className="hover:text-sky-700 hover:underline">
-          Settings
-        </Link>
-      </p>
+        <Link href="/admin/consignment/people" className={`${jumpCls} text-slate-600`}>People</Link>
+        <Link href="/admin/consignment/by-sku" className={`${jumpCls} text-slate-600`}>By model</Link>
+        <Link href="/admin/consignment/skus" className={`${jumpCls} text-slate-600`}>Model list</Link>
+        <Link href="/admin/consignment/settings" className={`${jumpCls} text-slate-600`}>Settings</Link>
+      </nav>
 
       {deals.length === 0 ? (
-        <p className="rounded-xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500 shadow-sm">
+        <p className="pane px-4 py-6 text-sm text-slate-500">
           No deals yet.
         </p>
       ) : (
@@ -140,11 +135,18 @@ export default async function DealsPage() {
                     href: "/admin/consignment/people",
                   }));
             return (
-              <section key={d.placementId} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              /* A card that lifts a little under the pointer. The whole card is
+                 not one link — the pie's legend has links of its own inside it,
+                 and a link inside a link is not valid markup — so the lift is
+                 what says the thing in front of you is openable. */
+              <section
+                key={d.placementId}
+                className="pane p-4 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <Link
                     href={`/admin/consignment/deals/${d.placementId}`}
-                    className="text-sm font-semibold text-sky-700 hover:underline"
+                    className="press text-sm font-semibold text-sky-700 hover:underline"
                   >
                     {d.label}
                   </Link>

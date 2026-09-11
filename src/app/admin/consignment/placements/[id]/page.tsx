@@ -148,7 +148,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
                     href={`/api/sale-document/${lot.anchor_id}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-sky-700 hover:underline"
+                    className="press font-semibold text-sky-700 hover:underline"
                   >
                     {lot.doc_filename ?? "Sale & Profit-Share Agreement"}
                   </a>
@@ -163,7 +163,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
                     href={`/api/consignment-files/${f.id}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold text-sky-700 hover:underline"
+                    className="press font-semibold text-sky-700 hover:underline"
                   >
                     {f.filename}
                   </a>
@@ -174,7 +174,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
           {lot && (
             <p className="mt-1 text-xs text-slate-500">
               Imported from a Clients order. The machines left through that sale.{" "}
-              <Link href="/admin/clients" className="text-sky-700 hover:underline">Clients</Link>
+              <Link href="/admin/clients" className="press text-sky-700 hover:underline">Clients</Link>
             </p>
           )}
           {/* **Every deal is linkable, however old.** The link screen puts this
@@ -196,7 +196,7 @@ export default async function PlacementPage({ params }: { params: Promise<{ id: 
             <p className="mt-2 text-sm">
               <Link
                 href={`/admin/consignment/link/placed/${placement.id}`}
-                className="font-semibold text-sky-700 hover:underline"
+                className="press font-semibold text-sky-700 hover:underline"
               >
                 Link these lines to models ({linked} of {lines.length} confirmed) →
               </Link>

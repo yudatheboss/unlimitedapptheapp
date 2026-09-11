@@ -4,6 +4,7 @@ import {
   Bar, Cell, CartesianGrid, ComposedChart, Line, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
+import { PANE_CHART, TOOLTIP_SHADOW } from "../chart-ink";
 
 export interface TrendPoint {
   day: string;
@@ -41,7 +42,7 @@ export default function TrendChart({
 }) {
   if (data.length === 0) {
     return (
-      <div className="flex items-center justify-center rounded-lg border border-dashed border-slate-200 py-12 text-sm text-slate-400">
+      <div className="flex items-center justify-center rounded-lg border border-dashed border-pane-edge py-12 text-sm text-slate-500">
         Nothing in this period.
       </div>
     );
@@ -72,18 +73,18 @@ export default function TrendChart({
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke="#e2e8f0" />
+          <CartesianGrid vertical={false} stroke={PANE_CHART.grid} />
           <XAxis
             dataKey="day"
             tickFormatter={short}
-            tick={{ fontSize: 10, fill: "#94a3b8" }}
+            tick={{ fontSize: 10, fill: PANE_CHART.tick }}
             axisLine={false}
             tickLine={false}
             minTickGap={28}
           />
           <YAxis
             yAxisId="day"
-            tick={{ fontSize: 10, fill: "#94a3b8" }}
+            tick={{ fontSize: 10, fill: PANE_CHART.tick }}
             axisLine={false}
             tickLine={false}
             width={64}
@@ -107,11 +108,11 @@ export default function TrendChart({
               })
             }
             contentStyle={{
-              background: "#ffffff",
-              border: "1px solid rgba(15,23,42,0.10)",
-              borderRadius: 8,
+              background: PANE_CHART.surface,
+              border: `1px solid ${PANE_CHART.edge}`,
+              borderRadius: 10,
               fontSize: 12,
-              boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+              boxShadow: TOOLTIP_SHADOW,
             }}
           />
           <Bar yAxisId="day" dataKey="value" isAnimationActive={false} radius={[2, 2, 0, 0]}>
