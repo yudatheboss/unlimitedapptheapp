@@ -27,6 +27,25 @@ import { saveOwnersAction } from "../../actions";
  * half — and they are a party like anybody else. What makes them different is
  * only that their share never travels: it comes off before the money is sent,
  * so it is never a debt.
+ *
+ * ---
+ *
+ * **This form is rendered on two different grounds, so its colour classes are
+ * load-bearing from the outside.** The placements page puts it in a light
+ * `pane`; the deal page puts it inside a navy `pane-ink` and repaints it with a
+ * block of scoped descendant rules keyed on the exact class names below
+ * (`text-slate-500`, `text-emerald-700`, `text-rose-700`, `b`, `input`,
+ * `select`). Renaming one of those here does not break this page — it silently
+ * turns that line invisible on the deal page, which is the failure nobody
+ * notices until a total goes unread.
+ *
+ * So on 10 Sep 2026 this got the press feedback the owner asked for (*"I want
+ * feedback when clicking"*) and a focus ring on the two bare buttons, and
+ * nothing else moved. The one colour that did change is the column-header row,
+ * which was `text-slate-400`: at 11px uppercase that is about 3:1 on the light
+ * pane, under the floor for a label. It is `text-slate-500` now, which reads on
+ * the pane and is already one of the classes the deal page repaints, so it
+ * lands on navy as `slate-300` rather than staying unhandled.
  */
 
 type Slice = { key: string; providerId: string; pct: string; invested: string; note: string };
@@ -150,7 +169,7 @@ export function OwnersEditor({
           chart is just a repetitive pie chart."* */}
       {slices.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div className="hidden gap-2 text-[11px] uppercase tracking-wide text-slate-400 sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_7rem_minmax(0,1fr)_auto]">
+          <div className="hidden gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_7rem_minmax(0,1fr)_auto]">
             <span>Party</span>
             <span className="text-right">Stake %</span>
             <span className="text-right">Put in</span>
@@ -204,7 +223,7 @@ export function OwnersEditor({
                 <button
                   type="button"
                   onClick={() => setSlices((r) => r.filter((x) => x.key !== s.key))}
-                  className="shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                  className="press shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500"
                 >
                   Remove
                 </button>
@@ -249,7 +268,7 @@ export function OwnersEditor({
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="text-xs font-medium text-slate-500 hover:underline"
+            className="press rounded-lg px-1.5 py-1 text-xs font-medium text-slate-500 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
           >
             Close
           </button>

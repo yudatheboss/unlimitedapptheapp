@@ -71,7 +71,7 @@ export default function RoleStationFields({
                   key={st.value}
                   type="button"
                   onClick={() => toggle(st.value as Station)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                  className={`press rounded-lg border px-3 py-2 text-sm font-medium ${
                     on
                       ? "border-sky-500 bg-sky-50 text-sky-800"
                       : "border-slate-300 bg-white text-slate-500 hover:border-slate-400"

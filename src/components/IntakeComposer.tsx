@@ -183,7 +183,7 @@ export function IntakeComposer({
                 type="button"
                 onClick={() => setKind(k.value)}
                 aria-pressed={on}
-                className={`rounded-xl border-2 p-3 text-left transition-all duration-200 ${
+                className={`press rounded-xl border-2 p-3 text-left transition-all duration-200 ${
                   on
                     ? `${k.ring} scale-[1.04] shadow-lg`
                     : "border-slate-200 bg-white opacity-60 hover:opacity-100 hover:border-slate-300"
@@ -249,7 +249,7 @@ export function IntakeComposer({
                   key={m.model_number}
                   type="button"
                   onClick={() => add(m)}
-                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-sky-50"
+                  className="press flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-sky-50"
                 >
                   <span className="min-w-0 truncate text-sm font-medium">{m.item_name}</span>
                   <span className="shrink-0 font-mono text-[11px] text-slate-400">
@@ -295,7 +295,7 @@ export function IntakeComposer({
                     type="button"
                     onClick={() => setRows((x) => x.filter((y) => y.model !== r.model))}
                     aria-label={`Remove ${r.name}`}
-                    className="shrink-0 rounded-lg px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    className="press shrink-0 rounded-lg px-2 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                   >
                     ✕
                   </button>

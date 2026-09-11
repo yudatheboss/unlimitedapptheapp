@@ -26,7 +26,17 @@ export default async function NewWirePage({
         title="Incoming wire"
       />
       {!writable ? (
-        <p className="text-sm text-slate-500">View only.</p>
+        /* A bare grey `View only.` floating on the page read as a figure that
+           had failed to load. Owner, 10 Sep 2026: *"I want things to look
+           fucking normal."* A refusal is a state, so it gets the surface and the
+           shape of one, and it says what is missing rather than only that
+           something is. */
+        <div className="pane px-4 py-10 text-center">
+          <p className="text-sm font-semibold text-slate-700">View only</p>
+          <p className="mx-auto mt-1 max-w-xs text-xs text-slate-500">
+            Your account can read payments. Recording a new one needs write access.
+          </p>
+        </div>
       ) : (
         <Card>
           <WireForm

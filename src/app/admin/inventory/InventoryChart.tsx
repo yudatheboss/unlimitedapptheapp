@@ -3,6 +3,24 @@
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
 } from "recharts";
+import { PANE_CHART, TOOLTIP_SHADOW } from "../chart-ink";
+
+/**
+ * The axis furniture came from `@/app/admin/chart-ink` on 10 Sep 2026 and stops
+ * being written down here.
+ *
+ * Every value below used to be a warm grey typed into this file — `#e1e0d9`
+ * grid, `#898781` ticks, a `#ffffff` hairline between the stacked segments —
+ * from when the application's ground was an off-white. It is a blue-tinted
+ * slate now, and this was the last big chart still drawing beige rules on a
+ * blue-white card. A white hairline between two bars on that card reads as a
+ * third, brighter stripe rather than a separator.
+ *
+ * The one colour that is NOT from there is `NAME_INK` below: the item name is
+ * the label a person reads, not furniture, so it takes the pane's own body ink
+ * rather than the tick grey.
+ */
+const NAME_INK = "#334155";
 
 export interface ModelRow {
   itemName: string;
@@ -83,16 +101,16 @@ function NameTick({
   // Centre the block on the row: shift up by half the stack of lines drawn.
   const startDy = -((lines.length - 1) * 12) / 2 - 3;
   return (
-    <text x={x} y={y} textAnchor="end" fill="#52514e" fontSize={12}>
+    <text x={x} y={y} textAnchor="end" fill={NAME_INK} fontSize={12}>
       {lines.map((ln, i) => (
         <tspan key={i} x={x} dy={i === 0 ? startDy : 12}>{ln}</tspan>
       ))}
       {/* Four different machines are called "DeLonghi Magnifica Evo". Where the
           name repeats, the model number is the only thing telling two bars
           apart, so it stops being the faintest text on the row. */}
-      <tspan x={x} dy="13" fontSize={9} fill="#898781" fontFamily="ui-monospace, SFMono-Regular, monospace">
+      <tspan x={x} dy="13" fontSize={9} fill={PANE_CHART.tick} fontFamily="ui-monospace, SFMono-Regular, monospace">
         <tspan
-          fill={m.sharedName ? "#92400e" : "#898781"}
+          fill={m.sharedName ? "#92400e" : PANE_CHART.tick}
           fontWeight={m.sharedName ? 700 : 400}
           fontSize={m.sharedName ? 10 : 9}
         >
@@ -148,10 +166,10 @@ export default function InventoryChart({
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, bottom: 0, left: 8 }} barSize={18}>
-            <CartesianGrid horizontal={false} stroke="#e1e0d9" strokeWidth={1} />
+            <CartesianGrid horizontal={false} stroke={PANE_CHART.grid} strokeWidth={1} />
             <XAxis
               type="number"
-              tick={{ fontSize: 10, fill: "#898781" }}
+              tick={{ fontSize: 10, fill: PANE_CHART.tick }}
               axisLine={false}
               tickLine={false}
               allowDecimals={false}
@@ -171,11 +189,11 @@ export default function InventoryChart({
               labelFormatter={(l) => String(l).replace(SEP, " · ")}
               formatter={(v, key) => [fmt(Number(v)), STATE_SERIES.find((s) => s.key === key)?.label ?? String(key)]}
               contentStyle={{
-                background: "#ffffff",
-                border: "1px solid rgba(11,11,11,0.10)",
-                borderRadius: 8,
+                background: PANE_CHART.surface,
+                border: `1px solid ${PANE_CHART.edge}`,
+                borderRadius: 10,
                 fontSize: 12,
-                boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                boxShadow: TOOLTIP_SHADOW,
               }}
             />
             {series.map((s) => (
@@ -185,7 +203,7 @@ export default function InventoryChart({
                 name={s.label}
                 stackId="a"
                 fill={s.color}
-                stroke="#ffffff"
+                stroke={PANE_CHART.surface}
                 strokeWidth={1}
                 // Draw at full size immediately. The grow-from-zero entry
                 // animation runs on animation frames, which throttled or
@@ -198,7 +216,7 @@ export default function InventoryChart({
       </div>
       <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
         {series.map((s) => (
-          <span key={s.key} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+          <span key={s.key} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
             {s.label}
           </span>

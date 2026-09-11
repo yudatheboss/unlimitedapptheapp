@@ -488,6 +488,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                   emerald/rose-700  the running total and the error line
                   input/select    now carry `bg-white` from `inputCls`, so
                                   their text must stop inheriting this pane's
+                                  light ink and go back to near-black.
 
                 Not touched: `text-slate-700`, because `btnSecondary` carries
                 it on a white button, and `text-slate-400`, which already

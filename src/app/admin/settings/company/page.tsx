@@ -46,11 +46,26 @@ export default async function CompanySettingsPage({
   /* Open editable, like the client details page. A read-only input that looks
      exactly like an editable one is worse than no input: you type into it and
      nothing happens. Non-admins get a line saying why instead. */
-  const f = (name: string, label: string, value: string, placeholder = "") => (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs font-semibold text-slate-500">{label}</span>
+  /* **A disabled box has to look disabled.** `inputCls` carries no disabled
+     styling, so on a manager's screen these read exactly like the admin's: white
+     ground, same border, a cursor that lands in them and does nothing. Owner,
+     10 Sep 2026: *"I want things to look fucking normal."* Greyed and
+     not-allowed is what normal means here.
+
+     `numeric` puts tabular figures on the ZIP, which is the only box on this
+     page that holds digits. */
+  const f = (
+    name: string,
+    label: string,
+    value: string,
+    placeholder = "",
+    numeric = false,
+  ) => (
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</span>
       <input name={name} defaultValue={value} placeholder={placeholder}
-             className={inputCls} readOnly={!isAdmin} disabled={!isAdmin} />
+             className={`${inputCls} ${numeric ? "tabular-nums" : ""} disabled:cursor-not-allowed disabled:border-pane-edge disabled:bg-app disabled:text-slate-500`}
+             readOnly={!isAdmin} disabled={!isAdmin} />
     </label>
   );
 
@@ -59,7 +74,10 @@ export default async function CompanySettingsPage({
       <SettingsTabs active="/admin/settings/company" />
 
       {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800"
+        >
           {msg}
         </div>
       )}
@@ -77,7 +95,7 @@ export default async function CompanySettingsPage({
             {f("company_address2", "Address line 2", c.address2)}
             {f("company_city", "City", c.city, "Groveland")}
             {f("company_region", "State", c.region, "FL")}
-            {f("company_postal", "ZIP", c.postal, "34736")}
+            {f("company_postal", "ZIP", c.postal, "34736", true)}
           </div>
         </Card>
 
@@ -97,7 +115,7 @@ export default async function CompanySettingsPage({
                 {f(`wh_${w.id}_address2`, "Address line 2", a?.address2 ?? "")}
                 {f(`wh_${w.id}_city`, "City", a?.city ?? "")}
                 {f(`wh_${w.id}_region`, "State", a?.region ?? "")}
-                {f(`wh_${w.id}_postal`, "ZIP", a?.postal ?? "")}
+                {f(`wh_${w.id}_postal`, "ZIP", a?.postal ?? "", "", true)}
               </div>
             </Card>
           );
@@ -106,7 +124,10 @@ export default async function CompanySettingsPage({
         {isAdmin ? (
           <div><SubmitButton pendingLabel="Saving…">Save</SubmitButton></div>
         ) : (
-          <p className="text-xs text-slate-500">Only an admin can change these.</p>
+          <p className="pane px-4 py-3 text-sm text-slate-600">
+            <b className="font-semibold text-slate-900">Only an admin can change these.</b>{" "}
+            Ask one to update the address, then reload this tab.
+          </p>
         )}
       </form>
     </div>

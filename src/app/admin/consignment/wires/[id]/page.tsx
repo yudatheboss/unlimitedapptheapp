@@ -19,9 +19,26 @@ export const dynamic = "force-dynamic";
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-slate-500">{label}</span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</span>
       {children}
     </label>
+  );
+}
+
+/**
+ * The one line a page shows when the reader may look and not touch.
+ *
+ * Every consignment page printed a bare `View only.` in 14px grey, which floats
+ * in the middle of a pane looking like a figure that failed to load. Owner,
+ * 10 Sep 2026: *"I want things to look fucking normal."* A refusal is a state,
+ * so it is drawn like one and it says why rather than only what.
+ */
+function ViewOnly({ what }: { what: string }) {
+  return (
+    <div className="flex flex-col items-center gap-1 py-8 text-center">
+      <p className="text-sm font-semibold text-slate-700">View only</p>
+      <p className="max-w-xs text-xs text-slate-500">{what}</p>
+    </div>
   );
 }
 
@@ -89,17 +106,21 @@ export default async function WirePage({
         back={{ href: "/admin/consignment", label: "Consignment" }}
         title=<>Payment {wire.confirmation_no || `#${wire.id}`}</>
         meta={
-          <>
-  <p className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-slate-500">
-            <span className="text-lg font-bold tabular-nums text-slate-900">{money2(wire.amount)}</span>
-            <span>received {fmtYmd(wire.wired_on)}</span>
+          <p className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-sm text-slate-500">
+            <span className="text-lg font-bold tabular-nums text-slate-900">
+              {money2(wire.amount)}
+            </span>
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span className="tabular-nums">received {fmtYmd(wire.wired_on)}</span>
           </p>
-          </>
         }
       />
 
       {saved && (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p
+          role="status"
+          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800"
+        >
           Saved.
         </p>
       )}
@@ -107,7 +128,7 @@ export default async function WirePage({
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card title="From the statement">
           {!writable ? (
-            <p className="text-sm text-slate-500">View only.</p>
+            <ViewOnly what="Your account can read this payment. Recording how it arrived and where it landed needs write access." />
           ) : (
             <form action={updateWireAction} className="flex flex-col gap-3">
               <input type="hidden" name="id" value={wire.id} />

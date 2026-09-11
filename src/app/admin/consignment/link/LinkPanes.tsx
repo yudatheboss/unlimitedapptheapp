@@ -303,7 +303,9 @@ export function LinkPanes({
           half of the page you scroll down to read. The column scrolls with the
           lines instead. */}
       <section className="w-full min-w-0 lg:w-[46%]">
-        <h2 className="mb-2 text-sm font-bold text-slate-900">The document</h2>
+        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          The document
+        </h2>
         {/* **This screen's viewer became everybody's.** The tabs, the new-tab
             escape and the empty state were written here first; they are now
             `DocumentViewer`, used by the deal, settlement and payment pages
@@ -318,8 +320,11 @@ export function LinkPanes({
       {/* -------------------------------------------------------- the lines */}
       <section className="w-full min-w-0 lg:flex-1">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-bold text-slate-900">
-            {confirmed} of {rows.length} {lineWord} confirmed
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <b className="tabular-nums text-sm text-slate-900">
+              {confirmed} of {rows.length}
+            </b>{" "}
+            {lineWord} confirmed
           </h2>
           {/* **The bulk confirm is gone.** Owner, 6 Sep 2026: *"The button
               'confirm every line with a model chosen' — I don't know what that
@@ -333,8 +338,12 @@ export function LinkPanes({
 
         <ul className="flex flex-col gap-2">
           {rows.length === 0 && (
-            <li className="rounded-xl border border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-500">
-              This document has no lines.
+            <li className="pane px-4 py-10 text-center">
+              <p className="text-sm font-semibold text-slate-700">This document has no lines.</p>
+              <p className="mx-auto mt-1 max-w-xs text-xs text-slate-500">
+                Nothing was read off the file. Open the document beside this and check it is the
+                right one.
+              </p>
             </li>
           )}
           {rows.map((row) => {
@@ -349,8 +358,15 @@ export function LinkPanes({
             return (
               <li
                 key={row.id}
-                className={`rounded-xl border bg-white p-3 shadow-sm ${
-                  isConfirmed ? "border-emerald-200" : "border-slate-200"
+                /* **A pane, not a white card on a white page.** Owner,
+                   10 Sep 2026: *"I want all white panes on white background to
+                   be the colour blue, for contrast."* Written as its four atoms
+                   rather than the `pane` utility because the border colour is
+                   the one thing that varies here, and a utility whose shorthand
+                   sets `border` cannot be half-overridden reliably. Same
+                   geometry, same ground, one colour swapped. */
+                className={`rounded-xl border bg-pane p-3 shadow-sm ${
+                  isConfirmed ? "border-emerald-300" : "border-pane-edge"
                 }`}
               >
                 {/* What the file says. Never edited here, and never edited by
@@ -384,7 +400,7 @@ export function LinkPanes({
                           setReason("");
                           setDropError(null);
                         }}
-                        className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-rose-500"
+                        className="press flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-rose-500"
                       >
                         <svg viewBox="0 0 14 14" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                           <path d="M3 3l8 8M11 3l-8 8" />
@@ -458,7 +474,7 @@ export function LinkPanes({
                       <button
                         type="button"
                         onClick={() => openEdit(row.id)}
-                        className="ml-auto rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        className="press ml-auto rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-slate-400 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                       >
                         Edit
                       </button>
@@ -588,7 +604,7 @@ export function LinkPanes({
                       {st.savedSkuId != null && (
                         <button
                           type="button"
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+                          className="press rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-500 hover:border-slate-400 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:opacity-50 disabled:active:scale-100"
                           disabled={st.busy}
                           onClick={() => void unlink(row)}
                         >
@@ -598,7 +614,7 @@ export function LinkPanes({
                       {isConfirmed && (
                         <button
                           type="button"
-                          className="rounded-lg px-2 py-2 text-xs font-medium text-slate-500 hover:underline"
+                          className="press rounded-lg px-2 py-2 text-xs font-medium text-slate-500 hover:underline"
                           onClick={() => closeEdit(row.id)}
                         >
                           Done
@@ -658,8 +674,8 @@ export function LinkPanes({
             able to account for every line on the paper. What they no longer do
             is count. */}
         {dropped.length > 0 && (
-          <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <summary className="cursor-pointer text-xs font-semibold text-slate-600">
+          <details className="pane mt-4 p-3">
+            <summary className="press cursor-pointer select-none text-xs font-semibold text-slate-600 marker:text-slate-400 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600">
               {dropped.length} {dropped.length === 1 ? "line is" : "lines are"} on the document and
               not counted
             </summary>
@@ -670,7 +686,10 @@ export function LinkPanes({
               {dropped.map((d) => (
                 <li
                   key={d.lineId}
-                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                  /* Recessed into the pane rather than raised out of it: a
+                     dropped line is the one thing on this screen that does not
+                     count, so it sits in the ground colour. */
+                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-pane-edge bg-app px-3 py-2"
                 >
                   <span className="min-w-0">
                     <span className="text-sm font-semibold text-slate-500 line-through">

@@ -3,7 +3,19 @@
 import {
   ScatterChart, Scatter, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
+import { PANE_CHART, TOOLTIP_SHADOW } from "@/app/admin/chart-ink";
 
+/*
+ * The axis furniture is `@/app/admin/chart-ink` as of 10 Sep 2026, the same as
+ * every other chart in the app. This one drew a `#e2e8f0` dashed grid and
+ * `#94a3b8` ticks of its own, which is a third set of greys nobody could keep
+ * in step with the other two. Its tooltip was a white card with a `slate-200`
+ * edge; on the blue-white pane a pure-white box floats off the surface.
+ *
+ * `OTHER.color` below is still `#94a3b8` on purpose. That is a series colour —
+ * the grey a job with no colour of its own is drawn in — and it belongs with
+ * the other job colours, not with the grid.
+ */
 export interface DayScans {
   day: string; // YYYY-MM-DD
   label: string; // "Mon 7/14"
@@ -44,7 +56,12 @@ function minutesLabel(m: number): string {
 /** Every machine finished is a dot, colored by the job; gaps are breaks. */
 export default function EmployeeTimeline({ days }: { days: DayScans[] }) {
   if (days.every((d) => d.points.length === 0)) {
-    return <div className="py-10 text-center text-sm text-slate-400">No scans in this range.</div>;
+    return (
+      <div className="flex flex-col items-center gap-1 py-12 text-center">
+        <p className="text-sm font-semibold text-slate-600">No scans in this range.</p>
+        <p className="text-xs text-slate-500">Widen the dates above to look further back.</p>
+      </div>
+    );
   }
 
   // Count each job across the whole range, so the legend doubles as a tally —
@@ -72,38 +89,46 @@ export default function EmployeeTimeline({ days }: { days: DayScans[] }) {
   for (let t = lo; t <= hi; t += 120) ticks.push(t);
   return (
     <div className="flex flex-col gap-3">
-    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600">
+    {/* The legend is also the tally, so each entry is one chip: a colour, a job
+        and its figure held together instead of three runs of loose text that
+        rewrap into each other at 375px. */}
+    <div className="flex flex-wrap gap-x-2 gap-y-1.5 text-xs text-slate-600">
       {legend.map((l) => (
-        <span key={l.label} className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full" style={{ background: l.color }} />
-          {l.label} <span className="font-semibold tabular-nums text-slate-800">{l.count}</span>
+        <span
+          key={l.label}
+          className="inline-flex items-center gap-1.5 rounded-full border border-pane-edge bg-pane px-2 py-0.5"
+        >
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: l.color }} />
+          {l.label} <span className="font-semibold tabular-nums text-slate-900">{l.count}</span>
         </span>
       ))}
     </div>
     <div className={`grid gap-4 ${days.length > 1 ? "sm:grid-cols-2 lg:grid-cols-3" : ""}`}>
       {days.map((d) => (
         <div key={d.day}>
-          <div className="mb-1 text-xs font-semibold text-slate-600">
-            {d.label}
-            <span className="ml-2 font-normal text-slate-400">{d.points.length} scans</span>
+          <div className="mb-1 flex items-baseline justify-between gap-2 border-b border-pane-edge pb-1 text-xs font-semibold text-slate-700">
+            <span className="truncate">{d.label}</span>
+            <span className="shrink-0 font-normal tabular-nums text-slate-500">
+              {d.points.length} scans
+            </span>
           </div>
           <div style={{ height: days.length > 1 ? 180 : 320 }}>
             <ResponsiveContainer width="100%" height="100%">
               <ScatterChart margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <CartesianGrid strokeDasharray="3 3" stroke={PANE_CHART.grid} />
                 <XAxis
                   type="number"
                   dataKey="minutes"
                   domain={[lo, hi]}
                   ticks={ticks}
                   tickFormatter={(m) => `${Math.floor(m / 60)}`}
-                  tick={{ fontSize: 10, fill: "#94a3b8" }}
+                  tick={{ fontSize: 10, fill: PANE_CHART.tick }}
                   label={undefined}
                 />
                 <YAxis
                   type="number"
                   dataKey="cum"
-                  tick={{ fontSize: 10, fill: "#94a3b8" }}
+                  tick={{ fontSize: 10, fill: PANE_CHART.tick }}
                   allowDecimals={false}
                 />
                 <Tooltip
@@ -113,13 +138,18 @@ export default function EmployeeTimeline({ days }: { days: DayScans[] }) {
                     if (!p) return null;
                     const j = jobOf(p.state);
                     return (
-                      <div className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs shadow">
-                        <div className="font-semibold">{minutesLabel(p.minutes)}</div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full" style={{ background: j.color }} />
+                      <div
+                        className="rounded-lg border border-pane-edge bg-pane px-2.5 py-1.5 text-xs text-slate-700"
+                        style={{ boxShadow: TOOLTIP_SHADOW }}
+                      >
+                        <div className="font-semibold tabular-nums text-slate-900">
+                          {minutesLabel(p.minutes)}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5">
+                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: j.color }} />
                           {p.text}
                         </div>
-                        <div className="text-slate-400">machine #{p.cum} of the day</div>
+                        <div className="tabular-nums text-slate-500">machine #{p.cum} of the day</div>
                       </div>
                     );
                   }}
