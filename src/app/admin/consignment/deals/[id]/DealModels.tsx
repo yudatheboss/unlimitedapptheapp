@@ -13,6 +13,12 @@ const SORTS = [
 ] as const;
 type SortKey = (typeof SORTS)[number]["key"];
 
+const SCALES = [
+  { key: "units", label: "Units" },
+  { key: "share", label: "Share" },
+] as const;
+type ScaleKey = (typeof SCALES)[number]["key"];
+
 const count = (n: number) => n.toLocaleString("en-US");
 
 /** The plot area. Everything else is measured against it. */
@@ -55,6 +61,15 @@ export function DealModels({
   dealId: number;
 }) {
   const [sort, setSort] = useState<SortKey>("gap");
+  /* **One scale cannot answer both questions.** In units, Coffee Appliances'
+     Vertuo Next stands at 3,094 and flattens every other model into a stub: a
+     model with 50 provided and none sold is four pixels tall and reads as
+     nothing at all, when it is in fact the worst one on the deal. Share gives
+     every model the same height and fills it by how much of it has gone, so
+     "which of these has not moved" is answerable at a glance whatever the
+     quantities. Units answers "where is the volume", which is the other
+     question and equally real. */
+  const [scale, setScale] = useState<ScaleKey>("units");
 
   /* A model with nothing provided has no gap to show, so it is not a column.
      It is counted underneath instead: that money is inside the Sold figure and
@@ -84,7 +99,24 @@ export function DealModels({
           </h2>
           <Key />
         </div>
-        <div className="flex shrink-0 overflow-hidden rounded-lg border border-slate-300">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex overflow-hidden rounded-lg border border-slate-300">
+          {SCALES.map((sc) => (
+            <button
+              key={sc.key}
+              type="button"
+              onClick={() => setScale(sc.key)}
+              className={`px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                scale === sc.key
+                  ? "bg-slate-900 text-white"
+                  : "bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {sc.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex overflow-hidden rounded-lg border border-slate-300">
           {SORTS.map((s) => (
             <button
               key={s.key}
@@ -100,6 +132,7 @@ export function DealModels({
             </button>
           ))}
         </div>
+        </div>
       </div>
 
       {machines.length === 0 && pods.length === 0 ? (
@@ -107,7 +140,7 @@ export function DealModels({
           Nothing has gone out on this deal under a model yet.
         </p>
       ) : (
-        <Plot rows={[...machines].sort(order)} dealId={dealId} sort={sort} />
+        <Plot rows={[...machines].sort(order)} dealId={dealId} sort={sort} scale={scale} />
       )}
 
       {pods.length > 0 && (
@@ -117,7 +150,7 @@ export function DealModels({
             Sent by the pack and sold by the capsule, so the two columns are counted
             in different units. They are here to be read, not compared.
           </p>
-          <Plot rows={[...pods].sort(order)} dealId={dealId} sort={sort} />
+          <Plot rows={[...pods].sort(order)} dealId={dealId} sort={sort} scale={scale} />
         </div>
       )}
 
@@ -162,8 +195,8 @@ function Key() {
 }
 
 function Plot({
-  rows, dealId, sort,
-}: { rows: DealModel[]; dealId: number; sort: string }) {
+  rows, dealId, sort, scale,
+}: { rows: DealModel[]; dealId: number; sort: string; scale: ScaleKey }) {
   /* One scale across the whole box, so a column means the same thing wherever
      it sits. Per-column scaling would make every model look identical. */
   const max = Math.max(1, ...rows.map((r) => Math.max(r.provided, r.sold)));
@@ -176,7 +209,10 @@ function Plot({
     >
       <ul className="flex items-end gap-5" style={{ minHeight: PLOT + 74 }}>
         {rows.map((m, i) => (
-          <Column key={`${sort}-${m.skuId}`} m={m} max={max} dealId={dealId} index={i} />
+          <Column
+            key={`${sort}-${scale}-${m.skuId}`}
+            m={m} max={max} dealId={dealId} index={i} scale={scale}
+          />
         ))}
       </ul>
     </div>
@@ -184,14 +220,23 @@ function Plot({
 }
 
 function Column({
-  m, max, dealId, index,
-}: { m: DealModel; max: number; dealId: number; index: number }) {
+  m, max, dealId, index, scale,
+}: { m: DealModel; max: number; dealId: number; index: number; scale: ScaleKey }) {
   const over = m.sold - m.provided;
   const cleared = m.provided > 0 && m.out === 0 && over <= 0;
 
   /* A column with a real value never renders as nothing: one unit out of three
-     thousand is still a unit, and an invisible bar reads as an absent model. */
-  const h = (v: number) => (v > 0 ? Math.max(3, (v / max) * PLOT) : 0);
+     thousand is still a unit, and an invisible bar reads as an absent model.
+
+     In share, every model's provided bar is the full plot and its sold bar is
+     the fraction that has gone, so the picture is how far through each model is
+     rather than how big it is. Capped at the plot height: an over-sold model
+     fills its lane and says so in amber underneath rather than growing past the
+     top of the box. */
+  const denom = scale === "share" ? Math.max(1, m.provided) : max;
+  const span = scale === "share" ? PLOT : PLOT;
+  const h = (v: number) =>
+    v > 0 ? Math.min(span, Math.max(3, (v / denom) * span)) : 0;
 
   const soldTone =
     over > 0 ? "from-amber-400 to-amber-500"
@@ -207,7 +252,9 @@ function Column({
       {/* The numbers ride above the columns, and the pair's own figures come
           forward on hover rather than being crowded in all at once. */}
       <div className="mb-1 flex h-4 items-end gap-1 text-[10px] font-semibold tabular-nums text-slate-400 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-        {count(m.provided)} / {count(m.sold)}
+        {scale === "share" && m.provided > 0
+          ? `${Math.round((m.sold / m.provided) * 100)}% sold`
+          : `${count(m.provided)} / ${count(m.sold)}`}
       </div>
 
       <div className="flex items-end gap-1.5" style={{ height: PLOT }}>

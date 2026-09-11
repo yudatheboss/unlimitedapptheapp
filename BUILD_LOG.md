@@ -10872,3 +10872,27 @@ model that is not there. Floored at three pixels.
 
 **`overscroll-x-contain` on the box**, or a sideways flick on a trackpad walks
 the whole window back a page instead of scrolling the chart.
+
+### Follow-up: one scale could not answer both questions
+
+Looking at the finished chart showed a flaw the markup could not. Coffee
+Appliances' Vertuo Next stands at 3,094 provided, and on a linear scale it
+flattens every other model into a four-pixel stub. GINIF is 50 provided and none
+sold — the worst model on the deal — and it rendered as a grey smudge
+indistinguishable from a model that had cleared.
+
+So there are two scales and a toggle between them.
+
+**Units** is the honest absolute picture and answers *where is the volume*.
+**Share** gives every model the full height and fills it by how much has gone,
+which answers *which of these has not moved* whatever the quantities involved.
+
+In share, twelve columns into Coffee Appliances, six models read as solid grey
+with no blue at all: GINIF, Vertuo Plus, KF5650WH, KF6050WH, KF7150 and KF7170
+have sold nothing. In units all six were stubs. That is the whole reason the
+deal-wide percentage was worth removing, and one scale was reproducing the same
+fault at a smaller size.
+
+The sold bar is capped at the plot height in share, so an over-sold model fills
+its lane and says so in amber underneath rather than growing out of the box, and
+the hover figure switches to a percentage.
