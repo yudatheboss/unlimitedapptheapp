@@ -340,12 +340,23 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                      It made sense and it was unreadable. PSUDO is 50/25/25, and
                      VIP came out at 51.88%. The cause is one settlement line
                      they priced themselves: on the 24 August shoes they stated
-                     $3,554.16 comes back to us out of $8,038.31, so they kept
-                     $4,484.15 where a 50/50 is $4,019.16 — $465.00 over. The
-                     app honours what the counterparty's own document states
-                     rather than recomputing it, which is a rule bought the hard
-                     way, so the figure was right and the page simply never
-                     explained itself.
+                     $3,554.16 comes back to us out of $8,038.31, where half of
+                     the gross is $4,019.16 — a gap of $465.00 on 465 shoes.
+
+                     **It is a fee, not a short payment, and the arithmetic says
+                     so.** Every line any settlement has priced itself — eight of
+                     them, across three deals, all dated 24 August — differs from
+                     a straight half by **exactly one dollar per unit**: $1 on
+                     one Braun, $198 on 198 Vertuo Nexts, $465 on 465 shoes,
+                     $755 on 755 units altogether. That is a charge per item
+                     taken before the split.
+
+                     The app cannot express it. `platform_fee_pct` is a
+                     percentage, and this is a rate per unit, so it has nowhere
+                     to live and comes out looking like the seller keeping more
+                     than their stake. The wording here stays neutral for that
+                     reason: it reports the gap and points at the cause without
+                     calling it something it is not.
 
                      Now it does, and only when it has something to explain: a
                      tenth of a point of rounding says nothing. */
@@ -381,9 +392,11 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                           {[
                             `took ${got.toFixed(1)}% of what was handed out, `,
                             `${money(Math.abs(e.amount - (stake / 100) * sharedOut))} `,
-                            drift > 0 ? "over" : "under",
-                            " their share",
-                            isSeller ? ", on the settlements they priced themselves" : "",
+                            drift > 0 ? "more" : "less",
+                            ` than a flat ${stake.toFixed(0)}%`,
+                            isSeller
+                              ? ". The settlements that state their own figure take a fee off first"
+                              : "",
                           ].join("")}
                         </div>
                       )}

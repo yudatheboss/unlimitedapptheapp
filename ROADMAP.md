@@ -1118,6 +1118,41 @@ rediscovered as a surprise.
 
 ---
 
+## VIP charges a dollar a unit, and the model cannot say so  `FOUND 10 Sep 2026`
+
+Chasing *"why is VIP 52% on PSUDO?"* turned up something worth its own entry.
+
+Every settlement line VIP has priced itself — eight of them, across Coffee
+Appliances, PSUDO and VIP PODS, **all dated 24 August 2026** — returns exactly
+one dollar per unit less than half the gross:
+
+    Braun BrewSense        1 unit      gap $1.00     $1.00/unit
+    Vertuo Next          198 units     gap $198.00   $1.00/unit
+    La Specialista         6 units     gap $6.00     $1.00/unit
+    Nespresso 12ct        12 units     gap $12.00    $1.00/unit
+    Dedica                 3 units     gap $3.00     $1.00/unit
+    Classic Espresso       3 units     gap $3.00     $1.00/unit
+    PSUDO Shoes          465 units     gap $465.00   $1.00/unit
+    Vertuo pods 10CT      67 units     gap $67.00    $1.00/unit
+    ─────────────────────────────────────────────────────────
+                         755 units     gap $755.00   $1.00/unit
+
+That is a **per-item fee taken before the split**, not a short payment, and the
+first reading of it as VIP keeping more than their stake was wrong.
+
+**The model has nowhere to put it.** `consignment_placements.platform_fee_pct`
+is a percentage of gross; this is a rate per unit. So it cannot be expressed,
+and it surfaces instead as the seller appearing to take 51.9% of a 50% deal.
+
+**What to decide.** A `platform_fee_per_unit` column beside the percentage would
+let a deal state the charge, and then the split arithmetic could take it off the
+top openly instead of it arriving as an unexplained bulge in the seller's share.
+That is a money-logic change and wants the usual before-and-after measurement.
+
+**Worth confirming with VIP first**, because everything here is inferred from
+eight lines on one date. If the fee is real and agreed, it should be written on
+the deal. If it is not, it is $755.
+
 ## The consignment page is the deals, and a deal is two bars per model  `SHIPPED 10 Sep 2026`
 
 Owner's vision, stated 10 Sep 2026, and built the same day. What follows is the

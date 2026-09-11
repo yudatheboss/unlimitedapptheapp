@@ -10936,3 +10936,24 @@ Isaac priced nothing and are simply the other side of what VIP kept.
 **The same JSX whitespace trap as before**, caught by reading the rendered page
 rather than the source: a sentence split across lines came out as "51.9 % of
 what was handed out , $465". Built as one string.
+
+### Correction: it is a fee, not a shortfall
+
+The entry above said VIP "took $465 more than the deal allows". That reading was
+wrong, and checking the other deals before repeating it is what caught it.
+
+Every line any settlement has priced itself — eight, across three deals, all
+dated 24 August — differs from a straight half by **exactly one dollar per
+unit**. $1 on one Braun, $198 on 198 Vertuo Nexts, $465 on 465 shoes, $67 on 67
+pods: $755 on 755 units, at $1.0000 a unit across the lot. That is a charge per
+item taken before the split, not somebody underpaying.
+
+**The model cannot express it.** `platform_fee_pct` is a percentage of gross and
+this is a rate per unit, so it has nowhere to live and surfaces as the seller
+appearing to hold more than their stake.
+
+The wording on the deal page was changed to match: it reports the gap and points
+at the cause — *"the settlements that state their own figure take a fee off
+first"* — without calling it a shortfall. Written up in `ROADMAP.md` with what it
+would take to model properly, and flagged as worth confirming with VIP, because
+all of it is inferred from eight lines on a single date.
