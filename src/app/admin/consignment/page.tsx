@@ -7,8 +7,9 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { Donut, type Slice } from "@/components/Donut";
 import { createDealAction } from "./actions";
 import { money, goodsCount } from "@/lib/format";
-import { consignmentSeller } from "@/lib/consignment";
+import { consignmentSeller, listProviders} from "@/lib/consignment";
 import { dealBook, dealSteps } from "@/lib/consignment-owners";
+import { partyColour, partyColourMap } from "@/lib/party-colors";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function DealsPage() {
   const here = await currentWarehouse(me);
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
+  const colours = partyColourMap(await listProviders());
 
   const seller = await consignmentSeller();
   const deals = seller ? await dealBook(scope, seller.id) : [];
@@ -122,9 +124,10 @@ export default async function DealsPage() {
               ? d.earned
                   .filter((e) => e.amount > 0.005)
                   .map((e) => ({
-                    key: `earn-${e.providerId}`,
+                    key: `party-${e.providerId}`,
                     label: e.name,
                     value: e.amount,
+                    color: colours.get(e.providerId) ?? partyColour(e.providerId),
                     href: "/admin/consignment/people",
                   }))
               : d.slices
@@ -133,6 +136,7 @@ export default async function DealsPage() {
                     key: `party-${s.providerId}`,
                     label: s.name,
                     value: s.pct,
+                    color: colours.get(s.providerId) ?? partyColour(s.providerId),
                     href: "/admin/consignment/people",
                   }));
             return (

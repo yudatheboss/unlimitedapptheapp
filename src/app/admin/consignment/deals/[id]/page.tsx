@@ -15,6 +15,7 @@ import { OwnersEditor } from "../../placements/[id]/OwnersEditor";
 import { DealPaperwork } from "./DealPaperwork";
 import { DealModels } from "./DealModels";
 import { assignInvoiceAction, updateDealAction } from "../../actions";
+import { partyColour, partyColourMap } from "@/lib/party-colors";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
 
   const owners = await ownersFor(id);
   const providers = await listProviders();
+  const colours = partyColourMap(providers);
 
   /* Every document of every invoice in this deal, in one viewer. The paperwork
      is why somebody opens a deal as often as the money is. */
@@ -130,6 +132,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     key: `party-${s.providerId}`,
     label: s.name,
     value: s.pct,
+    color: colours.get(s.providerId) ?? partyColour(s.providerId),
     href: "/admin/consignment/people",
   }));
 
@@ -459,20 +462,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           </section>
 
 
-          {/* **In the left column, under the pie, not across the bottom.**
-              Owner, 10 Sep 2026: *"fit the bar chart box next to the invoice
-              viewer under the pie chart. It's lopsided and the bar chart
-              viewer is at the bottom and too wide."*
-
-              Full width put it below both columns, which made the page taller
-              than either and left the money column ending half way up the
-              paperwork. In the column it fills the space the viewer's own
-              height was already taking, and the two sides finish together. */}
-          <DealModels
-            models={byModel.models}
-            unlinkedProvided={byModel.unlinkedProvided}
-            dealId={deal.id}
-          />
         </div>
 
         {/* ---- the paperwork, and what is in the deal ---- */}
@@ -494,6 +483,21 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           isAdmin={writable}
         />
       </div>
+
+      {/* **Across both columns, because a bar chart is a wide thing.**
+          Owner, 10 Sep 2026: *"I want the PDF viewer smaller and the bar chart
+          to be wider, stretching across both panes — it's too small."*
+
+          It sat in the left column for one round, which fixed the lopsidedness
+          but cost the chart its width: thirty models in half a page gave each
+          bar five pixels. Width is what this chart is for — it is the only
+          thing on the page you read by scanning sideways — so it gets the full
+          measure and the viewer above it gives back the height instead. */}
+      <DealModels
+        models={byModel.models}
+        unlinkedProvided={byModel.unlinkedProvided}
+        dealId={deal.id}
+      />
 
     </div>
   );

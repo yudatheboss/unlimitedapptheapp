@@ -6,6 +6,7 @@
    purpose: the same company takes goods from both docks. */
 
 import { revalidatePath } from "next/cache";
+import { isPartyColour } from "@/lib/party-colors";
 import { redirect } from "next/navigation";
 import { requireAdmin, requireFinanceView } from "@/lib/auth";
 import { db, nowIso } from "@/lib/db";
@@ -1477,3 +1478,27 @@ export async function addDealFilesAction(
    exists is reachable whether or not a button points at it, and the whole
    value of these rows is that they are proof. Removing one is a database job
    done on purpose by somebody who has decided to do it. */
+
+/**
+ * **Give a party its colour.**
+ *
+ * Owner, 10 Sep 2026: *"I want each party to have a set color which can be
+ * selected by the admin, it should be bright and popping."* Stored on the
+ * provider, so every ring, bar and dot in the book changes together — see
+ * `partyColour`, which is the only thing that reads this column.
+ *
+ * An empty value clears the choice and hands the party back to the derived
+ * colour rather than leaving it blank.
+ */
+export async function setProviderColorAction(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id") ?? 0);
+  const raw = String(formData.get("color") ?? "").trim();
+  if (!id) return;
+  const conn = await db();
+  await conn.run("UPDATE consignment_providers SET color = ? WHERE id = ?", [
+    isPartyColour(raw) ? raw.toLowerCase() : null,
+    id,
+  ]);
+  revalidateAll();
+}

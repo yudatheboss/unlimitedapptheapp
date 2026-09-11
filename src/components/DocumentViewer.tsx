@@ -159,7 +159,7 @@ export function DocumentViewer({
            it and taller than the screen, so the frame set the page's height and
            the two columns never finished together. Capped, the document scrolls
            inside its own frame, which it did anyway past page one. */
-        className="w-full max-h-[620px] rounded-xl border border-slate-200 bg-white aspect-[17/22]"
+        className="w-full max-h-[430px] rounded-xl border border-slate-200 bg-white aspect-[17/22]"
       />
     </div>
   );

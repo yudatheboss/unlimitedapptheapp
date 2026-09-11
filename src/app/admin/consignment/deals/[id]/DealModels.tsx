@@ -32,7 +32,7 @@ const count = (n: number) => n.toLocaleString("en-US");
  *  Sized for half a page rather than all of it: the chart moved into the money
  *  column beside the paperwork, so a pair has to read at 56px across instead of
  *  74 and the box has to end where the viewer does. */
-const PLOT = 150;
+const PLOT = 190;
 const PAIR = 56;
 const BAR = "w-5";
 

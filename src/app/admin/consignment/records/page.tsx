@@ -4,11 +4,15 @@ import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { count, fmtYmd, money, money2 } from "@/lib/format";
 import { Card, backCls } from "@/components/ui";
 import {
-  consignmentSeller, consignmentTally, type TallyDoc,
+  consignmentSeller,
+  consignmentTally,
+  listProviders,
+  type TallyDoc,
 } from "@/lib/consignment";
 import { linkProgress, type Progress } from "@/lib/consignment-skus";
 import { dealBook, ledger, providerBook } from "@/lib/consignment-owners";
 import { Donut, type Slice } from "@/components/Donut";
+import { partyColour, partyColourMap } from "@/lib/party-colors";
 
 export const dynamic = "force-dynamic";
 
@@ -295,6 +299,7 @@ export default async function ConsignmentHome({
   const here = await currentWarehouse(me);
   const whView = await currentView(me);
   const scope = whView.all ? 0 : here.id;
+  const colours = partyColourMap(await listProviders());
 
   const seller = await consignmentSeller();
   /* 0 is every provider, the same token the warehouse scope uses. */
@@ -355,12 +360,27 @@ export default async function ConsignmentHome({
       href: `/admin/consignment/deals/${d.placementId}`,
     }))
     .filter((x) => x.value > 0);
-  const paidOutPie: Slice[] = Object.entries(
-    (t?.outgoing ?? []).reduce<Record<string, number>>((acc, w) => {
-      acc[w.label] = (acc[w.label] ?? 0) + w.money;
-      return acc;
-    }, {})
-  ).map(([label, value]) => ({ key: `party-${label}`, label, value }));
+  /* Grouped by party id rather than by the printed name. v96: the name was the
+     hash input here and the id was the hash input everywhere else, so one
+     company was one colour on this page and another colour on the next. */
+  const paidOutPie: Slice[] = [
+    ...(t?.outgoing ?? []).reduce<Map<string, { label: string; value: number; id: number | null }>>(
+      (acc, w) => {
+        const id = w.providerId ?? null;
+        const k = id === null ? `name-${w.label}` : `id-${id}`;
+        const at = acc.get(k) ?? { label: w.label, value: 0, id };
+        at.value += w.money;
+        acc.set(k, at);
+        return acc;
+      },
+      new Map()
+    ).values(),
+  ].map((x) => ({
+    key: x.id === null ? `party-name-${x.label}` : `party-${x.id}`,
+    label: x.label,
+    value: x.value,
+    color: x.id === null ? undefined : (colours.get(x.id) ?? partyColour(x.id)),
+  }));
 
   /* Never us and never the seller: we cannot owe ourselves, and the seller's
      share never travels. */

@@ -37,6 +37,8 @@ export type Provider = {
   /** v79 — the party goods are consigned to. Holds stakes, supplies nothing. */
   is_seller?: number;
   notes: string | null;
+  /** v96 — the colour the admin chose. NULL means derive one from the id. */
+  color?: string | null;
 };
 
 export type PlacementLine = {
@@ -352,7 +354,7 @@ export function paidByProvider(book: Book): Map<number, number> {
 export async function figuresByProvider(scope: number): Promise<ProviderFigures[]> {
   const conn = await db();
   const providers = await conn.all<Provider>(
-    "SELECT id, name, is_us, is_seller, notes FROM consignment_providers ORDER BY is_seller, is_us DESC, name"
+    "SELECT id, name, is_us, is_seller, notes, color FROM consignment_providers ORDER BY is_seller, is_us DESC, name"
   );
   const book = await loadBook(scope);
   const paid = paidByProvider(book);
@@ -1461,6 +1463,10 @@ export type TallyDoc = {
   pods: number;
   /** Quantity printed on the lines nobody has confirmed yet. */
   openQty: number;
+  /** v96 — which party this is, where there is one, so its colour can be its
+   *  own. Grouping a chart by `label` gave the same company a different colour
+   *  from the same company on the next page. */
+  providerId?: number | null;
   /** How many lines that is, so "0 linked" never reads as "0 sent". */
   openLines: number;
   money: number;
@@ -1708,6 +1714,7 @@ export async function consignmentTally(
     `SELECT w.id, w.wired_on AS date,
             COALESCE(pr.name, 'Payment ' || w.id) AS label,
             0 AS units, 0 AS pods, 0 AS "openQty", 0 AS "openLines", w.amount AS money,
+            w.provider_id AS "providerId",
             (SELECT '/api/consignment-files/' || CAST(MIN(f.id) AS TEXT)
                FROM consignment_files f WHERE f.wire_id = w.id) AS "fileHref"
        FROM consignment_wires w

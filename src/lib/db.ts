@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 95;
+const SCHEMA_VERSION = 96;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -2737,6 +2737,15 @@ async function migrate(c: Conn) {
   } catch {
     // the table is not there yet on this driver, or the rows already exist
   }
+
+  /* v96 — **a party owns its colour.**
+     Owner, 10 Sep 2026: *"I don't fucking understand why each party's colour
+     keeps changing. They should be the same in all deals... I want each party
+     to have a set color which can be selected by the admin."* NULL means
+     nobody has chosen and the id derives one, so no row is ever colourless.
+     See src/lib/party-colors.ts for the resolution. NO BACKTICKS. */
+  try { await c.run("ALTER TABLE consignment_providers ADD COLUMN color TEXT"); }
+  catch { /* column already exists */ }
 
   /* v95 — **every Braun drip is one machine.**
      Owner, 10 Sep 2026: *"combine all drip and optibrew not blender just drip

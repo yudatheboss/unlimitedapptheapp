@@ -73,6 +73,14 @@ export type Slice = {
   label: string;
   value: number;
   href?: string;
+  /**
+   * The subject's own colour, when the subject has one.
+   *
+   * v96 — a party's colour lives on the party (see `partyColour`), so a ring
+   * that draws parties passes it here rather than letting the key hash decide.
+   * Without it the key hash still decides, which is right for deals.
+   */
+  color?: string;
 };
 
 export function Donut({
@@ -135,7 +143,7 @@ export function Donut({
               key={s.key}
               cx={size / 2} cy={size / 2} r={r}
               fill="none"
-              stroke={colourFor(s.key)}
+              stroke={s.color ?? colourFor(s.key)}
               strokeWidth={thickness}
               strokeDasharray={`${c * frac} ${c}`}
               strokeDashoffset={-c * before}
@@ -160,8 +168,8 @@ export function Donut({
           <li key={s.key} className="flex items-baseline gap-2 text-sm leading-snug">
             <span
               aria-hidden
-              className="mt-[5px] h-3 w-3 shrink-0 rounded-sm"
-              style={{ background: colourFor(s.key) }}
+              className="mt-[5px] h-3 w-3 shrink-0 rounded-full"
+              style={{ background: s.color ?? colourFor(s.key) }}
             />
             {s.href ? (
               <Link href={s.href} className="min-w-0 truncate text-slate-700 hover:underline">

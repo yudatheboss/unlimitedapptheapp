@@ -86,7 +86,7 @@ export default function AdminNav({
           <Link
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition ${
+            className={`press flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium ${
               active
                 ? apart
                   ? "bg-violet-600 text-white"

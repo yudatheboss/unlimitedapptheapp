@@ -9,6 +9,8 @@ import { money } from "@/lib/format";
 import { consignmentSeller, listProviders } from "@/lib/consignment";
 import { dealBook, ledger } from "@/lib/consignment-owners";
 import { createProviderAction } from "../actions";
+import { PartyColour } from "./PartyColour";
+import { partyColour, partyColourMap } from "@/lib/party-colors";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,7 @@ export default async function PeoplePage() {
 
   const seller = await consignmentSeller();
   const providers = await listProviders();
+  const colours = partyColourMap(providers);
   const deals = seller ? await dealBook(scope, seller.id) : [];
   const book = seller ? await ledger(scope, seller.id) : null;
 
@@ -121,7 +124,14 @@ export default async function PeoplePage() {
             id={`party-${x.provider.id}`}
             className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
           >
-            <div className="text-lg font-semibold text-slate-900">{x.provider.name}</div>
+            <div className="flex items-center gap-2.5">
+              <PartyColour
+                providerId={x.provider.id}
+                stored={x.provider.color}
+                writable={writable}
+              />
+              <div className="text-lg font-semibold text-slate-900">{x.provider.name}</div>
+            </div>
 
             {/* The number, big, directly under the name — asked for in exactly
                 those terms. */}
