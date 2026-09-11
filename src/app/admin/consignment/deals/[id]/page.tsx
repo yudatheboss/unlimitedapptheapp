@@ -167,6 +167,26 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   });
   const sharedOut = sharedOutTotal;
 
+  /* Two things pull a payout away from the stakes on the pie, and which one it
+     is depends on the deal rather than on the party. Cost recovery returns what
+     somebody paid for the goods before anything divides; a settlement that
+     prices itself can hand back less than the split says. Where neither
+     applies, the page says nothing. */
+  const soldSeller = (row?.earned ?? []).find(
+    (e) => slices.find((sl) => sl.providerId === e.providerId)?.isSeller
+  );
+  const sellerStake = slices.find((sl) => sl.isSeller)?.pct ?? 0;
+  const sellerOver =
+    soldSeller && sharedOut > 0.005
+      ? (soldSeller.amount / sharedOut) * 100 - sellerStake > 0.5
+      : false;
+  const driftCause =
+    (row?.recoveredCost ?? 0) > 0.005
+      ? `${money(row!.recoveredCost)} of base cost came back to whoever paid for the goods before anything was divided.`
+      : sellerOver
+        ? "The settlements that price themselves take a fee per item out of the other side."
+        : null;
+
   return (
     <div className="flex flex-col gap-4">
       <PageHead
@@ -388,31 +408,15 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                         </span>
                       </div>
                       {off && (
-                        /* One string, or JSX turns each line break into a space
-                           and it reads "51.9 % of what was handed out , $465".
-                           And the clause about pricing belongs only on the
-                           seller: Avi and Isaac priced nothing, they are simply
-                           the other side of what the seller kept. */
-                        <div className="mt-0.5 text-[11px] tabular-nums text-amber-700">
+                        /* The row carries its own figures. The reason they
+                           drift is the deal's, not the party's, so it is said
+                           once under the list instead of on every line. */
+                        <div className="mt-0.5 text-[11px] tabular-nums text-slate-500">
                           {[
                             `took ${got.toFixed(1)}% of what was handed out, `,
                             `${money(Math.abs(e.amount - (stake / 100) * sharedOut))} `,
                             drift > 0 ? "more" : "less",
                             ` than a flat ${stake.toFixed(0)}%`,
-                            /* **Name the cause that applies, or none.**
-                               The first version blamed the seller's priced
-                               settlements on every deal that drifted. On Coffee
-                               Appliances that is wrong twice over: the drift is
-                               $34,215 of base cost coming back to whoever paid
-                               for the goods before anything is divided, and the
-                               seller is the party $16,884 SHORT. Saying they
-                               charged a fee, on the row of the person who
-                               received less, is the page inventing a story. */
-                            (row?.recoveredCost ?? 0) > 0.005
-                              ? `. ${money(row!.recoveredCost)} of base cost came back before the split`
-                              : isSeller && drift > 0
-                                ? ". Their priced settlements charge a fee per item and take it from the other side"
-                                : "",
                           ].join("")}
                         </div>
                       )}
@@ -420,6 +424,15 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                   );
                 })}
               </ul>
+            )}
+
+            {/* **Why they drift, said once.** It was on every party's row, so a
+                two-party deal printed the same sentence twice and a three-party
+                one three times. The cause belongs to the deal. */}
+            {driftCause && (
+              <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                {driftCause}
+              </p>
             )}
 
             {/* **The shares live with the pie that draws them.** They were a

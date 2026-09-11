@@ -11001,6 +11001,11 @@ It now names the cause that applies — cost back where there is cost back, the
 per-item fee only where the seller is genuinely over — and says nothing where it
 cannot tell.
 
-**Not seen.** The browser extension stopped responding before any of this could
-be screenshotted. Structure, counts and copy were read out of the rendered HTML;
-the balance of the two columns is arithmetic on known heights, not a look.
+**Seen afterwards**, once the extension recovered, and the look was worth having:
+the two columns now end within a few pixels of each other and the manifest
+renders beside the chart. It also showed a repetition the markup did not. The
+reason a payout drifts from the stakes was printed on **every party's row**, so a
+two-party deal said "$34,215 of base cost came back before the split" twice and a
+three-party deal would say it three times. The cause belongs to the deal, not to
+the party: each row keeps its own figures and the reason is stated once beneath
+the list.
