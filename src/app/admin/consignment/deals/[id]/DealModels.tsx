@@ -19,6 +19,12 @@ const SCALES = [
 ] as const;
 type ScaleKey = (typeof SCALES)[number]["key"];
 
+const VIEWS = [
+  { key: "chart", label: "Chart" },
+  { key: "list", label: "List" },
+] as const;
+type ViewKey = (typeof VIEWS)[number]["key"];
+
 const count = (n: number) => n.toLocaleString("en-US");
 
 /** The plot area. Everything else is measured against it.
@@ -76,6 +82,12 @@ export function DealModels({
      quantities. Units answers "where is the volume", which is the other
      question and equally real. */
   const [scale, setScale] = useState<ScaleKey>("units");
+  /* **The same rows, read instead of scanned.** Owner, 10 Sep 2026: *"there
+     should also be a way to see everything, a button near the bar chart that
+     shows everything in lines, e.g. we provided, they sold."* Columns are for
+     spotting the shape of a deal; a list is for reading every model without
+     scrolling sideways past thirty of them, and for copying a figure out. */
+  const [view, setView] = useState<ViewKey>("chart");
 
   /* A model with nothing provided has no gap to show, so it is not a column.
      It is counted underneath instead: that money is inside the Sold figure and
@@ -103,9 +115,24 @@ export function DealModels({
           <h2 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Provided against sold
           </h2>
-          <Key />
+          {view === "chart" && <Key />}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex overflow-hidden rounded-lg border border-slate-300">
+          {VIEWS.map((v) => (
+            <button
+              key={v.key}
+              type="button"
+              onClick={() => setView(v.key)}
+              className={`px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                view === v.key ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+        {view === "chart" && (
         <div className="flex overflow-hidden rounded-lg border border-slate-300">
           {SCALES.map((sc) => (
             <button
@@ -122,6 +149,7 @@ export function DealModels({
             </button>
           ))}
         </div>
+        )}
         <div className="flex overflow-hidden rounded-lg border border-slate-300">
           {SORTS.map((s) => (
             <button
@@ -145,11 +173,13 @@ export function DealModels({
         <p className="py-6 text-sm text-slate-500">
           Nothing has gone out on this deal under a model yet.
         </p>
+      ) : view === "list" ? (
+        <Rows rows={[...machines, ...pods].sort(order)} />
       ) : (
         <Plot rows={[...machines].sort(order)} dealId={dealId} sort={sort} scale={scale} />
       )}
 
-      {pods.length > 0 && (
+      {view === "chart" && pods.length > 0 && (
         <div className="mt-4 border-t border-slate-100 pt-3">
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Pods</h3>
           <p className="mb-2 text-[11px] text-slate-400">
@@ -181,6 +211,64 @@ export function DealModels({
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * Every model as a line: what went out, what sold, what is left.
+ *
+ * Pods sit in with the machines here rather than in their own section. In the
+ * chart they had to be separated because two bars on one scale invite a
+ * comparison that packs and capsules do not support; a number in a column
+ * invites nothing, and the counts are true either way.
+ */
+function Rows({ rows }: { rows: DealModel[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[440px] text-sm">
+        <thead>
+          <tr className="text-[10px] uppercase tracking-wide text-slate-400">
+            <th className="py-1.5 pr-3 text-left font-semibold">Model</th>
+            <th className="py-1.5 pr-3 text-right font-semibold">Provided</th>
+            <th className="py-1.5 pr-3 text-right font-semibold">Sold</th>
+            <th className="py-1.5 pr-3 text-right font-semibold">Still out</th>
+            <th className="py-1.5 text-right font-semibold">Sold for</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((m) => {
+            const over = m.sold - m.provided;
+            const cleared = m.provided > 0 && m.out === 0 && over <= 0;
+            return (
+              <tr key={m.skuId} className="border-t border-slate-100">
+                <td className="py-1.5 pr-3">
+                  <span className="font-semibold text-slate-900">{m.sku}</span>
+                  {m.product && <span className="text-slate-500"> {m.product}</span>}
+                  {m.members.length > 1 && (
+                    <span className="text-[11px] text-slate-400"> · {m.members.join(", ")}</span>
+                  )}
+                  {m.isPod && <span className="text-[11px] text-slate-400"> · counted in capsules</span>}
+                </td>
+                <td className="py-1.5 pr-3 text-right tabular-nums text-slate-600">{count(m.provided)}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums text-slate-600">{count(m.sold)}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums">
+                  {over > 0 ? (
+                    <span className="text-amber-700">{count(over)} over</span>
+                  ) : cleared ? (
+                    <span className="font-semibold text-emerald-700">cleared</span>
+                  ) : (
+                    <span className="text-slate-900">{count(m.out)}</span>
+                  )}
+                </td>
+                <td className="py-1.5 text-right font-semibold tabular-nums text-slate-900">
+                  {m.soldGross > 0.005 ? money(m.soldGross) : "—"}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

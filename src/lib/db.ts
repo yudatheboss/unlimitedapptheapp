@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 94;
+const SCHEMA_VERSION = 95;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -2736,6 +2736,26 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v95 — **every Braun drip is one machine.**
+     Owner, 10 Sep 2026: *"combine all drip and optibrew not blender just drip
+     machines as i know we both had listing errors."* Seven codes, one family.
+     Optibrew is in because he says it is; the blender is out because it is not
+     a coffee maker. Same rule as v94 below: display only, seeded by code, and
+     never over an existing hand-set family. NO BACKTICKS IN THIS COMMENT. */
+  try {
+    for (const code of [
+      "KF7000BK", "KF7150", "KF7170", "KF6050WH",
+      "KF5650BK", "KF5650WH", "KF5350",
+    ]) {
+      await c.run(
+        "UPDATE consignment_skus SET family = ? WHERE UPPER(TRIM(sku)) = ? AND family IS NULL",
+        ["Braun drip coffee maker", code]
+      );
+    }
+  } catch {
+    // the table is not there yet on this driver, or the work is already done
   }
 
   /* v94 — **colours of one machine, grouped by hand.**

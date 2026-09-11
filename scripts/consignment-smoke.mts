@@ -899,6 +899,7 @@ check("the pod model is on the list", podSkuId > 0, true);
 check("and a machine to sit beside it", machineSkuId > 0, true);
 
 const tallyBefore = await consignmentTally(1, seller.id, 0);
+const bySkuBefore = await settlementBySku(1);
 
 /* The agreement is made first and by hand, because that is the only way one
    gets made now. An invoice joins a deal somebody chose; it never mints one. */
@@ -988,7 +989,23 @@ const bySku = await settlementBySku(1);
 const podRow = bySku.rows.find((r) => r.sku.id === podSkuId)!;
 check("the pod model is marked as pods", podRow.pods, true);
 check("by-model totals keep them apart", bySku.pods.provided >= 450, true);
-check("and the machine total excludes them", bySku.units.provided < bySku.pods.provided, true);
+/* A delta, like every check above it. The absolute form asserted that the
+   warehouse holds more capsules than machines, which is a fact about whatever
+   else happens to be in the database, not about this fixture: any sandbox
+   carrying a large machine placement failed it while the split worked
+   perfectly. What the fixture actually proves is that its own 450 capsules
+   landed on the pod side and none of them on the machine side: the machine
+   total moves by the two machines it placed and not one capsule more. */
+check(
+  "and the machine total excludes them",
+  bySku.units.provided - bySkuBefore.units.provided,
+  2
+);
+check(
+  "while the pod total takes all of them",
+  bySku.pods.provided - bySkuBefore.pods.provided,
+  450
+);
 
 /* The heading is the whole rule, so it is asserted rather than assumed. */
 check("PODS is what counts as pods", isPodCategory("pods"), true);
