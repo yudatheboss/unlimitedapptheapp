@@ -11086,3 +11086,27 @@ caller will make the same mistake.
 "Open" was jargon for a day with a clock-in and no clock-out. The column now
 says NO CLOCK-OUT and the rows say "no clock-out" where the time would be. The
 header sentence says what an hour is: from a clock-in to a clock-out.
+
+## 14 Sep 2026 — the confirm button Iris could not see
+
+*"Iris has never scanned trash. She has an Android. When she slides to throw
+one in the trash, the white button that confirms, she can only see one pixel
+of it."*
+
+Not Android's fault; Android's screen was just short enough to show it. The
+reason panel was a centred flex column pinned inside the 4:3 camera box, with
+the buttons in their own scroll box capped at 48%. A scroll box is the one
+flex child whose minimum height is zero, so when the icon, title, subtitle and
+serial did not leave 48% free, it was the buttons that gave way. On her phone
+the box is 246px tall and they gave way to a pixel.
+
+Two changes. The panel is the scroll container now and its content sits in one
+block with auto margins, so nothing inside it can be squashed and a long list
+scrolls the whole panel. And while there is something to tap, the panel is in
+flow and sizes the box instead of being pinned inside it, because three answers
+and a question do not fit in 246px however they are arranged. A plain tick or
+cross leaves the box exactly 4:3 as before.
+
+Checked at 360x740 with a real scrap question in the sandbox: three buttons,
+52px each, all fully visible, nothing to scroll; box back to 4:3 on cancel.
+Rule written to LESSONS.md.

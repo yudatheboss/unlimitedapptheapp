@@ -943,3 +943,29 @@ copy back then discarded the WAL and the database went with it.
 or copy `app.db`, `app.db-wal` and `app.db-shm` together. And verify a restore by
 reading a row you know changed, not by comparing checksums: the checksums matched
 perfectly while the contents were wrong.
+
+## A scroll box inside a flex column is the first thing flexbox squashes
+
+*14 Sep 2026.* Iris had never scrapped a machine. When she slid to remove one
+and scanned, the reason panel showed her one pixel of the white confirm button.
+Android only, in practice, because the 4:3 camera box on her phone is 246px
+tall and on an iPhone it is tall enough that the same CSS never triggered.
+
+The panel was a centred flex column pinned inside that box, with the reason
+buttons in their own scroll box capped at 48% of the panel. When the icon, the
+title, the subtitle and the serial left less than 48% free, flexbox took the
+height from the one child whose minimum height is nothing: the scroll box.
+Everything else kept its size. The buttons got a pixel.
+
+**Rules:**
+
+- **A flex child with `overflow: auto` has `min-height: 0`.** It is the one
+  thing in the column that will be squashed to nothing. Never put the thing
+  somebody has to tap inside one.
+- **If a panel can overflow, the panel scrolls, not a box inside it.** Centre
+  its content with `margin: auto` on one inner block, which centres when it
+  fits and scrolls from the top when it does not.
+- **A fixed-aspect box cannot hold a question.** If there is something to tap,
+  let the panel size the box. Keep the aspect for the verdict that just fades.
+- **Test the narrowest phone on the floor, not the one in your pocket.** 360px
+  wide, and read the button heights, not the screenshot.

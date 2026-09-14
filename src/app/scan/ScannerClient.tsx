@@ -114,6 +114,10 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
     /** Mark-new armed, machine read — one confirmation left. */
     markNew?: { serial: string };
   } | null>(null);
+  /** A result with something to tap, as opposed to a verdict that fades. */
+  const asking = Boolean(
+    result && (result.choose || result.markNew || result.confirmNew || result.scrap || result.fix)
+  );
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [trashMode, setTrashMode] = useState(false);
   // Cleaner "mark new in box" — armed by a slide, one shot, like trash.
@@ -858,10 +862,23 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
       {/* The whole picture is the focus target — a worker holding a machine in
           one hand should not have to hit a small control. */}
       <div
-        className="relative overflow-hidden rounded-2xl bg-black aspect-[4/3]"
+        /* **A question grows the box; a verdict does not.** The box is a fixed
+           4:3 so the camera has a shape, and on a narrow Android that is about
+           246px tall. Three reason buttons, a title and a serial need more
+           than that, and pinning the panel inside the box meant the answers
+           were below the fold of a box that cannot scroll past its own edge.
+           So while there is something to tap, the panel is in flow and sizes
+           the box; the video, which the panel covers anyway, steps out of the
+           way. A plain tick or cross keeps the box exactly as it was, because
+           a box that jumps on every scan is worse than one that does not. */
+        className={`relative overflow-hidden rounded-2xl bg-black ${asking ? "" : "aspect-[4/3]"}`}
         onClick={cameraOn ? focusAt : undefined}
       >
-        <video ref={videoRef} className="h-full w-full object-cover" muted autoPlay playsInline />
+        <video
+          ref={videoRef}
+          className={`${asking ? "absolute inset-0" : ""} h-full w-full object-cover`}
+          muted autoPlay playsInline
+        />
 
         {cameraOn && (
           <>
@@ -971,8 +988,23 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
 
         {/* Result overlay */}
         {result && (
+          /* **The panel scrolls; nothing inside it shrinks.**
+
+             It used to be a centred flex column with the reason buttons in
+             their own scroll box capped at 48% of the panel. On a narrow
+             Android the 4:3 camera box is short, and when the icon, the title,
+             the subtitle and the serial did not leave 48% free, flexbox took
+             the height from the one child it is allowed to squash: the scroll
+             box, whose minimum height is nothing. Iris, 14 Sep 2026, could see
+             one pixel of the white confirm button and had never once thrown a
+             machine out. Same CSS on an iPhone; the box there is tall enough
+             that it never triggered.
+
+             So the panel is the scroll container now, and the content sits in
+             one block with auto margins: centred when it fits, scrolled from
+             the top when it does not, never clipped and never squashed. */
           <div
-            className={`absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center ${
+            className={`${asking ? "relative min-h-[15rem]" : "absolute inset-0"} flex flex-col overflow-y-auto overscroll-contain p-6 text-center ${
               result.kind === "ok"
                 ? "bg-green-600/95"
                 : result.kind === "bad"
@@ -980,6 +1012,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                   : "bg-sky-700/95"
             }`}
           >
+          <div className="m-auto flex w-full shrink-0 flex-col items-center gap-1">
             <div className="text-5xl">
               {result.kind === "ok" ? "✓" : result.kind === "bad" ? "✕" : "🔍"}
             </div>
@@ -1081,12 +1114,11 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 list already fits the machine — a Magnifica carries the option
                 to strip it, an Aeroccino does not. */}
             {result.choose && (
-              /* Scrolls on its own rather than growing the panel. The panel is
-                 pinned to the camera box, which is a fixed 4:3 with the overflow
-                 hidden — so a fourth option used to be clipped off the bottom
-                 with no way to reach it. Capping the list here keeps the layout
-                 identical for every other result and makes a long list usable. */
-              <div className="mt-3 flex max-h-[48%] w-full max-w-xs flex-col gap-2 overflow-y-auto overscroll-contain">
+              /* No cap and no scroll box of its own any more: the panel scrolls,
+                 so a long list is reached by scrolling the panel and a short
+                 one sits centred. The 48% cap this used to carry is what got
+                 squashed to a pixel on Android; see the panel above. */
+              <div className="mt-3 flex w-full max-w-xs shrink-0 flex-col gap-2">
                 {result.choose.choices.map((c) => (
                   <button
                     key={c.id}
@@ -1169,6 +1201,7 @@ export default function ScannerClient({ dict, station, myStations, isAdmin, canG
                 </button>
               </div>
             )}
+          </div>
           </div>
         )}
       </div>
