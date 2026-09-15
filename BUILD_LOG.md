@@ -11134,3 +11134,26 @@ kept on the machine's own record rather than lost.
 Verified in the sandbox with a FULFILLED machine in warehouse 2 and a returns
 bench in warehouse 1: found on lookup, booked in on the press, warehouse 2 to 1,
 history line written.
+
+## 15 Sep 2026 — 168 Airwraps to Florida
+
+*"We just sent a pallet of Dysons down to Florida. Move 168 units of the New
+York Dyson Airwraps to Florida, just change the attribute tag."*
+
+New York held 173 Airwraps (HS01P) in NEW and 6 already shipped. There is no
+transfer feature, so this was a scripted change: 168 rows' `warehouse_id` from
+2 to 1, whole rows exported first, one transaction with a count check, every
+other column asserted byte-identical afterwards, 179 machines before and after.
+
+Picked whole pallets oldest first so the paperwork stays whole: all 100 from
+batch #1525, all 55 from #1675, and 13 of 18 from #1676. Five stay in New York.
+
+Each machine got a bookkeeping row in its history saying it moved and when, so
+the change is on the record rather than a silent edit. `bookkeeping = 1` keeps
+it off every work count and out of the audit.
+
+Worth saying: the 168 serials moved in the database are the 168 lowest by batch,
+not necessarily the 168 on the pallet. If a Florida scan meets an Airwrap still
+marked New York, that is why, and it is one serial's building to correct. A
+transfer that scans the pallet in on arrival would make this exact; that is a
+feature, not a script, and it has not been asked for.
