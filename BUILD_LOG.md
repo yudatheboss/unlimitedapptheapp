@@ -11110,3 +11110,27 @@ cross leaves the box exactly 4:3 as before.
 Checked at 360x740 with a real scrap question in the sandbox: three buttons,
 52px each, all fully visible, nothing to scroll; box back to 4:3 on cancel.
 Rule written to LESSONS.md.
+
+## 15 Sep 2026 — the return that was found and then refused
+
+*"Jason says when he puts in a return number it says that machine is not out
+with a customer, then he puts in the serial and gets the same thing."*
+
+The lookup and the button disagreed about buildings. `ourSticker` finds any
+shipped machine, wherever it shipped from, and says so on screen. The receive
+action underneath it added `warehouse_id = this bench's building` to the same
+question, so a machine New York had shipped and a customer sent back to the
+Florida bench was found, graded, and refused on the press with a message about
+a machine that was plainly sitting on the bench. 219 shipped machines are New
+York's.
+
+A return is a machine arriving. It arrives wherever the customer posted it, and
+which building shipped it is history, not a reason to refuse it at the door. So
+the receive now finds a shipped machine from either building and books it into
+this one, because stock is counted where it stands. The scan row it writes says
+"shipped from the other building" when that is what happened, so the fact is
+kept on the machine's own record rather than lost.
+
+Verified in the sandbox with a FULFILLED machine in warehouse 2 and a returns
+bench in warehouse 1: found on lookup, booked in on the press, warehouse 2 to 1,
+history line written.

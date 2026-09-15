@@ -628,26 +628,41 @@ export async function kioskReceiveReturnAction(
   }
 
   const conn = await db();
+  const here = kiosk.warehouse_id ?? 1;
   /* Same tolerance as the lookup — otherwise a serial typed loosely could be
-     found on screen and then refused on the button press. */
+     found on screen and then refused on the button press.
+
+     **And the same reach.** This used to add `warehouse_id = here`, which the
+     lookup above it never did, so a machine New York had shipped and a customer
+     sent back to the Florida bench was found on screen, graded, and then
+     refused on the button with "not out with a customer". Jason, 15 Sep 2026.
+     219 shipped machines are New York's. A return is a machine arriving, and it
+     arrives wherever the customer posted it; which building shipped it is
+     history, not a reason to refuse it at the door. */
+  /* scope-ok: a shipped machine is looked up by its exact serial from either
+     building on purpose. The write below books it into this bench's own. */
   const loose = String(serial).replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-  const unit = await conn.get<{ serial: string; model_number: string; item_name: string | null }>(
-    `SELECT u.serial, u.model_number, c.item_name
+  const unit = await conn.get<{
+    serial: string; model_number: string; item_name: string | null; warehouse_id: number | null;
+  }>(
+    `SELECT u.serial, u.model_number, c.item_name, u.warehouse_id
        FROM units u LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE UPPER(REPLACE(REPLACE(u.serial, '-', ''), ' ', '')) = ? AND u.state = 'FULFILLED'
-        AND u.warehouse_id = ?`,
-    [loose, kiosk.warehouse_id ?? 1]
+      WHERE UPPER(REPLACE(REPLACE(u.serial, '-', ''), ' ', '')) = ? AND u.state = 'FULFILLED'`,
+    [loose]
   );
   if (!unit) return { ok: false, message: "That machine is not out with a customer." };
   const name = unit.item_name ?? unit.model_number;
   const g = GRADE[grade] ?? GRADE.unprocessed;
   const now = nowIso();
+  const movedBuildings = unit.warehouse_id != null && unit.warehouse_id !== here;
 
   /* Re-asserted on FULFILLED so two benches scanning one box cannot both book
-     it in. */
+     it in. The building is set to this one because the machine is now in it:
+     stock is counted where it stands, and this bench is where it stands. */
   const back = await conn.run(
-    "UPDATE units SET state = ?, condition = ?, returned_at = ? WHERE serial = ? AND state = 'FULFILLED'",
-    [g.state, g.condition, now, unit.serial]
+    `UPDATE units SET state = ?, condition = ?, returned_at = ?, warehouse_id = ?
+      WHERE serial = ? AND state = 'FULFILLED'`,
+    [g.state, g.condition, now, here, unit.serial]
   );
   if (back.changes === 0) return { ok: false, message: `${name} was just booked in by someone else.` };
 
@@ -673,7 +688,11 @@ export async function kioskReceiveReturnAction(
       now,
       g.state,
       g.state === "TRASH" ? trashReasonId ?? null : null,
-      `${name}: came back on its own sticker.`,
+      /* Which building it left from is the one fact this row would otherwise
+         lose, so it is written into the machine's own history here. */
+      movedBuildings
+        ? `${name}: came back on its own sticker, shipped from the other building.`
+        : `${name}: came back on its own sticker.`,
     ]
   );
 

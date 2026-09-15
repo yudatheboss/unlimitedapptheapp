@@ -453,6 +453,10 @@ only the *value* metric is fix+clean.)
   leaderboard, so a machine somebody scrapped is never in their "fixed" and QR
   coding is not credited to anyone. Someone with hours and no scans shows a
   blank there, which is the truth rather than a zero.
+- **A return from the other building:** a machine New York shipped can come
+  back to the Florida bench, and the other way round. The returns station books
+  it in wherever it arrives and it becomes that building's stock. Its history
+  says which building it left from.
 - **Truck arrives:** Inventory → Intake → name the shipment, enter how many of
   each model, pick the starting stage → **Create shipment & print stickers**.
   One screen, then the sticker sheet.
