@@ -134,7 +134,18 @@ Groveland and New York run the same rules. A reservation in one is invisible to
 the other, and a swap never reaches across — the stand-in must be in the same
 building, or a machine would move between warehouses by bookkeeping alone.
 
-New York has no stock yet. The rule still holds there the day it does.
+**And the swap applies to the buildings themselves.** Owner, 15 Sep 2026: *"If
+someone in Florida scans an Airwrap and it is in Florida, obviously it is not in
+New York."* A pallet went south and the records were re-tagged by script, but
+a script cannot know which serials were on the truck. So when a building scans
+a machine the records put in the other one, and there is an identical free
+machine here on the same shelf, the two records trade buildings and the scan
+carries on. Each building keeps exactly the count it had for that model on that
+shelf; only which serial is where changes, and that is what the scan proved.
+
+It trades, it never moves: with nothing here to send the other way, the scan is
+refused as it always was. Stock shelves only — a sold, reserved or scrapped
+machine is somebody's, and its building is not the scanner's to change.
 
 ---
 

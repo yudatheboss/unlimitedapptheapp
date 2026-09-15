@@ -11157,3 +11157,36 @@ not necessarily the 168 on the pallet. If a Florida scan meets an Airwrap still
 marked New York, that is why, and it is one serial's building to correct. A
 transfer that scans the pallet in on arrival would make this exact; that is a
 feature, not a script, and it has not been asked for.
+
+## 15 Sep 2026 — the swap learns about buildings
+
+*"Don't we have the swapping system? If someone in Florida scans an Airwrap and
+it is in Florida, obviously it is not in New York. Apply the swapping logic to
+New York and Florida also."*
+
+He was right and I had argued the wrong side of it. The sold-swap's whole
+principle is that the machine in the worker's hand is the fact and the record
+moves to match; a building mismatch is the same fact with a different column.
+I had said a building swap would paper over a sticker disagreeing with a
+record. It does not: the sticker is on the machine, the machine is on this
+bench, and the record was wrong because a script re-tagged 168 serials without
+knowing which 168 were on the truck. The refusal was making the worker pay for
+the script's guess.
+
+So the cross-building refusal now trades before it refuses. Same shape as the
+sold-swap: find an identical free machine on the same shelf in the scanner's
+building, swap the two records' warehouse_id inside the transaction, assert
+both shelf counts unchanged or roll the whole scan back, write a bookkeeping
+note on each machine, and let the scan carry on. No stand-in, refuse as before,
+because a one-way swap is a machine moved between warehouses by bookkeeping
+alone, which is the thing the refusal exists to stop. Stock shelves only.
+
+Not a Dyson special case, although he offered that. It is the parameter, per
+the rule he set on the 10th, and it self-limits: it can only fire where the
+other building holds an identical machine on the same shelf, which today is
+the Airwraps and nothing else.
+
+Verified in the sandbox both ways: a New York-booked machine scanned in
+Florida traded places with a Florida one and was repaired in the same scan,
+shelf counts unchanged, three history rows; the same scan with no stand-in
+refused and moved nothing.

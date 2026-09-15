@@ -196,10 +196,90 @@ export async function processScan(
     const mine = (employee as Employee & { warehouse_id?: number | null }).warehouse_id ?? null;
     const its = (unit as Unit & { warehouse_id?: number | null }).warehouse_id ?? null;
     if (mine != null && its != null && mine !== its) {
+      /* **The building swap: the same rule as the sold-swap, for the same
+         reason.** Owner, 15 Sep 2026: *"If someone in Florida scans an Airwrap
+         and it is in Florida, obviously it is not in New York. Apply the
+         swapping logic to New York and Florida also."*
+
+         He is right, and it is the rule this file already lives by: the machine
+         in the worker's hand is the fact, and the record moves to match it. A
+         pallet went south and 168 records were re-tagged by script, but a
+         script cannot know which 168 serials were on the truck. So when a
+         building scans a machine the records put in the other one, and there
+         is an identical machine here on the same shelf to trade places with,
+         the two swap buildings. Both buildings keep exactly the count they had
+         for that model on that shelf; only which serial is where changes, and
+         that is the thing the scan just proved.
+
+         **It trades; it never moves.** With no identical machine here to send
+         the other way, the scan is refused exactly as before, because a swap
+         that only goes one way is a machine moved between warehouses by
+         bookkeeping alone, which is the thing the refusal exists to prevent.
+         Stock shelves only: a machine that is sold, reserved or scrapped is
+         somebody's, and its building is not the scanner's to change. */
+      const STOCK: UnitState[] = ["UNPROCESSED", "REPAIRED", "CLEANED", "NEW"];
+      const standIn = STOCK.includes(unit.state as UnitState)
+        ? await c.get<{ serial: string }>(
+            `SELECT serial FROM units
+              WHERE model_number = ? AND state = ? AND track = 'main' AND serial <> ?
+                AND warehouse_id = ? AND buyer_id IS NULL
+                AND ${notReserved("units")}
+              ORDER BY created_at LIMIT 1`,
+            [unit.model_number, unit.state, serial, mine]
+          )
+        : undefined;
       const where = await c.get<{ name: string }>("SELECT name FROM warehouses WHERE id = ?", [its]);
-      const msg = `${itemName} is in ${where?.name ?? "another warehouse"}, not this one.`;
-      await logScan(c, serial, unit.model_number, employee.id, unit.state, null, false, msg);
-      return { accepted: false, code: "WRONG_TRACK", serial, itemName, modelNumber: unit.model_number, state: unit.state, message: msg };
+      if (!standIn) {
+        const msg = `${itemName} is in ${where?.name ?? "another warehouse"}, not this one.`;
+        await logScan(c, serial, unit.model_number, employee.id, unit.state, null, false, msg);
+        return { accepted: false, code: "WRONG_TRACK", serial, itemName, modelNumber: unit.model_number, state: unit.state, message: msg };
+      }
+      const here = await c.get<{ name: string }>("SELECT name FROM warehouses WHERE id = ?", [mine]);
+
+      const shelfCount = async (wh: number) =>
+        Number((await c.get<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM units WHERE model_number = ? AND state = ? AND warehouse_id = ?",
+          [unit.model_number, unit.state, wh]
+        ))?.n ?? -1);
+      const hereBefore = await shelfCount(mine);
+      const thereBefore = await shelfCount(its);
+
+      // Both re-assert the building they read, so two scanners racing on the
+      // same pair cannot trade the same machine twice.
+      const came = await c.run(
+        "UPDATE units SET warehouse_id = ? WHERE serial = ? AND warehouse_id = ?",
+        [mine, serial, its]
+      );
+      const went = await c.run(
+        "UPDATE units SET warehouse_id = ? WHERE serial = ? AND warehouse_id = ?",
+        [its, standIn.serial, mine]
+      );
+      if (came.changes !== 1 || went.changes !== 1) {
+        throw new Error(
+          `building swap moved ${came.changes} in and ${went.changes} out; exactly 1 each was required`
+        );
+      }
+      /* The invariant, checked rather than trusted: each building holds
+         exactly as many of this model on this shelf as it did a moment ago. */
+      if ((await shelfCount(mine)) !== hereBefore || (await shelfCount(its)) !== thereBefore) {
+        throw new Error(`building swap changed a shelf count for ${unit.model_number}`);
+      }
+
+      const hereName = here?.name ?? "this building";
+      const thereName = where?.name ?? "the other building";
+      await logScan(
+        c, serial, unit.model_number, employee.id, unit.state, unit.state, true,
+        `Scanned in ${hereName} while booked in ${thereName}. Traded places with ${standIn.serial}.`,
+        null, nowIso(), true
+      );
+      await logScan(
+        c, standIn.serial, unit.model_number, employee.id, unit.state, unit.state, true,
+        `Booked to ${thereName} in place of ${serial}, which was scanned in ${hereName}.`,
+        null, nowIso(), true
+      );
+      /* And the scan carries straight on: the machine is here, which is what
+         the worker already knew. The correction lives in the log. */
+      (unit as Unit & { warehouse_id?: number | null }).warehouse_id = mine;
     }
 
     /* A cancelled label. Refused by name rather than as an unknown code: if this
