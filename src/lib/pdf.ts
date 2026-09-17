@@ -191,6 +191,11 @@ export type ManifestInput = {
   company: DocInput["company"];
   client: DocInput["client"];
   pallets: ManifestPallet[];
+  /** Things that shipped on no pallet at all: cartons of pods on the truck
+      floor, a loose case. Listed after the pallets with no pallet number, and
+      in the total, and not in the pallet count. Owner, 17 Sep 2026: *"add line
+      item for pods, just don't palletize it."* */
+  loose?: { what: string; qty: number }[];
   note?: string | null;
 };
 
@@ -248,10 +253,12 @@ export function buildManifestPdf(m: ManifestInput): Promise<Buffer> {
   doc.fillColor(INK).font("Helvetica-Bold").fontSize(11).text(fmtYmd(m.date), L + colW + 20, valY);
   doc.y = valY + 22;
 
-  const totalUnits = m.pallets.reduce((a, p) => a + p.items.reduce((b, i) => b + i.qty, 0), 0);
+  const loose = m.loose ?? [];
+  const looseUnits = loose.reduce((a, i) => a + i.qty, 0);
+  const totalUnits = m.pallets.reduce((a, p) => a + p.items.reduce((b, i) => b + i.qty, 0), 0) + looseUnits;
   doc.rect(L, doc.y, W, 22).fill(NAVY);
   doc.fillColor("#fff").font("Helvetica-Bold").fontSize(10.5)
-     .text(`${m.pallets.length} pallets · ${totalUnits.toLocaleString("en-US")} units`,
+     .text(`${m.pallets.length} pallets${loose.length ? " + loose" : ""} · ${totalUnits.toLocaleString("en-US")} units`,
            L + 9, doc.y + 6.5, { width: W - 18 });
   doc.y += 22;
 
@@ -298,6 +305,11 @@ export function buildManifestPdf(m: ManifestInput): Promise<Buffer> {
     const contents = p.items.map((it) => `${it.qty.toLocaleString("en-US")} × ${it.what}`).join("\n");
     const units = p.items.reduce((a, it) => a + it.qty, 0);
     row([p.label, contents, units.toLocaleString("en-US")], i);
+  });
+  /* Each loose thing on its own row with no pallet number, so whoever unloads
+     knows to look for it on the floor rather than on a skid. */
+  loose.forEach((it, i) => {
+    row(["—", `${it.qty.toLocaleString("en-US")} × ${it.what}`, it.qty.toLocaleString("en-US")], m.pallets.length + i);
   });
   row(["", "TOTAL", totalUnits.toLocaleString("en-US")], 0, true, TOTAL_BG);
 
