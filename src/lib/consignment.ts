@@ -633,16 +633,24 @@ export async function linesFromBulkMoveGroup(
 ): Promise<{ sku: string; name: string; model_number: string; qty: number }[]> {
   const conn = await db();
   /* scope-ok: one grouped sale, found by the pair Clients already groups on. */
+  /* **A typed line is its own line.** Stock lines group by model, because two
+     moves of the same model on one order are one thing placed. A free-text
+     line (v87: model CUSTOM, description set) has no model to group on and
+     every one of them is a different thing, so grouping them collapsed VIP
+     ORDER #13's gin, gloves, shirts and sampler packs into one row called
+     CUSTOM x 14,029. They come through one each, named what was typed, and in
+     the order they were typed. */
   return conn.all(
     `SELECT m.model_number AS sku,
-            COALESCE(c.item_name, m.model_number) AS name,
+            COALESCE(MIN(m.description), c.item_name, m.model_number) AS name,
             m.model_number,
             SUM(m.quantity) AS qty
        FROM bulk_moves m
        LEFT JOIN catalog c ON c.model_number = m.model_number
       WHERE m.buyer_id = ? AND m.performed_at = ? AND m.deal_kind = 'consignment'
-      GROUP BY m.model_number, c.item_name
-      ORDER BY c.item_name, m.model_number`,
+      GROUP BY m.model_number, c.item_name,
+               CASE WHEN m.description IS NOT NULL THEN m.id ELSE 0 END
+      ORDER BY MIN(m.id)`,
     [buyerId, performedAt]
   );
 }
