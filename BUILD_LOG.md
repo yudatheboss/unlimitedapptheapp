@@ -11190,3 +11190,21 @@ Verified in the sandbox both ways: a New York-booked machine scanned in
 Florida traded places with a Florida one and was repaired in the same scan,
 shelf counts unchanged, three history rows; the same scan with no stand-in
 refused and moved nothing.
+
+## 18 Sep 2026 — the QR tile answers "what", not only "when"
+
+*"When clicking the QR pane, I want it to show which models were QR coded
+with all the necessary info. Now it only shows what time."*
+
+The labelling page broke QR coding down by hour, by person, by source and by
+day, and never by machine. It answered when and who; the question somebody
+clicking the tile is asking is what.
+
+So a "What was labelled" card, first on the page: one row per model with the
+count, what state the machines were labelled into, where they came from, the
+batch (linked), who did it, and first-to-last sticker. Computed inside the
+same labellingDetail() every other figure on the page comes from, so its total
+ties out to the tile that led there.
+
+Checked against the live week: 607 labelled, 32 models, Aeroccinos leading at
+390.

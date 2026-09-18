@@ -1809,6 +1809,26 @@ export interface LabellingDetail {
   byWho: { name: string; station: boolean; labels: number; activeHours: number; perHour: number }[];
   byKind: { kind: string; labels: number }[];
   byDay: { day: string; labels: number; activeHours: number; perHour: number }[];
+  /** Which machines, by model. Owner, 18 Sep 2026: *"I want it to show which
+      models were QR coded with all the necessary info. Now it only shows what
+      time."* One row per model: how many, what they were labelled as, where
+      they came from, which batch, who did it, first and last sticker. */
+  byModel: LabellingModel[];
+}
+
+export interface LabellingModel {
+  model_number: string;
+  item_name: string | null;
+  labels: number;
+  /** to_state at labelling, e.g. UNPROCESSED 40 · CLEANED 3. */
+  labelledAs: { state: string; n: number }[];
+  /** from_state origins: SHIPMENT, EXISTING, RETURNS, DELIVERY. */
+  from: { kind: string; n: number }[];
+  /** Batch names, with the id of the one batch when there is only one. */
+  batches: { id: number | null; name: string; n: number }[];
+  who: { name: string; n: number }[];
+  first: string;
+  last: string;
 }
 
 /**
@@ -1826,8 +1846,34 @@ export function labellingDetail(scans: ScanJoined[]): LabellingDetail {
   const byDay = new Map<string, { labels: number; hours: Set<string> }>();
   const byWho = new Map<string, { station: boolean; labels: number; hours: Set<string> }>();
   const byKind = new Map<string, number>();
+  const byModel = new Map<string, {
+    item_name: string | null; labels: number;
+    as: Map<string, number>; from: Map<string, number>;
+    batches: Map<string, { id: number | null; n: number }>; who: Map<string, number>;
+    first: string; last: string;
+  }>();
 
   for (const s of origin) {
+    /* Per model, everything a person asks about a sticker after the fact. */
+    const mk = s.model_number ?? "—";
+    if (!byModel.has(mk)) {
+      byModel.set(mk, {
+        item_name: s.item_name, labels: 0, as: new Map(), from: new Map(),
+        batches: new Map(), who: new Map(), first: s.scanned_at, last: s.scanned_at,
+      });
+    }
+    const m = byModel.get(mk)!;
+    m.labels += 1;
+    m.as.set(s.to_state ?? "—", (m.as.get(s.to_state ?? "—") ?? 0) + 1);
+    m.from.set(s.from_state!, (m.from.get(s.from_state!) ?? 0) + 1);
+    const bn = s.source_name ?? "—";
+    const b = m.batches.get(bn) ?? { id: s.source_id ?? null, n: 0 };
+    b.n += 1; m.batches.set(bn, b);
+    const wn = s.kiosk_name ?? s.employee_name ?? "—";
+    m.who.set(wn, (m.who.get(wn) ?? 0) + 1);
+    if (s.scanned_at < m.first) m.first = s.scanned_at;
+    if (s.scanned_at > m.last) m.last = s.scanned_at;
+
     const day = dayKey(s.scanned_at);
     const hh = etHourOfDay(s.scanned_at);
     const key = `${day}T${hh}`;
@@ -1886,6 +1932,19 @@ export function labellingDetail(scans: ScanJoined[]): LabellingDetail {
         perHour: v.hours.size > 0 ? v.labels / v.hours.size : NaN,
       }))
       .sort((a, b) => a.day.localeCompare(b.day)),
+    byModel: [...byModel.entries()]
+      .map(([model_number, v]) => ({
+        model_number,
+        item_name: v.item_name,
+        labels: v.labels,
+        labelledAs: [...v.as.entries()].map(([state, n]) => ({ state, n })).sort((a, b) => b.n - a.n),
+        from: [...v.from.entries()].map(([kind, n]) => ({ kind, n })).sort((a, b) => b.n - a.n),
+        batches: [...v.batches.entries()].map(([name, b]) => ({ id: b.id, name, n: b.n })).sort((a, b) => b.n - a.n),
+        who: [...v.who.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n),
+        first: v.first,
+        last: v.last,
+      }))
+      .sort((a, b) => b.labels - a.labels),
   };
 }
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { currentWarehouse, currentView } from "@/lib/warehouse";
 import { requireView } from "@/lib/auth";
-import { resolveRange, fmtDate } from "@/lib/format";
+import { resolveRange, fmtDate, fmtDateTime, fmtTime } from "@/lib/format";
 import { scansInRange, labellingDetail } from "@/lib/metrics";
 import { Card, Stat, thCls, tdCls } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -72,6 +72,87 @@ export default async function LabellingPage({
         />
         <Stat label="Stations & people" value={String(d.byWho.length)} sub="labelling in this range" />
       </div>
+
+      {/* **What was labelled, first.** Owner, 18 Sep 2026: *"When clicking the
+          QR pane I want it to show which models were QR coded with all the
+          necessary info. Now it only shows what time."* He was right: this page
+          answered when and who and never what. So the machines come before the
+          clock. One row per model, with everything a person asks about a
+          sticker afterwards: how many, what state they were labelled into,
+          where they came from, which batch, who, and the first and last one. */}
+      <Card title="What was labelled">
+        {d.byModel.length === 0 ? (
+          <p className="text-sm text-slate-500">Nothing labelled in this range.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200">
+                  <th className={thCls}>Model</th>
+                  <th className={`${thCls} text-right`}>Machines</th>
+                  <th className={thCls}>Labelled as</th>
+                  <th className={thCls}>From</th>
+                  <th className={thCls}>Batch</th>
+                  <th className={thCls}>By</th>
+                  <th className={thCls}>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.byModel.map((m) => {
+                  const sameDay = m.first.slice(0, 10) === m.last.slice(0, 10);
+                  const when =
+                    m.labels === 1 || m.first.slice(0, 16) === m.last.slice(0, 16)
+                      ? fmtDateTime(m.first)
+                      : sameDay
+                        ? `${fmtDate(m.first)} · ${fmtTime(m.first)} to ${fmtTime(m.last)}`
+                        : `${fmtDateTime(m.first)} to ${fmtDateTime(m.last)}`;
+                  const list = (xs: { n: number }[], label: (x: never) => string) =>
+                    xs.map((x) => `${label(x as never)}${xs.length > 1 ? ` ${x.n}` : ""}`).join(" · ");
+                  return (
+                    <tr key={m.model_number} className="border-b border-slate-100 align-top">
+                      <td className={tdCls}>
+                        <div className="font-medium text-slate-800">{m.item_name ?? m.model_number}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{m.model_number}</div>
+                      </td>
+                      <td className={`${tdCls} text-right font-semibold tabular-nums`}>{m.labels}</td>
+                      <td className={`${tdCls} text-xs text-slate-600`}>
+                        {list(m.labelledAs, (x: { state: string }) => x.state.toLowerCase())}
+                      </td>
+                      <td className={`${tdCls} text-xs text-slate-600`}>
+                        {list(m.from, (x: { kind: string }) => WHERE_FROM[x.kind] ?? x.kind)}
+                      </td>
+                      <td className={`${tdCls} text-xs`}>
+                        {m.batches.map((b, i) => (
+                          <span key={b.name}>
+                            {i > 0 && " · "}
+                            {b.id != null ? (
+                              <Link href={`/admin/inventory?shipment=${b.id}`} className="text-sky-700 hover:underline">
+                                {b.name}
+                              </Link>
+                            ) : (
+                              <span className="text-slate-600">{b.name}</span>
+                            )}
+                            {m.batches.length > 1 && <span className="text-slate-400"> {b.n}</span>}
+                          </span>
+                        ))}
+                      </td>
+                      <td className={`${tdCls} text-xs text-slate-600`}>
+                        {list(m.who, (x: { name: string }) => x.name)}
+                      </td>
+                      <td className={`${tdCls} text-xs tabular-nums text-slate-500`}>{when}</td>
+                    </tr>
+                  );
+                })}
+                <tr>
+                  <td className={`${tdCls} font-semibold`}>Total</td>
+                  <td className={`${tdCls} text-right font-semibold tabular-nums`}>{d.labels}</td>
+                  <td className={tdCls} colSpan={5} />
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <Card title="By the hour">
         {d.labels === 0 ? (

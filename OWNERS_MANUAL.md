@@ -438,6 +438,11 @@ only the *value* metric is fix+clean.)
 - **Hire:** Team → + Add employee. Pick Worker (then a station), Manager (floor
   ops, no finances), Partner (sees everything, sets prices), or Admin. **Fire:** open them, untick
   Active — their login dies immediately.
+- **What got QR coded:** Dashboard → the **QR codes per hour** tile. The
+  page opens on "What was labelled": one row per model with how many, what
+  state they were labelled into, where they came from, which batch, who did
+  it and when. The batch name is a link to that shipment. The by-the-hour,
+  by-person and by-source tables are underneath.
 - **Payroll week:** Team → **Export this week's hours**, in the dark block at
   the top. It is always there and it is greyed out until the week is over:
   Friday from 4pm, and only once nobody paid by the hour is still on the clock.
