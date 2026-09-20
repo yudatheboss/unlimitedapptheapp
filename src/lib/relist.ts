@@ -48,6 +48,12 @@ const GROVELAND = EBAY_WAREHOUSE_ID;
  *  than the cron's 15-minute cadence, so a slow run does not miss its evening. */
 const WINDOW_MINUTES = 25;
 
+/** Minutes after `start_time` during which a slot that has NOTHING live may
+ *  still go up. Three hours: late enough to cover an auction that ran its full
+ *  time with bids and ended after the window, early enough that a 7:15pm slot
+ *  can never become a 2am auction. */
+const CATCH_UP_MINUTES = 180;
+
 /**
  * How close to its finish an auction must be before the runner will stop it
  * early to hold the slot's hour. Wide enough to cover several nights of drift,
@@ -175,13 +181,49 @@ export async function runRelister(opts: {
     if (!opts.ignoreClock) {
       const due = toMinutes(slot.start_time);
       const since = ny.minutes - due;
-      if (since < 0 || since >= WINDOW_MINUTES) {
+      /* **A slot with nothing live may catch up late; a slot holding an
+         auction may not.** The 25-minute window exists so the runner never
+         ends a live auction at some random hour to tidy a schedule. But a
+         slot that has nothing running at all is not tidying anything: it is
+         dark, and the only question is whether an auction ending an hour late
+         tomorrow is worse than no auction tonight. It is not.
+
+         Owner, 19 Sep 2026: *"We have to have two sales minimum per day."*
+         The 8:50pm Airwrap had 7 bids, so the runner rightly let it run its
+         full time; it ended at 9:10, five minutes before the window shut, the
+         poll had not yet marked it ended, and by the next pass the window was
+         closed. Sold, and then dark for a day.
+
+         So: inside the window, everything below applies as before. Past the
+         window but within CATCH_UP_MINUTES, only a slot with no live auction
+         goes on; anything holding one is left alone. The drift a late start
+         creates is the drift the ending-soon rule already corrects the next
+         evening. */
+      const inWindow = since >= 0 && since < WINDOW_MINUTES;
+      const inCatchUp = since >= WINDOW_MINUTES && since < CATCH_UP_MINUTES;
+      if (!inWindow && !inCatchUp) {
         out.push({
           slot: slot.label,
           action: "not its hour",
           detail: `goes up at ${slot.start_time} New York; it is ${ny.hhmm}`,
         });
         continue;
+      }
+      if (inCatchUp) {
+        const held = await conn.get<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM auction_listings
+            WHERE status = 'live'
+              AND (slot_id = ? OR (slot_id IS NULL AND model_number = ?))`,
+          [slot.id, slot.model_number]
+        );
+        if (Number(held?.n ?? 0) > 0) {
+          out.push({
+            slot: slot.label,
+            action: "not its hour",
+            detail: `goes up at ${slot.start_time} New York; it is ${ny.hhmm}, and its auction is still running`,
+          });
+          continue;
+        }
       }
     }
 

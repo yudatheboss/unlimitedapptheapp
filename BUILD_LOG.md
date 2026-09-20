@@ -11208,3 +11208,27 @@ ties out to the tile that led there.
 
 Checked against the live week: 607 labelled, 32 models, Aeroccinos leading at
 390.
+
+## 19 Sep 2026 — a slot that sold went dark for a day
+
+*"Why is the second Dyson listing not up? We have to have two sales minimum per
+day. The eBay relist says it's up, so it's not up."*
+
+It had sold: 7 bids, $240.27, ended 9:10pm. Nothing replaced it. The runner
+only lists inside 25 minutes after a slot's hour, so it never puts an auction up
+at 2am; and it holds a slot's hour by ending a zero-bid auction early, so the
+20-minute drift each relist adds never accumulates. Both rules are right and
+together they produced the dark night: the runner correctly refused to end an
+auction carrying seven bids, the auction ran to its late finish at 9:10, the
+poll had not yet marked it ended when the 9:10 pass looked, and by 9:20 the
+window was shut. The Magnifica Evo (with box) slot was dark the same way.
+
+The two cases are different and now get different rules. Inside the window,
+nothing changes. Past it, up to three hours after the slot's hour, a slot with
+NO live auction goes on; a slot holding one is left alone, as before. A slot
+that is simply dark is not tidying a schedule, and an auction ending an hour
+late tomorrow is not worse than no auction tonight. The drift a late start adds
+is the drift the ending-soon rule already takes out the next evening.
+
+Dry-run against production at 9:45pm: the 7:15 Airwrap (live) refused, the
+8:50 Airwrap and the Magnifica Evo both "would list".
