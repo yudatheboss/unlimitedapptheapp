@@ -390,7 +390,12 @@ export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
     r.receivedBy.bank,
     r.receivedBy.hint ? `Account ending ${r.receivedBy.hint}` : null,
   ].filter(Boolean) as string[];
-  const yB = party(L + colW + 20, "DEPOSITED TO", r.receivedBy.entity, intoLines);
+  /* **Cash kept, not banked.** An account with no bank and no number is a
+     company holding cash, and "deposited to" would claim a deposit that never
+     happened. The entity is still the one a person chose on the payment, so
+     "received by" here names what the record holds and nothing more. */
+  const heldAsCash = !r.receivedBy.bank && !r.receivedBy.hint;
+  const yB = party(L + colW + 20, heldAsCash ? "RECEIVED BY" : "DEPOSITED TO", r.receivedBy.entity, intoLines);
   doc.y = Math.max(yA, yB) + 16;
 
   /* The facts that identify this payment, as labelled rows rather than a table.
@@ -470,7 +475,8 @@ export function buildReceiptPdf(r: ReceiptInput): Promise<Buffer> {
   ].filter(Boolean).join(" ");
   doc.fillColor(INK).font("Helvetica").fontSize(9.5).text(
     `${r.company.name} confirms that the sum above was received from ${r.payer.name}` +
-    `${method ? ` ${method}` : ""} on ${received}, deposited to the account of ${into}. ` +
+    `${method ? ` ${method}` : ""} on ${received}, ` +
+    (heldAsCash ? `by ${into}. ` : `deposited to the account of ${into}. `) +
     "Received with thanks.",
     L, doc.y, { width: W }
   );

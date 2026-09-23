@@ -133,7 +133,7 @@ export function WireForm({
           </span>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-500">Deposited into</span>
+          <span className="text-xs font-medium text-slate-500">Where it went</span>
           <select
             value={depositAccountId}
             onChange={(e) => setDepositAccountId(e.target.value)}
@@ -145,7 +145,7 @@ export function WireForm({
             ))}
           </select>
           <span className="text-[11px] text-slate-400">
-            Whose account it landed in. No account, no receipt.
+            The account it landed in, or who holds the cash. Blank means no receipt.
           </span>
         </label>
       </div>

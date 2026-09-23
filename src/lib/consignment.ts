@@ -437,8 +437,14 @@ export async function listDepositAccounts(includeRetired = false): Promise<Depos
   );
 }
 
-/** How an account reads on a screen: "Torch12 Corp · Bank of America ····4471". */
+/** How an account reads on a screen: "Torch12 Corp · Bank of America ····4471".
+ *
+ * An account with no bank and no last four is **cash a company holds**, not a
+ * bank account somebody forgot to finish. It says so, because payment #15
+ * (22 Sep 2026, $6,500 handed over in cash) had nowhere to point: every
+ * account on the list was a bank account, and the receipt refused. */
 export function depositAccountLabel(a: DepositAccount): string {
+  if (!a.bank_name && !a.account_hint) return `${a.entity_name} · cash`;
   return [a.entity_name, a.bank_name, a.account_hint ? `····${a.account_hint}` : null]
     .filter(Boolean)
     .join(" · ");

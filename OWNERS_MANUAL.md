@@ -1889,6 +1889,14 @@ in. Both come off the bank statement.
   contradicts. A receipt is the one piece of paper whose whole job is to match a
   statement. Better none than a wrong one.
 
+**Cash.** Money handed over in cash never touches a bank account, so add the
+company that holds it as an account with the bank left blank (Consignment →
+Settings → Deposit accounts, entity only). It shows as "Unlimited Appliances
+Corp · cash". Pick it under **Where it went** on the payment, set **How it
+arrived** to Cash, and the receipt says "received in cash by" that company. If
+the cash is later banked, change the payment to the bank account and the
+receipt follows.
+
 Add the accounts once, on the Consignment tab under **Deposit accounts**: the
 entity that owns it, the bank, and the last four digits. Only the last four are
 kept, and there is nowhere in the system a full account number could be stored.

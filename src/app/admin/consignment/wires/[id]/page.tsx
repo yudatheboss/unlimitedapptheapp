@@ -140,7 +140,7 @@ export default async function WirePage({
                   ))}
                 </select>
               </Field>
-              <Field label="Deposited into">
+              <Field label="Where it went">
                 <select
                   name="deposit_account_id"
                   defaultValue={String(wire.deposit_account_id ?? "")}
@@ -172,7 +172,7 @@ export default async function WirePage({
         <Card title="Paperwork">
           <DocumentViewer
             files={docs}
-            empty="No proof is filed against this payment, and no receipt can issue until it says which account the money reached."
+            empty="No proof is filed against this payment, and no receipt can issue until it says where the money went."
           />
           {/* The empty state on the viewer already says a receipt needs an
               account. A paragraph under it repeating that is the copy the owner

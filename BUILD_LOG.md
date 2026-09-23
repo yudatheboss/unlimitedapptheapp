@@ -11232,3 +11232,20 @@ is the drift the ending-soon rule already takes out the next evening.
 
 Dry-run against production at 9:45pm: the 7:15 Airwrap (live) refused, the
 8:50 Airwrap and the Magnifica Evo both "would list".
+
+## 23 Sep 2026 — a cash payment could not get a receipt
+
+*"This payment does not say which account it was deposited into... issue with
+wire receipt, it was cash, can you fix."*
+
+Payment #15, $6,500 from VIP on 22 Sep, was cash. The receipt refuses without a
+deposit account, which is right, and every account on the list was a bank
+account, so there was nothing true to pick. The rule stays: a receipt names who
+received the money and never defaults it. What changed is that an account with
+an entity and no bank and no last four now means cash that company holds. The
+picker labels it "· cash", the receipt prints RECEIVED BY and "received in cash
+on <date> by <entity>" rather than "deposited to the account of", and a cash
+payment with nobody chosen gets a refusal that asks who holds the cash. No
+schema change: bank and last four were already optional. Checked in the
+sandbox: refusal wording on a cash payment with no account, PDF issues once a
+cash account is chosen, payment page at 375px.

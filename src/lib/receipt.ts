@@ -153,12 +153,17 @@ export async function receiptFor(
      fact is missing; this one cannot. A receipt that names the wrong entity is
      the failure the whole rewrite is about, so no account means no receipt. */
   if (!w.entity_name) {
+    /* Cash has no bank account to name, and the old message sent the owner
+       looking for one. What a cash receipt needs is who holds the money, which
+       is still a fact a person supplies and never a default. */
     return {
       ok: false,
-      reason:
-        "This payment does not say which account it was deposited into, so a receipt " +
-        "cannot state where the money went. Open the payment, choose the deposit " +
-        "account, and the receipt will issue.",
+      reason: w.method === "cash"
+        ? "This cash payment does not say who received it. Open the payment and " +
+          "choose who holds the cash, and the receipt will issue."
+        : "This payment does not say which account it was deposited into, so a receipt " +
+          "cannot state where the money went. Open the payment, choose the deposit " +
+          "account, and the receipt will issue.",
     };
   }
 

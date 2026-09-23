@@ -65,7 +65,7 @@ export default async function ConsignmentSettings({
             <form action={createDepositAccountAction} className="flex flex-col gap-2">
               <input name="entity_name" placeholder="Entity" required className={inputCls} />
               <div className="flex gap-2">
-                <input name="bank_name" placeholder="Bank" className={inputCls} />
+                <input name="bank_name" placeholder="Bank, blank for cash" className={inputCls} />
                 {/* Last four only. The action strips the rest, so a whole
                     account number cannot be stored even by accident. */}
                 <input

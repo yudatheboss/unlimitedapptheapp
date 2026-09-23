@@ -15,6 +15,13 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## Cash payments get receipts (23 Sep 2026)
+
+An account with an entity and no bank means cash that company holds. Choose it
+on the payment and the receipt reads "received in cash by". Payment #15
+($6,500 cash, 22 Sep) is waiting on the owner to say which company took the
+cash. Details in `GUARDRAILS.md` under the receipt rule.
+
 ## A deal's headline was short by the seller's stated cut (10 Sep 2026)
 
 *"PSUDO says $20,269 when it should be more."* It should have said **$24,753**,

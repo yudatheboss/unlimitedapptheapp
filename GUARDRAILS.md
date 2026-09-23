@@ -1061,6 +1061,15 @@ statement. Every clause on it must therefore come from the record or be absent.
 Degrading quietly is right for everything except the destination account, which
 refuses instead: an unissued receipt is a task, a wrong one is a liability.
 
+**Cash is not an exception to it (23 Sep 2026).** Payment #15, $6,500 handed
+over in cash on 22 Sep, could not issue: every account on the list was a bank
+account. An account with an entity and no bank and no last four now means cash
+that entity holds; the picker shows it as "· cash", and the receipt prints
+RECEIVED BY and "received ... in cash on 22 Sep 2026 by <entity>" instead of
+DEPOSITED TO. The entity is still chosen by a person on the payment. A cash
+payment with nobody chosen still refuses, with a message that asks who holds
+the cash rather than for a bank account.
+
 **What this rules out:** any `?? company.name` on the receiving party, any
 default method, any "probably a wire". If the next person adds a field here,
 the question to answer first is what it prints when the record does not know.
