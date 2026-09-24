@@ -7,7 +7,8 @@
       "Bash(npx -y create-next-app@latest unlimitedapptheapp --ts --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm --skip-install --no-turbopack)",
       "Bash(npm install *)",
       "Bash(node -e \"const pkg=require\\('./package.json'\\); console.log\\(JSON.stringify\\({deps:pkg.dependencies, dev:pkg.devDependencies},null,1\\)\\)\")",
-      "Bash(node -e \"const db=require\\('better-sqlite3'\\)\\(':memory:'\\); db.exec\\('create table t\\(a\\)'\\); console.log\\('sqlite ok'\\)\")"
+      "Bash(node -e \"const db=require\\('better-sqlite3'\\)\\(':memory:'\\); db.exec\\('create table t\\(a\\)'\\); console.log\\('sqlite ok'\\)\")",
+      "mcp__Claude_Code_Remote__list_repos"
     ]
   }
 }
