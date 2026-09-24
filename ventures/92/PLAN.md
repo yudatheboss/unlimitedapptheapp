@@ -51,24 +51,40 @@ This is not a pitch built on a hypothetical. `unlimitedapp.net` already runs it.
 | **Break-even sell-through** | **16.8%** | capital ÷ owners' pool |
 
 That last line is the most important number in this whole document. **Sell one
-shirt in six and the investor has their money back.** Everything after that is
+shirt in six and the deal has paid for itself.** Everything after that is
 profit. No real-estate deal, no private credit fund, nothing yielding 7% a year
 can say that.
 
-What an investor sees at different sell-through, with 92 taking 20% carry
-**after** their capital is returned:
+**The split is a fixed percentage, from the first sale** (owner, 24 Sep 2026:
+*"Obviously fixed deal percentage. There is always risk."*). Nobody gets
+their capital back first. Every settlement is divided by the agreed stakes the
+day it lands, the same as FANATICS works today, and the investor carries the
+risk alongside everybody else. It is the simpler model to explain and to
+compute, and it is what the ledger already does (`distributePool`).
 
-| Sell-through | Owners' pool | Profit | 92 carry (20%) | Investor gets back | Multiple |
-|---|---|---|---|---|---|
-| 100% | $784,879 | $652,664 | $130,533 | $654,347 | **4.95x** |
-| 60% | $470,928 | $338,712 | $67,742 | $403,185 | **3.05x** |
-| 40% | $313,952 | $181,736 | $36,347 | $277,605 | **2.10x** |
-| 20% | $156,976 | $24,760 | $4,952 | $152,024 | **1.15x** |
+What an investor sees at different sell-through when they fund 100% of the
+capital and hold 80% of the owners' pool, with 92 holding 20%:
 
-The honest version of the pitch is not "5x". It is **"you are made whole at 17%
-sell-through, and our track record is X% sell-through in Y months."** That is
-both more believable and legally safer (§5). The track record is the thing to
-start measuring now: sell-through % and days-to-sell, per deal, per category.
+| Sell-through | Owners' pool | 92 (20%) | Investor (80%) | Investor multiple |
+|---|---|---|---|---|
+| 100% | $784,879 | $156,976 | $627,903 | **4.75x** |
+| 60% | $470,927 | $94,185 | $376,742 | **2.85x** |
+| 40% | $313,952 | $62,790 | $251,161 | **1.90x** |
+| 20% | $156,976 | $31,395 | $125,581 | **0.95x** |
+
+Under a fixed split, the investor's own break-even is higher than the deal's:
+**21.1% sell-through at an 80% stake, 24.1% at 70%.** 92 earns from the first
+shirt, so if a deal stalls at 20% the investor is slightly down while 92 is
+paid. That is the trade: simpler terms and fees from day one, in exchange for
+92 being paid on deals that lose. Say it plainly in the risk disclosure, and
+price stakes so the investor break-even stays well under the sell-through the
+track record shows.
+
+The honest version of the pitch is not "5x". It is **"you are made whole at
+about 21% sell-through, and our track record is X% sell-through in Y months."**
+That is both more believable and legally safer (§5). The track record is the
+thing to start measuring now: sell-through % and days-to-sell, per deal, per
+category.
 
 ---
 
@@ -117,8 +133,8 @@ already half does.
                                           │
                           ◀──── wires settlements to SPV
                           │
-                          ├──▶ 1. investors' capital back (pro rata)
-                          ├──▶ 2. profit split: investors 70-90%, 92 carry 10-30%
+                          ├──▶ every settlement split by fixed stakes:
+                          │      investors 70-90%, 92 10-30%
                           └──▶ statements + tax docs to each investor
 ```
 
@@ -129,14 +145,16 @@ operating company (Unlimited Appliances Corp) never holds investor cash.
 **Fees 92 can take**, all set per deal, none hardcoded (same rule as
 `CONSIGNMENT_SPLITS.md` §0):
 
-- **Carry**: 10-30% of profit after capital is returned. The main one.
+- **Stake**: 10-30% of the owners' pool, from the first sale. The main one.
+  92 holds it as a party in the deal, exactly like `is_us` in the ledger today.
 - **Sourcing fee**: 1-3% of purchase price, charged to the SPV at close.
 - **Logistics fee**: receiving, storage, shipping to the seller, at cost plus.
 - Later: a fee on the consignment seller side for product flow, insurance
   margin, a small admin fee on distributions.
 
-Carry *after* capital return is deliberate. It lines us up with the investor and
-it is the standard they'll recognise from private equity.
+The stake is fixed per deal and set when the raise opens. There is no
+capital-first waterfall; the ledger's `waterfall` term stays available as an
+option per deal, as it is today, but is not the default.
 
 ---
 
