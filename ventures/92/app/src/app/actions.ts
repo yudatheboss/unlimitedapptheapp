@@ -4,7 +4,7 @@
  * Signing in, signing out, accepting an invite, and creating the first admin.
  *
  * 92 is invite-only. There is no open sign-up form, because a public offer to
- * invest is general solicitation (ventures/92/PLAN.md §5). An account exists
+ * invest is general solicitation (docs/PLAN.md §5). An account exists
  * only because an admin issued an invite for it.
  */
 

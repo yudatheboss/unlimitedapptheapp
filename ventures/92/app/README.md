@@ -1,6 +1,6 @@
 # 92: investor portal
 
-The day-one product from `../PLAN.md` §7 Phase 1. A separate app from the
+The day-one product from `docs/PLAN.md` §7 Phase 1. A separate app from the
 warehouse: its own `package.json`, its own database, nothing imported from the
 parent repo. It can move to its own repository as is.
 
@@ -25,8 +25,20 @@ npm run lint
 npm run build
 ```
 
-Production: set `DATABASE_URL` to a Postgres URL. Tables are created on first
-boot. Set `SETUP_TOKEN` once, create the admin, then remove it.
+## Deploy to Vercel
+
+1. Import this repository at vercel.com/new. Framework: Next.js. No build
+   settings to change.
+2. Environment variables:
+   - `DATABASE_URL`: a Postgres connection string. On Supabase use the
+     transaction pooler (port 6543). Required: without it the app falls back
+     to a SQLite file, and Vercel's filesystem is read-only.
+   - `SETUP_TOKEN`: a long random string.
+3. Deploy, open `/setup`, create the admin, then delete `SETUP_TOKEN` and
+   redeploy.
+
+Tables are created on first boot. The full flow has been run against both
+SQLite and Postgres 16.
 
 ## How it works
 

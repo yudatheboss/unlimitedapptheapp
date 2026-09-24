@@ -14,7 +14,7 @@ import {
 import { allocate, parseCents } from "../src/lib/money.ts";
 
 /* FANATICS as filed: 254,831 pieces at $0.50, $4,800 freight, 3 for $21. The
-   figures in ventures/92/PLAN.md §2 were worked from these, so the plan and the
+   figures in docs/PLAN.md §2 were worked from these, so the plan and the
    code have to agree. */
 const fanatics: DealTerms = {
   units: 254_831,

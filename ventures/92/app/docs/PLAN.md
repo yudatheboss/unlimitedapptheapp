@@ -201,7 +201,7 @@ consignment ledger, since the ledger already records who owns what in a deal,
 what was placed, what sold and who is owed. The owner decided otherwise.
 
 **Answered 24 Sep 2026: a completely separate app.** 92 has its own codebase
-(`ventures/92/app`) and its own database. It does not read the warehouse's
+(this repository) and its own database. It does not read the warehouse's
 consignment ledger. Deal progress (units placed, settlements received) is
 entered in 92's own admin, using the same arithmetic the ledger uses: fixed
 stakes, settlements divided on arrival. A feed from the ledger can be added
@@ -229,7 +229,7 @@ No code. This is the part that makes everything after it possible.
 
 ### Phase 1: Day one product, ~6-10 weeks. The investor portal
 
-**First build shipped 24 Sep 2026** in `ventures/92/app` (see its README):
+**First build shipped 24 Sep 2026** in this repository (see the README):
 invites, accreditation attestation and admin approval, the deal room with
 break-even and projections, commitments with wire instructions, the cap table
 locked at close, placements, settlements, payouts, portfolio and payout history.
