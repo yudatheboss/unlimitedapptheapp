@@ -14,8 +14,6 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Plain Node.js CLI utilities (CommonJS by design):
     "scripts/**",
-    // ventures/92/app is a separate app with its own config.
-    "ventures/**",
   ]),
 ]);
 
