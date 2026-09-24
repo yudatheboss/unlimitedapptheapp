@@ -22,7 +22,7 @@ Four parties:
 | **Supply** (liquidators, brands, bankrupt estates) | Product at 5-20 cents on the dollar | Cash, speed, discretion | No. We buy from them off-platform. |
 | **Capital** (investors) | Money to buy the lot | Return, visibility, getting paid | **Yes. This is the product.** |
 | **Distribution** (consignment sellers, VIP today) | Sell-through: an audience that buys | Product flow, a fair split | No. VIP is us for now. |
-| **Broker** (us) | Deal flow, underwriting, logistics, the ledger | Carry and fees | Admin back end |
+| **Broker** (us) | Deal flow, underwriting, logistics, the ledger | A fixed stake and fees | Admin back end |
 
 ---
 
@@ -179,7 +179,7 @@ the plan rather than a footnote.
   platforms get sued. The break-even framing in §2 is the compliant version.
 - **Broker-dealer risk.** Taking a fee for placing *other people's* securities
   needs a broker-dealer licence. Structuring 92 as the **sponsor/manager of each
-  SPV** (earning carry and management fees as the issuer, like a real-estate
+  SPV** (earning its stake and fees as the issuer, like a real-estate
   syndicator) is the common path around this. Lawyer decides.
 - **Don't hold deposits.** "Investor deposits funds into a balance" makes 92 a
   money transmitter, which is a licence in nearly every state. Day one: investors
@@ -255,7 +255,7 @@ behind the scenes.
 - Invite link → account → accreditation questionnaire → KYC check (third-party
   service, e.g. Persona or Parallel Markets).
 - **Deal room**: open deals. Product photos, the purchase invoice, units, cost,
-  terms (carry, fees, split with the seller), size of the raise, amount
+  terms (92's stake, fees, split with the seller), size of the raise, amount
   committed so far, **break-even sell-through**, and the track record of similar
   past deals.
 - **Commit**: choose an amount → e-sign subscription documents → wiring
@@ -286,8 +286,8 @@ non-accredited investors, mobile app.
   logos of brands moved, how it works, the break-even pitch. Verified
   accreditation gate before any deal detail.
 - **Oversubscription and allocation.** When a deal has more demand than room:
-  first-come, pro rata, or a sealed bid on carry (investors offer to give up
-  more profit for a larger allocation). This is the "bidding" from the brief,
+  first-come, pro rata, or a sealed bid on stake (investors offer a larger
+  share of the pool to 92 for a larger allocation). This is the "bidding" from the brief,
   and it's the version that doesn't need an exchange licence.
 - **Automated distributions** by ACH when settlements land.
 - **Consignment seller portal.** VIP uploads Whatnot sales reports directly;
@@ -311,7 +311,7 @@ non-accredited investors, mobile app.
 - **Deal insurance / first-loss**: 92 or a partner covers the first X% of loss
   for a fee. Makes deals sellable to more conservative money.
 - **Fund vehicle**: a blind pool across many deals for investors who want
-  diversification instead of picking. Management fee + carry.
+  diversification instead of picking. Management fee + a fixed stake.
 - **Retail access**: Reg CF or Reg A+ so non-accredited investors can buy in.
 - **Mobile app**: portfolio and notifications first.
 
@@ -340,15 +340,14 @@ non-accredited investors, mobile app.
 
 ## 9. Open questions for the owner
 
+Answered 24 Sep 2026: **the split is a fixed percentage from the first sale,
+not carry after capital return.** See §2 and §4.
+
 1. **Who holds the investor relationship legally**: a new 92 entity, or
    Unlimited Appliances Corp to start?
-2. **Carry model**: carry after capital return (recommended), or the current
-   pie model where investors hold a fixed % of gross from the first sale
-   (how FANATICS works today)? The pie is simpler; carry-after-return is what
-   serious money expects and protects them on a slow deal.
-3. **Minimum ticket** for day one: $25K? $100K?
-4. **Does VIP get a say or a cut on 92**, or do they stay a seller with a
+2. **Minimum ticket** for day one: $25K? $100K?
+3. **Does VIP get a say or a cut on 92**, or do they stay a seller with a
    per-deal split? If 92 brings them product flow at scale, a small equity
    stake could lock them in, and lock-in is the concentration risk in §3.
-5. **Name.** 92 stays as codename until the lawyer and a trademark search clear
+4. **Name.** 92 stays as codename until the lawyer and a trademark search clear
    one.
