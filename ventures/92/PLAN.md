@@ -194,37 +194,18 @@ the plan rather than a footnote.
 
 ---
 
-## 6. Build: 92 is a lens on the consignment ledger
+## 6. Build: a separate app
 
-Per `AGENTS.md`: *a new feature is almost always a lens on an old one.* 92 day one
-is exactly that. The ledger already knows, per deal:
+The first draft of this section proposed 92 as a lens on the warehouse's
+consignment ledger, since the ledger already records who owns what in a deal,
+what was placed, what sold and who is owed. The owner decided otherwise.
 
-- who owns what (`consignment_deal_owners`, with `pct` and `invested`)
-- what was bought and what it cost (`consignment_deal_docs`, purchase + freight invoices)
-- how many units were placed with the seller, and how many have sold (the deal
-  page funnel: in the deal → sent → sold)
-- what each settlement paid and who it is owed to (`dealBook()`, `distributePool`)
-- what has been paid out (outgoing payments)
-
-**An investor is a `consignment_providers` row with a login.** Their portfolio is
-`dealBook()` filtered to them. Nothing about the money should be computed twice.
-
-**Proposed shape:**
-
-- **92 is a separate app, separate domain, separate brand.** Investors should
-  never see a warehouse, and the warehouse app should not grow investor auth,
-  KYC, and legal documents.
-- **The ledger stays single source of truth.** 92 reads deal performance (units,
-  sold, settlements, amounts owed) from the existing ledger through a small
-  read-only API. It never keeps its own copy of what sold. *If the same fact can
-  be reached from two screens, it must be one row.*
-- **92 owns only what is new:** investor accounts, accreditation/KYC status,
-  commitments, subscription documents, SPV records, capital calls, distributions
-  and tax documents.
-
-**This needs your confirmation before any code**, per the same rule: is 92 a lens
-on the consignment ledger (my read), or a clean-slate system that the ledger
-eventually feeds into?
+**Answered 24 Sep 2026: a completely separate app.** 92 has its own codebase
+(`ventures/92/app`) and its own database. It does not read the warehouse's
+consignment ledger. Deal progress (units placed, settlements received) is
+entered in 92's own admin, using the same arithmetic the ledger uses: fixed
+stakes, settlements divided on arrival. A feed from the ledger can be added
+later as an import, without changing either side.
 
 ---
 
@@ -247,6 +228,13 @@ No code. This is the part that makes everything after it possible.
       documents. Use the existing ledger to report to them.
 
 ### Phase 1: Day one product, ~6-10 weeks. The investor portal
+
+**First build shipped 24 Sep 2026** in `ventures/92/app` (see its README):
+invites, accreditation attestation and admin approval, the deal room with
+break-even and projections, commitments with wire instructions, the cap table
+locked at close, placements, settlements, payouts, portfolio and payout history.
+Still to do from this phase: KYC and verified accreditation, e-signed
+subscription documents, and investor documents.
 
 Invite-only. Accredited investors from your network. Everything else is manual
 behind the scenes.
@@ -334,7 +322,7 @@ non-accredited investors, mobile app.
 2. Pull the track record from the ledger for the four existing deals.
 3. Start recording sell-through speed on every deal (days to 25/50/75%). It is
    the one number investors will ask for that we don't show yet.
-4. Confirm §6: 92 as a lens on the consignment ledger.
+4. Deploy the investor portal and invite the first investors from the existing deals.
 
 ---
 
