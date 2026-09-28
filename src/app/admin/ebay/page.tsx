@@ -48,6 +48,8 @@ type Slot = {
   promo_campaign_id: string | null;
   promo_percent: number | null;
   relist_today: string | null;
+  /** v97 — 1: keeps going past cleaned stock, tested then untested. */
+  sell_uncleaned: number | null;
   active: number;
 };
 
@@ -122,6 +124,9 @@ export default async function EbayRelistingPage({
      right is indistinguishable from a bug until the day it is wrong. */
   const cleanedStock = await sellableByModel("CLEANED", here.id);
   const newStock = await sellableByModel("NEW", here.id);
+  /* v97 — a listing that keeps going past its cleaned machines counts these too. */
+  const testedStock = await sellableByModel("REPAIRED", here.id);
+  const untestedStock = await sellableByModel("UNPROCESSED", here.id);
   const reserved = await reservedUnits(here.id);
   const shipped = await shippedAuctions(here.id);
 
@@ -188,8 +193,9 @@ export default async function EbayRelistingPage({
         </div>
         <p className="min-w-0 flex-1 text-xs text-slate-500 sm:max-w-md">
           Stock is what is <strong className="text-slate-700">ready to ship</strong>: cleaned or new
-          in box, and not already on an auction. A listing with nothing finished cannot be switched
-          on.
+          in box, and not already on an auction. A listing marked{" "}
+          <strong className="text-amber-800">Uncleaned too</strong> also sells tested and untested
+          machines, and stops when none are left.
         </p>
       </div>
 
@@ -206,7 +212,13 @@ export default async function EbayRelistingPage({
         <div className="grid gap-2 border-t border-pane-edge p-3 lg:grid-cols-2 2xl:grid-cols-3">
         {slots.map((s) => {
           const shelf = s.condition_code === "NEW" ? newStock : cleanedStock;
-          const st = shelf.get(s.model_number.toUpperCase()) ?? { onHand: 0, reserved: 0, available: 0 };
+          const key = s.model_number.toUpperCase();
+          const st = shelf.get(key) ?? { onHand: 0, reserved: 0, available: 0 };
+          /* Past cleaned stock only on a used listing the owner switched over. */
+          const pastCleaned = s.condition_code !== "NEW" && Number(s.sell_uncleaned ?? 0) === 1;
+          const tested = pastCleaned ? (testedStock.get(key)?.available ?? 0) : 0;
+          const untested = pastCleaned ? (untestedStock.get(key)?.available ?? 0) : 0;
+          const heldPast = pastCleaned ? (testedStock.get(key)?.reserved ?? 0) + (untestedStock.get(key)?.reserved ?? 0) : 0;
           const l = live.get(s.model_number.toUpperCase()) ?? { n: 0, bid: 0 };
           return (
             <SlotCard
@@ -231,8 +243,12 @@ export default async function EbayRelistingPage({
                 active: s.active,
                 liveNow: l.n,
                 withBids: l.bid,
-                free: st.available,
-                reserved: st.reserved,
+                free: st.available + tested + untested,
+                reserved: st.reserved + heldPast,
+                sellUncleaned: pastCleaned,
+                freeCleaned: st.available,
+                freeTested: tested,
+                freeUntested: untested,
               }}
             />
           );

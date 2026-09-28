@@ -2647,8 +2647,16 @@ this page.
 | The listing name | opens that listing on eBay |
 | `2/3` | how many are running against how many you want, and whether any have bids |
 | `38 free · min 5` | what is free to sell, and the cushion being held back |
+| **Uncleaned too** | the listing keeps going when the cleaned machines run out: tested ones next, then untested, until none of that model is left. Tick *Keep going when cleaned ones run out* in the listing's Settings. Used listings only |
 | **Relist today** | only appears when a listing is under its minimum — puts it up tonight anyway, at its normal hour |
 | **Buyer cancelled — release** | a buyer backed out: puts that machine straight back into stock |
+
+**A listing marked Uncleaned too can sell a machine nobody has finished.** The
+buyer is buying a used machine either way, but the one on the shelf may still
+need testing and cleaning before it ships, so whoever packs a won auction checks
+it first. If the very last machine of a model sells while it is still untested,
+the scanner will not let anyone work it, because there is no other machine to
+move the sale onto. It says so on the screen; tell the office.
 
 **"Relist today" does not list straight away, on purpose.** An eBay auction ends
 at the same clock time it started, so a listing created at 2am would finish at

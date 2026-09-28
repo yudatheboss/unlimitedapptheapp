@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 96;
+const SCHEMA_VERSION = 97;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -264,6 +264,11 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
          — at its scheduled hour, never at the moment of the click. Cleared once
          it has been used. */
       relist_today TEXT,
+      /* v97 -- 1 lets a used listing keep going once its cleaned machines are
+         gone: tested machines next, then untested, until none of the model is
+         left in the building. 0 is the rule every listing started with, cleaned
+         only. Owner, 28 Sep 2026, and his choice to include untested. */
+      sell_uncleaned INTEGER NOT NULL DEFAULT 0,
       active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL`),
     /* A kiosk is a **station, not a person.**
@@ -2737,6 +2742,16 @@ async function migrate(c: Conn) {
   } catch {
     // the table is not there yet on this driver, or the rows already exist
   }
+
+  /* v97 — **a listing may keep going past its cleaned machines.**
+     Owner, 28 Sep 2026: *"give me the option to switch them on even if there
+     is no ready stock, only if there is unclean stock... keep them going until
+     the unclean stock runs out."* Five listings had 21, 37, 7, 6 and 2 machines
+     tested or untested and none cleaned, so none of them could go up. The
+     default stays 0, cleaned only, and the switch is per listing.
+     NO BACKTICKS IN THIS COMMENT. */
+  try { await c.run("ALTER TABLE auction_slots ADD COLUMN sell_uncleaned INTEGER NOT NULL DEFAULT 0"); }
+  catch { /* column already exists */ }
 
   /* v96 — **a party owns its colour.**
      Owner, 10 Sep 2026: *"I don't fucking understand why each party's colour

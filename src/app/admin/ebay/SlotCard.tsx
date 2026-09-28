@@ -43,6 +43,11 @@ export type SlotView = {
   withBids: number;
   free: number;
   reserved: number;
+  /** v97 — this used listing keeps going past cleaned stock. */
+  sellUncleaned: boolean;
+  freeCleaned: number;
+  freeTested: number;
+  freeUntested: number;
 };
 
 const VARIANTS = ["With box", "No box", "Machine only", "For parts"];
@@ -112,7 +117,9 @@ export default function SlotCard({
               locked
                 ? "Read only — ask an admin or manager to change this"
                 : nothingToSell
-                ? `Nothing ${slot.conditionCode === "NEW" ? "new in box" : "cleaned"} — no ${slot.model_number} is ready to ship, so this cannot be switched on. Auctions already running are unaffected.`
+                ? slot.sellUncleaned
+                  ? `No ${slot.model_number} is left in the building, so this cannot be switched on. Auctions already running are unaffected.`
+                  : `Nothing ${slot.conditionCode === "NEW" ? "new in box" : "cleaned"} — no ${slot.model_number} is ready to ship, so this cannot be switched on. Auctions already running are unaffected.`
                 : on
                   ? "Relisting automatically — click to stop"
                   : "Not relisting — click to start"
@@ -134,6 +141,13 @@ export default function SlotCard({
             {slot.variant && (
               <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800">
                 {slot.variant}
+              </span>
+            )}
+            {/* Said on the card, not only in Settings: this listing will put a
+                machine nobody has finished up for sale. */}
+            {slot.sellUncleaned && (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
+                Uncleaned too
               </span>
             )}
           </div>
@@ -188,6 +202,16 @@ export default function SlotCard({
           <span className={slot.free === 0 ? "font-semibold text-red-700" : short ? "text-amber-700" : "text-slate-400"}>
             {slot.free === 0 ? "free · none to sell" : short ? `free · under ${slot.min_stock}` : "free"}
           </span>
+          {/* Where the free machines are, when some of them are unfinished. */}
+          {slot.sellUncleaned && slot.free > 0 && (
+            <span className="ml-1 text-slate-400">
+              ({[
+                slot.freeCleaned ? `${slot.freeCleaned} cleaned` : null,
+                slot.freeTested ? `${slot.freeTested} tested` : null,
+                slot.freeUntested ? `${slot.freeUntested} untested` : null,
+              ].filter(Boolean).join(", ")})
+            </span>
+          )}
         </span>
         {slot.reserved > 0 && <span className="text-slate-400">{slot.reserved} held</span>}
 
@@ -208,8 +232,9 @@ export default function SlotCard({
 
       {nothingToSell && (
         <p className="border-t border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
-          Nothing {slot.conditionCode === "NEW" ? "new in box" : "cleaned"} — this cannot go up until a{" "}
-          {slot.model_number} is finished.
+          {slot.sellUncleaned
+            ? `No ${slot.model_number} is left in the building. This cannot go up until one comes in.`
+            : `Nothing ${slot.conditionCode === "NEW" ? "new in box" : "cleaned"}. This cannot go up until a ${slot.model_number} is finished.`}
           {on && " Anything already on auction runs to its end."}
         </p>
       )}
@@ -274,6 +299,24 @@ export default function SlotCard({
               <input name="promo_percent" type="number" step="0.1" min="0" max="100" defaultValue={slot.promo_percent ?? ""} placeholder="7" className={inputCls} />
             </Field>
           </div>
+
+          {/* v97 — owner, 28 Sep 2026: list everything in inventory, cleaned or
+              not, tested or not, and stop only when there are none. */}
+          <label className="flex items-start gap-2 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              name="sell_uncleaned"
+              value="1"
+              defaultChecked={slot.sellUncleaned}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300"
+            />
+            <span>
+              <b>Keep going when cleaned ones run out.</b>{" "}
+              <span className="text-slate-500">
+                Lists tested machines next, then untested, until none of this model is left. Used listings only.
+              </span>
+            </span>
+          </label>
 
           <div className="flex items-center gap-3">
             <button className="press rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">

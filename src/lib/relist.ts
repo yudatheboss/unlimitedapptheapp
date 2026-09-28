@@ -124,8 +124,28 @@ export type SlotRow = {
   relist_today: string | null;
   /** "UVG" or "NEW" — what this LISTING sells, not what a machine happens to be. */
   condition_code: string | null;
+  /** v97 — 1: a used listing keeps going past cleaned stock, tested then untested. */
+  sell_uncleaned: number;
   active: number;
 };
+
+/**
+ * The shelves a listing may draw a machine from, in the order it tries them.
+ *
+ * A new-in-box listing sells sealed machines and nothing else: a sealed machine
+ * is never sold as used, and a used one never as sealed. A used listing sells
+ * cleaned machines, and **only if the owner has switched it on for that
+ * listing**, tested machines next and untested after those. Owner, 28 Sep 2026:
+ * *"keep them going until the unclean stock runs out... if there's no stock at
+ * all it shouldn't work."* He chose to include untested.
+ *
+ * Exported because the switch on the eBay page has to ask the same question
+ * the runner does, or the page says a listing can go up when it cannot.
+ */
+export function shelvesFor(slot: { condition_code: string | null; sell_uncleaned?: number | null }): string[] {
+  if (slot.condition_code === "NEW") return ["NEW"];
+  return slot.sell_uncleaned === 1 ? ["CLEANED", "REPAIRED", "UNPROCESSED"] : ["CLEANED"];
+}
 
 export type RunOutcome = {
   slot: string;
@@ -396,15 +416,28 @@ export async function runRelister(opts: {
        only live auctions would let a machine that has already been WON be put
        straight back up for sale while it sits waiting to be packed. */
     const sellableState = slot.condition_code === "NEW" ? "NEW" : "CLEANED";
+    /* **Past the cleaned shelf, only where the owner has said so.**
+       A listing switched to keep going (v97) takes a cleaned machine while one
+       exists, then a tested one, then an untested one. Within the cleaned shelf
+       it is still oldest first, for the reason above. Past it, **newest first**:
+       the floor works the oldest machines first, so an auction sitting on the
+       newest unfinished one is the least likely to be picked up next and made
+       to hop. A hop is harmless, the scanner moves the hold to another machine,
+       but every one is a bookkeeping row and fewer is tidier. */
+    const shelves = shelvesFor(slot);
     const taken = [...claimed];
     const machine = await conn.get<{ serial: string; state: string }>(
       `SELECT u.serial, u.state FROM units u
-        WHERE u.model_number = ? AND u.track = 'main' AND u.state = '${sellableState}'
+        WHERE u.model_number = ? AND u.track = 'main'
+          AND u.state IN (${shelves.map(() => "?").join(",")})
           AND u.warehouse_id = ${GROVELAND}
           AND ${notReserved("u")}
           ${taken.length ? `AND u.serial NOT IN (${taken.map(() => "?").join(",")})` : ""}
-        ORDER BY u.created_at LIMIT 1`,
-      [slot.model_number, ...taken]
+        ORDER BY CASE u.state WHEN 'CLEANED' THEN 0 WHEN 'NEW' THEN 0 WHEN 'REPAIRED' THEN 1 ELSE 2 END,
+                 CASE WHEN u.state IN ('CLEANED','NEW') THEN u.created_at END ASC,
+                 u.created_at DESC
+        LIMIT 1`,
+      [slot.model_number, ...shelves, ...taken]
     );
     if (!machine) {
       /* **A listing with nothing to sell switches itself off.**
@@ -420,7 +453,9 @@ export async function runRelister(opts: {
       out.push({
         slot: slot.label,
         action: "switched off: no machine",
-        detail: `no ${sellableState === "NEW" ? "new-in-box" : "cleaned"} ${slot.model_number} is free — either they are all on auctions, or none has been cleaned yet. The listing has been switched off; turn it back on once there is stock.`,
+        detail: shelves.length > 1
+          ? `no ${slot.model_number} is left in the building that is not already on an auction. The listing has been switched off; turn it back on once there is stock.`
+          : `no ${sellableState === "NEW" ? "new-in-box" : "cleaned"} ${slot.model_number} is free — either they are all on auctions, or none has been cleaned yet. The listing has been switched off; turn it back on once there is stock.`,
       });
       continue;
     }
@@ -432,7 +467,7 @@ export async function runRelister(opts: {
         action: "would list",
         detail:
           heldClock +
-          `${machine.serial} · relist ${slot.ebay_item_id} · ${slot.duration_days}d · $${slot.start_price} · SKU ${skuFor(slot.condition_code, slot.model_number)}` +
+          `${machine.serial}${machine.state === "CLEANED" || machine.state === "NEW" ? "" : machine.state === "REPAIRED" ? " (tested, not cleaned)" : " (untested)"} · relist ${slot.ebay_item_id} · ${slot.duration_days}d · $${slot.start_price} · SKU ${skuFor(slot.condition_code, slot.model_number)}` +
           (slot.promo_campaign_id && slot.promo_percent
             ? ` · promote at ${slot.promo_percent}%`
             : " · no promotion"),

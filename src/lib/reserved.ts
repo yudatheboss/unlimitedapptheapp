@@ -185,10 +185,12 @@ export async function sellableHeldByModel(warehouseId: number): Promise<Map<stri
  *
  * `state` is the shelf the listing sells from: a used listing draws from
  * CLEANED, a new-in-box listing from NEW. The same rule the relister picks by,
- * so the number on the screen and the machine it would choose agree.
+ * so the number on the screen and the machine it would choose agree. A used
+ * listing set to keep going past its cleaned machines (v97) also draws from
+ * REPAIRED and then UNPROCESSED, so those two shelves can be asked for too.
  */
 export async function sellableByModel(
-  state: "CLEANED" | "NEW",
+  state: "CLEANED" | "NEW" | "REPAIRED" | "UNPROCESSED",
   warehouseId: number
 ): Promise<Map<string, { onHand: number; reserved: number; available: number }>> {
   const conn = await db();

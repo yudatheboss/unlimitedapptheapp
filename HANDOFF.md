@@ -15,6 +15,15 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## eBay listings can sell uncleaned stock, per listing (v97, 28 Sep 2026)
+
+A used listing's Settings has *Keep going when cleaned ones run out*. Ticked,
+the runner lists cleaned machines first, then tested, then untested, and stops
+only when none of the model is left in Groveland. Default is off. Also: 44 of
+the last 88 eBay listings were copies made outside the app with nothing
+reserved; whatever made them should stay off. Relister slots 22 to 35 were
+added on 28 Sep to replace them.
+
 ## Cash payments get receipts (23 Sep 2026)
 
 An account with an entity and no bank means cash that company holds. Choose it

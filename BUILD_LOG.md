@@ -11249,3 +11249,32 @@ payment with nobody chosen gets a refusal that asks who holds the cash. No
 schema change: bank and last four were already optional. Checked in the
 sandbox: refusal wording on a cash payment with no account, PDF issues once a
 cash account is chosen, payment page at 375px.
+
+## 28 Sep 2026 — a listing can keep going past its cleaned machines
+
+*"Give me the option to switch them on even if there's no ready stock, only if
+there's unclean stock... keep them going until the unclean stock runs out."*
+Then: *"I want to be able to post all the items, even if they are not cleaned
+or tested, as long as they're in the inventory."*
+
+Five listings had machines and could not go up: Evo 29084 (21 tested), Dedica
+Duo metallic (37), Eletta Explore (7), Dedica Deluxe (6), Magnifica Start silver
+(2), none cleaned. The runner has sold cleaned machines only since 18 Aug, when
+listing untested stock put auctions on machines the floor was about to pick up.
+That rule stays the default. A per-listing setting (`sell_uncleaned`, v97) lets
+a used listing take a tested machine, then an untested one, and switch itself
+off only when the model is gone from Groveland. He chose untested as well as
+tested when asked.
+
+Nothing in the scanner changed. It already moves a reservation off any machine
+somebody works, cleaned first, and refuses only when there is no other machine,
+which is the last-machine case written into the owner's manual. Checked in the
+sandbox with the Evo 29084 made unfinished: the switch refused, the setting
+unlocked it, the card read "5 free (2 tested, 3 untested)" and the runner's
+preview chose a tested machine ahead of the untested ones.
+
+Also found the same night: of the last 88 eBay listings, 44 were copies made
+outside the app, doubling the relister's auctions and selling six machines with
+nothing reserved behind them. Ten of those were turned into relister slots
+(ids 22 to 31) so each holds a machine, and four more panes (32 to 35) wait on
+this setting.

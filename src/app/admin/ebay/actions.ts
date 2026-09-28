@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireInventoryWrite } from "@/lib/auth";
 import { db, nowIso } from "@/lib/db";
+import { shelvesFor } from "@/lib/relist";
 import { currentWarehouse, sellsOnEbay } from "@/lib/warehouse";
 
 /**
@@ -93,14 +94,17 @@ export async function saveSlotAction(formData: FormData) {
   const rawPct = Number(String(formData.get("promo_percent") ?? "").trim());
   const pct = Number.isFinite(rawPct) && rawPct > 0 ? Math.min(100, rawPct) : null;
 
+  /* v97 — a checkbox, so unticked posts nothing and reads as 0: cleaned only. */
+  const sellUncleaned = formData.get("sell_uncleaned") === "1" ? 1 : 0;
+
   if (id > 0) {
     /* Note what is absent: model_number and ebay_item_id. Which listing this is
        was decided when it was added and is not a setting. */
     await conn.run(
       `UPDATE auction_slots SET start_price=?, duration_days=?, running=?, start_time=?,
-         every_days=?, min_stock=?, promo_percent=?, variant=?, condition_code=?
+         every_days=?, min_stock=?, promo_percent=?, variant=?, condition_code=?, sell_uncleaned=?
        WHERE id=?`,
-      [price, duration, running, startTime, every, minStock, pct, variant, conditionCode, id]
+      [price, duration, running, startTime, every, minStock, pct, variant, conditionCode, sellUncleaned, id]
     );
     revalidatePath("/admin/ebay");
     redirect("/admin/ebay?msg=Saved.");
@@ -148,8 +152,8 @@ export async function toggleSlotAction(formData: FormData): Promise<{ error?: st
   if (!id) return { error: "No such listing." };
   const conn = await db();
 
-  const slot = await conn.get<{ active: number; model_number: string; condition_code: string | null }>(
-    "SELECT active, model_number, condition_code FROM auction_slots WHERE id = ?",
+  const slot = await conn.get<{ active: number; model_number: string; condition_code: string | null; sell_uncleaned: number | null }>(
+    "SELECT active, model_number, condition_code, sell_uncleaned FROM auction_slots WHERE id = ?",
     [id]
   );
   if (!slot) return { error: "No such listing." };
@@ -162,19 +166,24 @@ export async function toggleSlotAction(formData: FormData): Promise<{ error?: st
 
      Switching OFF is always allowed; stopping something never needs stock. */
   if (!slot.active) {
-    const shelf = slot.condition_code === "NEW" ? "NEW" : "CLEANED";
+    /* The same shelves the runner draws from, so the switch and the runner
+       agree. A listing set to keep going past cleaned stock (v97) may go on
+       with only tested or untested machines, and still not with none at all. */
+    const shelves = shelvesFor(slot);
     const free = await conn.get<{ n: number }>(
       `SELECT COUNT(*) AS n FROM units u
         WHERE u.model_number = ? AND u.track = 'main' AND u.warehouse_id = 1
-          AND u.state = ?
+          AND u.state IN (${shelves.map(() => "?").join(",")})
           AND NOT EXISTS (
             SELECT 1 FROM auction_listings a
              WHERE a.serial = u.serial AND a.status IN ('live','sold'))`,
-      [slot.model_number, shelf]
+      [slot.model_number, ...shelves]
     );
     if (!Number(free?.n ?? 0)) {
       return {
-        error: `Nothing ${shelf === "NEW" ? "new in box" : "cleaned"} — no ${slot.model_number} is ready to ship, so this cannot be switched on.`,
+        error: shelves.length > 1
+          ? `No ${slot.model_number} is left in the building, so this cannot be switched on.`
+          : `Nothing ${shelves[0] === "NEW" ? "new in box" : "cleaned"} — no ${slot.model_number} is ready to ship, so this cannot be switched on.`,
       };
     }
   }
