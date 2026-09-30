@@ -11278,3 +11278,17 @@ outside the app, doubling the relister's auctions and selling six machines with
 nothing reserved behind them. Ten of those were turned into relister slots
 (ids 22 to 31) so each holds a machine, and four more panes (32 to 35) wait on
 this setting.
+
+## 30 Sep 2026 — the site stayed down after the database came back
+
+The Supabase project was paused by mistake around 4pm on 29 Sep. Nothing was
+lost: every one of 47 tables had at least as many rows at 07:13 on 30 Sep as the
+2:37pm backup the day before. The last writes before the pause were a scan at
+3:53pm and a reader push at 4:03pm.
+
+Unpaused at 07:10, answering at 07:13, and every page behind the login still
+failed, because `db()` cached the rejected promise from each warm server's first
+attempt and replayed it. Fixed by clearing the cached promise when it rejects
+and closing the dead pool; a local test against a closed port shows the second
+call now makes a new attempt where the old code returned the same failure.
+LESSONS.md has the rule.

@@ -3662,7 +3662,12 @@ function pgDb(url: string): Promise<DB> {
     );
     await bootstrap(conn);
     return db;
-  })();
+  })().catch(async (e) => {
+    /* The pool this attempt made is dead; close it before the next request
+       opens another, or every failed attempt leaves one behind. */
+    await sql.end({ timeout: 1 }).catch(() => {});
+    throw e;
+  });
 }
 
 // ------------------------------------------------------------------ entry ----
@@ -3674,7 +3679,20 @@ declare global {
 export function db(): Promise<DB> {
   if (!globalThis.__invDb) {
     const url = process.env.DATABASE_URL;
-    globalThis.__invDb = url ? pgDb(url) : sqliteDb();
+    const opening = url ? pgDb(url) : sqliteDb();
+    globalThis.__invDb = opening;
+    /* **A failed open is forgotten, not kept.** On 29 Sep 2026 the Supabase
+       project was paused by mistake for fifteen hours. It was unpaused at
+       07:10 the next morning and the database answered from 07:13, but the
+       site went on failing every page: each warm server had cached the
+       rejected promise from its first attempt and handed that same error to
+       every request, in 0.13 seconds, without ever trying again. It would have
+       stayed down until the servers happened to be recycled.
+       Clearing the slot on rejection means the next request opens a fresh
+       connection, so the site comes back the moment the database does. */
+    opening.catch(() => {
+      if (globalThis.__invDb === opening) globalThis.__invDb = undefined;
+    });
   }
   return globalThis.__invDb;
 }

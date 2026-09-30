@@ -15,6 +15,12 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## A paused database no longer strands the site (30 Sep 2026)
+
+If Supabase is ever paused or restarted, the site now reconnects on the first
+request after it is back. Before this fix a warm server kept the failure and the
+site stayed down until a redeploy. See LESSONS.md.
+
 ## eBay listings can sell uncleaned stock, per listing (v97, 28 Sep 2026)
 
 A used listing's Settings has *Keep going when cleaned ones run out*. Ticked,

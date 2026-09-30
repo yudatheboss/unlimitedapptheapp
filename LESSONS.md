@@ -969,3 +969,17 @@ Everything else kept its size. The buttons got a pixel.
   let the panel size the box. Keep the aspect for the verdict that just fades.
 - **Test the narrowest phone on the floor, not the one in your pocket.** 360px
   wide, and read the button heights, not the screenshot.
+
+## A cached connection must forget a failure (30 Sep 2026)
+
+The Supabase project was paused by mistake at about 4pm on 29 Sep and unpaused
+at 07:10 the next morning. The database answered again from 07:13, and the site
+still failed every page. `db()` keeps its opening promise on `globalThis` so a
+warm server connects once; when that first attempt failed, the **rejected**
+promise was kept too, and every later request was handed the same error in
+0.13 seconds without trying again. It would have stayed down until the servers
+were recycled.
+
+**Rule:** anything that caches a promise to share a connection, a token or a
+client must drop the cached value when it rejects. A cache that remembers a
+failure turns a fifteen-minute outage into one that lasts until a redeploy.
