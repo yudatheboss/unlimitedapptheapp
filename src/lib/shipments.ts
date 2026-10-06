@@ -16,7 +16,8 @@ import { db } from "./db";
  * cost can never disagree with the finance page.
  *
  * Two of the three numbers are real. **Earned** comes from the order links the
- * nightly matcher already makes — actual Amazon sale prices, not a guess. **Cost**
+ * nightly matcher already makes — actual Amazon sale prices, not a guess — and,
+ * for a machine sold to a client, the price on that client's sale. **Cost**
  * is what was typed off an invoice. Only **still on the floor** is projected, and
  * it is projected from real recent sales of that exact model rather than from a
  * price anybody typed. It is labelled as projected wherever it is shown.
@@ -49,12 +50,31 @@ export interface ShipmentStanding {
   tested: number;
   cleaned: number;
   newInBox: number;
-  /** Real money, from the orders those machines were sold against. */
+  /** Real money, from the orders and client sales those machines left on. */
   earned: number;
   /** Unsold machines at what their model has fetched on Amazon lately. */
   projected: number;
   /* `scrapped` above is shown, never subtracted — see the note at the top. */
 }
+
+/**
+ * **A machine sold to a client has left, the same as one shipped to a customer.**
+ * `BUYER` used to fall through to "still on the floor", so Truck 1's 417 machines
+ * on VIP orders read as unsold stock and were projected at Amazon prices. Owner,
+ * 6 Oct 2026, of the travel mugs: *"Those mugs came from truck one... make that
+ * clear."* Both states count as sold, and neither is projected.
+ */
+const LEFT = "('FULFILLED','BUYER')";
+const GONE = "('FULFILLED','BUYER','TRASH','VOID')";
+
+/** What a client paid for one of these, averaged over that client's sales of the
+    model from this building. A consignment line at $0 reads $0: the money comes
+    in later, on the settlement, not on the sale. */
+const CLIENT_PRICE = `
+  COALESCE((SELECT SUM(m.sale_price * m.quantity) / NULLIF(SUM(m.quantity), 0)
+              FROM bulk_moves m
+             WHERE m.buyer_id = u.buyer_id AND m.model_number = u.model_number
+               AND m.warehouse_id = u.warehouse_id), 0)`;
 
 /** 90 days: a price from last year is not this machine's price. */
 const MODEL_PRICE = `
@@ -85,8 +105,8 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
                        JOIN expenses e ON e.id = f.expense_id
                       WHERE e.shipment_id = sh.id AND f.archived_at IS NULL), 0) AS invoices,
             COUNT(u.serial) AS machines,
-            COUNT(*) FILTER (WHERE u.state = 'FULFILLED') AS sold,
-            COUNT(*) FILTER (WHERE u.state NOT IN ('FULFILLED','TRASH','VOID') AND u.serial IS NOT NULL) AS "onFloor",
+            COUNT(*) FILTER (WHERE u.state IN ${LEFT}) AS sold,
+            COUNT(*) FILTER (WHERE u.state NOT IN ${GONE} AND u.serial IS NOT NULL) AS "onFloor",
             COUNT(*) FILTER (WHERE u.state = 'TRASH') AS scrapped,
             COUNT(*) FILTER (WHERE u.state = 'UNPROCESSED') AS unprocessed,
             COUNT(*) FILTER (WHERE u.state = 'REPAIRED') AS tested,
@@ -110,9 +130,10 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
                      FROM unit_order_link l
                      JOIN amazon."OrderItems" i ON i."OrderItemId" = l.order_item_id
                     WHERE l.serial = u.serial AND l.superseded_at IS NULL)
+                WHEN u.state = 'BUYER' THEN ${CLIENT_PRICE}
                 ELSE 0 END), 0) AS earned,
               COALESCE(SUM(
-                CASE WHEN u.state NOT IN ('FULFILLED','TRASH','VOID')
+                CASE WHEN u.state NOT IN ${GONE}
                      THEN COALESCE(p.avg_price, 0) ELSE 0 END), 0) AS projected
          FROM shipments sh
          LEFT JOIN sources src ON src.shipment_id = sh.id
@@ -163,16 +184,17 @@ export async function shipmentModels(shipmentId: number): Promise<ShipmentModelR
       `WITH price AS (${MODEL_PRICE})
        SELECT u.model_number AS model, c.item_name AS "itemName",
               COUNT(*) AS machines,
-              COUNT(*) FILTER (WHERE u.state = 'FULFILLED') AS sold,
-              COUNT(*) FILTER (WHERE u.state NOT IN ('FULFILLED','TRASH','VOID')) AS "onFloor",
+              COUNT(*) FILTER (WHERE u.state IN ${LEFT}) AS sold,
+              COUNT(*) FILTER (WHERE u.state NOT IN ${GONE}) AS "onFloor",
               COUNT(*) FILTER (WHERE u.state = 'TRASH') AS scrapped,
               COALESCE(SUM(CASE WHEN u.state = 'FULFILLED' THEN
                 (SELECT COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0)
                    FROM unit_order_link l
                    JOIN amazon."OrderItems" i ON i."OrderItemId" = l.order_item_id
                   WHERE l.serial = u.serial AND l.superseded_at IS NULL)
+              WHEN u.state = 'BUYER' THEN ${CLIENT_PRICE}
               ELSE 0 END), 0) AS earned,
-              COALESCE(SUM(CASE WHEN u.state NOT IN ('FULFILLED','TRASH','VOID')
+              COALESCE(SUM(CASE WHEN u.state NOT IN ${GONE}
                                 THEN COALESCE(p.avg_price, 0) ELSE 0 END), 0) AS projected
          FROM sources src
          JOIN units u ON u.source_id = src.id

@@ -11305,3 +11305,21 @@ units whose batch is tagged to the truck, and it adds nothing when no truck is
 picked, so the unfiltered view is unchanged (317 returns before and after).
 Truck 1 now reads 7 returns, 4 on the bench. Only a return scanned back on its
 own sticker keeps its truck; a returns batch is new stock and belongs to none.
+
+## 6 Oct 2026 — a machine sold to a client counted as still on the truck
+
+The truck page counted only `FULFILLED` as sold, so a machine moved to a client
+(`BUYER`) fell through to "still here" and was projected at its Amazon price.
+Truck 1 had 418 of them on VIP orders, the travel mugs among them. Owner: *"Those
+mugs came from truck one... make that clear."* `BUYER` now counts as sold and is
+never projected, and its earned figure is the price on that client's sale
+(averaged over the client's sales of the model from the building; a consignment
+line at $0 earns $0 until the settlement). Truck 1 moved from 203 sold / 674
+still here / $15,446 earned / $27,045 projected to 621 / 256 / $22,346 / $25,357.
+
+Same day, data: the 73 travel mugs (72 tagged to Truck 1 plus one relabelled on
+4 Sep, now tagged to it too) were moved to VIPLiquidations on VIP ORDER #15,
+where they had gone out inside a typed 476-mug line. The order now carries a
+137069 stock line of 73 and the typed line 403, still 476. Backups in
+`deletions/2026-10-06-travel-mugs-to-vip-order-15.json` and
+`2026-10-06-travel-mug-73-to-truck-1.json`.
