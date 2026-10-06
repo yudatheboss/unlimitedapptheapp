@@ -11292,3 +11292,16 @@ attempt and replayed it. Fixed by clearing the cached promise when it rejects
 and closing the dead pool; a local test against a closed port shows the second
 call now makes a new attempt where the old code returned the same failure.
 LESSONS.md has the rule.
+
+## 6 Oct 2026 — a truck's Returns view showed the whole warehouse
+
+Owner: *"when you click truck one, you still see the returns from the whole
+warehouse... if I click returns, I should only see items that got returned that
+were from truck one."* With a truck picked in the shipment filter, the Returns
+tile's count and every returns figure under it (summary, money, scrapped list,
+ledger) ignored the filter, though the stage tiles above them honoured it. One
+helper, `onTruck()` in `return-refs.ts`, now narrows each of those queries to
+units whose batch is tagged to the truck, and it adds nothing when no truck is
+picked, so the unfiltered view is unchanged (317 returns before and after).
+Truck 1 now reads 7 returns, 4 on the bench. Only a return scanned back on its
+own sticker keeps its truck; a returns batch is new stock and belongs to none.

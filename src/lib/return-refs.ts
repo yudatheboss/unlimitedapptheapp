@@ -4,6 +4,20 @@
 import { db } from "./db";
 
 /**
+ * Narrows a returns query to the machines that came off one truck.
+ *
+ * A return scanned back in on its own sticker keeps its batch, and so its truck.
+ * One booked in through a returns batch gets a fresh sticker and belongs to no
+ * truck, so a truck's returns are only ever the ones that can be traced to it.
+ * Empty when no truck is chosen, which leaves every query exactly as it was.
+ */
+export function onTruck(shipmentId?: number, alias = "u"): string {
+  return shipmentId && Number.isInteger(shipmentId) && shipmentId > 0
+    ? ` AND ${alias}.source_id IN (SELECT id FROM sources WHERE shipment_id = ${shipmentId})`
+    : "";
+}
+
+/**
  * The slip that came back in the box.
  *
  * A returned machine sometimes arrives with paperwork naming the Amazon order or
@@ -253,13 +267,14 @@ export interface ReturnsMoney {
  * Not the Finance page and not a rival to it: Finance answers what the business
  * earned, this answers whether the returns shelf is worth working.
  */
-export async function returnsMoney(): Promise<ReturnsMoney> {
+export async function returnsMoney(shipmentId?: number): Promise<ReturnsMoney> {
+  const truck = onTruck(shipmentId);
   const conn = await db();
   const counts = await conn.get<{ linked: number; total: number }>(
     `SELECT COUNT(r.serial) AS linked, COUNT(*) AS total
        FROM units u
        LEFT JOIN unit_return_ref r ON r.serial = u.serial AND r.superseded_at IS NULL
-      WHERE u.returned_at IS NOT NULL`
+      WHERE u.returned_at IS NOT NULL${truck}`
   );
   let refunded = 0;
   let recovered = 0;
@@ -274,7 +289,7 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
               ), 0) AS refunded
          FROM unit_return_ref r
          JOIN units u ON u.serial = r.serial
-        WHERE r.superseded_at IS NULL AND u.returned_at IS NOT NULL`
+        WHERE r.superseded_at IS NULL AND u.returned_at IS NOT NULL${truck}`
     );
     refunded = Number(m?.refunded ?? 0);
     const rec = await conn.get<{ recovered: number }>(
@@ -284,7 +299,7 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
               ), 0) AS recovered
          FROM unit_order_link l
          JOIN units u ON u.serial = l.serial
-        WHERE l.superseded_at IS NULL AND u.returned_at IS NOT NULL`
+        WHERE l.superseded_at IS NULL AND u.returned_at IS NOT NULL${truck}`
     );
     recovered = Number(rec?.recovered ?? 0);
   } catch {
@@ -315,7 +330,7 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
          FROM units u
          LEFT JOIN price p ON p.model = u.model_number
         WHERE u.returned_at IS NOT NULL
-          AND u.state NOT IN ('FULFILLED','TRASH','VOID')`
+          AND u.state NOT IN ('FULFILLED','TRASH','VOID')${truck}`
     );
     onHand = Number(v?.n ?? 0);
     onHandValue = Number(v?.value ?? 0);
@@ -346,7 +361,7 @@ export async function returnsMoney(): Promise<ReturnsMoney> {
               WHERE s.serial = u.serial AND s.accepted = 1 AND s.to_state = 'FULFILLED'
                 AND (s.scanned_at::timestamptz AT TIME ZONE 'America/New_York')::date
                   = (now() AT TIME ZONE 'America/New_York')::date)) AS "outToday"
-         FROM units u WHERE u.returned_at IS NOT NULL`
+         FROM units u WHERE u.returned_at IS NOT NULL${truck}`
     );
   } catch {
     day = undefined;
@@ -424,7 +439,7 @@ export interface ScrappedReturn {
  * machine with no reference simply has no customer reason — that is honest, not
  * a gap to fill.
  */
-export async function scrappedReturns(limit = 100): Promise<ScrappedReturn[]> {
+export async function scrappedReturns(limit = 100, shipmentId?: number): Promise<ScrappedReturn[]> {
   const conn = await db();
   try {
     return await conn.all<ScrappedReturn>(
@@ -464,7 +479,7 @@ export async function scrappedReturns(limit = 100): Promise<ScrappedReturn[]> {
          FROM units u
          LEFT JOIN catalog c ON c.model_number = u.model_number
          LEFT JOIN unit_return_ref r ON r.serial = u.serial AND r.superseded_at IS NULL
-        WHERE u.returned_at IS NOT NULL AND u.state = 'TRASH'
+        WHERE u.returned_at IS NOT NULL AND u.state = 'TRASH'${onTruck(shipmentId)}
         ORDER BY u.returned_at DESC
         LIMIT ${Number(limit)}`
     );
@@ -525,7 +540,7 @@ export interface LedgerReturn {
  * Postgres only — it reads the Amazon schema, which the local sandbox has no
  * copy of. Falls back to an empty list rather than taking the page down.
  */
-export async function ledgerReturns(limit = 500): Promise<LedgerReturn[]> {
+export async function ledgerReturns(limit = 500, shipmentId?: number): Promise<LedgerReturn[]> {
   const conn = await db();
   /* **Aggregate once, join once.**
    *
@@ -648,7 +663,7 @@ export async function ledgerReturns(limit = 500): Promise<LedgerReturn[]> {
          LEFT JOIN amz a ON a.k = r.ref_norm AND a.kind = r.ref_type
          LEFT JOIN sold sd ON sd.k = r.ref_norm AND sd.kind = r.ref_type
          LEFT JOIN work w ON w.serial = u.serial
-        WHERE u.returned_at IS NOT NULL
+        WHERE u.returned_at IS NOT NULL${onTruck(shipmentId)}
         ORDER BY u.returned_at DESC
         LIMIT ${Math.max(1, Math.floor(limit))}`
     );

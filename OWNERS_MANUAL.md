@@ -1602,6 +1602,14 @@ which one before the camera opens, and cannot switch to a station they were not
 given. The server checks the station again on every scan, so a phone claiming
 one it was not given is refused there too.
 
+### A truck's returns
+
+Pick a truck in the shipment filter and the **Returns** tile counts only that
+truck's returns: machines that came off it, were sold, and came back on their
+own sticker. Every tile and list in the Returns view narrows with it, ledger
+included. A return booked in through a returns batch gets a fresh sticker and
+belongs to no truck, so it only shows under All shipments.
+
 ### Filtering by brand
 
 Inventory has a **brand** dropdown, top right, beside the shipment filter. Pick

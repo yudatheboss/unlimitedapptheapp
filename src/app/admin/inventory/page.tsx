@@ -12,7 +12,7 @@ import {
   stageFlowToday,
   unitsByDisposition,
 } from "@/lib/metrics";
-import { ledgerReturns, returnsMoney, scrappedReturns } from "@/lib/return-refs";
+import { ledgerReturns, onTruck, returnsMoney, scrappedReturns } from "@/lib/return-refs";
 import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { DISPOSITION_LABELS, type Disposition } from "@/lib/types";
 import { StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
@@ -259,7 +259,7 @@ export default async function InventoryPage({
         `SELECT COUNT(*) AS n FROM units
           WHERE returned_at IS NOT NULL
             AND warehouse_id = COALESCE(NULLIF(?,0), warehouse_id)
-            AND state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')`,
+            AND state IN ('UNPROCESSED','REPAIRED','CLEANED','NEW')${onTruck(shipmentId, "units")}`,
         [scope]
       )
     )?.n ?? 0
@@ -380,10 +380,13 @@ export default async function InventoryPage({
   /* Today's movement per stage, for the tiles. A standing count says how much
      is there; it cannot say whether the floor moved. */
   const flow = await stageFlowToday(scope);
-  const rsum = isReturns ? await returnsSummary() : null;
-  const rmoney = isReturns ? await returnsMoney() : null;
-  const scrapped = isReturns ? await scrappedReturns() : [];
-  const ledger = isReturns ? await ledgerReturns(300) : [];
+  /* On a truck, its returns: the ones that can be traced back to it. Owner,
+     6 Oct 2026: *"if I click returns, I should only see items that got returned
+     that were from truck one."* Every tile and list below reads the same filter. */
+  const rsum = isReturns ? await returnsSummary(shipmentId) : null;
+  const rmoney = isReturns ? await returnsMoney(shipmentId) : null;
+  const scrapped = isReturns ? await scrappedReturns(100, shipmentId) : [];
+  const ledger = isReturns ? await ledgerReturns(300, shipmentId) : [];
   /* Every return the customer sent back simply because they changed their mind.
      Amazon does not let a seller deduct the fee through the API, so this can
      only ever tell the desk to charge it in Seller Central — but it is money the

@@ -3,6 +3,7 @@ import { clockedHoursByDay } from "./timeclock";
 import { dayKey, etDayStart, etDayStartOf, etMinutesOfDay, etToday, shiftYmd, etHourOfDay } from "./format";
 import type { Employee, Scan, Station } from "./types";
 import { isQrCoded } from "./work";
+import { onTruck } from "./return-refs";
 
 /* Every function here that reads a building's data takes `warehouseId` as its
    FIRST argument, and it is required, not optional.
@@ -1314,7 +1315,7 @@ export interface ReturnedUnit {
  */
 /* Returns happen in both buildings now — New York books in what it sold. */
 /* Returns exist in both buildings now, so this takes one. */
-export async function returnedUnits(limit = 500, warehouseId?: number): Promise<ReturnedUnit[]> {
+export async function returnedUnits(limit = 500, warehouseId?: number, shipmentId?: number): Promise<ReturnedUnit[]> {
   const conn = await db();
   return conn.all<ReturnedUnit>(
     `SELECT u.serial, u.model_number, c.item_name, u.state, u.condition,
@@ -1333,7 +1334,7 @@ export async function returnedUnits(limit = 500, warehouseId?: number): Promise<
                 AND s.scanned_at > u.returned_at AND s.to_state = 'FULFILLED') AS shipped_at
        FROM units u
        LEFT JOIN catalog c ON c.model_number = u.model_number
-      WHERE u.returned_at IS NOT NULL
+      WHERE u.returned_at IS NOT NULL${onTruck(shipmentId)}
       ORDER BY u.returned_at DESC
       LIMIT ${Math.max(1, Math.floor(limit))}`
   );
@@ -1360,8 +1361,8 @@ export interface ReturnsSummary {
 
 /** The numbers behind the returns view — all derived from `returned_at`. */
 /* Returns happen in both buildings — New York books in what it sold. */
-export async function returnsSummary(): Promise<ReturnsSummary> {
-  const rows = await returnedUnits(5000);
+export async function returnsSummary(shipmentId?: number): Promise<ReturnsSummary> {
+  const rows = await returnedUnits(5000, undefined, shipmentId);
   const dayStart = etDayStart(new Date(), 0).getTime();
   const isToday = (iso: string | null) => !!iso && new Date(iso).getTime() >= dayStart;
 
