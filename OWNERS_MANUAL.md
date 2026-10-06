@@ -1641,6 +1641,15 @@ own sticker. Every tile and list in the Returns view narrows with it, ledger
 included. A return booked in through a returns batch gets a fresh sticker and
 belongs to no truck, so it only shows under All shipments.
 
+### Exporting the inventory
+
+**Export**, beside the brand dropdown on Stock, downloads the inventory as a
+spreadsheet. The first tab has every model with its counts side by side
+(Unprocessed, Tested, Cleaned, New in box, total, price, value); then there is one
+tab per condition, biggest pile first, each with a total. It follows whatever the
+page is showing: the building or both, and the brand or truck if one is picked.
+With none picked it is everything in the building.
+
 ### Filtering by brand
 
 Inventory has a **brand** dropdown, top right, beside the shipment filter. Pick

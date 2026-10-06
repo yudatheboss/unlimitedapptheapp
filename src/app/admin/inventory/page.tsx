@@ -15,7 +15,7 @@ import {
 import { ledgerReturns, onTruck, returnsMoney, scrappedReturns } from "@/lib/return-refs";
 import { reasonInfo, FAULT_LABEL } from "@/lib/return-reasons";
 import { DISPOSITION_LABELS, type Disposition } from "@/lib/types";
-import { StateBadge, stateLabel, tdCls, thCls } from "@/components/ui";
+import { StateBadge, btnSecondary, stateLabel, tdCls, thCls } from "@/components/ui";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import { NavSelect } from "@/components/NavFilters";
 import { fmtDateTime, money } from "@/lib/format";
@@ -434,16 +434,33 @@ export default async function InventoryPage({
         )}
         {/* Brand. Only brands actually on the shelf are offered — a menu listing
             twenty makes with nothing behind them is a menu of dead ends. */}
-        {brandsHeld.length > 0 && (
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
+          {brandsHeld.length > 0 && (
             <NavSelect
               param="brand"
               value={brandFilter ?? ""}
               allLabel="All brands"
               options={brandsHeld.map((b) => ({ value: b.name, label: `${b.name} · ${b.units}` }))}
             />
-          </div>
-        )}
+          )}
+            {/* The whole inventory as a spreadsheet, a tab per condition. It
+                follows the brand and truck picked here, so with neither it is
+                everything in the building. A plain link: the file is built on
+                the server and the browser saves it. */}
+            <a
+              href={`/api/inventory-export${
+                brandFilter || shipment
+                  ? `?${new URLSearchParams({
+                      ...(brandFilter ? { brand: brandFilter } : {}),
+                      ...(shipment ? { shipment: String(shipment) } : {}),
+                    }).toString()}`
+                  : ""
+              }`}
+              className={`${btnSecondary} whitespace-nowrap px-3 py-1.5`}
+            >
+              Export
+            </a>
+        </div>
       </div>
 
       {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{msg}</div>}

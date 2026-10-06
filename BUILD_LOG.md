@@ -11369,3 +11369,17 @@ Nespresso Travel Mug x403`, dated to the truck's arrival on 5 Aug, sold on the
 order's stock line, which goes 73 to 476; the typed line is retired (exported to
 `deletions/2026-10-06-travel-mugs-403-onto-truck-1.json`). The arrival rows are
 bookkeeping, because nobody QR-coded them, so no one is credited.
+
+## 6 Oct 2026 — inventory export, a tab per condition; Fanatics brown boxes removed
+
+Owner: *"a button next to the All brands dropdown that exports my entire
+inventory... separated by condition."* `/api/inventory-export` builds an .xlsx from
+`inventoryCounts`, the same rows the Stock page draws, so the file cannot disagree
+with the screen: a summary tab, then Unprocessed, Tested, Cleaned and New in box.
+It follows the page's brand and truck filters. The building comes from the
+signed-in user's view, never the query string, as the consignment export does.
+Checked in the sandbox: 22 units and $2,200 on the page, the same in the file.
+
+Data: all 1,100 FAN (Fanatics Brown Box) units in Groveland, booked 21 Sep and
+never scanned since, voided. *"They are not in that warehouse anymore."* Whole
+rows in `deletions/2026-10-06-fanatics-brown-box-1100-voided.json`.

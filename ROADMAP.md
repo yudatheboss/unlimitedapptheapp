@@ -44,6 +44,7 @@ Phase 1 §4 — the same job unlocks both.
 - A machine sold to a client counts as sold on its truck, not as still here.
 - A truck's Returns view shows only that truck's returns.
 - The kiosk opens in the last mode and truck it used.
+- **Export** on Stock: the inventory as a spreadsheet, a tab per condition.
 
 ## Shipped 10 Sep 2026, later — two buttons, and shipping stops being a deduction (v93)
 
