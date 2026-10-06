@@ -1621,13 +1621,14 @@ stays on Finance. A closed truck shows its costs but cannot change them; reopen
 it at the bottom of the page first.
 
 **Shipped** lists every model that has left the truck, to Amazon customers or to
-a client, with a **price box** beside each. Type what one machine sold for and
-press **Save prices**; the total is the price times how many left. An empty box
-uses what the app already knows (the Amazon order price, or the client's sale
-price), shown in grey under the box. The big number at the top is everything
-shipped less what the truck cost: what the truck has made so far. Machines still
-in the building are not counted until they leave. Prices can be typed on a
-closed truck. Changing a price keeps the old one on record.
+a client, with a **price box** beside each. It is a calculator: type what one
+machine sold for and every figure moves as you type, the row total, the number of
+items shipped, what we got, what we paid and, in large at the top, what the truck
+has made (got less paid). There is no Save button: each box saves itself a moment
+after you stop typing, and says **Saved** under it. An empty box uses what the app
+already knows (the Amazon order price, or the client's sale price), shown in grey
+in the box. Machines still in the building are not counted until they leave.
+Prices can be typed on a closed truck. Changing a price keeps the old one on record.
 
 A machine sold to a client counts as sold on its truck. Until 6 Oct 2026 it
 counted as still here, so Truck 1's VIP pallets read as unsold stock.

@@ -416,77 +416,62 @@ export async function addShipmentNoteAction(formData: FormData) {
 }
 
 /**
- * The owner's price for one machine of each model that left this truck.
+ * The owner's price for one machine of a model that left this truck.
  *
- * Typed on the Shipped tab. Owner, 6 Oct 2026: *"I should be able to set the
- * prices right there... a final number of profit."* A price **supersedes**: the
- * old row is stamped and a new one added, so what was believed before is kept.
- * An emptied box clears the price and the truck falls back to what the app
- * knows. Allowed on a closed truck, because closing means fully QR-coded and
- * what the machines fetched is only known afterwards.
+ * Typed on the Shipped tab, which adds up as it is typed and saves each box on
+ * its own a moment after the typing stops, so there is no Save button to
+ * forget. Owner, 6 Oct 2026: *"it's just a calculator and it should save the
+ * number on the truck."* A price **supersedes**: the old row is stamped and a
+ * new one added, so what was believed before is kept. An emptied box clears the
+ * price and the model falls back to what the app knows. Allowed on a closed
+ * truck, because closing means fully QR-coded and what the machines fetched is
+ * only known afterwards. Returns rather than redirects: the caller is a box
+ * somebody is still typing in.
  */
-export async function setShipmentPricesAction(formData: FormData) {
+export async function setShipmentPriceAction(
+  shipmentId: number,
+  model: string,
+  rawPrice: string
+): Promise<{ ok: true } | { error: string }> {
   const me = await requireAdmin();
-  const shipmentId = Number(formData.get("shipment_id"));
-  if (!Number.isFinite(shipmentId) || !shipmentId) redirect("/admin/shipments");
-  const back = `/admin/shipments/${shipmentId}?view=shipped`;
+  if (!Number.isFinite(shipmentId) || !shipmentId) return { error: "That truck no longer exists." };
   const conn = await db();
 
-  /* Only models that actually came off this truck. A form field is a claim,
-     not a fact. */
-  const onTruck = new Set(
-    (
-      await conn.all<{ model: string }>(
-        `SELECT DISTINCT u.model_number AS model FROM sources src
-           JOIN units u ON u.source_id = src.id
-          WHERE src.shipment_id = ?`,
-        [shipmentId]
-      )
-    ).map((r) => r.model)
+  /* Only a model that actually came off this truck. A request is a claim, not
+     a fact. */
+  const onTruck = await conn.get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM sources src
+       JOIN units u ON u.source_id = src.id
+      WHERE src.shipment_id = ? AND u.model_number = ?`,
+    [shipmentId, model]
   );
-  const live = new Map(
-    (
-      await conn.all<{ model: string; price: number }>(
-        "SELECT model_number AS model, price FROM shipment_prices WHERE shipment_id = ? AND superseded_at IS NULL",
-        [shipmentId]
-      )
-    ).map((r) => [r.model, Number(r.price)])
-  );
+  if (!Number(onTruck?.n ?? 0)) return { error: `${model} did not come off this truck.` };
 
-  const changes: { model: string; price: number | null }[] = [];
-  for (const [k, v] of formData.entries()) {
-    if (!k.startsWith("price_")) continue;
-    const model = k.slice(6);
-    if (!onTruck.has(model)) continue;
-    const raw = String(v).replace(/[$,\s]/g, "");
-    const price = raw === "" ? null : Number(raw);
-    if (price !== null && (!Number.isFinite(price) || price < 0)) {
-      redirect(`${back}&error=${encodeURIComponent(`${model}: a price is a number.`)}`);
+  const cleaned = String(rawPrice ?? "").replace(/[$,\s]/g, "");
+  const price = cleaned === "" ? null : Number(cleaned);
+  if (price !== null && (!Number.isFinite(price) || price < 0)) return { error: "A price is a number." };
+
+  const live = await conn.get<{ price: number }>(
+    "SELECT price FROM shipment_prices WHERE shipment_id = ? AND model_number = ? AND superseded_at IS NULL",
+    [shipmentId, model]
+  );
+  if ((live ? Number(live.price) : null) === price) return { ok: true };
+
+  const now = nowIso();
+  await conn.tx(async (t) => {
+    await t.run(
+      "UPDATE shipment_prices SET superseded_at = ? WHERE shipment_id = ? AND model_number = ? AND superseded_at IS NULL",
+      [now, shipmentId, model]
+    );
+    if (price !== null) {
+      await t.run(
+        "INSERT INTO shipment_prices (shipment_id, model_number, price, set_by, set_at) VALUES (?, ?, ?, ?, ?)",
+        [shipmentId, model, price, me.id, now]
+      );
     }
-    const was = live.get(model) ?? null;
-    if (price === was) continue;
-    changes.push({ model, price });
-  }
-
-  if (changes.length) {
-    const now = nowIso();
-    await conn.tx(async (t) => {
-      for (const c of changes) {
-        await t.run(
-          "UPDATE shipment_prices SET superseded_at = ? WHERE shipment_id = ? AND model_number = ? AND superseded_at IS NULL",
-          [now, shipmentId, c.model]
-        );
-        if (c.price !== null) {
-          await t.run(
-            "INSERT INTO shipment_prices (shipment_id, model_number, price, set_by, set_at) VALUES (?, ?, ?, ?, ?)",
-            [shipmentId, c.model, c.price, me.id, now]
-          );
-        }
-      }
-    });
-  }
+  });
 
   revalidatePath(`/admin/shipments/${shipmentId}`);
   revalidatePath("/admin/shipments");
-  redirect(back);
+  return { ok: true };
 }

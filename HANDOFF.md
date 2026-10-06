@@ -19,7 +19,7 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 A truck page has **Overview** and **Shipped** tabs. Overview carries *What it
 cost* as named lines with their PDFs (load, shipping, duty). Shipped lists every
-model that left with a price box; the headline is shipped value less cost.
+model that left with a price box that saves itself as you type, and adds up live: items, got, paid, made.
 Prices are in `shipment_prices`, read only through `truckMoney()`. A machine
 sold to a client now counts as sold on its truck. The kiosk remembers its last
 mode and truck.

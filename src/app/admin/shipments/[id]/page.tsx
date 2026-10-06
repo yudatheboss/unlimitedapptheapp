@@ -12,8 +12,9 @@ import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
 import {
   addMachinesToTruckAction, setTruckClosedAction, addShipmentNoteAction,
-  detachShipmentCostAction, setShipmentPricesAction,
+  detachShipmentCostAction,
 } from "./actions";
+import { ShippedCalculator } from "./ShippedCalculator";
 import { SubmitButton } from "@/components/SubmitButton";
 import { CostBox } from "./CostBox";
 
@@ -130,116 +131,15 @@ export default async function ShipmentPage({
       )}
 
       {shippedView ? (
-        <>
-          {/* What the truck made: everything that left it at the price beside
-              it, less what it cost. Unsold stock is shown but not counted, so
-              this number only moves when something actually leaves. */}
-          <div className="pane-ink p-6">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              What this truck has made
-            </div>
-            <div
-              className={`mt-1 text-5xl font-bold tabular-nums ${
-                truck.earned - truck.cost < 0 ? "text-red-400" : "text-emerald-400"
-              }`}
-            >
-              {money2(truck.earned - truck.cost)}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
-              <span className="text-slate-400">
-                Sold <span className="font-bold text-emerald-400">{money2(truck.earned)}</span>{" "}
-                <span className="text-slate-400">· {truck.sold} machines</span>
-              </span>
-              <span className="text-slate-400">
-                Paid <span className="font-bold text-red-400">{money2(truck.cost)}</span>
-              </span>
-              <span className="text-slate-400">
-                Still here <span className="font-bold text-white">{truck.onFloor}</span>{" "}
-                <span className="text-slate-400">· not counted until they leave</span>
-              </span>
-            </div>
-          </div>
-
-          <Pane title={`Shipped · ${truck.sold} machines`}>
-            {shipped.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-500">Nothing has left this truck yet.</p>
-            ) : (
-              <form action={setShipmentPricesAction}>
-                <input type="hidden" name="shipment_id" value={shipmentId} />
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-pane-edge bg-app/70">
-                        <th className={thCls}>Model</th>
-                        <th className={`${thCls} text-right`}>Shipped</th>
-                        <th className={`${thCls} text-right`}>Price each</th>
-                        <th className={`${thCls} text-right`}>Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shipped.map((m) => {
-                        /* What the app already knows one fetched: Amazon's
-                           price on the linked order, or the client's sale
-                           price. Shown under the box, and used when the box is
-                           empty. */
-                        const knownEach = m.sold > 0 ? m.known / m.sold : 0;
-                        return (
-                          <tr key={m.model} className="border-b border-slate-100 hover:bg-sky-50/60">
-                            <td className={tdCls}>
-                              <div className="font-medium">{m.itemName ?? m.model}</div>
-                              <div className="font-mono text-[11px] text-slate-400">{m.model}</div>
-                            </td>
-                            <td className={`${tdCls} text-right tabular-nums`}>{m.sold}</td>
-                            <td className={`${tdCls} text-right`}>
-                              {writable ? (
-                                <input
-                                  id={`price-${m.model}`}
-                                  name={`price_${m.model}`}
-                                  inputMode="decimal"
-                                  defaultValue={m.price !== null ? String(m.price) : ""}
-                                  placeholder={knownEach > 0 ? knownEach.toFixed(2) : "$"}
-                                  className={`${inputCls} ml-auto w-28 text-right tabular-nums`}
-                                />
-                              ) : (
-                                <span className="tabular-nums">
-                                  {m.price !== null ? money2(m.price) : knownEach > 0 ? money2(knownEach) : "—"}
-                                </span>
-                              )}
-                              <div className="mt-0.5 text-[11px] text-slate-400">
-                                {m.price !== null
-                                  ? knownEach > 0 ? `app knows ${money2(knownEach)}` : "your price"
-                                  : knownEach > 0 ? "from sales" : "no price yet"}
-                              </div>
-                            </td>
-                            <td className={`${tdCls} text-right font-semibold tabular-nums text-emerald-700`}>
-                              {money2(m.earned)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot>
-                      <tr className="border-t-2 border-slate-300">
-                        <td className={`${tdCls} font-semibold`}>All shipped</td>
-                        <td className={`${tdCls} text-right font-semibold tabular-nums`}>{truck.sold}</td>
-                        <td className={tdCls} />
-                        <td className={`${tdCls} text-right font-bold tabular-nums text-emerald-700`}>
-                          {money2(truck.earned)}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-                {writable && (
-                  <div className="mt-4 flex items-center justify-end gap-3">
-                    <span className="text-xs text-slate-400">An empty box uses what the app knows.</span>
-                    <SubmitButton pendingLabel="Saving…">Save prices</SubmitButton>
-                  </div>
-                )}
-              </form>
-            )}
-          </Pane>
-        </>
+        <ShippedCalculator
+          shipmentId={shipmentId}
+          cost={truck.cost}
+          onFloor={truck.onFloor}
+          writable={writable}
+          rows={shipped.map((m) => ({
+            model: m.model, itemName: m.itemName, sold: m.sold, known: m.known, price: m.price,
+          }))}
+        />
       ) : (
         <>
 

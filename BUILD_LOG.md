@@ -11352,3 +11352,20 @@ still Truck stock on the same truck.
 Data, same session: batch 5966 (two ECAM35020W) re-booked untested, as Jason
 meant; batch 5844 (two EC9555M from 5 Oct) tagged to Shipment 2. Backups in
 `deletions/2026-10-06-dinamicas-untested-and-operas-to-truck-2.json`.
+
+## 6 Oct 2026, later — the Shipped tab is a calculator
+
+Owner: *"instead of clicking save prices, it should just plus all the items and
+say how many items, how much we paid, how much we got. It's just a calculator and
+it should save the number on the truck."* `ShippedCalculator` recomputes every row,
+the totals and the headline (got less paid) on each keystroke, and each box saves
+itself through `setShipmentPriceAction` 700ms after typing stops or when it loses
+focus. The bulk form action is gone. The saved prices still reach the truck list
+and the Overview standing through `truckMoney()`.
+
+Data, same session: VIP ORDER #15's typed line of 403 travel mugs came off Truck 1
+(owner, several times). Booked as the batch they would have been, `Shipment 1 —
+Nespresso Travel Mug x403`, dated to the truck's arrival on 5 Aug, sold on the
+order's stock line, which goes 73 to 476; the typed line is retired (exported to
+`deletions/2026-10-06-travel-mugs-403-onto-truck-1.json`). The arrival rows are
+bookkeeping, because nobody QR-coded them, so no one is credited.
