@@ -28,6 +28,9 @@ import { ReturnsHistory } from "./ReturnsHistory";
  */
 type Mode = Capability;
 
+/** Where this station was standing: its mode and its truck. */
+const STATION_KEY = "kiosk-station";
+
 const GRADE_LABEL: Record<StockGrade, string> = {
   REFURBISHED: "Unprocessed",
   CLEANED: "Cleaned",
@@ -113,9 +116,41 @@ export function KioskStation({
      mode and the first truck every time. On a six-thousand machine run that is
      thousands of taps spent re-choosing what they had already chosen.
 
-     sessionStorage, not localStorage: it belongs to this tab and this shift,
-     and a station reopened tomorrow should start clean. */
+     **The last mode used is the mode it opens in, for good.** This comment
+     used to describe the saving while nothing did it, so every sheet printed
+     sent Jason back to Existing stock and a truck run carried on there unseen.
+     Owner, 6 Oct 2026: *"make it that it saves the mode that you last used."*
+     localStorage rather than sessionStorage, so a reload or a station reopened
+     tomorrow keeps it too. A mode or truck the station no longer holds is
+     ignored and the default stands. */
   const [restored, setRestored] = useState(false);
+  /* Read after mount, not in the initial state: the server renders this page
+     without any storage, and starting from the saved mode there would hand the
+     browser markup that disagrees with the server's. One extra render on
+     arrival is the price. */
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STATION_KEY) ?? "null") as
+        { mode?: string; truckId?: string } | null;
+      if (saved?.mode && modes.includes(saved.mode as Mode)) setMode(saved.mode as Mode);
+      if (saved?.truckId && trucks.some((t) => String(t.id) === saved.truckId)) setTruckId(saved.truckId);
+    } catch {
+      // storage blocked or unreadable: the default mode stands
+    }
+    setRestored(true);
+    // Read once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      localStorage.setItem(STATION_KEY, JSON.stringify({ mode, truckId }));
+    } catch {
+      // storage blocked: the station still works, it just forgets
+    }
+  }, [restored, mode, truckId]);
   const [scanning, setScanning] = useState(false);
   /* Bumped after every print so the history below picks the new batch up
      without the operator reloading anything. */

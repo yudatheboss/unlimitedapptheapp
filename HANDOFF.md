@@ -15,6 +15,15 @@ Read this first, then the docs in §8. It is the whole system in one page.
 
 ---
 
+## A truck prices what it shipped (v98, 6 Oct 2026)
+
+A truck page has **Overview** and **Shipped** tabs. Overview carries *What it
+cost* as named lines with their PDFs (load, shipping, duty). Shipped lists every
+model that left with a price box; the headline is shipped value less cost.
+Prices are in `shipment_prices`, read only through `truckMoney()`. A machine
+sold to a client now counts as sold on its truck. The kiosk remembers its last
+mode and truck.
+
 ## A paused database no longer strands the site (30 Sep 2026)
 
 If Supabase is ever paused or restarted, the site now reconnects on the first

@@ -184,6 +184,7 @@ an admin has granted it. `src/lib/kiosk.ts`.
 | **One live reference per return** | `unit_return_ref_live` unique index | a machine carrying two conflicting return labels |
 | **A reference is spendable once** | `refUsage`, checked **before** anything is created | one return label printing a second machine that does not exist. The allowance is the number of lines Amazon says it covers, so a genuine two-item return still works (LESSONS #22) |
 | **One live order link per machine** | `unit_order_link_live` | a machine credited to two sales |
+| **One live price per truck and model** | `shipment_prices_live` unique index | two prices for one model on one truck, which would be two answers to what the truck made. A changed price supersedes the old row rather than adding a second live one |
 | **One claim per order line** | `unit_order_link_one_claim` | two machines credited to one sale |
 | **State re-assertion on every move** | `UPDATE … WHERE serial = ? AND state = ?` | two scans of one sticker both succeeding. If the row did not change, somebody got there first and the scan is refused |
 | **Latest removal only** | LATERAL in `lossPerSource`, `trashedUnits` | a re-classified machine counted once per pile it has ever been in |

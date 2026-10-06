@@ -86,6 +86,99 @@ const MODEL_PRICE = `
      AND o."PurchaseDate" >= now() - interval '90 days'
    GROUP BY 1`;
 
+/** What left one truck as one model, and what it fetched. */
+interface ModelMoney {
+  sold: number;
+  /** What the app itself knows those sold machines fetched. */
+  known: number;
+  /** The owner's price for one of them on this truck, when typed. */
+  price: number | null;
+  /** The figure every screen shows: the typed price times what left, or the known money. */
+  earned: number;
+  projected: number;
+}
+
+/**
+ * Money per truck and model, keyed `truckId|model`.
+ *
+ * **A typed price wins over what the app knows.** It is how the owner says what
+ * a consignment pallet really made, and both the truck list and the truck page
+ * read this one function, so the standing and the Shipped tab cannot disagree.
+ *
+ * Three reads, one after another, never in parallel (one connection each would
+ * be three of the pool for one tile). The counts and the prices are plain SQL
+ * and always work; the Amazon half degrades to zero where there is no copy of
+ * Amazon's data, and a typed price still counts.
+ */
+async function truckMoney(shipmentId?: number): Promise<Map<string, ModelMoney>> {
+  const conn = await db();
+  const one = shipmentId !== undefined;
+  const where = one ? "WHERE src.shipment_id = ?" : "WHERE src.shipment_id IS NOT NULL";
+  const params = one ? [shipmentId] : [];
+  const out = new Map<string, ModelMoney>();
+  const key = (id: number, model: string) => `${Number(id)}|${model}`;
+
+  const left = await conn.all<{ id: number; model: string; sold: number }>(
+    `SELECT src.shipment_id AS id, u.model_number AS model,
+            COUNT(*) FILTER (WHERE u.state IN ${LEFT}) AS sold
+       FROM sources src
+       JOIN units u ON u.source_id = src.id
+      ${where}
+      GROUP BY src.shipment_id, u.model_number`,
+    params
+  );
+  for (const r of left) {
+    out.set(key(r.id, r.model), { sold: Number(r.sold), known: 0, price: null, earned: 0, projected: 0 });
+  }
+
+  try {
+    const rows = await conn.all<{ id: number; model: string; known: number; projected: number }>(
+      `WITH price AS (${MODEL_PRICE})
+       SELECT src.shipment_id AS id, u.model_number AS model,
+              COALESCE(SUM(
+                CASE WHEN u.state = 'FULFILLED' THEN
+                  (SELECT COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0)
+                     FROM unit_order_link l
+                     JOIN amazon."OrderItems" i ON i."OrderItemId" = l.order_item_id
+                    WHERE l.serial = u.serial AND l.superseded_at IS NULL)
+                WHEN u.state = 'BUYER' THEN ${CLIENT_PRICE}
+                ELSE 0 END), 0) AS known,
+              COALESCE(SUM(
+                CASE WHEN u.state NOT IN ${GONE}
+                     THEN COALESCE(p.avg_price, 0) ELSE 0 END), 0) AS projected
+         FROM sources src
+         JOIN units u ON u.source_id = src.id
+         LEFT JOIN price p ON p.model = u.model_number
+        ${where}
+        GROUP BY src.shipment_id, u.model_number`,
+      params
+    );
+    for (const r of rows) {
+      const m = out.get(key(r.id, r.model));
+      if (m) { m.known = Number(r.known); m.projected = Number(r.projected); }
+    }
+  } catch {
+    // No copy of Amazon's data here (the sandbox). Counts and typed prices still stand.
+  }
+
+  try {
+    const prices = await conn.all<{ id: number; model: string; price: number }>(
+      `SELECT shipment_id AS id, model_number AS model, price FROM shipment_prices
+        WHERE superseded_at IS NULL${one ? " AND shipment_id = ?" : ""}`,
+      params
+    );
+    for (const p of prices) {
+      const m = out.get(key(p.id, p.model));
+      if (m) m.price = Number(p.price);
+    }
+  } catch {
+    // the table is not there yet on this database
+  }
+
+  for (const m of out.values()) m.earned = m.price !== null ? m.price * m.sold : m.known;
+  return out;
+}
+
 /**
  * Every truck with its standing. Counts always work; the money needs Amazon's
  * data and degrades to zero without it rather than taking the page down.
@@ -120,32 +213,12 @@ export async function shipmentStandings(): Promise<ShipmentStanding[]> {
   );
 
   const money = new Map<number, { earned: number; projected: number }>();
-  try {
-    const rows = await conn.all<{ id: number; earned: number; projected: number }>(
-      `WITH price AS (${MODEL_PRICE})
-       SELECT sh.id,
-              COALESCE(SUM(
-                CASE WHEN u.state = 'FULFILLED' THEN
-                  (SELECT COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0)
-                     FROM unit_order_link l
-                     JOIN amazon."OrderItems" i ON i."OrderItemId" = l.order_item_id
-                    WHERE l.serial = u.serial AND l.superseded_at IS NULL)
-                WHEN u.state = 'BUYER' THEN ${CLIENT_PRICE}
-                ELSE 0 END), 0) AS earned,
-              COALESCE(SUM(
-                CASE WHEN u.state NOT IN ${GONE}
-                     THEN COALESCE(p.avg_price, 0) ELSE 0 END), 0) AS projected
-         FROM shipments sh
-         LEFT JOIN sources src ON src.shipment_id = sh.id
-         LEFT JOIN units u ON u.source_id = src.id
-         LEFT JOIN price p ON p.model = u.model_number
-        GROUP BY sh.id`
-    );
-    for (const r of rows) {
-      money.set(Number(r.id), { earned: Number(r.earned), projected: Number(r.projected) });
-    }
-  } catch {
-    // No copy of Amazon's data here (the sandbox). Counts still stand.
+  for (const [k, m] of await truckMoney()) {
+    const id = Number(k.split("|")[0]);
+    const t = money.get(id) ?? { earned: 0, projected: 0 };
+    t.earned += m.earned;
+    t.projected += m.projected;
+    money.set(id, t);
   }
 
   return base.map((b) => ({
@@ -172,6 +245,10 @@ export interface ShipmentModelRow {
   sold: number;
   onFloor: number;
   scrapped: number;
+  /** What the app itself knows the sold ones fetched, before any typed price. */
+  known: number;
+  /** The owner's price for one, on this truck. Null until typed. */
+  price: number | null;
   earned: number;
   projected: number;
 }
@@ -179,33 +256,36 @@ export interface ShipmentModelRow {
 /** What came off one truck, model by model. */
 export async function shipmentModels(shipmentId: number): Promise<ShipmentModelRow[]> {
   const conn = await db();
-  try {
-    return await conn.all<ShipmentModelRow>(
-      `WITH price AS (${MODEL_PRICE})
-       SELECT u.model_number AS model, c.item_name AS "itemName",
-              COUNT(*) AS machines,
-              COUNT(*) FILTER (WHERE u.state IN ${LEFT}) AS sold,
-              COUNT(*) FILTER (WHERE u.state NOT IN ${GONE}) AS "onFloor",
-              COUNT(*) FILTER (WHERE u.state = 'TRASH') AS scrapped,
-              COALESCE(SUM(CASE WHEN u.state = 'FULFILLED' THEN
-                (SELECT COALESCE(SUM((i."ItemPrice"->>'Amount')::numeric), 0)
-                   FROM unit_order_link l
-                   JOIN amazon."OrderItems" i ON i."OrderItemId" = l.order_item_id
-                  WHERE l.serial = u.serial AND l.superseded_at IS NULL)
-              WHEN u.state = 'BUYER' THEN ${CLIENT_PRICE}
-              ELSE 0 END), 0) AS earned,
-              COALESCE(SUM(CASE WHEN u.state NOT IN ${GONE}
-                                THEN COALESCE(p.avg_price, 0) ELSE 0 END), 0) AS projected
-         FROM sources src
-         JOIN units u ON u.source_id = src.id
-         LEFT JOIN catalog c ON c.model_number = u.model_number
-         LEFT JOIN price p ON p.model = u.model_number
-        WHERE src.shipment_id = ?
-        GROUP BY u.model_number, c.item_name
-        ORDER BY machines DESC`,
-      [shipmentId]
-    );
-  } catch {
-    return [];
-  }
+  const rows = await conn.all<{
+    model: string; itemName: string | null; machines: number; sold: number; onFloor: number; scrapped: number;
+  }>(
+    `SELECT u.model_number AS model, c.item_name AS "itemName",
+            COUNT(*) AS machines,
+            COUNT(*) FILTER (WHERE u.state IN ${LEFT}) AS sold,
+            COUNT(*) FILTER (WHERE u.state NOT IN ${GONE}) AS "onFloor",
+            COUNT(*) FILTER (WHERE u.state = 'TRASH') AS scrapped
+       FROM sources src
+       JOIN units u ON u.source_id = src.id
+       LEFT JOIN catalog c ON c.model_number = u.model_number
+      WHERE src.shipment_id = ?
+      GROUP BY u.model_number, c.item_name
+      ORDER BY machines DESC`,
+    [shipmentId]
+  );
+  const money = await truckMoney(shipmentId);
+  return rows.map((r) => {
+    const m = money.get(`${shipmentId}|${r.model}`);
+    return {
+      model: r.model,
+      itemName: r.itemName,
+      machines: Number(r.machines),
+      sold: Number(r.sold),
+      onFloor: Number(r.onFloor),
+      scrapped: Number(r.scrapped),
+      known: m?.known ?? 0,
+      price: m?.price ?? null,
+      earned: m?.earned ?? 0,
+      projected: m?.projected ?? 0,
+    };
+  });
 }

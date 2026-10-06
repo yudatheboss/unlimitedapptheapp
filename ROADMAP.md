@@ -37,6 +37,14 @@ through Goflow, so nothing ships unmatched and sales break down by platform
 against real machines. It is blocked on Goflow listing mapping, which is also
 Phase 1 §4 — the same job unlocks both.
 
+## Shipped 6 Oct 2026 — a truck prices what it shipped (v98)
+
+- Truck page **Shipped** tab: every model that left, a price box beside each, and what the truck has made (shipped value less cost).
+- **What it cost** is named lines again (load, shipping, duty) with their PDFs, in place of the single corner box.
+- A machine sold to a client counts as sold on its truck, not as still here.
+- A truck's Returns view shows only that truck's returns.
+- The kiosk opens in the last mode and truck it used.
+
 ## Shipped 10 Sep 2026, later — two buttons, and shipping stops being a deduction (v93)
 
 The right side is `$132,216 Deal` and `$13,040 Sales`, and each label is its own

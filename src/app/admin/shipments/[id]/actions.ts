@@ -84,9 +84,10 @@ export async function detachShipmentCostAction(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("expense_id"));
   const shipmentId = Number(formData.get("shipment_id"));
+  await refuseIfClosed(shipmentId, `/admin/shipments/${shipmentId}`);
   if (Number.isFinite(id)) {
     const conn = await db();
-    await conn.run("UPDATE expenses SET shipment_id = NULL WHERE id = ?", [id]);
+    await conn.run("UPDATE expenses SET shipment_id = NULL WHERE id = ? AND shipment_id = ?", [id, shipmentId]);
   }
   revalidatePath(`/admin/shipments/${shipmentId}`);
   redirect(`/admin/shipments/${shipmentId}`);
@@ -345,10 +346,15 @@ export async function saveShipmentCostAction(
   shipmentId: number,
   amount: number,
   pages: { path: string; name: string; type: string; size: number }[],
-  truckName: string
+  truckName: string,
+  /* What this line was for: the load itself, the freight, the duty. Several
+     lines per truck is the normal case, so each says what it is. Defaults to
+     the truck's name, which is what the single-price box used to write. */
+  description?: string
 ): Promise<{ error: string } | void> {
   const me = await requireAdmin();
-  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter what the truck cost." };
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Enter an amount." };
+  const what = String(description ?? "").trim().slice(0, 200) || truckName;
 
   const conn = await db();
   const truck = await conn.get<{ closed_at: string | null }>(
@@ -362,7 +368,7 @@ export async function saveShipmentCostAction(
     const row = await conn.get<{ id: number }>(
       `INSERT INTO expenses (description, amount, date, category, entered_by, is_demo, created_at, shipment_id)
        VALUES (?, ?, ?, 'Equipment', ?, 0, ?, ?) RETURNING id`,
-      [truckName, amount, nowIso().slice(0, 10), me.id, nowIso(), shipmentId]
+      [what, amount, nowIso().slice(0, 10), me.id, nowIso(), shipmentId]
     );
     if (!row?.id) throw new Error("expense id missing");
     for (const p of pages) {
@@ -407,4 +413,80 @@ export async function addShipmentNoteAction(formData: FormData) {
   }
   revalidatePath(`/admin/shipments/${shipmentId}`);
   redirect(`/admin/shipments/${shipmentId}`);
+}
+
+/**
+ * The owner's price for one machine of each model that left this truck.
+ *
+ * Typed on the Shipped tab. Owner, 6 Oct 2026: *"I should be able to set the
+ * prices right there... a final number of profit."* A price **supersedes**: the
+ * old row is stamped and a new one added, so what was believed before is kept.
+ * An emptied box clears the price and the truck falls back to what the app
+ * knows. Allowed on a closed truck, because closing means fully QR-coded and
+ * what the machines fetched is only known afterwards.
+ */
+export async function setShipmentPricesAction(formData: FormData) {
+  const me = await requireAdmin();
+  const shipmentId = Number(formData.get("shipment_id"));
+  if (!Number.isFinite(shipmentId) || !shipmentId) redirect("/admin/shipments");
+  const back = `/admin/shipments/${shipmentId}?view=shipped`;
+  const conn = await db();
+
+  /* Only models that actually came off this truck. A form field is a claim,
+     not a fact. */
+  const onTruck = new Set(
+    (
+      await conn.all<{ model: string }>(
+        `SELECT DISTINCT u.model_number AS model FROM sources src
+           JOIN units u ON u.source_id = src.id
+          WHERE src.shipment_id = ?`,
+        [shipmentId]
+      )
+    ).map((r) => r.model)
+  );
+  const live = new Map(
+    (
+      await conn.all<{ model: string; price: number }>(
+        "SELECT model_number AS model, price FROM shipment_prices WHERE shipment_id = ? AND superseded_at IS NULL",
+        [shipmentId]
+      )
+    ).map((r) => [r.model, Number(r.price)])
+  );
+
+  const changes: { model: string; price: number | null }[] = [];
+  for (const [k, v] of formData.entries()) {
+    if (!k.startsWith("price_")) continue;
+    const model = k.slice(6);
+    if (!onTruck.has(model)) continue;
+    const raw = String(v).replace(/[$,\s]/g, "");
+    const price = raw === "" ? null : Number(raw);
+    if (price !== null && (!Number.isFinite(price) || price < 0)) {
+      redirect(`${back}&error=${encodeURIComponent(`${model}: a price is a number.`)}`);
+    }
+    const was = live.get(model) ?? null;
+    if (price === was) continue;
+    changes.push({ model, price });
+  }
+
+  if (changes.length) {
+    const now = nowIso();
+    await conn.tx(async (t) => {
+      for (const c of changes) {
+        await t.run(
+          "UPDATE shipment_prices SET superseded_at = ? WHERE shipment_id = ? AND model_number = ? AND superseded_at IS NULL",
+          [now, shipmentId, c.model]
+        );
+        if (c.price !== null) {
+          await t.run(
+            "INSERT INTO shipment_prices (shipment_id, model_number, price, set_by, set_at) VALUES (?, ?, ?, ?, ?)",
+            [shipmentId, c.model, c.price, me.id, now]
+          );
+        }
+      }
+    });
+  }
+
+  revalidatePath(`/admin/shipments/${shipmentId}`);
+  revalidatePath("/admin/shipments");
+  redirect(back);
 }

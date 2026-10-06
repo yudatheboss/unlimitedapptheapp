@@ -10,7 +10,10 @@ import { shipmentStandings, shipmentModels } from "@/lib/shipments";
 import { backCls, thCls, tdCls, inputCls } from "@/components/ui";
 import { AddMachines } from "./AddMachines";
 import { InventoryTabs } from "@/components/InventoryTabs";
-import { addMachinesToTruckAction, setTruckClosedAction, addShipmentNoteAction } from "./actions";
+import {
+  addMachinesToTruckAction, setTruckClosedAction, addShipmentNoteAction,
+  detachShipmentCostAction, setShipmentPricesAction,
+} from "./actions";
 import { SubmitButton } from "@/components/SubmitButton";
 import { CostBox } from "./CostBox";
 
@@ -41,12 +44,19 @@ export default async function ShipmentPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; view?: string }>;
 }) {
   const me = await requireShipmentView();
   const writable = me.role === "admin";
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, view } = await searchParams;
+  /* Two ways to read one truck. Overview is where it stands and what it cost;
+     Shipped is everything that has left it, with a price box beside each model.
+     Owner, 6 Oct 2026: *"there should be an option to click shipped, then I
+     should be able to see all items that we shipped and set the prices right
+     there."* A tab on this page rather than a page of its own, because it is
+     the same machines read a different way. */
+  const shippedView = view === "shipped";
   const shipmentId = Number(id);
   if (!Number.isFinite(shipmentId)) notFound();
 
@@ -80,6 +90,9 @@ export default async function ShipmentPage({
 
   const standing = truck.earned + truck.projected - truck.cost;
   const closed = Boolean(truck.closedAt);
+  const shipped = models.filter((m) => m.sold > 0);
+  const tabCls = (on: boolean) =>
+    `press rounded-md px-3 py-1.5 text-sm font-medium ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -102,52 +115,138 @@ export default async function ShipmentPage({
           Logged {fmtDate(truck.createdAt)}
           {closed && ` · counted in ${fmtDate(truck.closedAt!)}`}
         </p>
+        <div className="mt-3 inline-flex items-center rounded-lg border border-slate-300 bg-white p-0.5">
+          <Link href={`/admin/shipments/${shipmentId}`} className={tabCls(!shippedView)}>
+            Overview
+          </Link>
+          <Link href={`/admin/shipments/${shipmentId}?view=shipped`} className={tabCls(shippedView)}>
+            Shipped · {truck.sold}
+          </Link>
+        </div>
       </div>
 
-      {/* 1 — where it stands, with what it cost tucked into the corner.
-             The cost was a full expense sheet with categories — equipment,
-             shipping, payroll, supplies — which asked the owner to do accounting
-             on the warehouse floor for a distinction nothing downstream reads. A
-             truck is bought for a number. One number, one invoice. */}
-      {/* **The cost box is only pinned to the corner once there is a corner.**
-          It was absolutely positioned at every width, so on a phone a 224px box
-          sat on top of the standing figure it is meant to sit beside. Below
-          `sm:` it is an ordinary block above the headline; from `sm:` up it
-          returns to the corner, which is where it belongs on a desk. */}
-      <div className="pane-ink relative p-6">
-        <div className="mb-4 rounded-xl border border-ink-edge bg-ink-soft p-3 sm:absolute sm:right-5 sm:top-5 sm:mb-0 sm:w-56">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            What it cost
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+      )}
+
+      {shippedView ? (
+        <>
+          {/* What the truck made: everything that left it at the price beside
+              it, less what it cost. Unsold stock is shown but not counted, so
+              this number only moves when something actually leaves. */}
+          <div className="pane-ink p-6">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              What this truck has made
+            </div>
+            <div
+              className={`mt-1 text-5xl font-bold tabular-nums ${
+                truck.earned - truck.cost < 0 ? "text-red-400" : "text-emerald-400"
+              }`}
+            >
+              {money2(truck.earned - truck.cost)}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              <span className="text-slate-400">
+                Sold <span className="font-bold text-emerald-400">{money2(truck.earned)}</span>{" "}
+                <span className="text-slate-400">· {truck.sold} machines</span>
+              </span>
+              <span className="text-slate-400">
+                Paid <span className="font-bold text-red-400">{money2(truck.cost)}</span>
+              </span>
+              <span className="text-slate-400">
+                Still here <span className="font-bold text-white">{truck.onFloor}</span>{" "}
+                <span className="text-slate-400">· not counted until they leave</span>
+              </span>
+            </div>
           </div>
-          {truck.cost > 0 ? (
-            /* Saved, so it is settled. No edit controls at all — a truck is
-               bought for a number and its paperwork is the proof of that number;
-               once both are in there is nothing honest left to change. Getting
-               it wrong is rare enough to be worth a reopen rather than leaving
-               an edit box on screen forever. */
-            <>
-              <div className="mt-0.5 text-2xl font-bold tabular-nums">{money2(truck.cost)}</div>
-              {truck.invoices > 0 ? (
-                <Link
-                  href="/admin/finance/invoices"
-                  className="press mt-1 block text-[11px] text-sky-300 underline hover:text-sky-200"
-                >
-                  View {truck.invoices} page{truck.invoices === 1 ? "" : "s"}
-                </Link>
-              ) : (
-                <span className="mt-1 block text-[11px] text-slate-400">no paperwork attached</span>
-              )}
-            </>
-          ) : closed ? (
-            <p className="mt-1 text-[11px] text-slate-400">No cost was recorded before this truck closed.</p>
-          ) : (
-            writable ? (
-              <CostBox shipmentId={shipmentId} truckName={truck.name} />
+
+          <Pane title={`Shipped · ${truck.sold} machines`}>
+            {shipped.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">Nothing has left this truck yet.</p>
             ) : (
-              <p className="mt-1 text-[11px] text-slate-400">No cost recorded yet.</p>
-            )
-          )}
-        </div>
+              <form action={setShipmentPricesAction}>
+                <input type="hidden" name="shipment_id" value={shipmentId} />
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-pane-edge bg-app/70">
+                        <th className={thCls}>Model</th>
+                        <th className={`${thCls} text-right`}>Shipped</th>
+                        <th className={`${thCls} text-right`}>Price each</th>
+                        <th className={`${thCls} text-right`}>Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shipped.map((m) => {
+                        /* What the app already knows one fetched: Amazon's
+                           price on the linked order, or the client's sale
+                           price. Shown under the box, and used when the box is
+                           empty. */
+                        const knownEach = m.sold > 0 ? m.known / m.sold : 0;
+                        return (
+                          <tr key={m.model} className="border-b border-slate-100 hover:bg-sky-50/60">
+                            <td className={tdCls}>
+                              <div className="font-medium">{m.itemName ?? m.model}</div>
+                              <div className="font-mono text-[11px] text-slate-400">{m.model}</div>
+                            </td>
+                            <td className={`${tdCls} text-right tabular-nums`}>{m.sold}</td>
+                            <td className={`${tdCls} text-right`}>
+                              {writable ? (
+                                <input
+                                  id={`price-${m.model}`}
+                                  name={`price_${m.model}`}
+                                  inputMode="decimal"
+                                  defaultValue={m.price !== null ? String(m.price) : ""}
+                                  placeholder={knownEach > 0 ? knownEach.toFixed(2) : "$"}
+                                  className={`${inputCls} ml-auto w-28 text-right tabular-nums`}
+                                />
+                              ) : (
+                                <span className="tabular-nums">
+                                  {m.price !== null ? money2(m.price) : knownEach > 0 ? money2(knownEach) : "—"}
+                                </span>
+                              )}
+                              <div className="mt-0.5 text-[11px] text-slate-400">
+                                {m.price !== null
+                                  ? knownEach > 0 ? `app knows ${money2(knownEach)}` : "your price"
+                                  : knownEach > 0 ? "from sales" : "no price yet"}
+                              </div>
+                            </td>
+                            <td className={`${tdCls} text-right font-semibold tabular-nums text-emerald-700`}>
+                              {money2(m.earned)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-slate-300">
+                        <td className={`${tdCls} font-semibold`}>All shipped</td>
+                        <td className={`${tdCls} text-right font-semibold tabular-nums`}>{truck.sold}</td>
+                        <td className={tdCls} />
+                        <td className={`${tdCls} text-right font-bold tabular-nums text-emerald-700`}>
+                          {money2(truck.earned)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+                {writable && (
+                  <div className="mt-4 flex items-center justify-end gap-3">
+                    <span className="text-xs text-slate-400">An empty box uses what the app knows.</span>
+                    <SubmitButton pendingLabel="Saving…">Save prices</SubmitButton>
+                  </div>
+                )}
+              </form>
+            )}
+          </Pane>
+        </>
+      ) : (
+        <>
+
+      {/* 1 — where it stands. What it cost used to sit boxed in this pane's
+          corner as a single price; it is its own section below now, line by
+          line, because a truck has freight and duty as well as the load. */}
+      <div className="pane-ink p-6">
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
           Where this truck stands
         </div>
@@ -178,7 +277,7 @@ export default async function ShipmentPage({
         </div>
         {truck.cost === 0 && (
           <p className="mt-3 max-w-md rounded-lg bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-200">
-            No cost entered yet, so this truck looks better than it is.
+            No cost entered yet, so this truck looks better than it is. Add it under What it cost.
           </p>
         )}
         {truck.scrapped > 0 && (
@@ -188,6 +287,59 @@ export default async function ShipmentPage({
           </p>
         )}
       </div>
+
+      {/* What it cost, line by line: the load, the shipping, the duty. Each is
+          an ordinary expense tagged to this truck, so Finance counts it too. */}
+      <Pane title={`What it cost · ${money2(truck.cost)}`}>
+        {costs.length > 0 && (
+          <div className="mb-4 overflow-x-auto">
+            <table className="w-full">
+              <tbody>
+                {costs.map((c) => (
+                  <tr key={c.id} className="border-b border-slate-100 last:border-0">
+                    <td className={tdCls}>
+                      <div className="font-medium">{c.description}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {fmtDate(`${c.date}T12:00:00Z`)}
+                        {Number(c.invoices) > 0 && (
+                          <>
+                            {" · "}
+                            <Link href="/admin/finance/invoices" className="text-sky-700 underline">
+                              {Number(c.invoices)} page{Number(c.invoices) === 1 ? "" : "s"}
+                            </Link>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                    <td className={`${tdCls} text-right font-bold tabular-nums`}>{money2(Number(c.amount))}</td>
+                    {writable && !closed && (
+                      <td className={`${tdCls} w-0 text-right`}>
+                        <form action={detachShipmentCostAction}>
+                          <input type="hidden" name="expense_id" value={c.id} />
+                          <input type="hidden" name="shipment_id" value={shipmentId} />
+                          <button className="press text-xs text-slate-400 hover:text-red-600 hover:underline">
+                            Remove
+                          </button>
+                        </form>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {writable && !closed ? (
+          <CostBox shipmentId={shipmentId} truckName={truck.name} />
+        ) : closed ? (
+          <p className="text-sm text-slate-500">
+            {costs.length === 0 ? "No cost was recorded before this truck closed. " : ""}
+            Reopen the truck at the bottom of this page to change what it cost.
+          </p>
+        ) : (
+          costs.length === 0 && <p className="text-sm text-slate-500">No cost recorded yet.</p>
+        )}
+      </Pane>
 
       {/* Where the unsold machines are stuck: the work this load still owes.
           A truck can look poor purely because nobody has cleaned it yet, and
@@ -302,6 +454,8 @@ export default async function ShipmentPage({
           </div>
         )}
       </Pane>
+        </>
+      )}
       {/* Closing means the load is fully QR-coded — not sold, not cleaned. From
           here it is a view: the standing keeps moving because the machines keep
           selling, which is the point. Reopening is offered because closing early

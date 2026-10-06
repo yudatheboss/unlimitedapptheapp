@@ -11323,3 +11323,32 @@ where they had gone out inside a typed 476-mug line. The order now carries a
 137069 stock line of 73 and the typed line 403, still 476. Backups in
 `deletions/2026-10-06-travel-mugs-to-vip-order-15.json` and
 `2026-10-06-travel-mug-73-to-truck-1.json`.
+
+## 6 Oct 2026 — a truck's costs come back as lines, and a Shipped tab prices what left
+
+Owner: *"the whole what it cost on the side of the truck doesn't make any sense...
+there was an option before to add shipping."* On 3 Aug the cost sheet was cut to
+one price boxed into the headline's corner, on the reasoning that a truck is
+bought for one number. It is bought for one number plus freight and duty, and
+the box could not be edited once saved. **What it cost** is its own section again:
+named lines, each an ordinary expense tagged to the truck with its paperwork
+uploaded straight to storage as before, removable while the truck is open.
+
+**Shipped tab (v98).** *"There should be an option to click shipped... see all
+items that we shipped... set the prices right there... a final number of
+profit."* Every model that left the truck with a price box; empty uses what the
+app knows. Prices live in `shipment_prices` and supersede rather than overwrite.
+`truckMoney()` is the single reader, so the truck list, the Overview standing and
+the Shipped total cannot disagree. Its three reads run one after another, never
+in parallel, and the counts and prices no longer sit inside the Amazon query, so
+a typed price counts even where Amazon's data is missing (the sandbox).
+
+**Kiosk.** *"Make it that it saves the mode that you last used."* The station's
+comment said it remembered its mode and truck across a print; nothing did. It
+now saves both to localStorage and restores them on arrival, ignoring a mode or
+truck the station no longer holds. Checked in the sandbox: Truck stock, reload,
+still Truck stock on the same truck.
+
+Data, same session: batch 5966 (two ECAM35020W) re-booked untested, as Jason
+meant; batch 5844 (two EC9555M from 5 Oct) tagged to Shipment 2. Backups in
+`deletions/2026-10-06-dinamicas-untested-and-operas-to-truck-2.json`.

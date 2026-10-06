@@ -37,7 +37,7 @@ export const BUSINESS_TZ = "America/New_York";
  * replayed ~30 idempotent statements whose expected failures flooded the
  * Supabase error log (340/hour) and buried real errors.
  */
-const SCHEMA_VERSION = 97;
+const SCHEMA_VERSION = 98;
 
 /**
  * SQL that turns a stored UTC timestamp column into its YYYY-MM-DD *business*
@@ -407,6 +407,22 @@ const TABLES: { name: string; sqlite: string; pg: string }[] = (() => {
       body TEXT NOT NULL,
       created_by INTEGER REFERENCES employees(id),
       created_at TEXT NOT NULL`),
+    /* What one machine of a model off this truck sold for, typed by the owner on
+       the truck's Shipped tab. Owner, 6 Oct 2026: *"there should be an option to
+       click shipped... set the prices right there... a final number of profit."*
+       Needed because most of what leaves a truck carries no price the app knows:
+       a consignment line goes out at $0 and the money arrives later on a
+       settlement. A price **supersedes**, it never overwrites: changing one
+       stamps `superseded_at` on the old row and adds a new one, so what was
+       believed before stays readable. One live row per truck and model. */
+    t("shipment_prices", `
+      __ID__,
+      shipment_id INTEGER NOT NULL REFERENCES shipments(id),
+      model_number TEXT NOT NULL,
+      price DOUBLE PRECISION NOT NULL,
+      set_by INTEGER REFERENCES employees(id),
+      set_at TEXT NOT NULL,
+      superseded_at TEXT`),
     /* The same shape as `shipment_notes`, and for the same reason. A sale
        accumulates remarks after the fact — what condition the machines were in,
        what was agreed on the phone, why a line went out at a price that looks
@@ -2741,6 +2757,19 @@ async function migrate(c: Conn) {
     );
   } catch {
     // the table is not there yet on this driver, or the rows already exist
+  }
+
+  /* v98 — **a truck's shipped machines carry a price the owner types.**
+     The table is created from TABLES; this is its one-live-price rule. Two
+     live prices for one model on one truck would be two answers to what the
+     truck made. NO BACKTICKS IN THIS COMMENT. */
+  try {
+    await c.run(
+      `CREATE UNIQUE INDEX IF NOT EXISTS shipment_prices_live
+         ON shipment_prices (shipment_id, model_number) WHERE superseded_at IS NULL`
+    );
+  } catch {
+    // index already exists
   }
 
   /* v97 — **a listing may keep going past its cleaned machines.**

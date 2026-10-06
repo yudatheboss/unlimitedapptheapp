@@ -1369,6 +1369,13 @@ cleaned it.
 It is per line: three cleaned and two unprocessed of the same model is two
 lines on one sheet. Tap a line's grade chip to change just that line.
 
+### The station remembers where it was
+
+The kiosk opens in the mode it was last used in, and on the same truck. Printing a
+sheet and pressing **Back to the station** no longer drops it back to Existing
+stock, so a Truck stock run stays a Truck stock run. Pick another mode and that
+one is remembered instead.
+
 ### Deliveries
 
 **Stock you bought in to resell, that arrived by courier rather than on a truck.**
@@ -1601,6 +1608,29 @@ future is available to him the day it exists, with nothing to update.
 which one before the camera opens, and cannot switch to a station they were not
 given. The server checks the station again on every scan, so a phone claiming
 one it was not given is refused there too.
+
+### A truck: what it cost, and what it made
+
+Inventory → **Shipments** → click the truck. The page has two tabs.
+
+**Overview** is where the truck stands, and under it **What it cost**: one line
+per cost, each with what it was for (the load, shipping, duty), the amount and
+its invoice or bill of lading as a PDF or photo. Add as many lines as the truck
+has; **Remove** takes a line off the truck without deleting the expense, which
+stays on Finance. A closed truck shows its costs but cannot change them; reopen
+it at the bottom of the page first.
+
+**Shipped** lists every model that has left the truck, to Amazon customers or to
+a client, with a **price box** beside each. Type what one machine sold for and
+press **Save prices**; the total is the price times how many left. An empty box
+uses what the app already knows (the Amazon order price, or the client's sale
+price), shown in grey under the box. The big number at the top is everything
+shipped less what the truck cost: what the truck has made so far. Machines still
+in the building are not counted until they leave. Prices can be typed on a
+closed truck. Changing a price keeps the old one on record.
+
+A machine sold to a client counts as sold on its truck. Until 6 Oct 2026 it
+counted as still here, so Truck 1's VIP pallets read as unsold stock.
 
 ### A truck's returns
 
