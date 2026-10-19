@@ -59,6 +59,24 @@ QR coding still counts as throughput. It gets its own amber bar and the
 existing "QR codes per hour" tile; it never counts as testing.
 
 
+## 92 Partner reads a feed, read-only (19 Oct 2026)
+
+Owner's call: Warehouse OS is the sales record; 92 Partner
+(partner.92market.com) overlays deals, ownership and payouts and must never
+change anything here. `scripts/partner-feed.sql` (rerunnable) creates:
+
+- schema `feed`, views only, over the live tables: `feed.skus` (master
+  SKUs), `feed.sales` (confirmed settlement lines split by their confirmed
+  SKU assignments, refunds as negative rows, client lot sales from
+  `bulk_moves` with `deal_kind = 'sale'`), `feed.placed` (placement lines
+  split by SKU);
+- login role `ninety_two_feed`: SELECT on those three views only,
+  `default_transaction_read_only = on`, no table in `public`.
+
+No Warehouse OS code reads `feed`. A view change here can break 92 Partner,
+so change the views only with that app in mind. Not part of `db.ts`
+migrations; it is applied with the Supabase SQL editor or Management API.
+
 ## 1. Production state right now
 
 | | |

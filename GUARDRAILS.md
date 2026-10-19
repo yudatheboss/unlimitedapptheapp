@@ -1245,3 +1245,14 @@ nothing: `NO_STATION` is raised downstream exactly as before.
 Verified both ways on 1 Sep 2026: the admin scanned a returns-track machine as
 `returns` and it moved; a worker holding only `tester` claiming `returns` had the
 override dropped and was refused.
+
+## The 92 Partner feed is read-only
+
+`scripts/partner-feed.sql`. The role `ninety_two_feed` may SELECT
+`feed.skus`, `feed.sales` and `feed.placed` and nothing else: no table in
+`public`, no writes (`default_transaction_read_only`), no CREATE in `feed`.
+It refuses 92 Partner any way to change Warehouse OS data or read anything
+outside those views (deal owners, units, buyers, wires). Verified 19 Oct
+2026 with `has_table_privilege` across all 102 relations: readable are the
+three views and two `extensions.pg_stat_statements*` views every Supabase
+login can see.
