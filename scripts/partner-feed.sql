@@ -24,7 +24,7 @@ FROM public.consignment_skus k;
 -- One row per sale. A confirmed settlement line is split across the master
 -- SKUs it was assigned to (consignment_line_sku, side 'sold'); a line not yet
 -- assigned appears once with no sku_id. Refunds are negative rows. Client lot
--- sales come from bulk_moves with deal_kind 'sale' and a price. `gross` is what the item
+-- sales come from bulk_moves with deal_kind 'sale'. `gross` is what the item
 -- sold for; `to_us` is what the seller owes us for it, where known.
 CREATE OR REPLACE VIEW feed.sales AS
 SELECT
@@ -81,7 +81,7 @@ SELECT
   b.quantity * b.sale_price
 FROM public.bulk_moves b
 LEFT JOIN public.catalog c ON c.model_number = b.model_number
-WHERE b.deal_kind = 'sale' AND b.sale_price > 0;  -- a $0 move is goods handed back, not a sale
+WHERE b.deal_kind = 'sale';
 
 -- Goods placed with a seller (incoming to the deal's stock), split across the
 -- master SKUs each placement line was assigned to.
